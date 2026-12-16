@@ -1079,3 +1079,85 @@ positions end to end: FENs of two to seven fields with a misspelled
 except the large move counters, which fisher keeps by the decision on
 fisher-ec3 and python-chess 1.11.2 witnesses, and five verdicts that the
 decisions alone set.
+
+## Guard cancellation
+
+fisher-4lcp, fisher-t0xu, fisher-lkj6 and fisher-uyg7 staged
+[`guard-cancellation.tsv`](guard-cancellation.tsv) on 2026-12-15, after
+draft #370 and before its replacement. It says how coverage and mutation
+handle stops and failures during setup, execution, cleanup and replay.
+`4d9e6aff` staged 60 records. `603d290a` added five. `ba7f3fd3`
+added two for stops before another crate starts while search is running.
+Each addition kept all earlier records byte for byte. At `9082e1d2`,
+`scripts/test-guard-cancellation` reads all 67 records (154 combinations).
+
+Review of #374 uncovered more cases. On 2026-12-15, before the fixes,
+`130db068` staged [`guard-cancellation-review.tsv`](guard-cancellation-review.tsv)
+separately. Its 16 records (22 combinations) use the same fields.
+At `d878cf17` the check reads both files.
+
+Further review of `d878cf17` found cases involving supervisor failures,
+cleanup and interrupted reports. On 2026-12-16 UTC, `402c3118` staged
+[`guard-cancellation-supervisor.tsv`](guard-cancellation-supervisor.tsv)
+before the next fixes. It adds 15 records (31 combinations). At `2dca92f4`
+the check reads all three files.
+
+Review of `2dca92f4` found that some diagnostics disappeared or changed
+order when several failures occurred together. On 2026-12-16 UTC,
+`50c1cbcc` staged [`guard-cancellation-diagnostics.tsv`](guard-cancellation-diagnostics.tsv)
+before the corrections. It adds 16 records (22 combinations). At
+`82d2ebd5` the check reads all four files (114 records, 229 combinations).
+
+Review of `82d2ebd5` found that a supervisor could publish a stop while
+the caller kept waiting for a peer or a pipe. On 2026-12-16 UTC, `97224f2a`
+staged [`guard-cancellation-active.tsv`](guard-cancellation-active.tsv)
+before the next fixes. It adds six records (17 combinations). At
+`e30e7401` the check reads all five files (120 records, 246 combinations).
+
+Review of `e30e7401` found that coverage could lose compiler diagnostics
+or a supervisor traceback when cleanup was unconfirmed. On 2026-12-16 UTC,
+`a974af0a` staged [`guard-cancellation-stderr.tsv`](guard-cancellation-stderr.tsv)
+before the correction. It adds four records (eight combinations). At
+`a9c1d8f8` the check reads all six files (124 records, 254 combinations).
+
+Review of `a9c1d8f8` found that a stop just after launch could hide
+compiler diagnostics already waiting in the pipe. On 2026-12-16 UTC,
+`1326333a` staged [`guard-cancellation-postlaunch.tsv`](guard-cancellation-postlaunch.tsv)
+before the next correction. The check at that commit does not yet read
+these four records (seven combinations).
+
+Skip blank lines and lines starting with `#`. Split each remaining line at
+literal tabs into ten fields in this order. The first four are inputs and
+the other six are expected.
+
+1. `case`: the name of the record.
+2. `scope`: the guard, workload or command the case applies to.
+3. `stop`: the point at which the stop is delivered, or `-` for none.
+4. `input`: what the simulated processes and lookups do.
+5. `result`: `interrupted`, `fail` or `pass`. It is `-` in `inner`, which
+   checks only that its launcher never starts.
+6. `status`: the reported source of a status and its value, or `-`.
+7. `causes`: the diagnostics to keep beside the result, or `-`.
+8. `effect`: what the guard does, such as `drain`, `no-launch` or `prompt`.
+9. `replay`: `signal`, `full` or `-`, for the replay of a coverage log.
+10. `lock`: `held`, `released` or `free`, for a separate waiter after the
+    owner exits, or `-` in `inner`.
+
+In an input field `|` separates alternatives, each expanded on its own. `+`
+combines events or required observations. Across the seven files the 128 records
+expand to 261 combinations. The comments above each group define its words.
+
+All seven files share these limits.
+
+- Every case is for inert callbacks and simulated processes. Signal 15, the
+  statuses, bytes, PIDs and time budgets are test inputs. No case asserts a
+  bound in real time, an atomic launch, a new ownership rule or a new
+  watchdog policy, and none simulates the reuse of a PID or a group.
+- In `command` and `command-stop` the path error is supplied as a synthetic
+  cleanup diagnostic, because a reaped launcher without targets gives no
+  root for a path scan. `command-list`, `command-list-stop` and
+  `cancelled-list` instead fail, once, the listing of processes that group
+  confirmation on macOS still makes after the launcher is reaped.
+- `held` models an inherited copy of the lock outside the targets. The lock
+  lasts until that copy is closed, and a waiter must then get in. A copy of
+  the lock is no evidence that its holder belongs to the workload.

@@ -1,0 +1,52 @@
+# 2026-12-16 UTC. Further review of #374 at 2dca92f4, before corrections. Claims in fisher-t0xu 164df977.
+# Same fields and conventions as the three earlier cancellation files. Use inert callbacks and simulated
+# children. Check the coverage entry point's result and all operator diagnostics. Each distinct failure
+# should be identifiable once. A summary may group causes. No exact wording, channel or wire format required.
+# Sources include the owner decision fee3893d, #219, #349 and the coverage and mutation guides.
+# case	scope	stop	input	result	status	causes	effect	replay	lock
+#
+# Linux. Both launchers exited on their own and both supervisors confirmed cleanup. Search 68 is known
+# before the stop, including in unwind just after search confirmation. A status from drain alone still
+# cannot count (request-live). Without interruption return bench 67, allowing but not requiring the search
+# diagnostic. With interruption retain both. See fisher-lkj6 be166b8c and a4788252 and fisher-4j8.
+both-exits	bench	-	peer67+confirmed-search68	fail	peer67	-	serial-order	full	free
+both-unwind	bench	unwind	peer67+confirmed-search68	interrupted	peer67+search68	-	keep-report	signal	free
+both-late	bench	replay|outer-restore	peer67+confirmed-search68	interrupted	peer67+search68	-	keep-report	full	free
+#
+# macOS. An unmatched single quote was detected in the peer's compiler command. Peer 67 was observed
+# before its drain encountered path EIO for unrelated PID 41. Keep both diagnostics and the command exit.
+# The ordinary return is 1 here. At 86b6e3dd heavy_check.py:214–219 raises the cleanup error before
+# check-coverage:276–295 can process the command result. The earlier compiler case without EIO returns 67.
+# For search alone the quote is found while replaying the log after the failed drain. Finish that replay.
+# See fisher-lkj6 1281aa3f and be166b8c and https://docs.python.org/3/library/shlex.html#shlex.split
+quote-cleanup	bench|xtask	-	bad-quote+peer67+path41-EIO	fail	peer67	compiler-quote+path41-EIO	serial-order	full	held
+quote-late	bench|xtask	replay|outer-restore	bad-quote+peer67+path41-EIO	interrupted	peer67	compiler-quote+path41-EIO	keep-report	full	held
+quote-search	search	replay	search0+path41-EIO+bad-quote	interrupted	-	path41-EIO+compiler-quote	keep-report	full	held
+quote-search-exit	search	replay	search67+path41-EIO+bad-quote	interrupted	search67	path41-EIO+compiler-quote	keep-report	full	held
+#
+# Both commands exit 0. The xtask drain sees the first two path errors, search then repeats the first.
+# Keep the order of first observation even though search has serial precedence (fisher-4lcp dcf06606).
+lookup-order	xtask	-	path41-EIO+path42-EBUSY+path41-EIO	fail	-	path41-EIO+path42-EBUSY	serial-order	full	held
+lookup-outer	xtask	outer-restore	path41-EIO+path42-EBUSY+path41-EIO	interrupted	-	path41-EIO+path42-EBUSY	keep-report	full	held
+#
+# Linux bench. First adopted-child reap raises EIO with the launcher live. Group cleanup ends it.
+# Each known member PID 1000 through 1011 in that snapshot separately denies the signal with EPERM.
+# In member the supervisor accepts TERM on the first attempt. Account for every denial at the caller,
+# including the last, plus the reap failure and missing confirmation. No unrelated action. See fisher-lkj6
+# 07721846, fisher-4lcp e1823de6 and 76f17922. An outside duplicate survives until the final lock probe.
+denials	linux-supervisor	-	reap-EIO+members1000-1011-EPERM	fail	-	supervisor-reap-EIO+members1000-1011-EPERM+unconfirmed	others+no-attribution	-	held
+denials-stop	linux-supervisor	member	reap-EIO+members1000-1011-EPERM	interrupted	-	supervisor-reap-EIO+members1000-1011-EPERM+unconfirmed	others+no-attribution	-	held
+#
+# In final-reap only the last adopted-child reap, after launcher exit and drain, fails. In read-error
+# the caller gets EIO instead of confirmation for an apparent 67. Neither case establishes a Cargo failure.
+# Conversely raw supervisor 1 inconsistent with confirmed Cargo 0 fails without claiming cleanup is missing.
+# See fisher-lkj6 a4788252, fisher-t0xu 9f9fb7d7 and https://man7.org/linux/man-pages/man2/flock.2.html
+final-reap	linux-supervisor	-	exit0+final-reap-EIO|exit67+final-reap-EIO	fail	-	supervisor-reap-EIO+unconfirmed	no-attribution	-	held
+read-error	linux-crate	-	supervisor67+read-EIO	fail	-	confirmation-read-EIO+unconfirmed	no-attribution	-	held
+raw-mismatch	linux-crate	-	supervisor1+confirmed0	fail	supervisor1	-	confirmed	-	free
+#
+# The inner watchdog observed cargo-mutants itself before accepting the stop in drain. Distinguish
+# ambiguous-stop and death-stop, where the wrapper only waited for its supervisor (fisher-lkj6 be166b8c).
+# https://docs.python.org/3/library/subprocess.html#subprocess.Popen.returncode and https://mutants.rs/exit-codes.html
+watch-one	watchdog	drain	cargo-mutants1	interrupted	cargo-mutants1	-	drain+no-verdict	-	free
+watch-killed	watchdog	drain	cargo-mutants-9	interrupted	cargo-mutants-9	-	drain+no-verdict	-	free

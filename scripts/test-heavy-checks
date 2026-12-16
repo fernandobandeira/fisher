@@ -807,8 +807,15 @@ class CoverageOverlapTests(unittest.TestCase):
             # alone finishes normally and encounters EIO during cleanup.
             if "search" in command:
                 stderr.write("first line\nlast line\n")
-                return nullcontext(Mock(returncode=0))
-            return nullcontext(Mock(stderr=(), wait=terminate))
+                return SimpleNamespace(args=command, stdin=None, stdout=None, stderr=None,
+                                       returncode=0, poll=lambda: 0, wait=lambda **_: 0)
+
+            def wait(**_):
+                terminate()
+                return 0
+
+            return SimpleNamespace(args=command, stdin=None, stdout=None, stderr=None,
+                                   returncode=0, poll=lambda: 0, wait=wait)
 
         with TemporaryDirectory() as temporary, patch.object(sys, "argv", ["check-coverage"]), \
                 patch.object(heavy_check, "LOCK_PATH", Path(temporary) / "lock"), \
@@ -2660,7 +2667,7 @@ select.select([sys.stdin], [], [], float(sys.argv[1]))
                                 child.wait(timeout=HANG_TIMEOUT)
                         else:
                             with patch.object(mutation_watchdog, "TemporaryDirectory",
-                                              lambda **_: nullcontext(copies)):
+                                              lambda **_: SimpleNamespace(name=str(copies), cleanup=lambda: None)):
                                 mutation_watchdog.watch(command, output, (100_000, 200_000), os.getppid(), fd)
             except OSError as caught:
                 error = caught
@@ -2725,8 +2732,9 @@ select.select([sys.stdin], [], [], float(sys.argv[1]))
         self.assertEqual(processes.memory_kib(123), 350)
 
     def test_scan_interval_includes_sampling_time(self):
-        child = SimpleNamespace(pid=1, poll=lambda: next(statuses), wait=lambda: 0)
-        statuses = iter((None, 0))
+        child = SimpleNamespace(pid=1, stdin=None, stdout=None, stderr=None,
+                                poll=lambda: next(statuses), wait=lambda: 0)
+        statuses = iter((None, 0, 0))
         with TemporaryDirectory() as temporary, \
                 patch.object(mutation_watchdog, "monotonic", side_effect=[1.00, 1.04]), \
                 patch.object(mutation_watchdog, "sleep") as pause, \
@@ -2739,7 +2747,8 @@ select.select([sys.stdin], [], [], float(sys.argv[1]))
             self.assertEqual((Path(temporary) / "memory-kills.log").read_bytes(), b"")
 
     def test_watchdog_replaces_read_only_log_and_symlink(self):
-        child = SimpleNamespace(pid=1, poll=lambda: 0, wait=lambda: 0)
+        child = SimpleNamespace(pid=1, stdin=None, stdout=None, stderr=None,
+                                poll=lambda: 0, wait=lambda: 0)
         for leftover in ("read-only file", "symlink"):
             with self.subTest(leftover=leftover), TemporaryDirectory() as temporary, \
                     patch.object(mutation_watchdog, "drain"), \

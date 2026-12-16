@@ -1,0 +1,35 @@
+# 2026-12-16 UTC. Review of #374 at 82d2ebd5, before corrections. Claims in fisher-t0xu 786a1bf3.
+# Same ten fields and conventions as guard-cancellation.tsv. Linux, inert callbacks and simulated children.
+# Sources are fee3893d, fisher-uyg7 a699f2ac, fisher-lkj6 07721846, be166b8c, a4788252 and 69dccbcb,
+# #349, fisher-4j8 and docs/guardrails/coverage.md. Review supplied schedules only.
+# case	scope	stop	input	result	status	causes	effect	replay	lock
+#
+# Observe the owner already inside coverage_report for the live peer. Only then does the search supervisor
+# accept TERM at restore after observing Cargo 0 or 67 and confirming cleanup. Publish its complete result.
+# held-stderr has a line then empty readiness with a writer open. ready-stderr keeps supplying lines
+# without empty readiness or EOF. timed-wait has already seen EOF and waits on the live peer in timed calls.
+# In bench+xtask, bench is active and xtask pending. Do not launch it on interruption.
+# Prompt means reach cleanup from this loop without another signal, peer exit, writer close, pause in
+# output or fixture rescue. No deadline or poll count. A forced unwind followed by correct output fails.
+# Drain and reap the owned launchers and reap both supervisors. Peer cleanup succeeds with no prior peer
+# exit. As in request-live, never attribute a drain status to Cargo. Replay all search output and footer.
+active-search	bench|xtask|bench+xtask	held-stderr|ready-stderr|timed-wait	search-restore0+peer-live	interrupted	-	-	prompt+drain	signal	free
+active-search-failure	bench|xtask	held-stderr	search-restore67+peer-live	interrupted	search67	-	prompt+drain	signal	free
+#
+# Without a stop, search completes while bench is silent. Bench's supervisor is still running. More bytes,
+# EOF and a timed wait expiration precede its normal completion. Let bench finish and xtask run, both
+# successfully. With valid reports above their floors, return 0 or the search failure 68 in serial order.
+overlap-success	bench+xtask	-	search0+peer-resumes	pass	-	-	serial-order	full	free
+overlap-failure	bench+xtask	-	search68+peer-resumes	fail	search68	-	serial-order	full	free
+#
+# Same first reap error and twelve member denials as denials and denials-stop in guard-cancellation-diagnostics.tsv.
+# This time the owner is already waiting on the failing supervisor's own pipe. Use bench alone in
+# coverage_report with silent open stderr (linux-supervisor), or the existing synthetic target-bearing
+# run with timed communicate and a retained output pipe (linux-capture). Production metadata precedes search.
+# In member only that supervisor accepts TERM on the first member attempt. In both rows it publishes
+# unconfirmed cleanup and exits. A survivor keeps the pipe open. Reap the supervisor and report every
+# cause once without needing EOF. Attempt all known members, leave unrelated processes alone and exclude
+# a waiter until the outside lock duplicate closes. No rule for a live writer on ordinary successful exit.
+# https://man7.org/linux/man-pages/man7/pipe.7.html and https://docs.python.org/3/library/subprocess.html#subprocess.Popen.communicate
+active-denied	linux-supervisor|linux-capture	member	reap-EIO+members1000-1011-EPERM+held-pipe	interrupted	-	supervisor-reap-EIO+members1000-1011-EPERM+unconfirmed	prompt+others+no-attribution	-	held
+terminal-denied	linux-supervisor|linux-capture	-	reap-EIO+members1000-1011-EPERM+held-pipe	fail	-	supervisor-reap-EIO+members1000-1011-EPERM+unconfirmed	prompt+others+no-attribution	-	held

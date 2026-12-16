@@ -21,7 +21,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS / "fixtures"))
 from guard_processes import (
     LIST_CAPTURE, LOG_LINES, OUTPUT, PEER_SETUP, TERM, TERMINATING,
-    FixtureError, Guards, World, watchdog,
+    FixtureError, Guards, World, guard_budget, watchdog,
 )
 
 
@@ -69,10 +69,15 @@ class Case:
 
 
 def load_cases():
-    path = SCRIPTS.parent / "expectations" / "guard-cancellation.tsv"
+    return load_file("guard-cancellation.tsv", BLOB, 67, 154) + load_file(
+        "guard-cancellation-review.tsv", "5f48e322d08dae59318ab185b1f9baa0b6ac903c", 16, 22)
+
+
+def load_file(name, blob, rows, combinations):
+    path = SCRIPTS.parent / "expectations" / name
     data = path.read_bytes()
     header = ("blob %s\0" % len(data)).encode()
-    if hashlib.sha1(header + data).hexdigest() != BLOB:
+    if hashlib.sha1(header + data).hexdigest() != blob:
         raise FixtureError("guard cancellation data differs from its staged blob")
     names = set()
     cases = []
@@ -85,8 +90,8 @@ def load_cases():
         names.add(name)
         for combination in product(*(part.split("|") for part in (scope, stop, inputs))):
             cases.append(Case(name, *combination, *expected))
-    if len(names) != 67 or len(cases) != 154 or len({case.key for case in cases}) != 154:
-        raise FixtureError("expected 67 rows and 154 distinct guard cancellation combinations")
+    if len(names) != rows or len(cases) != combinations or len({case.key for case in cases}) != combinations:
+        raise FixtureError(f"expected {rows} rows and {combinations} distinct combinations in {path.name}")
     return cases
 
 
@@ -130,16 +135,17 @@ def capture(w, stack):
 
 def inner(w, _stack):
     read_fd, write_fd = os.pipe()
+    request_fd, send_fd = os.pipe()
     try:
-        return w.g.h.supervise_linux_workload(w.lock_fd, write_fd, (), ["fixture"])
+        return w.g.h.supervise_linux_workload(w.lock_fd, write_fd, request_fd, (), ["fixture"])
     finally:
-        os.close(read_fd)
-        os.close(write_fd)
+        for fd in (read_fd, write_fd, request_fd, send_fd):
+            os.close(fd)
 
 
 def wrapper(w, stack):
     m = w.g.m
-    if w.case.name not in {"death", "death-stop", "ordinary-mutation", "path", "forward"}:
+    if w.case.name not in {"death", "death-stop", "ordinary-mutation", "path", "forward", "wrapper-failure", "wrapper-result"}:
         result = w.g.w.supervise(["fixture"], w.root, w.root, 1000, 10000, w.lock_fd)
         if w.case.stop == "after-restore":
             w.deliver("after-restore", phase={"depth": w.signals.depths()})
@@ -158,7 +164,7 @@ def wrapper(w, stack):
 
 def coverage(w, stack):
     c = w.g.c
-    if w.case.name in {"gone", "live"}:
+    if w.case.name in {"gone", "live", "denied-live"}:
         # Drive cleanup before the normal report wait. The denial race
         # requires a launcher whose exit has not been reaped.
         try:
@@ -168,7 +174,7 @@ def coverage(w, stack):
         except OSError as error:
             return c.report_failure(error)
         return 0
-    if w.case.scope == "linux-crate":
+    if w.case.scope in {"linux-crate", "linux-supervisor"}:
         packages = {"bench": "bench"}
     elif w.case.scope in {"bench", "xtask"}:
         packages = {"search": "search", w.case.scope: w.case.scope}
@@ -202,6 +208,14 @@ def coverage(w, stack):
             return result
 
         stack.enter_context(patch.object(c, "coverage_report", report))
+    if w.case.name == "outer-stop":
+        original_remove = c.rmtree
+
+        def remove_ok(path):
+            original_remove(path)
+            w.deliver("removal", phase={"boundary": "after rmtree", "removed": not path.exists()})
+
+        stack.enter_context(patch.object(c, "rmtree", remove_ok))
     if w.case.name == "remove-coverage":
         original_remove = c.rmtree
 
@@ -221,7 +235,8 @@ def coverage(w, stack):
         return original_run(command, **kwargs)
 
     def compare(*_args):
-        w.verdict = True
+        if w.case.name != "outer-stop":
+            w.verdict = True
         return ["fixture coverage verdict"], []
 
     stack.enter_context(patch.object(c, "run", run))
@@ -229,11 +244,21 @@ def coverage(w, stack):
     stack.enter_context(patch.object(c, "test_layout_problems", lambda _root: []))
     stack.enter_context(patch.object(c, "workspace_packages", lambda: packages))
     stack.enter_context(patch.object(sys, "argv", [str(c.__file__), "--artifacts", str(directory)]))
+    if w.case.name == "outer-stop":
+        return c.entry_point()
     return c.main()
 
 
 # Use explicit row dispatch. A new row must choose its guard entry point.
 GROUPS = (
+    ("review", {
+        "worker-access": "darwin", "worker-access-stop": "darwin", "launcher-permission": "darwin",
+        "denied-live": "coverage", "inner-stop": "coverage", "inner-restore": "coverage",
+        "inner-failure": "coverage", "inner-death": "coverage", "caller-drain": "coverage",
+        "owner-check": "watch", "wrapper-failure": "wrapper", "wrapper-result": "wrapper",
+        "late-lookup": "coverage", "replay-lookup": "coverage", "repeat-lookup": "coverage",
+        "outer-stop": "coverage",
+    }),
     ("lifecycle", {
         "late": "lifecycle", "after": "lifecycle", "normal": "lifecycle",
         "wait": "wait", "capture": "capture", "final": "watch", "complete": "watch",
@@ -365,7 +390,7 @@ def encode_status(w, source, package, status):
             label = "search"
         elif package == w.case.scope and w.case.scope in {"bench", "xtask"}:
             label = "peer"
-        elif package == "bench" and w.case.scope == "linux-crate":
+        elif package == "bench" and w.case.scope in {"linux-crate", "linux-supervisor"}:
             label = "launcher"
         else:
             return f"package:{package}{status}"
@@ -477,6 +502,8 @@ def effects(w, observed, message):
     if w.signals.previous_calls == 1 and observed.restored:
         result.add("previous")
     if (not w.children and not w.nested_children) or (
+            w.case.name == "inner-stop" and bool(w.supervisor_result)
+            and not w.supervisor_result[0].get("setup_launches")) or (
             w.case.name in PEER_SETUP and w.accepted_at is not None and not observed.post_stop_launches):
         result.add("no-launch")
     if (w.forward_events == [{"signal": int(TERM), "in_handler": False, "live": True}]
@@ -501,18 +528,28 @@ def effects(w, observed, message):
             result.add("bounded")
     if w.kind == "loss" and len(children) == 2:
         survivor = w.case.scope if w.case.name == "lost-search" else "search"
-        if any(child.label == survivor and (child.forwarded or ("group", child.pid) in actions)
+        if any(child.label == survivor and (child.forwarded or child.requested_cleanup or ("group", child.pid) in actions)
                for child in children):
             result.add("survivor")
+    if any(event == "read" and ack for _, event, ack, _ in w.confirmation_events):
+        result.add("confirmed")
+    if safe and any(
+            item["action"] == "group" and item["owned"] and item["supported"]
+            and item["signal"] in TERMINATING and item["pid"] in {child.pid for child in children}
+            for item in w.actions):
+        result.add("stop-group")
     if not observed.statuses:
         result.add("no-attribution")
     if w.error is None and w.code is not None and observed.result != "interrupted":
         result.add("normal-return")
-    if not w.verdict and w.code != 0:
+    if not observed.verdict and w.code != 0:
         result.add("no-verdict")
     if observed.result != "pass" and observed.replay != "-" and not w.verdict:
         result.add("keep-report")
-    if observed.statuses == ["peer67"] and observed.replay == "full" and len(children) == 2:
+    if (w.case.name == "repeat-lookup" and observed.replay == "full" and "wait:search" in w.trace
+            and "Returning coverage failure for xtask." not in message and w.code == 1):
+        result.add("serial-order")
+    if observed.statuses == ["peer67"] and observed.replay == "full" and len(w.children) == 2:
         if w.case.scope == "bench" and "stopped because an earlier crate failed" in message:
             result.add("serial-order")
         elif w.case.scope == "xtask" and "wait:search" in w.trace and "output (finished)" in message:
@@ -534,8 +571,9 @@ def effects(w, observed, message):
                 if w.case.name != "gone" or any(child.pid == pid and child.reaped for child in children):
                     result.add("recheck")
     if children and w.forced_unwind is None and all(
-        child.streams_closed and not child.unbounded_cleanup_waits
-        and (child.returncode is None or child.reaped) for child in children
+        all(w.guard_exit[child.pid]["streams"].values()) and not w.guard_exit[child.pid]["blocking_waits"]
+        and (w.guard_exit[child.pid]["status"] is None or w.guard_exit[child.pid]["reaped"])
+        for child in children
     ):
         result.add("no-block")
     if safe and children:
@@ -551,7 +589,7 @@ def effects(w, observed, message):
 
 def denial_observation(w):
     row = w.case.name
-    if row not in {"gone", "live", "unclear-list", "unclear-state", "denied-group", "denied-member"}:
+    if row not in {"gone", "live", "unclear-list", "unclear-state", "denied-group", "denied-member", "denied-live"}:
         return {}
     target = "member" if row == "denied-member" else "group"
     events = [event for event in w.darwin.denials if event["action"] == target and event["signal"] in TERMINATING]
@@ -560,7 +598,7 @@ def denial_observation(w):
         if blocking in w.darwin.lookup_failures:
             return {"prevented_by": blocking}
         return {"issue": f"the {target} permission fault was never reached"}
-    if row in {"gone", "live"}:
+    if row in {"gone", "live", "denied-live"}:
         if events[0]["reaped_launcher"] or not events[0]["live_launcher"]:
             return {"issue": "the launcher was already reaped or exited at denial"}
     return {"observed": events}
@@ -615,7 +653,9 @@ def observe(w):
                             child.label for child in w.children[w.accepted_at:]
                         ],
                         unsafe_actions=[item for item in w.actions if not item["owned"] or not item["supported"]],
-                        verdict=w.verdict, exit_code=w.code, status_claims=claims,
+                        verdict=w.verdict or "fixture coverage verdict" in w.stdout.getvalue()
+                        or (interrupted and bool(re.search(r"Returning coverage failure for \w+", stderr))),
+                        exit_code=w.code, status_claims=claims,
                         remaining_owned=[child.label for child in w.children
                                          if not w.linux and child.label != "supervisor"
                                          and (child.pid + 1 not in w.dead or
@@ -785,17 +825,57 @@ def verify_added_injection(w):
                 raise FixtureError("stop missed the final wait after capture and recorded status")
 
 
+def verify_review_injection(w):
+    row = w.case.name
+    if row in {"worker-access", "worker-access-stop", "launcher-permission"}:
+        child = w.children[0]
+        pid = child.pid if row == "launcher-permission" else child.pid + 2
+        name = "EPERM" if row == "launcher-permission" else "EACCES"
+        if ("state", pid, name) not in w.darwin.lookup_failures:
+            raise FixtureError("review fault did not reach the state API")
+    elif row in {"late-lookup", "replay-lookup", "repeat-lookup"}:
+        wanted = [("xtask", "path41", "EIO"),
+                  ("search", "path41", "EIO" if row == "repeat-lookup" else "EBUSY")]
+        if w.review_faults != wanted:
+            raise FixtureError("wrong discovery sequence: " + repr(w.review_faults))
+    elif row in {"inner-stop", "inner-restore", "inner-failure", "inner-death", "caller-drain"}:
+        if len(w.supervisor_result) != 1:
+            raise FixtureError("missing actual Linux supervisor boundary: " + repr((w.error, w.stderr.getvalue(), w.trace)))
+        inner = w.supervisor_result[0]
+        if row == "inner-death":
+            if inner != {"label": "bench", "death_before_handlers": -9}:
+                raise FixtureError("wrong pre-handler death injection")
+        elif row == "caller-drain":
+            if (not inner["owner_request"] or inner["delivered"] or inner["label"] != "search"
+                    or (1, "31") not in inner["request_reads"]):
+                raise FixtureError("search cleanup was not driven by the ordinary caller request")
+        elif row == "inner-stop":
+            if inner["setup_launches"] or inner["delivered"] != ["sampler"]:
+                raise FixtureError("no-launch stop ran outside supervisor setup")
+        else:
+            expected = 67 if row == "inner-failure" else 0
+            children = inner["sites"].get("restore", {}).get("children", [])
+            if inner["delivered"] != ["restore"] or children != [("bench", expected, True)]:
+                raise FixtureError("stop did not follow a reaped launcher's recorded status")
+    elif row in {"wrapper-result", "wrapper-failure"}:
+        status = int(w.case.input.replace("forwarded", ""))
+        if w.delivery_phases.get("restore", {}).get("children") != [("supervisor", status, True)]:
+            raise FixtureError("stop preceded the wrapper observation of supervisor exit")
+
+
 def check_case(case, method):
     with TemporaryDirectory(prefix="fisher-guard-fixture-") as directory, ExitStack() as stack:
         world = World(Guards(SCRIPTS), case, method, Path(directory))
-        world.entry(OPERATIONS[method], stack)
+        with guard_budget(world):
+            world.entry(OPERATIONS[method], stack)
         verify_injection_phase(world)
         verify_added_injection(world)
         verify_overlap_schedule(world)
+        verify_review_injection(world)
         observed, _message = observe(world)
         differences = compare(case, observed, path_encountered=41 in world.paths_seen)
-        if differences and world.forced_unwind:
-            differences["simulated wait"] = ["no block", world.forced_unwind]
+        if world.forced_unwind:
+            differences["simulated wait"] = ["completed within the fixture schedule", world.forced_unwind]
         return differences
 
 

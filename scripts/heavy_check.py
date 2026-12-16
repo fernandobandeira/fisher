@@ -7,6 +7,7 @@ import ctypes
 import io
 from dataclasses import dataclass
 import fcntl
+import json
 import os
 import selectors
 from pathlib import Path
@@ -15,7 +16,7 @@ import subprocess
 import sys
 from time import monotonic, sleep
 
-from process_memory import DarwinExecutableLookupError, WorkloadProcesses
+from process_memory import WorkloadProcesses
 
 
 # Use a fixed system temp location so different TMPDIR settings still share the lock.
@@ -163,10 +164,10 @@ def heavy_check_lock():
         os.close(fd)
 
 
-def drain(child, sampler, targets, *, lookup_error=None):
+def drain(child, sampler, targets):
     """Stop the owned group and identified members, retaining cleanup diagnostics."""
-    errors = [lookup_error]
-    unknown_group_stopped = False
+    errors = []
+    speculative_group_stopped = False
     incomplete_scans = 0
     while True:
         root_pid = child.pid if child.poll() is None else None
@@ -190,7 +191,15 @@ def drain(child, sampler, targets, *, lookup_error=None):
             break
 
         denied = False
-        if group_alive or (group_alive is None and not unknown_group_stopped):
+        # A Darwin state lookup can skip even the launcher. The unreaped
+        # Popen child still identifies the group we started for it.
+        known_darwin_group = (
+            not speculative_group_stopped and sys.platform == "darwin" and group_alive is False
+            and root_pid is not None and child.poll() is None
+        )
+        if group_alive or known_darwin_group or (group_alive is None and not speculative_group_stopped):
+            if not group_alive:
+                speculative_group_stopped = True
             try:
                 os.killpg(child.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -205,8 +214,6 @@ def drain(child, sampler, targets, *, lookup_error=None):
                     if not empty or child.poll() is None:
                         errors.append(signal_denial("group", child.pid, error))
                         denied = True
-            if group_alive is None:
-                unknown_group_stopped = True
         for pid, _ in members:
             try:
                 os.kill(pid, signal.SIGKILL)
@@ -249,50 +256,86 @@ def reap_adopted_children(child):
         pass
 
 
-def supervise_linux_workload(fd, drained_fd, targets, command):
-    with stop_signals(report=False) as stop:
-        sampler = WorkloadProcesses(adopter_pid=adopt_workload_children())
-        if stop.signum is not None:
-            return None
-        child = subprocess.Popen(command, start_new_session=True, pass_fds=(fd,))
-        try:
-            while stop.signum is None and child.poll() is None:
+def cleanup_requested(fd):
+    try:
+        # An owner that closes the pipe without requesting cleanup leaves
+        # the supervisor running with its inherited lock.
+        return os.read(fd, 1) == b"1"
+    except BlockingIOError:
+        return False
+
+
+def supervise_linux_workload(fd, drained_fd, request_fd, targets, command):
+    child = None
+    observed_status = None
+    confirmed = False
+    stop = None
+    try:
+        with stop_signals(report=False) as stop:
+            sampler = WorkloadProcesses(adopter_pid=adopt_workload_children())
+            os.set_blocking(request_fd, False)
+            requested = cleanup_requested(request_fd)
+            if requested or stop.signum is not None:
+                confirmed = True
+                return
+            child = subprocess.Popen(command, start_new_session=True, pass_fds=(fd,))
+            try:
+                while stop.signum is None and child.poll() is None and not cleanup_requested(request_fd):
+                    reap_adopted_children(child)
+                    sleep(0.025)
+            finally:
+                # Record Cargo's result before any guard-initiated termination.
+                observed_status = child.poll()
+                drain(child, sampler, lambda: targets)
                 reap_adopted_children(child)
-                sleep(0.025)
-        finally:
-            drain(child, sampler, lambda: targets)
-            reap_adopted_children(child)
-        try:
-            os.write(drained_fd, b"1")
-        except BrokenPipeError:
-            # The coverage owner died. Finish cleanup and close our inherited lock.
-            pass
-        status = child.returncode
-        if status < 0:
-            if -status != signal.SIGKILL:
-                signal.signal(-status, signal.SIG_DFL)
-            os.kill(os.getpid(), -status)
-        return status
+                confirmed = True
+    finally:
+        if stop is not None:
+            completion = [
+                child is not None, confirmed, observed_status if confirmed else None, stop.signum,
+                child is not None and child.returncode is not None and child.returncode < 0,
+            ]
+            try:
+                os.write(drained_fd, json.dumps(completion).encode("ascii") + b"\n")
+            except BrokenPipeError:
+                # The coverage owner died. Our inherited lock closes at exit.
+                pass
+    # Preserve the process-wait result for callers of the raw handle. The
+    # owner uses the private record, never this result, to diagnose Cargo.
+    if observed_status is not None and observed_status < 0:
+        number = -observed_status
+        if number != signal.SIGKILL:
+            signal.signal(number, signal.SIG_DFL)
+        os.kill(os.getpid(), number)
+    return observed_status
 
 
 class ActiveWorkload:
     def __init__(self, child, stop, confirmation):
         self.child = child
         self.stop = stop
-        self.confirmed = confirmation is None
+        self.direct = self.confirmed = confirmation is None
+        self.requested_result = False
         self.status = None
         self.output = self.error_output = None
 
     def __getattr__(self, name):
         return getattr(self.child, name)
 
+    @property
+    def returncode(self):
+        return self.child.returncode if self.direct else self.status
+
     def wait(self, timeout=None):
         deadline = monotonic() + timeout if timeout is not None else None
         while True:
             remaining = WAIT_SECONDS if deadline is None else max(0, min(WAIT_SECONDS, deadline - monotonic()))
             try:
-                self.status = self.child.wait(timeout=remaining)
-                return self.status
+                status = self.child.wait(timeout=remaining)
+                self.requested_result = True
+                if self.direct:
+                    self.status = status
+                return status
             except subprocess.TimeoutExpired:
                 self.stop.check()
                 if deadline is not None and monotonic() >= deadline:
@@ -302,13 +345,15 @@ class ActiveWorkload:
         while True:
             try:
                 self.output, self.error_output = self.child.communicate(timeout=WAIT_SECONDS)
-                self.status = self.child.returncode
+                self.requested_result = True
+                if self.direct:
+                    self.status = self.child.returncode
                 return self.output, self.error_output
             except subprocess.TimeoutExpired:
                 self.stop.check()
 
     def failure(self):
-        if self.confirmed and self.status:
+        if self.confirmed and self.status and (self.direct or self.requested_result or self.stop.signum is not None):
             return subprocess.CalledProcessError(self.status, self.args, self.output, self.error_output)
         return None
 
@@ -348,12 +393,38 @@ def close_process(process):
     process.poll()
 
 
-def confirm_workload(process, confirmation):
+def read_completion(confirmation):
+    # The supervisor has been reaped. Even with an unexpectedly open writer,
+    # a partial record must fail confirmation and leave the inherited lock.
+    os.set_blocking(confirmation.fileno(), False)
+    try:
+        data = confirmation.read(256)
+        if not data or not data.endswith(b"\n"):
+            return None
+        started, confirmed, status, signum, preserve_lock = json.loads(data)
+    except (BlockingIOError, TypeError, ValueError):
+        return None
+    if (type(started) is not bool or type(confirmed) is not bool or type(preserve_lock) is not bool
+            or status is not None and (type(status) is not int or not started or not confirmed)
+            or signum is not None and (type(signum) is not int or signum not in STOP_SIGNALS)):
+        return None
+    return confirmed, status, signum, preserve_lock
+
+
+def confirm_workload(process, confirmation, request, stop):
     if process.poll() is None:
-        process.terminate()
+        try:
+            os.write(request.fileno(), b"1")
+        except BrokenPipeError:
+            pass
     process.wait()
-    if confirmation.read(1):
-        return
+    completion = read_completion(confirmation)
+    if completion is not None:
+        confirmed, status, signum, preserve_lock = completion
+        if signum is not None:
+            stop.record(signum)
+        if confirmed:
+            return status, preserve_lock
     command = process.args
     if "--package" in command:
         package = command[command.index("--package") + 1]
@@ -377,12 +448,17 @@ def workload(command, *, targets=(), **kwargs):
             read_fd, write_fd = os.pipe()
             confirmation = stack.enter_context(os.fdopen(read_fd, "rb"))
             with os.fdopen(write_fd, "wb"):
-                wrapper = [
-                    sys.executable, "-B", __file__, str(lock.fd), str(write_fd), str(len(targets)),
-                    *(str(target) for target in targets), *command,
-                ]
-                stop.check()
-                process = subprocess.Popen(wrapper, start_new_session=True, pass_fds=(lock.fd, write_fd), **kwargs)
+                request_fd, send_fd = os.pipe()
+                request = stack.enter_context(os.fdopen(send_fd, "wb"))
+                with os.fdopen(request_fd, "rb"):
+                    wrapper = [
+                        sys.executable, "-B", __file__, str(lock.fd), str(write_fd), str(request_fd),
+                        str(len(targets)), *(str(target) for target in targets), *command,
+                    ]
+                    stop.check()
+                    process = subprocess.Popen(
+                        wrapper, start_new_session=True, pass_fds=(lock.fd, write_fd, request_fd), **kwargs,
+                    )
             process.args = command
         else:
             sampler = WorkloadProcesses()
@@ -393,12 +469,13 @@ def workload(command, *, targets=(), **kwargs):
         lock.undrained_workloads += 1
 
         def cleanup():
+            preserve_lock = False
             if confirmation is None:
                 drain(process, sampler, lambda: targets)
             else:
-                confirm_workload(process, confirmation)
+                active.status, preserve_lock = confirm_workload(process, confirmation, request, stop)
                 active.confirmed = True
-            if process.returncode < 0:
+            if preserve_lock or (process.returncode is not None and process.returncode < 0):
                 # A separate compiler can still hold its inherited descriptor.
                 lock.preserve_inherited_lock = True
             lock.undrained_workloads -= 1
@@ -419,7 +496,7 @@ def run(command, *, check=False, capture_output=False, **kwargs):
         kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     with workload(command, **kwargs) as child:
         stdout, stderr = child.communicate()
-        result = subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
+    result = subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
     if check:
         result.check_returncode()
     return result
@@ -430,7 +507,7 @@ def check_output(command, **kwargs):
 
 
 if __name__ == "__main__":
-    fd, drained_fd, target_count, *arguments = sys.argv[1:]
+    fd, drained_fd, request_fd, target_count, *arguments = sys.argv[1:]
     target_count = int(target_count)
     targets = tuple(Path(path) for path in arguments[:target_count])
-    sys.exit(supervise_linux_workload(int(fd), int(drained_fd), targets, arguments[target_count:]))
+    sys.exit(supervise_linux_workload(int(fd), int(drained_fd), int(request_fd), targets, arguments[target_count:]))

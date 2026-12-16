@@ -183,6 +183,7 @@ def watch(command, output, limits, owner, lock_fd, *, adopter=None):
             stop.check()
             if os.getppid() != owner:
                 raise InterruptedError("Mutation watchdog lost its wrapper.")
+            stop.check()
 
         temporary = TemporaryDirectory(prefix="fisher-mutation-")
         with preserve_cleanup(temporary.cleanup):
@@ -227,7 +228,14 @@ def watch(command, output, limits, owner, lock_fd, *, adopter=None):
 
 def supervise(command, cwd, output, process_limit, total_limit, lock_fd):
     # The supervisor keeps the inherited lock even if the wrapper dies.
-    with stop_signals() as stop:
+    status = None
+
+    def failure():
+        if status is not None and status > 3:
+            return subprocess.CalledProcessError(status, command)
+        return None
+
+    with stop_signals(failure=failure) as stop:
         arguments = [
             sys.executable, "-B", __file__, str(os.getpid()), str(lock_fd), str(output),
             str(process_limit), str(total_limit), *command,

@@ -18,6 +18,10 @@ class DarwinExecutableLookupError(OSError):
     """An unexpected failure reading a Darwin process's executable path."""
 
 
+class DarwinStateLookupError(OSError):
+    """An unexpected failure reading a Darwin process's state."""
+
+
 class RusageInfoV0(ctypes.Structure):
     # Darwin's struct rusage_info_v0, from <sys/resource.h>.
     _fields_ = [("uuid", ctypes.c_uint8 * 16)] + [
@@ -63,11 +67,10 @@ class DarwinProcesses:
         size = self.libproc.proc_pidinfo(pid, 13, 0, info, ctypes.sizeof(info))
         if size >= 4 * ctypes.sizeof(ctypes.c_uint32):
             return info[1] if info[3] != 5 else None  # SZOMB
-        if ctypes.get_errno() in (errno.ESRCH, errno.ENOENT):
+        error = ctypes.get_errno()
+        if error in (errno.ESRCH, errno.ENOENT, errno.EPERM):
             return None
-        if ctypes.get_errno() == errno.EPERM:
-            return None
-        raise OSError(ctypes.get_errno(), f"libproc could not read process state for PID {pid}")
+        raise DarwinStateLookupError(error, f"libproc could not read process state for PID {pid}")
 
     def memory_kib(self, pid):
         usage = RusageInfoV0()

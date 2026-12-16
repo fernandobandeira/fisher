@@ -8,6 +8,7 @@ import errno
 import fcntl
 import importlib.machinery
 import importlib.util
+import json
 from io import StringIO, TextIOBase
 import os
 from pathlib import Path
@@ -43,15 +44,45 @@ class SimulationLimit(Exception):
 
 class VirtualClock:
     # A fixture horizon, never a guard deadline or a passing threshold.
-    HORIZON = 60.0
+    HORIZON = 10.0
 
-    def __init__(self):
+    def __init__(self, world):
+        self.world = world
         self.now = 0.0
 
     def sleep(self, seconds):
         self.now += max(0.001, seconds)
         if self.now >= self.HORIZON:
-            raise SimulationLimit("fixture exhausted its virtual clock")
+            self.world.forced_unwind = self.world.forced_unwind or "virtual clock exhausted"
+            raise SimulationLimit(self.world.forced_unwind)
+
+
+@contextmanager
+def guard_budget(world):
+    """Bound Python guard execution without an elapsed-time requirement."""
+    targets = {str(Path(mod.__file__).resolve()) for mod in (world.g.h, world.g.c, world.g.w, world.g.m, world.g.pm)}
+    remaining = 200_000
+    previous = sys.gettrace()
+
+    def count(frame, event, _arg):
+        nonlocal remaining
+        if event == "line":
+            remaining -= 1
+            if remaining == 0:
+                world.forced_unwind = world.forced_unwind or "guard Python execution budget exhausted"
+                raise SimulationLimit(world.forced_unwind)
+        return count
+
+    def enter(frame, event, _arg):
+        if event == "call" and frame.f_code.co_filename in targets:
+            return count
+        return None
+
+    try:
+        sys.settrace(enter)
+        yield
+    finally:
+        sys.settrace(previous)
 
 
 def load_guard(name, path):
@@ -97,10 +128,15 @@ class SignalTable:
         history = self.history[number]
         restoring = bool(history) and callback == history[-1]
         if restoring:
+            if world.case.stop == "outer-restore" and old != self.default[number] and callback == self.default[number]:
+                world.deliver("outer-restore", phase={"next": number.name, "depth": self.depths()})
             if world.children and world.restore_matches():
                 depths = self.depths()
                 if world.case.stop == "restore":
-                    world.deliver("restore", phase={"next": number.name, "depth": depths})
+                    world.deliver("restore", phase={
+                        "next": number.name, "depth": depths,
+                        "children": [(child.label, child.returncode, child.reaped) for child in world.children],
+                    })
             history.pop()
         else:
             history.append(old)
@@ -150,6 +186,8 @@ class Child:
         self.pending_exit = None
         self.ack = None
         self.ack_fd = None
+        self.request_fd = None
+        self.requested_cleanup = False
         self.cleanup_started = False
         self.unbounded_cleanup_waits = []
         self.reaped = False
@@ -158,13 +196,13 @@ class Child:
         self.forwarded = []
         self.text = bool(kwargs.get("text") or kwargs.get("encoding") or kwargs.get("universal_newlines"))
         self.capture_wait_pending = False
-        self.stdin = None
+        self.stdin = StringIO() if kwargs.get("stdin") == subprocess.PIPE else None
         self.stdout = StringIO(OUTPUT[0]) if kwargs.get("stdout") == subprocess.PIPE else None
         self.stderr = StringIO(OUTPUT[1]) if kwargs.get("stderr") == subprocess.PIPE else None
 
     @property
     def streams_closed(self):
-        return all(stream is None or stream.closed for stream in (self.stdout, self.stderr))
+        return all(stream is None or stream.closed for stream in (self.stdin, self.stdout, self.stderr))
 
     @property
     def returncode(self):
@@ -199,12 +237,17 @@ class Child:
         try:
             if self.ack:
                 try:
-                    os.write(fd, b"1")
+                    status = None if self.requested_cleanup else self.status
+                    message = [True, True, status, None, self.returncode < 0]
+                    os.write(fd, json.dumps(message).encode("ascii") + b"\n")
                 except BrokenPipeError:
                     pass
             self.world.confirmation_events.append((self.label, "closed", self.ack, self.returncode))
         finally:
             os.close(fd)
+            if self.request_fd is not None:
+                os.close(self.request_fd)
+                self.request_fd = None
 
     def __enter__(self):
         self.world.active_children.append(self)
@@ -212,7 +255,7 @@ class Child:
 
     def __exit__(self, *_exc):
         try:
-            for stream in (self.stdout, self.stderr):
+            for stream in (self.stdin, self.stdout, self.stderr):
                 if stream is not None:
                     stream.close()
             self.wait()
@@ -222,6 +265,8 @@ class Child:
 
     def poll(self):
         self.world.tick("poll:" + self.label)
+        if self.label in self.world.pending_review_inner and self.world.case.name != "caller-drain":
+            self.world.run_review_supervisor(self)
         self.world.polling = self.label
         if self.world.case.name == "forward" and self.label == "supervisor" and not self.exited:
             self.world.deliver("active", self.label, phase={"boundary": "poll", "supervisor_live": True})
@@ -239,6 +284,10 @@ class Child:
     def wait(self, timeout=None):
         w = self.world
         w.tick("wait:" + self.label)
+        if self.label in w.pending_review_inner:
+            if w.case.name == "caller-drain":
+                w.block("owner waited on live search without requesting cleanup")
+            w.run_review_supervisor(self)
         point = w.case.stop
         if self.capture_wait_pending:
             self.capture_wait_pending = False
@@ -502,6 +551,8 @@ class DarwinTable:
                         and item["signal"] in TERMINATING for item in w.actions) == 1):
             return
         if child.pid == pid:
+            if self.world.case.name == "denied-live":
+                return  # A successful member action still cannot make exit available.
             child.returncode = child.status
         w.dead.add(pid)
 
@@ -569,6 +620,17 @@ class HeldStderr(TextIOBase):
             super().close()
 
 
+class OutputSink(StringIO):
+    def __init__(self, world):
+        super().__init__()
+        self.world = world
+
+    def write(self, text):
+        if "fixture coverage verdict" in text:
+            self.world.trace.append("ordinary-verdict:" + ",".join(self.world.delivered))
+        return super().write(text)
+
+
 class ReplaySink(StringIO):
     def __init__(self, world):
         super().__init__()
@@ -576,8 +638,10 @@ class ReplaySink(StringIO):
 
     def write(self, text):
         count = super().write(text)
+        if "Returning coverage failure for" in text:
+            self.world.trace.append("ordinary-return:" + ",".join(self.world.delivered))
         if LOG_LINES[0] in text and self.world.case.stop in {"replay", "active-and-replay"}:
-            self.world.deliver("replay")
+            self.world.deliver("replay", phase={"boundary": "first replay line", "line": LOG_LINES[0]})
         return count
 
 
@@ -604,11 +668,17 @@ class World:
         self.confirmation_events = []
         self.confirmation_pipes = {}
         self.pipe_reads = {}
+        self.pipe_writers = {}
+        self.requests = {}
         self.forward_events = []
         self.group_query = None
         self.list_fault_events = []
         self.launches = []
-        self.clock = VirtualClock()
+        self.clock = VirtualClock(self)
+        self.guard_exit = {}
+        self.supervisor_result = []
+        self.review_faults = []
+        self.pending_review_inner = set()
         self.drain_context = None
         self.accepted_at = None
         self.lock_fd = None
@@ -623,12 +693,13 @@ class World:
         self.preparing_crate = None
         self.bench_handlers_restored = None
         self.stderr = ReplaySink(self)
-        self.stdout = StringIO()
+        self.stdout = OutputSink(self)
         self.signals = SignalTable(self)
         self.darwin = DarwinTable(self)
         self.linux = (
             kind in {"inner", "loss"} or case.scope.startswith("linux-")
             or "search-no-confirm-9" in case.events or case.stop == "linux-pipe"
+            or case.name == "caller-drain"
         )
 
     def current_child(self):
@@ -786,10 +857,10 @@ class World:
             or (self.case.name == "lost-peer" and child.label == "search")
         )
         return ((self.case.name == "forward" and child.label == "supervisor") or held_survivor
-                or self.case.name == "launcher" or
+                or self.case.name in {"launcher", "launcher-permission"} or
                 self.case.input == "held-child" or (
             (child.cleanup_started or self.accepted_at is not None)
-            and self.case.name in {"live", "unclear-list", "unclear-state", "denied-group"}
+            and self.case.name in {"live", "unclear-list", "unclear-state", "denied-group", "denied-live"}
             and self.case.input != "group-EPERM-then-empty"
         ))
 
@@ -798,6 +869,10 @@ class World:
         if pid == first and "launcher-state-EIO" in self.case.events:
             if self.case.name != "unclear-state" or pid in self.darwin.group_denied:
                 return errno.EIO
+        if pid == first and self.case.name == "launcher-permission":
+            return errno.EPERM
+        if pid == first + 2 and "worker-state-EACCES" in self.case.events:
+            return errno.EACCES
         if pid == first + 2 and "worker-state-EIO" in self.case.events:
             return errno.EIO
         if pid != 41 or (self.case.name == "distinct" and self.paths_seen != {41, 42}):
@@ -809,6 +884,15 @@ class World:
 
     def path_fault(self, pid):
         base = self.children[0].pid if self.children else 0
+        if pid == 41 and self.case.name in {"late-lookup", "replay-lookup", "repeat-lookup"}:
+            child = self.current_child()
+            if child is None or self.drain_context is None or child.label not in {"xtask", "search"}:
+                return None
+            if any(event[0] == child.label and event[1] == "path41" for event in self.review_faults):
+                return None
+            fault = errno.EIO if child.label == "xtask" or self.case.name == "repeat-lookup" else errno.EBUSY
+            self.review_faults.append((child.label, "path41", errno.errorcode[fault]))
+            return fault
         if pid == base + 2 and "detached-path-EIO" in self.case.events:
             return errno.EIO
         faults = [part for part in self.case.events if part.startswith(f"path{pid}-")]
@@ -822,7 +906,7 @@ class World:
     def mock_workload(self, adopter_pid=None):
         self.tick("sampler")
         if self.kind == "inner":
-            self.deliver("sampler")
+            self.deliver("sampler", phase={"boundary": "supervisor sampler setup", "children": len(self.children)})
             return SimpleNamespace(members=lambda *_a, **_k: (), group_alive=lambda _p: False)
         if self.case.name == "prepare-peer":
             self.peer_setup_stop("mac-sampler")
@@ -871,6 +955,7 @@ class World:
             self.deliver("linux-pipe")
         read_fd, write_fd = os.pipe()
         self.pipe_reads[write_fd] = read_fd
+        self.pipe_writers[read_fd] = write_fd
         return read_fd, write_fd
 
     @contextmanager
@@ -912,10 +997,28 @@ class World:
                     data = None
                 if data is None:
                     world.block("confirmation read requires live supervisor exit")
-                world.confirmation_events.append((child.label, "read", data == b"1", child.returncode))
+                completion = json.loads(data) if data else None
+                ack = bool(completion and completion[1])
+                status = completion[2] if ack else None
+                world.confirmation_events.append((child.label, "read", ack, status))
                 return data
 
         return Confirmation()
+
+    def fd_write(self, fd, data):
+        child = self.requests.get(fd)
+        if child is None:
+            return os.write(fd, data)
+        if data != b"1":
+            raise FixtureError("invalid private cleanup request")
+        self.tick("owner-request:" + child.label)
+        written = os.write(fd, data)
+        child.requested_cleanup = True
+        if child.label in self.pending_review_inner:
+            self.run_review_supervisor(child, owner_request=True)
+        else:
+            child.offer_exit(-int(TERM))
+        return written
 
     def cleanup_point(self, label=None):
         label = label if label is not None else self.polling
@@ -923,7 +1026,7 @@ class World:
             if label == self.case.scope or self.kind == "capture":
                 self.deliver("drain")
         if self.case.stop == "unwind" and label == "search":
-            self.deliver("unwind")
+            self.deliver("unwind", phase={"boundary": "search cleanup", "label": label})
 
     def deliver_watchdog_drain(self):
         if self.drain_context is not None and self.drain_context[1]:
@@ -943,7 +1046,8 @@ class World:
                              check_call=unexpected, call=unexpected)
         process_os = Facade(os, pipe=self.mock_pipe, fdopen=self.open_confirmation,
                             kill=self.darwin.kill, killpg=self.darwin.killpg, getpgid=self.darwin.getpgid,
-                            read=self.fd_read, set_blocking=self.set_blocking, waitid=unexpected, waitpid=self.fake_waitpid)
+                            read=self.fd_read, write=self.fd_write, set_blocking=self.set_blocking,
+                            waitid=unexpected, waitpid=self.fake_waitpid)
         for mod in (g.h, g.w, g.c, g.m, g.pm):
             for attr, value in (("signal", self.signals), ("os", process_os), ("sys", system),
                                 ("subprocess", process_api)):
@@ -990,6 +1094,7 @@ class World:
         stack.enter_context(patch.object(g.h, "sleep", self.drain_cycle))
         stack.enter_context(patch.object(g.w, "sleep", self.watchdog_cycle))
         stack.enter_context(patch.object(g.w, "monotonic", lambda: self.clock.now))
+        stack.enter_context(patch.object(g.h, "monotonic", lambda: self.clock.now))
 
         def track_drain(actual_drain, *, watchdog=False):
             def drain(child, sampler, targets, **options):
@@ -1060,6 +1165,99 @@ class World:
         self.trace.extend("supervisor/" + entry for entry in inner.trace)
         return proxy.returncode
 
+    def run_review_supervisor(self, proxy, owner_request=False):
+        """Run the fetched Linux helper behind the caller's simulated Popen."""
+        self.pending_review_inner.remove(proxy.label)
+        fd, proxy.ack_fd = proxy.ack_fd, None
+        request_fd, proxy.request_fd = proxy.request_fd, None
+        if self.case.name == "inner-death":
+            # Death before Python installs handlers. An outside lock duplicate
+            # is already present. Closing the writer provides EOF and no record.
+            self.supervisor_result.append({"label": proxy.label, "death_before_handlers": -9})
+            os.close(fd)
+            os.close(request_fd)
+            proxy.offer_exit(-9)
+            return
+        inner_root = self.root / ("linux-inner-" + proxy.label)
+        inner_root.mkdir()
+        inner_case = replace(self.case, scope="linux-supervisor",
+                             stop="-" if owner_request else self.case.stop)
+        inner = World(self.g, inner_case, "inner", inner_root)
+        inner.lock_fd = self.lock_fd
+        inner.forward_from = (self, proxy)
+        original_sampler = inner.mock_workload
+        original_launch = inner.launch
+
+        def sampler(adopter_pid=None):
+            result = original_sampler(adopter_pid)
+            if owner_request:
+                def group_alive(pid):
+                    return any(child.pid == pid and not child.exited for child in inner.children)
+
+                result.group_alive = group_alive
+            return result
+
+        inner.mock_workload = sampler
+
+        def launch(argv, **kwargs):
+            if kwargs.get("pass_fds") != (self.lock_fd,):
+                raise FixtureError("Linux launcher inherited a supervisor pipe")
+            return original_launch(argv, **kwargs)
+
+        inner.launch = launch
+        written = []
+        request_reads = []
+
+        def request_read(descriptor, size):
+            if descriptor == request_fd and owner_request and not inner.children:
+                # The nested call models an already running helper. Delay
+                # request readiness until after its actual launch boundary.
+                request_reads.append("before launch: no request ready")
+                raise BlockingIOError(errno.EAGAIN, os.strerror(errno.EAGAIN))
+            data = inner.fd_read(descriptor, size)
+            if descriptor == request_fd:
+                request_reads.append((len(inner.children), data.hex()))
+            return data
+
+        def record_write(descriptor, data):
+            if descriptor != fd:
+                raise FixtureError("Linux supervisor wrote to the wrong descriptor")
+            written.append({"bytes": data.hex(), "accepted": list(inner.delivered),
+                            "handler_depths": inner.signals.depths()})
+            return os.write(descriptor, data)
+
+        try:
+            with ExitStack() as stack:
+                token = self.g.h.CURRENT_STOP.set(None)
+                stack.callback(self.g.h.CURRENT_STOP.reset, token)
+                inner.instrument(stack)
+                stack.enter_context(patch.object(self.g.h.os, "write", record_write))
+                stack.enter_context(patch.object(self.g.h.os, "read", request_read))
+                raw = self.g.h.supervise_linux_workload(self.lock_fd, fd, request_fd,
+                                                       (self.targets[proxy.label],), proxy.args)
+        finally:
+            os.close(fd)
+            os.close(request_fd)
+        proxy.offer_exit(raw if raw is not None else 0)
+        # The caller consumes its own pipe after reaping this helper.
+        self.supervisor_result.append({
+            "label": proxy.label, "raw": raw, "writes": written, "owner_request": owner_request,
+            "request_reads": request_reads,
+            "delivered": inner.delivered, "sites": inner.delivery_phases,
+            "setup_launches": inner.launches, "restored": inner.signals.handlers == inner.signals.default,
+            "child_statuses": [(x.label, x.returncode, x.reaped) for x in inner.children],
+        })
+        self.delivered.extend(inner.delivered)
+        self.delivery_phases.update(inner.delivery_phases)
+        self.nested_children.extend(inner.children)
+        self.launches.extend(inner.launches)
+        self.actions.extend(inner.actions)
+        self.trace.extend("supervisor/" + entry for entry in inner.trace)
+        self.dead.update(inner.dead)
+        self.stderr.write(inner.stderr.getvalue())
+        if inner.forced_unwind:
+            self.forced_unwind = inner.forced_unwind
+
     def link_holder(self, descriptors):
         if self.lock_fd is None or self.lock_fd not in descriptors:
             raise FixtureError("workload did not receive the private lock descriptor")
@@ -1072,8 +1270,8 @@ class World:
         fds = kwargs.get("pass_fds", ())
         linux_wrapper = len(command) > 3 and Path(command[2]).name == "heavy_check.py"
         if linux_wrapper:
-            count = int(command[5])
-            command = command[6 + count:]
+            count = int(command[6])
+            command = command[7 + count:]
         is_supervisor = len(command) > 3 and Path(command[2]).name == "mutation_watchdog.py"
         if is_supervisor:
             label = "supervisor"
@@ -1087,7 +1285,12 @@ class World:
             label = "fixture"
         self.tick("launch:" + label)
         self.link_holder(fds)
-        if linux_wrapper:
+        real_inner = linux_wrapper and (
+            self.case.name in {"inner-stop", "inner-restore", "inner-failure", "inner-death"}
+            or (self.case.name == "caller-drain" and label == "search"))
+        if real_inner:
+            ack, status = None, 0
+        elif linux_wrapper:
             ack, status = self.case.linux_completion(label)
         else:
             ack, status = None, self.status_for(label)
@@ -1096,7 +1299,7 @@ class World:
                 "linux-inner-launcher" if self.kind == "inner" else
                 "watchdog-launcher" if self.kind == "watch" else "direct-workload")
         self.launches.append((role, label, kwargs.get("start_new_session") is True))
-        initial = self.initial_exit(label)
+        initial = self.initial_exit(label) and not real_inner
         offset = 110 if self.forward_from else 100
         child = Child(self, label, command, offset + len(self.children) * 10, status, initial, kwargs)
         self.children.append(child)
@@ -1109,12 +1312,19 @@ class World:
             copy.mkdir()
             self.targets[label] = copy / "target"
         if linux_wrapper:
-            child.ack, child.ack_fd = ack, os.dup(fds[-1])
-            self.confirmation_pipes[self.pipe_reads.pop(fds[-1])] = child
+            confirmation_fd, request_fd = fds[1:]
+            child.ack, child.ack_fd = ack, os.dup(confirmation_fd)
+            child.request_fd = os.dup(request_fd)
+            self.confirmation_pipes[self.pipe_reads.pop(confirmation_fd)] = child
+            self.requests[self.pipe_writers[request_fd]] = child
             self.confirmation_events.append((label, "planned", ack, status))
-            if child.returncode is not None:
+            if real_inner:
+                self.pending_review_inner.add(label)
+            elif child.returncode is not None:
                 child.finish_confirmation()
-        if label in {"search", "bench", "xtask"}:
+        if self.case.name == "launcher-permission" or (self.kind == "inner" and self.case.name == "caller-drain"):
+            self.dead.update((child.pid + 1, child.pid + 2))
+        if label in {"search", "bench", "xtask"} and self.kind != "inner":
             self.coverage_streams(child, kwargs)
         return child
 
@@ -1122,7 +1332,11 @@ class World:
         events = self.case.events
         if "supervisor-9" in events and label == "supervisor":
             return -9
-        if "forwarded67" in events and label == "supervisor":
+        if label == "supervisor":
+            forwarded = next((event for event in events if event.startswith("forwarded")), None)
+            if forwarded:
+                return int(forwarded.removeprefix("forwarded"))
+        if self.kind == "inner" and self.case.name == "inner-failure":
             return 67
         if "peer67" in events and label == self.case.scope:
             return 67
@@ -1138,9 +1352,9 @@ class World:
         if (self.kind == "watch" or self.case.name == "forward"
                 or self.case.stop in {"wait-before-lock", "wait-with-lock", "reading", "wait-recorded"}):
             return False
-        if label == "search" and self.case.name in {"lost-peer", "peer", "peer-stop"} | PEER_SETUP:
+        if label == "search" and self.case.name in {"lost-peer", "peer", "peer-stop", "caller-drain"} | PEER_SETUP:
             return False
-        return not (self.case.name in {"gone", "live"} or self.case.input == "group-EPERM-live"
+        return not (self.case.name in {"gone", "live", "denied-live", "launcher-permission"} or self.case.input == "group-EPERM-live"
                     or self.case.name in {"unclear-list", "unclear-state", "denied-group", "denied-member"}
                     or (self.case.name == "path" and label == "supervisor")
                     or (self.case.stop in {"active", "active-and-replay"} and not self.linux
@@ -1189,10 +1403,22 @@ class World:
     def entry(self, operation, patched):
         self.instrument(patched)
         try:
-            with self.g.h.heavy_check_lock() as fd:
-                self.lock_fd = fd
+            if self.case.name == "outer-stop":
+                real_lock = self.g.h.heavy_check_lock
+
+                @contextmanager
+                def lock():
+                    with real_lock() as fd:
+                        self.lock_fd = fd
+                        yield fd
+
+                patched.enter_context(patch.object(self.g.c, "heavy_check_lock", lock))
                 self.code = operation(self, patched)
-        except BlockedOperation as error:
+            else:
+                with self.g.h.heavy_check_lock() as fd:
+                    self.lock_fd = fd
+                    self.code = operation(self, patched)
+        except (BlockedOperation, SimulationLimit) as error:
             self.blocked = str(error)
         except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
             origin = traceback.extract_tb(error.__traceback__)[-1]
@@ -1204,12 +1430,22 @@ class World:
                 raise
             self.error = error
         finally:
-            for child in self.children:
+            for child in self.children + self.nested_children:
+                self.guard_exit[child.pid] = {
+                    "label": child.label, "status": child.returncode, "available_exit": child.exited,
+                    "reaped": child.reaped, "blocking_waits": list(child.unbounded_cleanup_waits),
+                    "streams": {name: getattr(child, name) is None or getattr(child, name).closed
+                                for name in ("stdin", "stdout", "stderr")},
+                }
+            for child in self.children + self.nested_children:
                 if isinstance(child.stderr, HeldStderr) and not child.stderr.closed:
                     child.stderr.close()
                 if child.ack_fd is not None:
                     os.close(child.ack_fd)
                     child.ack_fd = None
+                if child.request_fd is not None:
+                    os.close(child.request_fd)
+                    child.request_fd = None
             if self.lock_fd is not None:
                 self.check_lock_after_exit()
 
@@ -1230,4 +1466,11 @@ def watchdog(w, stack):
                 raise OSError(errno.EIO, "fixture directory removal failed")
 
         stack.enter_context(patch.object(w.g.w, "TemporaryDirectory", RemoveError))
-    return w.g.w.watch(["fixture"], w.root, (1000, 10000), os.getppid(), w.lock_fd)
+    owner = os.getppid()
+    if w.case.name == "owner-check":
+        def getppid():
+            w.deliver("getppid", phase={"boundary": "getppid", "owner": owner})
+            return owner
+
+        stack.enter_context(patch.object(w.g.w.os, "getppid", getppid, create=True))
+    return w.g.w.watch(["fixture"], w.root, (1000, 10000), owner, w.lock_fd)

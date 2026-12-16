@@ -293,12 +293,13 @@ class ReportedFailure(Exception):
         super().__init__(status)
 
 
-def report_failure(error):
+def report_failure(error, *, displayed=()):
     failures = error.errors if isinstance(error, (GuardFailure, WorkloadInterrupted)) else (error,)
     reported = [item for item in failures if isinstance(item, ReportedFailure)]
-    displayed = {(type(item), str(item)) for notice in reported for item in notice.displayed}
+    seen = {(type(item), str(item)) for item in displayed}
+    seen.update((type(item), str(item)) for notice in reported for item in notice.displayed)
     pending = [item for item in failures
-               if not isinstance(item, ReportedFailure) and (type(item), str(item)) not in displayed]
+               if not isinstance(item, ReportedFailure) and (type(item), str(item)) not in seen]
     lines = [str(item) for item in pending]
     if isinstance(error, WorkloadInterrupted):
         active = CURRENT_STOP.get()
@@ -327,11 +328,14 @@ def replay_search(log, reason):
     return diagnostics
 
 
-def workspace_coverage(packages, root, artifacts):
+def workspace_coverage(packages, root, artifacts, *, announce=None):
     if "search" not in packages:
         return own_coverage(packages, root, artifacts, coverage_report)
     before = {directory: package for directory, package in packages.items() if directory < "search"}
     after = {directory: package for directory, package in packages.items() if directory > "search"}
+    if announce is None:
+        def announce(message):
+            print(message, file=sys.stderr)
     with (
         TemporaryFile() as output,
         TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as search_log,
@@ -398,14 +402,21 @@ def workspace_coverage(packages, root, artifacts):
                 copyfileobj(later_log, sys.stderr)
                 sys.stderr.flush()
             if later_error is not None:
+                pending = sys.exc_info()[1]
                 if stop.signum is not None:
-                    raise combine_errors(sys.exc_info()[1], later_error) from None
-                later_status = report_failure(later_error)
-            if earlier_failed:
-                print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
+                    raise combine_errors(later_error, pending) from None
+                if isinstance(pending, ReportedFailure):
+                    retained = pending.displayed
+                elif isinstance(pending, GuardFailure):
+                    retained = pending.errors
+                else:
+                    retained = (pending,) if pending is not None else ()
+                later_status = report_failure(later_error, displayed=retained)
+            if earlier_failed and stop.signum is None:
+                announce(f"Returning coverage failure for {other_crate}.")
 
         if later_error is not None:
-            print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
+            announce(f"Returning coverage failure for {other_crate}.")
             raise ReportedFailure(later_status, later_error)
         return totals | search_totals | later_totals, uncovered | search_uncovered | later_uncovered
 
@@ -736,7 +747,7 @@ def artifact_directory(requested):
         yield directory
 
 
-def main():
+def main(*, verdicts=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--artifacts", type=Path, help="Use a fresh directory at a fixed path")
@@ -766,28 +777,40 @@ def main():
             return 1
         floors = json.loads((ROOT / ".cargo/coverage-floors.json").read_text(), parse_float=Decimal)
         packages = workspace_packages()
+        def announce(message):
+            if verdicts is None:
+                print(message, file=sys.stderr)
+            else:
+                verdicts.append((message, sys.stderr))
+
         with artifact_directory(args.artifacts) as directories:
-            totals, uncovered = workspace_coverage(packages, ROOT, directories)
+            totals, uncovered = workspace_coverage(packages, ROOT, directories, announce=announce)
             summaries, problems = compare(totals, floors, packages, directories, uncovered)
     except ReportedFailure as error:
         return error.args[0]
     except COVERAGE_ERRORS as error:
         return report_failure(error)
 
-    for summary in summaries:
-        print(summary)
-    for problem in problems:
-        print(problem, file=sys.stderr)
+    for stream, lines in ((sys.stdout, summaries), (sys.stderr, problems)):
+        for line in lines:
+            if verdicts is None:
+                print(line, file=stream)
+            else:
+                verdicts.append((line, stream))
     return int(bool(problems))
 
 
 def entry_point():
     try:
         with heavy_check_lock():
+            verdicts = []
             with stop_signals(report=False) as stop:
-                status = main()
+                status = main(verdicts=verdicts)
             if not stop.reported:
                 stop.check()
+            if stop.signum is None:
+                for message, stream in verdicts:
+                    print(message, file=stream)
             return status
     except WorkloadInterrupted as error:
         return report_failure(error)

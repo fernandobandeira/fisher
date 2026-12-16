@@ -19,6 +19,7 @@ from process_memory import WorkloadProcesses
 
 MEMORY_POLL_SECONDS = 0.1
 KILL_LOG = "memory-kills.log"
+REPORT_STATUSES = frozenset({0, 2, 3})
 
 
 def cargo_runner_variable(key):
@@ -160,7 +161,7 @@ def watch(command, output, limits, owner, lock_fd, *, adopter=None):
     observed_status = None
 
     def failure():
-        if observed_status:
+        if observed_status is not None and observed_status not in REPORT_STATUSES:
             return subprocess.CalledProcessError(observed_status, command)
         return None
 

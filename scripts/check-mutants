@@ -23,7 +23,7 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 from heavy_check import STOP_SIGNALS, check_output, heavy_check_lock, run
 from mutation_order import binary_id
-from mutation_watchdog import KILL_LOG, require_direct_test_launch, supervise, test_artifact
+from mutation_watchdog import KILL_LOG, REPORT_STATUSES, require_direct_test_launch, supervise, test_artifact
 
 ROOT = Path(__file__).resolve().parent.parent
 BINDINGS_PATH = Path("scripts/mutation-bindings/Cargo.toml")
@@ -1942,7 +1942,7 @@ def run_mutants(args, lock_fd, *, root=None, patch_bytes=None):
         path.write_bytes(patch_bytes)
         command.extend(["--in-diff", str(path)])
     status = supervise(command, root or ROOT, output, PROCESS_LIMIT_KIB, total_limit_kib(), lock_fd)
-    if status not in {0, 2, 3}:
+    if status not in REPORT_STATUSES:
         raise ValueError(
             f"cargo-mutants exited {status}. Fix the error above and rerun scripts/check-mutants."
         )

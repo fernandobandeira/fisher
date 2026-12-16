@@ -236,7 +236,7 @@ def coverage_process(package, directory, root, output, stderr):
     )
 
 
-def replay_diagnostics(lines):
+def replay_diagnostics(lines, *, on_malformed=None):
     compiled = []
     malformed = None
     line_ended = True
@@ -246,6 +246,8 @@ def replay_diagnostics(lines):
         except ValueError as error:
             if malformed is None:
                 malformed = ValueError(f"Could not parse a compiler command: {error}")
+                if on_malformed is not None:
+                    on_malformed(malformed)
             continue
         if arguments is None:
             sys.stderr.write(line)
@@ -275,10 +277,14 @@ def coverage_result(process, output, diagnostics, root):
 
 
 def coverage_report(package, directory, root=ROOT):
+    observed = []
     with TemporaryFile() as output:
-        with coverage_process(package, directory, root, output, subprocess.PIPE) as process:
-            diagnostics = replay_diagnostics(process.stderr_lines())
-            process.wait()
+        try:
+            with coverage_process(package, directory, root, output, subprocess.PIPE) as process:
+                diagnostics = replay_diagnostics(process.stderr_lines(), on_malformed=observed.append)
+                process.wait()
+        except WorkloadInterrupted as error:
+            raise combine_errors(*observed, error) from None
         return coverage_result(process, output, diagnostics, root)
 
 
@@ -747,7 +753,7 @@ def artifact_directory(requested):
         yield directory
 
 
-def main(*, verdicts=None):
+def main(*, verdicts=None, floor_problems=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--artifacts", type=Path, help="Use a fresh directory at a fixed path")
@@ -786,6 +792,8 @@ def main(*, verdicts=None):
         with artifact_directory(args.artifacts) as directories:
             totals, uncovered = workspace_coverage(packages, ROOT, directories, announce=announce)
             summaries, problems = compare(totals, floors, packages, directories, uncovered)
+            if floor_problems is not None:
+                floor_problems.extend(problems)
     except ReportedFailure as error:
         return error.args[0]
     except COVERAGE_ERRORS as error:
@@ -804,8 +812,12 @@ def entry_point():
     try:
         with heavy_check_lock():
             verdicts = []
+            floor_problems = []
             with stop_signals(report=False) as stop:
-                status = main(verdicts=verdicts)
+                status = main(verdicts=verdicts, floor_problems=floor_problems)
+            if stop.signum is not None:
+                for problem in floor_problems:
+                    print(problem, file=sys.stderr)
             if not stop.reported:
                 stop.check()
             if stop.signum is None:

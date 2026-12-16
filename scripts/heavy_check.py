@@ -5,7 +5,7 @@ from contextvars import ContextVar
 import codecs
 import ctypes
 import io
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import fcntl
 import json
 import os
@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 from time import monotonic, sleep
+from typing import NamedTuple, Optional
 
 from process_memory import WorkloadProcesses
 
@@ -25,6 +26,7 @@ CURRENT_LOCK = ContextVar("heavy_check_lock", default=None)
 STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
 CURRENT_STOP = ContextVar("heavy_check_stop", default=None)
 WAIT_SECONDS = 0.1
+COMPLETION_BYTES = 4096
 
 
 class GuardFailure(OSError):
@@ -134,6 +136,12 @@ class Lock:
     fd: int
     undrained_workloads: int = 0
     preserve_inherited_lock: bool = False
+    completions: list = field(default_factory=list)
+
+    def check_launch(self, stop):
+        for completion in self.completions:
+            completion.record_stop(stop)
+        stop.check()
 
 
 @contextmanager
@@ -254,6 +262,9 @@ def reap_adopted_children(child):
             os.waitpid(exited.si_pid, os.WNOHANG)
     except ChildProcessError:
         pass
+    except OSError as error:
+        raise OSError(error.errno, "Could not reap adopted workload children: "
+                      + (error.strerror or str(error))) from error
 
 
 def cleanup_requested(fd):
@@ -270,6 +281,7 @@ def supervise_linux_workload(fd, drained_fd, request_fd, targets, command):
     observed_status = None
     confirmed = False
     stop = None
+    failure = None
     try:
         with stop_signals(report=False) as stop:
             sampler = WorkloadProcesses(adopter_pid=adopt_workload_children())
@@ -279,27 +291,38 @@ def supervise_linux_workload(fd, drained_fd, request_fd, targets, command):
                 confirmed = True
                 return
             child = subprocess.Popen(command, start_new_session=True, pass_fds=(fd,))
-            try:
+
+            def cleanup():
+                nonlocal confirmed, observed_status
+                # Record Cargo's result before any guard-initiated termination.
+                with preserve_cleanup(lambda: reap_adopted_children(child)):
+                    observed_status = child.poll()
+                    drain(child, sampler, lambda: targets)
+                confirmed = True
+
+            with preserve_cleanup(cleanup):
                 while stop.signum is None and child.poll() is None and not cleanup_requested(request_fd):
                     reap_adopted_children(child)
                     sleep(0.025)
-            finally:
-                # Record Cargo's result before any guard-initiated termination.
-                observed_status = child.poll()
-                drain(child, sampler, lambda: targets)
-                reap_adopted_children(child)
-                confirmed = True
+    except (OSError, ValueError) as error:
+        failure = str(error) or type(error).__name__
     finally:
         if stop is not None:
             completion = [
                 child is not None, confirmed, observed_status if confirmed else None, stop.signum,
                 child is not None and child.returncode is not None and child.returncode < 0,
+                failure[:512] if failure is not None else None,
             ]
             try:
-                os.write(drained_fd, json.dumps(completion).encode("ascii") + b"\n")
+                # The bounded record fits in a single Linux pipe write.
+                data = json.dumps(completion, ensure_ascii=False).encode("utf-8", "replace")
+                os.write(drained_fd, data + b"\n")
             except BrokenPipeError:
                 # The coverage owner died. Our inherited lock closes at exit.
-                pass
+                if failure is not None:
+                    print(failure, file=sys.stderr)
+    if failure is not None:
+        return 1
     # Preserve the process-wait result for callers of the raw handle. The
     # owner uses the private record, never this result, to diagnose Cargo.
     if observed_status is not None and observed_status < 0:
@@ -393,43 +416,88 @@ def close_process(process):
     process.poll()
 
 
-def read_completion(confirmation):
-    # The supervisor has been reaped. Even with an unexpectedly open writer,
-    # a partial record must fail confirmation and leave the inherited lock.
-    os.set_blocking(confirmation.fileno(), False)
-    try:
-        data = confirmation.read(256)
-        if not data or not data.endswith(b"\n"):
+class SupervisorResult(NamedTuple):
+    confirmed: bool
+    status: Optional[int]
+    signum: Optional[int]
+    preserve_lock: bool
+    failure: Optional[str]
+
+
+class SupervisorCompletion:
+    """Cache a private report shared by launch checkpoints and final cleanup."""
+
+    def __init__(self, pipe):
+        self.pipe = pipe
+        self.partial = bytearray()
+        self.result = None
+        self.invalid = False
+        self.read_error = None
+        os.set_blocking(pipe.fileno(), False)
+
+    def read(self):
+        if self.result is not None or self.invalid:
+            return self.result
+        try:
+            data = self.pipe.read(COMPLETION_BYTES + 1 - len(self.partial))
+        except BlockingIOError:
             return None
-        started, confirmed, status, signum, preserve_lock = json.loads(data)
-    except (BlockingIOError, TypeError, ValueError):
-        return None
-    if (type(started) is not bool or type(confirmed) is not bool or type(preserve_lock) is not bool
-            or status is not None and (type(status) is not int or not started or not confirmed)
-            or signum is not None and (type(signum) is not int or signum not in STOP_SIGNALS)):
-        return None
-    return confirmed, status, signum, preserve_lock
+        except OSError as error:
+            self.read_error = error
+            self.invalid = True
+            return None
+        if not data:
+            return None
+        self.partial.extend(data)
+        if len(self.partial) > COMPLETION_BYTES:
+            self.invalid = True
+        elif b"\n" in self.partial:
+            self.result = self.parse()
+            self.invalid = self.result is None
+        return self.result
+
+    def parse(self):
+        try:
+            if not self.partial.endswith(b"\n") or self.partial.count(b"\n") != 1:
+                return None
+            started, confirmed, status, signum, preserve_lock, failure = json.loads(self.partial)
+        except (TypeError, ValueError):
+            return None
+        if (type(started) is not bool or type(confirmed) is not bool or type(preserve_lock) is not bool
+                or status is not None and (type(status) is not int or not started or not confirmed)
+                or signum is not None and (type(signum) is not int or signum not in STOP_SIGNALS)
+                or failure is not None and (not isinstance(failure, str) or not failure)):
+            return None
+        return SupervisorResult(confirmed, status, signum, preserve_lock, failure)
+
+    def record_stop(self, stop):
+        result = self.read()
+        if result is not None and result.signum is not None:
+            stop.record(result.signum)
+        return result
 
 
-def confirm_workload(process, confirmation, request, stop):
+def confirm_workload(process, completion, request, stop):
     if process.poll() is None:
         try:
             os.write(request.fileno(), b"1")
         except BrokenPipeError:
             pass
-    process.wait()
-    completion = read_completion(confirmation)
-    if completion is not None:
-        confirmed, status, signum, preserve_lock = completion
-        if signum is not None:
-            stop.record(signum)
-        if confirmed:
-            return status, preserve_lock
+    raw_status = process.wait()
     command = process.args
+    supervisor = "Linux workload supervisor"
     if "--package" in command:
-        package = command[command.index("--package") + 1]
-        raise OSError(f"Linux workload supervisor for {package} did not finish cleanup.")
-    raise OSError("Linux workload supervisor did not finish cleanup.")
+        supervisor += " for " + command[command.index("--package") + 1]
+    result = completion.record_stop(stop)
+    failure = None
+    if result is not None:
+        if result.failure is not None:
+            failure = OSError(f"{supervisor} failed: {result.failure}")
+        elif result.confirmed and raw_status != (result.status if result.status is not None else 0):
+            failure = OSError(f"{supervisor} exited unexpectedly with status {raw_status}.")
+        if result.confirmed:
+            return result.status, result.preserve_lock, failure
+    raise combine_errors(failure, completion.read_error, OSError(f"{supervisor} did not finish cleanup."))
 
 
 @contextmanager
@@ -448,6 +516,7 @@ def workload(command, *, targets=(), **kwargs):
             read_fd, write_fd = os.pipe()
             confirmation = stack.enter_context(os.fdopen(read_fd, "rb"))
             with os.fdopen(write_fd, "wb"):
+                completion = SupervisorCompletion(confirmation)
                 request_fd, send_fd = os.pipe()
                 request = stack.enter_context(os.fdopen(send_fd, "wb"))
                 with os.fdopen(request_fd, "rb"):
@@ -455,14 +524,16 @@ def workload(command, *, targets=(), **kwargs):
                         sys.executable, "-B", __file__, str(lock.fd), str(write_fd), str(request_fd),
                         str(len(targets)), *(str(target) for target in targets), *command,
                     ]
-                    stop.check()
+                    lock.check_launch(stop)
                     process = subprocess.Popen(
                         wrapper, start_new_session=True, pass_fds=(lock.fd, write_fd, request_fd), **kwargs,
                     )
             process.args = command
+            lock.completions.append(completion)
+            stack.callback(lock.completions.remove, completion)
         else:
             sampler = WorkloadProcesses()
-            stop.check()
+            lock.check_launch(stop)
             process = subprocess.Popen(command, start_new_session=True, pass_fds=(lock.fd,), **kwargs)
 
         active = ActiveWorkload(process, stop, confirmation)
@@ -470,15 +541,18 @@ def workload(command, *, targets=(), **kwargs):
 
         def cleanup():
             preserve_lock = False
+            failure = None
             if confirmation is None:
                 drain(process, sampler, lambda: targets)
             else:
-                active.status, preserve_lock = confirm_workload(process, confirmation, request, stop)
+                active.status, preserve_lock, failure = confirm_workload(process, completion, request, stop)
                 active.confirmed = True
             if preserve_lock or (process.returncode is not None and process.returncode < 0):
                 # A separate compiler can still hold its inherited descriptor.
                 lock.preserve_inherited_lock = True
             lock.undrained_workloads -= 1
+            if failure is not None:
+                raise failure
 
         with preserve_cleanup(lambda: close_process(process)):
             try:

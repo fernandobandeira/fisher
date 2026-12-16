@@ -6,6 +6,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass, field
 import errno
 import hashlib
+import json
 from itertools import product
 import os
 from pathlib import Path
@@ -20,7 +21,7 @@ sys.dont_write_bytecode = True
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS / "fixtures"))
 from guard_processes import (
-    LIST_CAPTURE, LOG_LINES, OUTPUT, PEER_SETUP, TERM, TERMINATING,
+    LIST_CAPTURE, LOG_LINES, OUTER, OUTPUT, PEER_SETUP, PUBLISHED, REQUESTS, TERM, TERMINATING,
     FixtureError, Guards, World, guard_budget, watchdog,
 )
 
@@ -70,7 +71,8 @@ class Case:
 
 def load_cases():
     return load_file("guard-cancellation.tsv", BLOB, 67, 154) + load_file(
-        "guard-cancellation-review.tsv", "5f48e322d08dae59318ab185b1f9baa0b6ac903c", 16, 22)
+        "guard-cancellation-review.tsv", "5f48e322d08dae59318ab185b1f9baa0b6ac903c", 16, 22) + load_file(
+        "guard-cancellation-supervisor.tsv", "8df884db597e518989ae5718009e68e8b33af486", 15, 31)
 
 
 def load_file(name, blob, rows, combinations):
@@ -145,7 +147,8 @@ def inner(w, _stack):
 
 def wrapper(w, stack):
     m = w.g.m
-    if w.case.name not in {"death", "death-stop", "ordinary-mutation", "path", "forward", "wrapper-failure", "wrapper-result"}:
+    if w.case.name not in {"death", "death-stop", "ordinary-mutation", "path", "forward", "wrapper-failure", "wrapper-result",
+                          "ambiguous", "ambiguous-stop"}:
         result = w.g.w.supervise(["fixture"], w.root, w.root, 1000, 10000, w.lock_fd)
         if w.case.stop == "after-restore":
             w.deliver("after-restore", phase={"depth": w.signals.depths()})
@@ -208,7 +211,7 @@ def coverage(w, stack):
             return result
 
         stack.enter_context(patch.object(c, "coverage_report", report))
-    if w.case.name == "outer-stop":
+    if w.case.name in OUTER:
         original_remove = c.rmtree
 
         def remove_ok(path):
@@ -224,6 +227,38 @@ def coverage(w, stack):
             raise OSError(errno.EIO, "fixture directory removal failed")
 
         stack.enter_context(patch.object(c, "rmtree", remove))
+    if w.case.name in PUBLISHED:
+        original_report = c.coverage_report
+
+        def report(package, *args, **kwargs):
+            previous_bench = any(child.label == "bench" and child.reaped and child.returncode == 0
+                                 for child in w.children)
+            expected_site = w.case.name == "published" or package == "xtask" and previous_bench
+            if expected_site and not w.supervisor_result:
+                search = next(child for child in w.children if child.label == "search")
+                w.run_review_supervisor(search)
+                inner = w.supervisor_result[-1]
+                w.delivery_phases[w.case.stop] = {
+                    "before": package, "previous_bench": previous_bench,
+                    "launches": list(w.launches), "supervisor_writes": inner["writes"],
+                }
+                w.delivered.append(w.case.stop)
+                w.accepted_at = len(w.children)
+                w.trace.append("published-before:" + package)
+            return original_report(package, *args, **kwargs)
+
+        stack.enter_context(patch.object(c, "coverage_report", report))
+    if w.case.name in REQUESTS:
+        w.caller_results = []
+        confirm = w.g.h.confirm_workload
+
+        def confirm_workload(process, *args, **kwargs):
+            result = confirm(process, *args, **kwargs)
+            status, preserve_lock, _failure = result
+            w.caller_results.append((process.label, status, preserve_lock))
+            return result
+
+        stack.enter_context(patch.object(w.g.h, "confirm_workload", confirm_workload))
     directory = w.root / "coverage"
     # Keep the real coverage caller, report parsing, error handling and replay.
     # The pinned version and unrelated checkout inputs are supplied at their APIs.
@@ -235,22 +270,74 @@ def coverage(w, stack):
         return original_run(command, **kwargs)
 
     def compare(*_args):
-        if w.case.name != "outer-stop":
+        if w.case.name not in OUTER:
             w.verdict = True
         return ["fixture coverage verdict"], []
 
     stack.enter_context(patch.object(c, "run", run))
-    stack.enter_context(patch.object(c, "compare", compare))
+    if w.case.name in {"floor", "floor-stop", "reap-error"}:
+        root_config = w.root / ".cargo"
+        root_config.mkdir()
+        label = "bench" if w.case.name == "reap-error" else "search"
+        (root_config / "coverage-floors.json").write_text(json.dumps({label: 99}))
+        stack.enter_context(patch.object(c, "ROOT", w.root))
+        streams = w.coverage_streams
+
+        def real_report(child, kwargs):
+            streams(child, kwargs)
+            filename = f"crates/{label}/src/lib.rs"
+            covered = 100 if label == "bench" else 1
+            report = {"data": [{"files": [{"filename": filename,
+                                           "summary": {"regions": {"covered": covered, "count": 100}}}]}]}
+            out = kwargs["stdout"]
+            out.seek(0)
+            out.truncate()
+            out.write(json.dumps(report).encode())
+            line = f"Running `rustc --crate-name {label} {filename} -Clink-dead-code`\n"
+            if child.stderr is None:
+                kwargs["stderr"].write(line)
+            else:
+                child.stderr.content.extend(line.encode())
+
+        w.coverage_streams = real_report
+    else:
+        stack.enter_context(patch.object(c, "compare", compare))
+    if w.case.name in {"compiler", "compiler-stop"}:
+        streams = w.coverage_streams
+        start = c.compiler_arguments
+        w.quote_errors = []
+
+        def broken_report(child, kwargs):
+            streams(child, kwargs)
+            if child.label == w.case.scope:
+                child.stderr.content.extend(b"Running `rustc --crate-name 'broken`\n")
+
+        def parse(line):
+            try:
+                return start(line)
+            except ValueError:
+                w.quote_errors.append(line)
+                raise
+
+        w.coverage_streams = broken_report
+        stack.enter_context(patch.object(c, "compiler_arguments", parse))
     stack.enter_context(patch.object(c, "test_layout_problems", lambda _root: []))
     stack.enter_context(patch.object(c, "workspace_packages", lambda: packages))
     stack.enter_context(patch.object(sys, "argv", [str(c.__file__), "--artifacts", str(directory)]))
-    if w.case.name == "outer-stop":
+    if w.case.name in OUTER:
         return c.entry_point()
     return c.main()
 
 
 # Use explicit row dispatch. A new row must choose its guard entry point.
 GROUPS = (
+    ("supervisor-review", {
+        "reap-error": "coverage", "published": "coverage", "published-between": "coverage",
+        "request-pending": "coverage", "request-live": "coverage", "partial-confirm": "coverage",
+        "floor": "coverage", "floor-stop": "coverage", "compiler": "coverage", "compiler-stop": "coverage",
+        "outer-peer": "coverage", "watch-result": "watch", "watch-failure": "watch",
+        "ambiguous": "wrapper", "ambiguous-stop": "wrapper",
+    }),
     ("review", {
         "worker-access": "darwin", "worker-access-stop": "darwin", "launcher-permission": "darwin",
         "denied-live": "coverage", "inner-stop": "coverage", "inner-restore": "coverage",
@@ -358,6 +445,15 @@ def issue_names(w, message):
             found.append(operation + "-" + (reported_errno or "errno-missing"))
         elif reported_errno == "EPERM":
             found.append("unattributed-EPERM")
+    if (re.search(r"(?im)(reap_adopted_children|reap[^\n]*(?:child|workload))", message)
+            and names_errno(message.lower(), "EIO")):
+        found.append("supervisor-reap-EIO")
+    if "Could not parse a compiler command: No closing quotation" in message:
+        found.append("compiler-quote")
+    if re.search(r"(?m)^search: 1\.000% \(1/100 regions\), floor 99%\. Restore coverage", message):
+        found.append("search-below-floor")
+    if not found and re.search(r"(?i)Mutation supervisor reported a failure", message):
+        found.append("supervisor-failure")
     return found
 
 
@@ -642,12 +738,12 @@ def observe(w):
             replay = "signal" if STOP.search(start[1]) else "full"
         else:
             replay = "truncated"
-    temporary_handlers = w.kind not in {"inner", "watch"}
+    handlers_restored = all(all(snapshot.values()) for _scope, snapshot in w.handler_scopes)
     statuses, claims = observed_status(w, status_message, w.error)
     observed = Observed(result, statuses, issue_names(w, message),
                         replay=replay, lock=lock,
                         callback_safe=not (w.signals.raised or w.signals.reentered),
-                        restored=not temporary_handlers or w.signals.handlers == w.signals.default,
+                        restored=handlers_restored,
                         delivered=w.delivered[:],
                         post_stop_launches=[] if w.accepted_at is None else [
                             child.label for child in w.children[w.accepted_at:]
@@ -730,9 +826,11 @@ def compare(case, got, *, path_encountered=True):
         code = status if status > 0 else 128 - status
         if got.exit_code != code:
             differences["exit-code"] = [code, got.exit_code]
-    if case.name == "peer" and got.exit_code != 67:
+    if case.name in {"peer", "request-pending", "request-live", "compiler"} and got.exit_code != 67:
         differences["exit-code"] = [67, got.exit_code]
-    if case.name in {"missing", "missing-stop"} and got.exit_code in {67, 137, -9}:
+    if case.name == "reap-error" and got.exit_code != 1:
+        differences["exit-code"] = [1, got.exit_code]
+    if case.name in {"missing", "missing-stop", "partial-confirm"} and got.exit_code in {67, 137, -9}:
         differences["exit-code"] = ["guard failure without launcher status", got.exit_code]
     return differences
 
@@ -863,6 +961,104 @@ def verify_review_injection(w):
             raise FixtureError("stop preceded the wrapper observation of supervisor exit")
 
 
+def supervisor_observations(w, observed):
+    case = w.case
+    row = case.name
+    effects = observed.effects
+    diffs = {}
+    if row in REQUESTS | PUBLISHED | {"reap-error"}:
+        if len(w.supervisor_result) != 1:
+            raise FixtureError("Linux helper was not exercised exactly once")
+        inner = w.supervisor_result[0]
+        label = inner["label"]
+        parent = next(child for child in w.children if child.label == label)
+        acknowledged = any(owner == label and event == "read" and ack
+                           for owner, event, ack, _ in w.confirmation_events)
+        stopping_action = any(event["action"] == "group" and event["pid"] == inner["pid"]
+                              and event["owned"] and event["signal"] in TERMINATING
+                              for event in inner["actions"])
+        if not parent.reaped:
+            diffs["supervisor-reap"] = [True, False]
+        if not acknowledged:
+            diffs["supervisor-confirmation"] = [True, False]
+        if row in REQUESTS:
+            seen = [value[1:] for value in w.caller_results if value[0] == "search"]
+            if seen and seen[0][0] is None and all(claim[1] != "search" for claim in observed.status_claims):
+                effects.add("no-attribution")
+            if len(seen) != 1 or seen[0][0] is not None:
+                diffs["search-attribution-at-caller"] = [None, seen]
+            if row == "request-pending":
+                if (0, "31") not in inner["request_reads"]:
+                    raise FixtureError("private request was not ready before search launcher setup")
+                if not inner["setup_launches"]:
+                    effects.add("no-launch")
+                if not acknowledged or inner["setup_launches"]:
+                    diffs["pending-request-no-launch"] = [[], inner["setup_launches"]]
+            else:
+                effects.discard("drain")
+                if (1, "31") not in inner["request_reads"]:
+                    raise FixtureError("private request was not delivered to a running search launcher")
+                wanted = [("search", -9 if row == "request-live" else 0, True)]
+                if stopping_action and inner["child_statuses"] == wanted and inner["orphan_reaped"] and parent.reaped:
+                    effects.add("drain")
+                else:
+                    diffs["owned-search-stop-and-reap"] = [wanted, {
+                        "children": inner["child_statuses"], "group_stop": stopping_action,
+                        "adopted_reaped": inner["orphan_reaped"],
+                    }]
+        elif row in PUBLISHED:
+            phase = w.delivery_phases.get(case.stop)
+            site = "sampler" if case.input == "search-sampler" else "restore"
+            if (phase is None or inner["delivered"] != [site]
+                    or not any(write["accepted"] == [site] for write in inner["writes"])):
+                raise FixtureError("no actual publication of the direct supervisor stop")
+            if row == "published-between" and not (phase["previous_bench"] and phase["before"] == "xtask"):
+                raise FixtureError("publication missed the gap after completed bench")
+            expected_launches = ["search", "bench"] if row == "published-between" else ["search"]
+            if [label for role, label, _ in phase["launches"] if role == "linux-coverage-supervisor"] != expected_launches:
+                raise FixtureError("publication happened after the named peer supervisor launch")
+            if not observed.post_stop_launches:
+                effects.add("no-launch")
+            if acknowledged and parent.reaped and (
+                    site == "sampler" and not inner["setup_launches"] or
+                    site == "restore" and inner["child_statuses"] == [("search", 0, True)] and inner["orphan_reaped"]):
+                effects.add("drain")
+            else:
+                effects.discard("drain")
+        elif row == "reap-error":
+            first = inner["reaps"][0] if inner["reaps"] else None
+            simultaneous = "exit0" in case.events
+            injected = ("injected-EIO", simultaneous, 0 if simultaneous else None)
+            if (not first or first[:1] != ("waitid",) or first[2:4] != (None, False)
+                    or injected not in inner["reaps"]):
+                raise FixtureError("the first adopted-child wait did not deliver EIO to the real helper")
+            expected_status = 0 if "exit0" in case.events else -9
+            if (inner["child_statuses"] != [("bench", expected_status, True)] or not inner["orphan_reaped"]
+                    or stopping_action != (expected_status == -9)):
+                diffs["clean-after-reap-error"] = [expected_status, inner]
+            if observed.result == "pass" or w.stdout.getvalue():
+                diffs["successful-report-for-supervisor-error"] = [False, True]
+    if row == "partial-confirm":
+        attempted = w.confirmation_reads or w.forced_unwind == "blocking confirmation read with writer open"
+        if w.partial_event is None or w.partial_event[1] != 67 or not attempted:
+            raise FixtureError("partial report did not reach the reaped supervisor's confirmation pipe")
+        # Broken blocking readers stop at the boundary before returning bytes.
+        if not w.forced_unwind and not w.confirmation_reads[0][2]:
+            diffs["partial-reap"] = [True, False]
+    if row in {"compiler", "compiler-stop"} and len(w.quote_errors) != 1:
+        raise FixtureError("the real peer parser did not see the malformed quote")
+    if row in {"watch-result", "watch-failure"}:
+        child = w.children[0]
+        phase = w.delivery_phases.get("drain")
+        if not phase or phase.get("status") != int(case.input.removeprefix("cargo-mutants")):
+            raise FixtureError("watchdog did not observe the command's status before drain stop")
+    for scope, snapshot in w.handler_scopes:
+        left = [signal for signal, restored in snapshot.items() if not restored]
+        if left:
+            diffs["handlers:" + scope] = [[], left]
+    return diffs
+
+
 def check_case(case, method):
     with TemporaryDirectory(prefix="fisher-guard-fixture-") as directory, ExitStack() as stack:
         world = World(Guards(SCRIPTS), case, method, Path(directory))
@@ -873,7 +1069,8 @@ def check_case(case, method):
         verify_overlap_schedule(world)
         verify_review_injection(world)
         observed, _message = observe(world)
-        differences = compare(case, observed, path_encountered=41 in world.paths_seen)
+        extra = supervisor_observations(world, observed)
+        differences = compare(case, observed, path_encountered=41 in world.paths_seen) | extra
         if world.forced_unwind:
             differences["simulated wait"] = ["completed within the fixture schedule", world.forced_unwind]
         return differences

@@ -30,7 +30,16 @@ TERMINATING = {signal.SIGTERM, signal.SIGKILL, signal.SIGINT, signal.SIGHUP}
 PUBLISHED = {"published", "published-between"}
 REQUESTS = {"caller-drain", "request-live", "request-pending"}
 OUTER = {"outer-stop", "outer-peer", "floor", "floor-stop"}
-MONITORED_LINUX = PUBLISHED | REQUESTS | {"reap-error"}
+BOTH_EXITS = {"both-exits", "both-unwind", "both-late"}
+QUOTE_PEER = {"quote-cleanup", "quote-late"}
+QUOTE_SEARCH = {"quote-search", "quote-search-exit"}
+LOOKUP_ORDER = {"lookup-order", "lookup-outer"}
+DENIAL_CLUSTER = {"denials", "denials-stop"}
+SUPERVISOR_ERRORS = DENIAL_CLUSTER | {"final-reap", "read-error", "raw-mismatch"}
+WATCH_DIAGNOSTICS = {"watch-one", "watch-killed"}
+DIAGNOSTIC_COVERAGE = BOTH_EXITS | QUOTE_PEER | QUOTE_SEARCH | LOOKUP_ORDER | SUPERVISOR_ERRORS
+OUTER.update(DIAGNOSTIC_COVERAGE)
+MONITORED_LINUX = PUBLISHED | REQUESTS | DENIAL_CLUSTER | {"reap-error", "final-reap"}
 LIST_CAPTURE = {"command-list", "command-list-stop", "cancelled-list"}
 PEER_SETUP = {"prepare-peer", "between-peers"}
 
@@ -193,6 +202,7 @@ class Child:
         self.ack = None
         self.ack_fd = None
         self.request_fd = None
+        self.details_fd = None
         self.requested_cleanup = False
         self.cleanup_started = False
         self.partial_writer = None
@@ -694,6 +704,10 @@ class World:
         self.handler_scopes = []
         self.partial_event = None
         self.confirmation_reads = []
+        self.diagnostic_lookups = []
+        self.diagnostic_read_errors = []
+        self.confirmed_results = []
+        self.entry_calls = 0
         self.blocking_config = {}
         self.review_faults = []
         self.pending_review_inner = set()
@@ -717,7 +731,7 @@ class World:
         self.linux = (
             kind in {"inner", "loss"} or case.scope.startswith("linux-")
             or "search-no-confirm-9" in case.events or case.stop == "linux-pipe"
-            or case.name in MONITORED_LINUX
+            or case.name in MONITORED_LINUX | BOTH_EXITS
         )
 
     def handlers_snapshot(self):
@@ -991,9 +1005,9 @@ class World:
         finally:
             stream.close()
 
-    def open_confirmation(self, fd, mode):
+    def open_confirmation(self, fd, mode, **options):
         if mode != "rb":
-            return os.fdopen(fd, mode)
+            return os.fdopen(fd, mode, **options)
         world = self
 
         class Confirmation:
@@ -1015,6 +1029,9 @@ class World:
                     raise FixtureError("confirmation pipe has no simulated supervisor")
                 world.tick("confirmation-read")
                 if child.reaped:
+                    if world.case.name == "read-error":
+                        world.diagnostic_read_errors.append((child.label, child.returncode, child.reaped, "EIO"))
+                        raise OSError(errno.EIO, os.strerror(errno.EIO))
                     world.cleanup_point(child.label)
                 if child.partial_writer is not None and world.blocking_config.get(fd, True):
                     world.block("blocking confirmation read with writer open")
@@ -1201,12 +1218,14 @@ class World:
         self.pending_review_inner.remove(proxy.label)
         fd, proxy.ack_fd = proxy.ack_fd, None
         request_fd, proxy.request_fd = proxy.request_fd, None
+        details_fd, proxy.details_fd = proxy.details_fd, None
         if self.case.name == "inner-death":
             # Death before Python installs handlers. An outside lock duplicate
             # is already present. Closing the writer provides EOF and no record.
             self.supervisor_result.append({"label": proxy.label, "death_before_handlers": -9})
             os.close(fd)
             os.close(request_fd)
+            os.close(details_fd)
             proxy.offer_exit(-9)
             return
         inner_root = self.root / ("linux-inner-" + proxy.label)
@@ -1231,7 +1250,12 @@ class World:
             child = inner.children[0]
             reaps.append(("waitid", child.pid, child.returncode, child.reaped,
                           tuple(inner.trace[-3:])))
-            if self.case.name == "reap-error" and len(reaps) == 1:
+            if self.case.name == "final-reap":
+                if child.reaped and any(event.startswith("drain-exit:") for event in inner.trace):
+                    reaps.append(("injected-final-EIO", child.returncode, child.reaped))
+                    raise OSError(errno.EIO, os.strerror(errno.EIO))
+                return None
+            if self.case.name in DENIAL_CLUSTER | {"reap-error"} and len(reaps) == 1:
                 if "exit0" in self.case.events:
                     child.offer_exit(0)
                 reaps.append(("injected-EIO", child.exited, child.pending_exit))
@@ -1250,11 +1274,26 @@ class World:
 
         def sampler(adopter_pid=None):
             result = original_sampler(adopter_pid)
-            if owner_request or self.case.name == "reap-error":
+            if owner_request or self.case.name in DENIAL_CLUSTER | {"reap-error"}:
                 def group_alive(pid):
                     return any(child.pid == pid and not child.exited for child in inner.children)
 
                 result.group_alive = group_alive
+            if self.case.name in DENIAL_CLUSTER:
+                sampler = self.g.pm.WorkloadProcesses(adopter_pid=adopter_pid)
+                pids = [*range(1000, 1012), 42]
+                sampler.platform.pids = lambda: iter(pids)
+                sampler.platform.parent_and_liveness = lambda pid: (
+                    1 if pid == 42 else inner.children[0].pid, True,
+                )
+                sampler.platform.executable = lambda _pid: str(self.targets[proxy.label] / "worker")
+
+                def members(*args, **kwargs):
+                    for pid, executable in sampler.members(*args, **kwargs):
+                        inner.darwin.identified.setdefault(inner.children[0].pid, set()).add(pid)
+                        yield pid, executable
+
+                result.members = members
             return result
 
         inner.mock_workload = sampler
@@ -1298,14 +1337,28 @@ class World:
                     for key, value in {"P_ALL": 0, "WEXITED": 4, "WNOWAIT": 0x01000000,
                                        "waitid": waitid, "waitpid": waitpid}.items():
                         stack.enter_context(patch.object(self.g.h.os, key, value, create=True))
+                if self.case.name in DENIAL_CLUSTER:
+                    def deny_member(pid, number):
+                        inner.tick("member:" + str(pid))
+                        owner = inner.current_child()
+                        if not inner.note_signal("member", pid, number, owner):
+                            return
+                        inner.darwin.record_denial("member", owner, pid, number)
+                        inner.deliver("member", phase={"pid": pid, "operation": "member signal",
+                                                       "attempt": len(inner.darwin.denials)})
+                        raise PermissionError(errno.EPERM, os.strerror(errno.EPERM))
+
+                    stack.enter_context(patch.object(self.g.h.os, "kill", deny_member))
                 try:
                     raw = self.g.h.supervise_linux_workload(self.lock_fd, fd, request_fd,
-                                                          (self.targets[proxy.label],), proxy.args)
+                                                          (self.targets[proxy.label],), proxy.args,
+                                                          details_fd=details_fd)
                 finally:
                     self.handler_scopes.append(("nested-linux:" + proxy.label, inner.handlers_snapshot()))
         finally:
             os.close(fd)
             os.close(request_fd)
+            os.close(details_fd)
         proxy.offer_exit(raw if raw is not None else 0)
         # The caller consumes its own pipe after reaping this helper.
         self.supervisor_result.append({
@@ -1315,6 +1368,7 @@ class World:
             "setup_launches": inner.launches, "restored": inner.signals.handlers == inner.signals.default,
             "child_statuses": [(x.label, x.returncode, x.reaped) for x in inner.children],
             "reaps": reaps, "orphan_reaped": orphan_reaped, "actions": inner.actions,
+            "denials": inner.darwin.denials,
                         "helper_stderr": inner.stderr.getvalue(), "pid": inner.children[0].pid if inner.children else None,
         })
         if not published:
@@ -1341,8 +1395,8 @@ class World:
         fds = kwargs.get("pass_fds", ())
         linux_wrapper = len(command) > 3 and Path(command[2]).name == "heavy_check.py"
         if linux_wrapper:
-            count = int(command[6])
-            command = command[7 + count:]
+            count = int(command[7])
+            command = command[8 + count:]
         is_supervisor = len(command) > 3 and Path(command[2]).name == "mutation_watchdog.py"
         if is_supervisor:
             label = "supervisor"
@@ -1357,13 +1411,21 @@ class World:
         self.tick("launch:" + label)
         self.link_holder(fds)
         real_inner = linux_wrapper and (
-            self.case.name in {"inner-stop", "inner-restore", "inner-failure", "inner-death", "reap-error"}
+            self.case.name in DENIAL_CLUSTER | {"inner-stop", "inner-restore", "inner-failure", "inner-death",
+                                                 "reap-error", "final-reap"}
             or (self.case.name in PUBLISHED | REQUESTS and label == "search"))
         if real_inner:
             ack, status = None, 0
         elif linux_wrapper:
-            ack, status = ((False, 67) if self.case.name == "partial-confirm"
-                           else self.case.linux_completion(label))
+            if self.case.name in BOTH_EXITS:
+                ack, status = True, 68 if label == "search" else 67
+            elif self.case.name == "read-error":
+                ack, status = True, 67
+            elif self.case.name == "raw-mismatch":
+                ack, status = True, 0
+            else:
+                ack, status = ((False, 67) if self.case.name == "partial-confirm"
+                               else self.case.linux_completion(label))
         else:
             ack, status = None, self.status_for(label)
         role = ("linux-coverage-supervisor" if linux_wrapper else
@@ -1384,16 +1446,19 @@ class World:
             copy.mkdir()
             self.targets[label] = copy / "target"
         if linux_wrapper:
-            confirmation_fd, request_fd = fds[1:]
+            confirmation_fd, request_fd, details_fd = fds[1:]
             child.ack, child.ack_fd = ack, os.dup(confirmation_fd)
             child.request_fd = os.dup(request_fd)
             self.confirmation_pipes[self.pipe_reads.pop(confirmation_fd)] = child
             self.requests[self.pipe_writers[request_fd]] = child
             self.confirmation_events.append((label, "planned", ack, status))
             if real_inner:
+                child.details_fd = os.dup(details_fd)
                 self.pending_review_inner.add(label)
             elif child.returncode is not None:
                 child.finish_confirmation()
+                if self.case.name == "raw-mismatch":
+                    child._returncode = 1
         if self.case.name == "launcher-permission" or (self.kind == "inner" and self.case.name in REQUESTS | {"reap-error"}):
             self.dead.update((child.pid + 1, child.pid + 2))
         if label in {"search", "bench", "xtask"} and self.kind != "inner":
@@ -1410,11 +1475,15 @@ class World:
             forwarded = next((event for event in events if event.startswith("forwarded")), None)
             if forwarded:
                 return int(forwarded.removeprefix("forwarded"))
-        if self.kind == "watch" and self.case.name in {"watch-result", "watch-failure"}:
+        if self.kind == "watch" and self.case.name in WATCH_DIAGNOSTICS | {"watch-result", "watch-failure"}:
             return int(self.case.input.removeprefix("cargo-mutants"))
         if self.kind == "inner" and (self.case.name == "request-live" or
                                     self.case.name == "reap-error" and "live" in events):
             return -9
+        if self.kind == "inner" and self.case.name in DENIAL_CLUSTER:
+            return -9
+        if self.kind == "inner" and self.case.name == "final-reap":
+            return 67 if "exit67" in events else 0
         if self.kind == "inner" and self.case.name == "inner-failure":
             return 67
         if "peer67" in events and label == self.case.scope:
@@ -1431,7 +1500,7 @@ class World:
         if self.kind == "inner":
             if self.case.name == "request-pending":
                 return True
-            if self.case.name in {"request-live", "reap-error"}:
+            if self.case.name in DENIAL_CLUSTER | {"request-live", "reap-error"}:
                 return False
             if self.case.name in PUBLISHED:
                 return True
@@ -1533,6 +1602,9 @@ class World:
                 if child.request_fd is not None:
                     os.close(child.request_fd)
                     child.request_fd = None
+                if child.details_fd is not None:
+                    os.close(child.details_fd)
+                    child.details_fd = None
                 if child.partial_writer is not None:
                     os.close(child.partial_writer)
                     child.partial_writer = None
@@ -1563,5 +1635,5 @@ def watchdog(w, stack):
             return owner
 
         stack.enter_context(patch.object(w.g.w.os, "getppid", getppid, create=True))
-    command = ["cargo", "mutants"] if w.case.name in {"watch-result", "watch-failure"} else ["fixture"]
+    command = ["cargo", "mutants"] if w.case.name in WATCH_DIAGNOSTICS | {"watch-result", "watch-failure"} else ["fixture"]
     return w.g.w.watch(command, w.root, (1000, 10000), owner, w.lock_fd)

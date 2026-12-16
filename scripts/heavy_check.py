@@ -14,8 +14,9 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+from tempfile import TemporaryFile
 from time import monotonic, sleep
-from typing import NamedTuple, Optional
+from typing import NamedTuple, Optional, Union
 
 from process_memory import WorkloadProcesses
 
@@ -91,7 +92,6 @@ def preserve_cleanup(cleanup):
 
 class Stop:
     signum = None
-    reported = False
 
     def record(self, signum):
         if self.signum is None:
@@ -276,7 +276,33 @@ def cleanup_requested(fd):
         return False
 
 
-def supervise_linux_workload(fd, drained_fd, request_fd, targets, command):
+def write_completion(fd, details_fd, completion, failure):
+    def frame(detail):
+        return json.dumps([*completion, detail], ensure_ascii=False).encode("utf-8", "replace") + b"\n"
+
+    data = frame(failure)
+    if len(data) > COMPLETION_BYTES:
+        try:
+            if details_fd is None:
+                raise OSError("missing diagnostic file")
+            detail = failure.encode("utf-8", "replace")
+            with os.fdopen(details_fd, "wb", closefd=False) as stream:
+                stream.write(detail)
+            data = frame(len(detail))
+        except OSError as error:
+            detail = "Could not store complete supervisor diagnostics"
+            if error.errno is not None:
+                detail += f" (errno {error.errno})"
+            first_line = failure.partition("\n")[0][:256]
+            data = frame(detail + ". " + first_line)
+    try:
+        os.write(fd, data)
+    except BrokenPipeError:
+        # The owner left. Its stderr pipe may have no reader for diagnostics.
+        pass
+
+
+def supervise_linux_workload(fd, drained_fd, request_fd, targets, command, *, details_fd=None):
     child = None
     observed_status = None
     confirmed = False
@@ -311,16 +337,8 @@ def supervise_linux_workload(fd, drained_fd, request_fd, targets, command):
             completion = [
                 child is not None, confirmed, observed_status if confirmed else None, stop.signum,
                 child is not None and child.returncode is not None and child.returncode < 0,
-                failure[:512] if failure is not None else None,
             ]
-            try:
-                # The bounded record fits in a single Linux pipe write.
-                data = json.dumps(completion, ensure_ascii=False).encode("utf-8", "replace")
-                os.write(drained_fd, data + b"\n")
-            except BrokenPipeError:
-                # The coverage owner died. Our inherited lock closes at exit.
-                if failure is not None:
-                    print(failure, file=sys.stderr)
+            write_completion(drained_fd, details_fd, completion, failure)
     if failure is not None:
         return 1
     # Preserve the process-wait result for callers of the raw handle. The
@@ -376,7 +394,12 @@ class ActiveWorkload:
                 self.stop.check()
 
     def failure(self):
-        if self.confirmed and self.status and (self.direct or self.requested_result or self.stop.signum is not None):
+        if self.direct or self.requested_result or self.stop.signum is not None:
+            return self.observed_failure()
+        return None
+
+    def observed_failure(self):
+        if self.confirmed and self.status:
             return subprocess.CalledProcessError(self.status, self.args, self.output, self.error_output)
         return None
 
@@ -421,14 +444,15 @@ class SupervisorResult(NamedTuple):
     status: Optional[int]
     signum: Optional[int]
     preserve_lock: bool
-    failure: Optional[str]
+    failure: Optional[Union[str, int]]
 
 
 class SupervisorCompletion:
     """Cache a private report shared by launch checkpoints and final cleanup."""
 
-    def __init__(self, pipe):
+    def __init__(self, pipe, details=None):
         self.pipe = pipe
+        self.details = details
         self.partial = bytearray()
         self.result = None
         self.invalid = False
@@ -466,7 +490,9 @@ class SupervisorCompletion:
         if (type(started) is not bool or type(confirmed) is not bool or type(preserve_lock) is not bool
                 or status is not None and (type(status) is not int or not started or not confirmed)
                 or signum is not None and (type(signum) is not int or signum not in STOP_SIGNALS)
-                or failure is not None and (not isinstance(failure, str) or not failure)):
+                or failure is not None and not (
+                    isinstance(failure, str) and failure or type(failure) is int and failure > 0
+                )):
             return None
         return SupervisorResult(confirmed, status, signum, preserve_lock, failure)
 
@@ -475,6 +501,20 @@ class SupervisorCompletion:
         if result is not None and result.signum is not None:
             stop.record(result.signum)
         return result
+
+    def failure_text(self, failure):
+        if type(failure) is not int:
+            return failure
+        try:
+            if self.details is None or os.fstat(self.details.fileno()).st_size != failure:
+                raise OSError("incomplete diagnostic file")
+            self.details.seek(0)
+            data = self.details.read(failure)
+            if len(data) != failure:
+                raise OSError("incomplete diagnostic file")
+            return data.decode("utf-8")
+        except (OSError, UnicodeError) as error:
+            return f"Could not read complete supervisor diagnostics: {error}"
 
 
 def confirm_workload(process, completion, request, stop):
@@ -492,7 +532,7 @@ def confirm_workload(process, completion, request, stop):
     failure = None
     if result is not None:
         if result.failure is not None:
-            failure = OSError(f"{supervisor} failed: {result.failure}")
+            failure = OSError(f"{supervisor} failed: {completion.failure_text(result.failure)}")
         elif result.confirmed and raw_status != (result.status if result.status is not None else 0):
             failure = OSError(f"{supervisor} exited unexpectedly with status {raw_status}.")
         if result.confirmed:
@@ -501,7 +541,7 @@ def confirm_workload(process, completion, request, stop):
 
 
 @contextmanager
-def workload(command, *, targets=(), **kwargs):
+def workload(command, *, targets=(), observe=None, **kwargs):
     """Keep the lock in the launcher and report a stop after cleanup and restoration."""
     lock = CURRENT_LOCK.get()
     if lock is None:
@@ -516,17 +556,19 @@ def workload(command, *, targets=(), **kwargs):
             read_fd, write_fd = os.pipe()
             confirmation = stack.enter_context(os.fdopen(read_fd, "rb"))
             with os.fdopen(write_fd, "wb"):
-                completion = SupervisorCompletion(confirmation)
+                details = stack.enter_context(TemporaryFile())
+                completion = SupervisorCompletion(confirmation, details)
                 request_fd, send_fd = os.pipe()
                 request = stack.enter_context(os.fdopen(send_fd, "wb"))
                 with os.fdopen(request_fd, "rb"):
                     wrapper = [
                         sys.executable, "-B", __file__, str(lock.fd), str(write_fd), str(request_fd),
-                        str(len(targets)), *(str(target) for target in targets), *command,
+                        str(details.fileno()), str(len(targets)), *(str(target) for target in targets), *command,
                     ]
                     lock.check_launch(stop)
                     process = subprocess.Popen(
-                        wrapper, start_new_session=True, pass_fds=(lock.fd, write_fd, request_fd), **kwargs,
+                        wrapper, start_new_session=True,
+                        pass_fds=(lock.fd, write_fd, request_fd, details.fileno()), **kwargs,
                     )
             process.args = command
             lock.completions.append(completion)
@@ -542,17 +584,25 @@ def workload(command, *, targets=(), **kwargs):
         def cleanup():
             preserve_lock = False
             failure = None
-            if confirmation is None:
-                drain(process, sampler, lambda: targets)
-            else:
-                active.status, preserve_lock, failure = confirm_workload(process, completion, request, stop)
-                active.confirmed = True
-            if preserve_lock or (process.returncode is not None and process.returncode < 0):
-                # A separate compiler can still hold its inherited descriptor.
-                lock.preserve_inherited_lock = True
-            lock.undrained_workloads -= 1
-            if failure is not None:
-                raise failure
+            try:
+                if confirmation is None:
+                    drain(process, sampler, lambda: targets)
+                else:
+                    active.status, preserve_lock, failure = confirm_workload(process, completion, request, stop)
+                    active.confirmed = True
+                if preserve_lock or (process.returncode is not None and process.returncode < 0):
+                    # A separate compiler can still hold its inherited descriptor.
+                    lock.preserve_inherited_lock = True
+                lock.undrained_workloads -= 1
+                if failure is not None:
+                    raise failure
+            except OSError as error:
+                if observe is not None:
+                    observe(error, defer=True)
+                raise
+            finally:
+                if observe is not None:
+                    observe(active.observed_failure())
 
         with preserve_cleanup(lambda: close_process(process)):
             try:
@@ -581,7 +631,9 @@ def check_output(command, **kwargs):
 
 
 if __name__ == "__main__":
-    fd, drained_fd, request_fd, target_count, *arguments = sys.argv[1:]
+    fd, drained_fd, request_fd, details_fd, target_count, *arguments = sys.argv[1:]
     target_count = int(target_count)
     targets = tuple(Path(path) for path in arguments[:target_count])
-    sys.exit(supervise_linux_workload(int(fd), int(drained_fd), int(request_fd), targets, arguments[target_count:]))
+    sys.exit(supervise_linux_workload(
+        int(fd), int(drained_fd), int(request_fd), targets, arguments[target_count:], details_fd=int(details_fd),
+    ))

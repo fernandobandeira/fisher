@@ -4,6 +4,7 @@
 import argparse
 from collections import defaultdict
 from contextlib import contextmanager, redirect_stderr
+from contextvars import ContextVar
 from decimal import Decimal, InvalidOperation
 from io import StringIO
 import json
@@ -19,7 +20,7 @@ from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
 from heavy_check import (
-    CURRENT_STOP, GuardFailure, WorkloadInterrupted, check_output, combine_errors, heavy_check_lock, preserve_cleanup,
+    GuardFailure, WorkloadInterrupted, check_output, combine_errors, heavy_check_lock, preserve_cleanup,
     run, stop_signals, workload,
 )
 
@@ -230,13 +231,21 @@ def flag_problem(report, compiled, root):
 
 def coverage_process(package, directory, root, output, stderr):
     environment = {**os.environ, **coverage_environment(directory)}
+    observed = COVERAGE_DIAGNOSTICS.get()
     return workload(
         coverage_command(package), targets=(directory.resolve(),), cwd=root, env=environment,
+        observe=observed.record if observed is not None else None,
         stdout=output, stderr=stderr, text=True, errors="replace",
     )
 
 
-def replay_diagnostics(lines, *, on_malformed=None):
+class CompilerDiagnostic(ValueError):
+    def __init__(self, package, error):
+        self.package = package
+        super().__init__(f"Could not parse a compiler command: {error}")
+
+
+def replay_diagnostics(lines, *, package=None):
     compiled = []
     malformed = None
     line_ended = True
@@ -245,9 +254,10 @@ def replay_diagnostics(lines, *, on_malformed=None):
             arguments = compiler_arguments(line)
         except ValueError as error:
             if malformed is None:
-                malformed = ValueError(f"Could not parse a compiler command: {error}")
-                if on_malformed is not None:
-                    on_malformed(malformed)
+                malformed = CompilerDiagnostic(package, error)
+                observed = COVERAGE_DIAGNOSTICS.get()
+                if observed is not None:
+                    observed.record(malformed, defer=True)
             continue
         if arguments is None:
             sys.stderr.write(line)
@@ -263,7 +273,7 @@ def replay_diagnostics(lines, *, on_malformed=None):
 def coverage_result(process, output, diagnostics, root):
     compiled, malformed = diagnostics
     if process.returncode:
-        if malformed:
+        if malformed and COVERAGE_DIAGNOSTICS.get() is None:
             print(malformed, file=sys.stderr)
         raise subprocess.CalledProcessError(process.returncode, process.args)
     if malformed:
@@ -277,14 +287,10 @@ def coverage_result(process, output, diagnostics, root):
 
 
 def coverage_report(package, directory, root=ROOT):
-    observed = []
     with TemporaryFile() as output:
-        try:
-            with coverage_process(package, directory, root, output, subprocess.PIPE) as process:
-                diagnostics = replay_diagnostics(process.stderr_lines(), on_malformed=observed.append)
-                process.wait()
-        except WorkloadInterrupted as error:
-            raise combine_errors(*observed, error) from None
+        with coverage_process(package, directory, root, output, subprocess.PIPE) as process:
+            diagnostics = replay_diagnostics(process.stderr_lines(), package=package)
+            process.wait()
         return coverage_result(process, output, diagnostics, root)
 
 
@@ -299,23 +305,107 @@ class ReportedFailure(Exception):
         super().__init__(status)
 
 
+class FloorDiagnostic(ValueError):
+    pass
+
+
+class CoverageDiagnostics:
+    """Retain evidence independently of the crate chosen for an ordinary exit."""
+
+    def __init__(self):
+        self.facts = {}
+        self.deferred = set()
+        self.shown = set()
+        self.signum = None
+
+    def record(self, error, *, defer=False):
+        if error is None:
+            return ()
+        if isinstance(error, WorkloadInterrupted) and self.signum is None:
+            self.signum = error.signum
+        leaves = error.errors if isinstance(error, (GuardFailure, WorkloadInterrupted)) else (error,)
+        keys = []
+        for leaf in leaves:
+            if isinstance(leaf, ReportedFailure):
+                continue
+            key = (type(leaf), getattr(leaf, "package", None), str(leaf))
+            self.facts.setdefault(key, leaf)
+            keys.append(key)
+        if defer:
+            self.deferred.update(keys)
+        return keys
+
+    def render(self, keys, *, interruption=None):
+        lines = []
+        for key in self.facts:
+            if key not in keys or key in self.shown:
+                continue
+            self.shown.add(key)
+            error = self.facts[key]
+            text = str(error)
+            if isinstance(error, CompilerDiagnostic) and any(
+                isinstance(other, CompilerDiagnostic) and other.package != error.package
+                and str(other) == text for other in self.facts.values()
+            ):
+                text += f" ({error.package})"
+            if isinstance(error, FloorDiagnostic) or interruption is None and isinstance(error, CompilerDiagnostic):
+                if lines:
+                    print_coverage_failure("\n".join(lines))
+                    lines.clear()
+                print(text, file=sys.stderr)
+            else:
+                lines.append(text)
+        if interruption is not None:
+            lines.append(interruption)
+        if lines:
+            print_coverage_failure("\n".join(lines))
+
+    def finish(self, status, verdicts, *, signum=None):
+        signum = signum if signum is not None else self.signum
+        if signum is not None:
+            self.render(self.facts, interruption=WorkloadInterrupted(signum).reason)
+            return 1
+        self.render(self.deferred)
+        for message, stream in verdicts:
+            print(message, file=stream)
+        return status
+
+
+COVERAGE_DIAGNOSTICS = ContextVar("coverage_diagnostics", default=None)
+
+
+@contextmanager
+def coverage_diagnostics():
+    observed = CoverageDiagnostics()
+    token = COVERAGE_DIAGNOSTICS.set(observed)
+    try:
+        yield observed
+    finally:
+        COVERAGE_DIAGNOSTICS.reset(token)
+
+
+def print_coverage_failure(message):
+    ending = "" if message.endswith(".") else "."
+    print(f"Could not check region coverage: {message}{ending}", file=sys.stderr)
+
+
 def report_failure(error, *, displayed=()):
     failures = error.errors if isinstance(error, (GuardFailure, WorkloadInterrupted)) else (error,)
-    reported = [item for item in failures if isinstance(item, ReportedFailure)]
-    seen = {(type(item), str(item)) for item in displayed}
-    seen.update((type(item), str(item)) for notice in reported for item in notice.displayed)
-    pending = [item for item in failures
-               if not isinstance(item, ReportedFailure) and (type(item), str(item)) not in seen]
-    lines = [str(item) for item in pending]
-    if isinstance(error, WorkloadInterrupted):
-        active = CURRENT_STOP.get()
-        if active is not None and active.signum == error.signum:
-            active.reported = True
-        lines.append(error.reason)
-    if lines:
-        message = "\n".join(lines)
-        ending = "" if message.endswith(".") else "."
-        print(f"Could not check region coverage: {message}{ending}", file=sys.stderr)
+    observed = COVERAGE_DIAGNOSTICS.get()
+    if observed is not None:
+        keys = set(observed.record(error))
+        if not isinstance(error, WorkloadInterrupted):
+            observed.render(keys - observed.deferred)
+    else:
+        reported = [item for item in failures if isinstance(item, ReportedFailure)]
+        seen = {(type(item), str(item)) for item in displayed}
+        seen.update((type(item), str(item)) for notice in reported for item in notice.displayed)
+        lines = [str(item) for item in failures
+                 if not isinstance(item, ReportedFailure) and (type(item), str(item)) not in seen]
+        if isinstance(error, WorkloadInterrupted):
+            lines.append(error.reason)
+        if lines:
+            print_coverage_failure("\n".join(lines))
     if isinstance(error, WorkloadInterrupted):
         return 1
     first = failures[0]
@@ -326,10 +416,10 @@ def report_failure(error, *, displayed=()):
     return 1
 
 
-def replay_search(log, reason):
+def replay_search(log, reason, package):
     log.seek(0)
     print(f"\n--- search coverage output ({reason}) ---", file=sys.stderr, flush=True)
-    diagnostics = replay_diagnostics(log)
+    diagnostics = replay_diagnostics(log, package=package)
     print("--- end of search coverage output ---", file=sys.stderr, flush=True)
     return diagnostics
 
@@ -387,8 +477,8 @@ def workspace_coverage(packages, root, artifacts, *, announce=None):
                 if stop.signum is not None:
                     detail = WorkloadInterrupted(stop.signum).reason
                     reason = f"interrupted by a signal (including job time limit or cancellation): {detail}"
-                diagnostics = replay_search(search_log, reason)
-                if reason != "finished" and diagnostics[1]:
+                diagnostics = replay_search(search_log, reason, packages["search"])
+                if reason != "finished" and diagnostics[1] and COVERAGE_DIAGNOSTICS.get() is None:
                     print(diagnostics[1], file=sys.stderr)
 
             def search_report(_package, _directory):
@@ -753,7 +843,7 @@ def artifact_directory(requested):
         yield directory
 
 
-def main(*, verdicts=None, floor_problems=None):
+def check_coverage(verdicts, observed):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--artifacts", type=Path, help="Use a fresh directory at a fixed path")
@@ -784,16 +874,13 @@ def main(*, verdicts=None, floor_problems=None):
         floors = json.loads((ROOT / ".cargo/coverage-floors.json").read_text(), parse_float=Decimal)
         packages = workspace_packages()
         def announce(message):
-            if verdicts is None:
-                print(message, file=sys.stderr)
-            else:
-                verdicts.append((message, sys.stderr))
+            verdicts.append((message, sys.stderr))
 
         with artifact_directory(args.artifacts) as directories:
             totals, uncovered = workspace_coverage(packages, ROOT, directories, announce=announce)
             summaries, problems = compare(totals, floors, packages, directories, uncovered)
-            if floor_problems is not None:
-                floor_problems.extend(problems)
+            for problem in problems:
+                observed.record(FloorDiagnostic(problem))
     except ReportedFailure as error:
         return error.args[0]
     except COVERAGE_ERRORS as error:
@@ -801,29 +888,24 @@ def main(*, verdicts=None, floor_problems=None):
 
     for stream, lines in ((sys.stdout, summaries), (sys.stderr, problems)):
         for line in lines:
-            if verdicts is None:
-                print(line, file=stream)
-            else:
-                verdicts.append((line, stream))
+            verdicts.append((line, stream))
     return int(bool(problems))
+
+
+def main():
+    with coverage_diagnostics() as observed:
+        verdicts = []
+        status = check_coverage(verdicts, observed)
+        return observed.finish(status, verdicts)
 
 
 def entry_point():
     try:
-        with heavy_check_lock():
+        with heavy_check_lock(), coverage_diagnostics() as observed:
             verdicts = []
-            floor_problems = []
             with stop_signals(report=False) as stop:
-                status = main(verdicts=verdicts, floor_problems=floor_problems)
-            if stop.signum is not None:
-                for problem in floor_problems:
-                    print(problem, file=sys.stderr)
-            if not stop.reported:
-                stop.check()
-            if stop.signum is None:
-                for message, stream in verdicts:
-                    print(message, file=stream)
-            return status
+                status = check_coverage(verdicts, observed)
+            return observed.finish(status, verdicts, signum=stop.signum)
     except WorkloadInterrupted as error:
         return report_failure(error)
     except OSError as error:

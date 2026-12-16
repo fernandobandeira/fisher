@@ -1,0 +1,8 @@
+# Staged for fisher-qda.1 on 2026-12-16 by an author who implements nothing in iteration 16.
+# A losing capture that alone reaches the score of ../searchmoves/reference.py
+# --past-the-horizon --evaluation=tables, on python-chess 1.11.2. Written by derive.py.
+# name, root FEN, depth, moves to the position where it is tried or -, losing capture, its exchange value,
+# the root's score, the root's score with that capture left out there
+quiescence-search	3q4/8/3p4/4p3/8/2Pk4/1K6/3QR3 b - - 0 1	1	d3c4	e1e5	-400	cp -494	cp -395
+inside-the-depth	3q4/1B6/3p3K/4p3/8/8/P2k4/3QR3 b - - 0 1	2	d2c3	e1e5	-400	cp -820	cp -761
+at-the-root	3q4/1B6/3p3K/4p3/8/2k5/P7/3QR3 w - - 0 1	1	-	e1e5	-400	cp 820	cp 761

@@ -1,0 +1,88 @@
+# Staged for fisher-qda.1 on 2026-12-16 by an author who implements nothing in iteration 16.
+# Positions chosen for the hard cases and valued by hand. exchange.py on python-chess 1.11.2
+# gives each value again. Written by derive.py. README.md describes the fields:
+# name, FEN, capture, value, class, captures when neither color stops
+# A winning capture. By hand: 300.
+undefended-knight	7k/8/8/3n4/4P3/8/8/7K w - - 0 1	e4d5	300	winning	e4d5
+# An equal capture. By hand: 300 - 300.
+bishop-for-bishop	7k/8/4p3/3b4/4B3/8/8/7K w - - 0 1	e4d5	0	equal	e4d5 e6d5
+# A bishop and a knight are worth the same. By hand: 300 - 300.
+bishop-for-knight	7k/8/4p3/3n4/4B3/8/8/7K w - - 0 1	e4d5	0	equal	e4d5 e6d5
+# A losing capture. By hand: 500 - 900.
+queen-for-rook	7k/8/4p3/3r4/8/8/8/3Q3K w - - 0 1	d1d5	-400	losing	d1d5 e6d5
+# The first capture is made although it loses. By hand: 100 - 900.
+queen-for-pawn	7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1	d1d5	-800	losing	d1d5 c6d5
+# The other color stops: taking the rook loses the queen. By hand: 100.
+other-color-stops	3q3k/8/8/3p4/8/8/3R4/3R3K w - - 0 1	d2d5	100	winning	d2d5 d8d5 d1d5
+# The capturing color stops: taking the pawn loses the queen. By hand: 300 - 300.
+capturing-color-stops	3r3k/8/4p3/3n4/4B3/8/8/3Q3K w - - 0 1	e4d5	0	equal	e4d5 e6d5 d1d5 d8d5
+# The pawn takes back, not the queen. By hand: 100 - 300, then White stops: 100 - 300 loses.
+least-valuable-takes	3q3k/8/4p3/3p4/8/2N2B2/8/7K w - - 0 1	c3d5	-200	losing	c3d5 e6d5 f3d5 d8d5
+# A piece revealed behind one that has taken, of the same color. By hand: 300, then Black stops or 100 - 100.
+own-bishop-revealed	7k/8/4p3/3n4/4P3/5B2/8/7K w - - 0 1	e4d5	300	winning	e4d5 e6d5 f3d5
+# A piece revealed behind one that has taken, of the other color, on a file. By hand: 100 - 500.
+other-rook-revealed	7k/8/8/3p4/8/8/3R2K1/3r4 w - - 0 1	d2d5	-400	losing	d2d5 d1d5
+# A piece revealed behind one that has taken, of the other color, on a diagonal. By hand: 300 - 100.
+other-bishop-revealed	7k/8/8/3n4/4P3/8/6b1/K7 w - - 0 1	e4d5	200	winning	e4d5 g2d5
+# A pinned piece that cannot take. By hand: 100.
+pinned-knight-cannot-take	4k3/4n3/8/3p4/8/2N5/8/4R1K1 w - - 0 1	c3d5	100	winning	c3d5
+# A pinned piece that takes along the pin. By hand: 100 - 500.
+pinned-rook-takes-along-the-pin	4k3/4r3/8/8/4p3/8/8/4R1K1 w - - 0 1	e1e4	-400	losing	e1e4 e7e4
+# A pin ends when the pinning piece is the one that takes. By hand: 100 - 900.
+pinning-queen-leaves-the-pin	4k3/4n3/2p5/8/4Q3/8/8/6K1 w - - 0 1	e4c6	-800	losing	e4c6 e7c6
+# The first capture uncovers a check that the pawn cannot answer. By hand: 100.
+check-uncovered	4k3/8/2p5/3p4/8/4N3/8/4R1K1 w - - 0 1	e3d5	100	winning	e3d5
+# A king that may take because the square is safe. By hand: 100 - 300.
+king-takes-back	6k1/5p2/8/8/2B5/8/8/6K1 w - - 0 1	c4f7	-200	losing	c4f7 g8f7
+# A king that may not take. By hand: 100.
+king-may-not-take	6k1/5p2/8/8/2B5/8/8/5RK1 w - - 0 1	c4f7	100	winning	c4f7
+# A king that may not take because of a revealed piece. By hand: 100.
+king-may-not-take-past-a-revealed-bishop	6k1/5p2/8/3Q4/2B5/8/8/6K1 w - - 0 1	d5f7	100	winning	d5f7
+# A king that may not take where only a pinned piece defends. By hand: 100.
+king-may-not-take-past-a-pinned-knight	3b2k1/5p2/8/6N1/2B4K/8/8/8 w - - 0 1	c4f7	100	winning	c4f7
+# The king takes last: the queen would have to take first and reveal the rook. By hand: 100, then Black stops: 300 - 900 + 500 loses.
+king-takes-last	3R4/3q4/4k3/3p4/8/2N5/8/6K1 w - - 0 1	c3d5	100	winning	c3d5 d7d5 d8d5 e6d5
+# The king makes the first capture. By hand: 300.
+king-takes-first	7k/8/8/8/8/8/5n2/6K1 w - - 0 1	g1f2	300	winning	g1f2
+# En passant, winning. By hand: 100.
+en-passant-wins-a-pawn	7k/8/8/3pP3/8/8/8/7K w - d6 0 1	e5d6	100	winning	e5d6
+# En passant, with the capturing pawn taken back. By hand: 100 - 100.
+en-passant-taken-back	7k/2p5/8/3pP3/8/8/8/7K w - d6 0 1	e5d6	0	equal	e5d6 c7d6
+# En passant reveals a rook behind the pawn taken. By hand: 100, then Black stops or 100 - 100.
+en-passant-reveals-own-rook	7k/2p5/8/3pP3/8/8/8/3R3K w - d6 0 1	e5d6	100	winning	e5d6 c7d6 d1d6
+# En passant reveals a bishop behind the capturing pawn. By hand: 100, then Black stops or 100 - 100.
+en-passant-reveals-own-bishop	7k/2p5/8/3pP3/5B2/8/8/7K w - d6 0 1	e5d6	100	winning	e5d6 c7d6 f4d6
+# En passant reveals the other color's rook behind the pawn taken. By hand: 100 - 100.
+en-passant-reveals-other-rook	7k/8/8/3pP3/8/8/6K1/3r4 w - d6 0 1	e5d6	0	equal	e5d6 d1d6
+# En passant by Black. By hand: 100 - 100.
+en-passant-by-black	7k/8/8/8/3pP3/8/8/4R2K b - e3 0 1	d4e3	0	equal	d4e3 e1e3
+# A first capture that promotes to a queen. By hand: 500 + 800.
+promotes-to-a-queen	r7/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8q	1300	winning	b7a8q
+# A first capture that promotes to a rook. By hand: 500 + 400.
+promotes-to-a-rook	r7/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8r	900	winning	b7a8r
+# A first capture that promotes to a bishop. By hand: 500 + 200.
+promotes-to-a-bishop	r7/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8b	700	winning	b7a8b
+# A first capture that promotes to a knight. By hand: 500 + 200.
+promotes-to-a-knight	r7/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8n	700	winning	b7a8n
+# The piece promoted to is the one taken back. By hand: 500 + 800 - 900.
+promoted-queen-taken-back	r3r3/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8q	400	winning	b7a8q e8a8
+# A pawn takes back onto the last rank, before the bishop. By hand: 500 - (300 + 800).
+pawn-promotes-taking-back	k7/8/8/8/6b1/4N3/2p3K1/3r4 w - - 0 1	e3d1	-600	losing	e3d1 c2d1q
+# A pawn that promoted taking back is taken as a queen. By hand: 500 - (300 + 800 - 900).
+pawn-promotes-and-is-taken	7k/8/8/8/8/4N3/2p3K1/R2r4 w - - 0 1	e3d1	300	winning	e3d1 c2d1q a1d1
+# Equal bishops: e4 comes before c6, and reveals the bishop on f3. By hand: 100, then Black stops or 300 - 300.
+equal-bishops-lower-rank-first	7k/8/2b5/3p4/4b3/2N2B2/8/K2Q4 w - - 0 1	c3d5	100	winning	c3d5 e4d5 f3d5 c6d5 d1d5
+# Equal bishops: c4 comes before e4, and reveals the bishop on b3. By hand: 100, then White stops or 300 - 300.
+equal-bishops-same-rank	3q3k/2n5/8/3P4/2B1B3/1b6/8/7K b - - 0 1	c7d5	100	winning	c7d5 c4d5 b3d5 e4d5 d8d5
+# The bishop on c4 takes before the knight on f4 and reveals the bishop on b3. By hand: 100, then White stops or 300 - 300.
+bishop-before-knight	3q3k/2n5/8/3P4/2B2N2/1b6/8/7K b - - 0 1	c7d5	100	winning	c7d5 c4d5 b3d5 f4d5 d8d5
+# The knight on c3 takes before the bishop on c4, which still blocks b3. By hand: 100 - 300, then Black stops because taking with the queen loses material.
+knight-before-bishop	3q3k/2n5/8/3P4/2B5/1bN5/8/7K b - - 0 1	c7d5	-200	losing	c7d5 c3d5 d8d5 c4d5 b3d5
+# The rook takes back a promoted rook. By hand: 500 + 400 - 500.
+promoted-rook-taken-back	r3r3/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8r	400	winning	b7a8r e8a8
+# The rook takes back a promoted bishop. By hand: 500 + 200 - 300.
+promoted-bishop-taken-back	r3r3/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8b	400	winning	b7a8b e8a8
+# The rook takes back a promoted knight. By hand: 500 + 200 - 300.
+promoted-knight-taken-back	r3r3/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8n	400	winning	b7a8n e8a8
+# Black takes en passant and removing the pawn on e4 reveals the rook on e8. By hand: 100, then White stops or 100 - 100.
+black-en-passant-reveals-rook	4r2k/8/8/8/3pP3/8/5P2/7K b - e3 0 1	d4e3	100	winning	d4e3 f2e3 e8e3

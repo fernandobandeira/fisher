@@ -182,6 +182,10 @@ _Avoid_: move ordering (for the whole order, use move order), ordering (for the 
 A move that takes an opposing piece, including en passant, which takes a pawn from a square other than the destination square. For move order, captures and promotions to a queen form one group, including promotions to a queen that take no piece.
 _Avoid_: take (as a noun), attack
 
+**Static exchange evaluation**:
+What a capture wins or loses in material on its destination square, in centipawns, if the two colors then go on taking there, each with its least valuable piece that can legally take and each free to stop. It is worked out without a search. A promotion that takes no piece has none. It is not the evaluation, which values a whole position, and it is never a score.
+_Avoid_: SEE, exchange score
+
 **Quiet move**:
 For move order, any move outside the group of captures and promotions to a queen. This includes a promotion to a knight, bishop or rook that takes no piece.
 _Avoid_: safe move, non-capture (as a name for this group)

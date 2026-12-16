@@ -7,7 +7,7 @@ fisher. The base is `42546770c34e9bddeb78d8f864170f8377eddfa8`.
 
 | File | What it holds | Where its values come from |
 |---|---|---|
-| [`chosen.tsv`](chosen.tsv) | 36 captures, one or more for each hard case | Counted by hand, and worked out again by `exchange.py` |
+| [`chosen.tsv`](chosen.tsv) | 38 captures, one or more for each hard case | Counted by hand, and worked out again by `exchange.py` |
 | [`published.tsv`](published.tsv) | 51 captures | Leorik's `see.epd`, and worked out again by `exchange.py` |
 | [`alone.tsv`](alone.tsv) | Three positions where a losing capture alone reaches the score | The Python reference of [`../past-the-horizon`](../past-the-horizon/README.md) |
 | [`eligible.tsv`](eligible.tsv) | Three positions with every move the search must try there | python-chess's legal moves and the same reference |
@@ -104,7 +104,13 @@ ends.
 | En passant reveals a piece | `en-passant-reveals-own-rook`, `en-passant-reveals-own-bishop`, `en-passant-reveals-other-rook` |
 | The four promotions | `promotes-to-a-queen`, `-rook`, `-bishop`, `-knight`, and `promoted-queen-taken-back` |
 | A pawn takes back onto the last rank | `pawn-promotes-taking-back`, `pawn-promotes-and-is-taken` |
-| Equal pieces, where the choice changes the value | `equal-bishops-lower-rank-first`, `equal-bishops-same-rank` |
+| Equal pieces, where the choice changes the value | `equal-bishops-lower-rank-first`, `equal-bishops-same-rank`, `bishop-before-knight`, `knight-before-bishop` |
+
+The last two cases differ only in where White's knight stands. After
+`c7d5`, the bishop on c4 takes before a knight on f4. That opens the
+diagonal from b3 for Black's bishop, so Black keeps the pawn's value of
+100. A knight on c3 takes before the bishop on c4. The diagonal stays
+blocked and Black loses 200. Always preferring either piece fails one case.
 
 ### The published rows
 
@@ -121,9 +127,16 @@ Leorik had no license for its code at that commit. It took the MIT License in
 `248dbdbeb0a4564a436835fa83c48b66b72618c9`, where `see.epd` has the same
 SHA-256.
 
-Leorik's piece values are the rule's, and either color may stop. It differs
-in two ways: it lets a pinned piece take, and a pawn that would promote takes
-back after the rooks. Of the 74 lines, 51 are used and 23 are left out.
+Leorik uses the same piece values and lets either color stop. It lets a
+pinned piece take, and a pawn that would promote takes back after the rooks.
+Its [choice of piece](https://github.com/lithander/Leorik/blob/1768b138531261dc65c378f909085d5c49bc056c/Leorik.Core/Evaluation/StaticExchange.cs#L142-L308)
+also puts knights before bishops and tries the pawn on the higher file first.
+On lines 29 and 30 Leorik takes back with the knight on d7 before the bishop
+on f6. On line 70 it promotes the pawn on e7 before the pawn on c7. Fisher
+chooses the other piece first in all three cases. The values agree, so the
+rows stay. The last field records Fisher's captures.
+
+Of the 74 lines, 51 are used and 23 are left out.
 
 | Line | Why it is left out |
 |---|---|

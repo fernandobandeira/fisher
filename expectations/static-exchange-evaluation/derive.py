@@ -60,6 +60,8 @@ CHOSEN = [
     ("a pawn that promoted taking back is taken as a queen", "pawn-promotes-and-is-taken", "7k/8/8/8/8/4N3/2p3K1/R2r4 w - - 0 1", "e3d1", 300, "500 - (300 + 800 - 900)"),
     ("equal bishops: e4 comes before c6, and reveals the bishop on f3", "equal-bishops-lower-rank-first", "7k/8/2b5/3p4/4b3/2N2B2/8/K2Q4 w - - 0 1", "c3d5", 100, "100, then Black stops or 300 - 300"),
     ("equal bishops: c4 comes before e4, and reveals the bishop on b3", "equal-bishops-same-rank", "3q3k/2n5/8/3P4/2B1B3/1b6/8/7K b - - 0 1", "c7d5", 100, "100, then White stops or 300 - 300"),
+    ("the bishop on c4 takes before the knight on f4 and reveals the bishop on b3", "bishop-before-knight", "3q3k/2n5/8/3P4/2B2N2/1b6/8/7K b - - 0 1", "c7d5", 100, "100, then White stops or 300 - 300"),
+    ("the knight on c3 takes before the bishop on c4, which still blocks b3", "knight-before-bishop", "3q3k/2n5/8/3P4/2B5/1bN5/8/7K b - - 0 1", "c7d5", -200, "100 - 300, then Black stops because taking with the queen loses material"),
 ]
 
 # Published rows left out. Nothing else of the file is left out.

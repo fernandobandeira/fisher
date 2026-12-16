@@ -1,0 +1,25 @@
+# 2026-12-16 UTC. Review of #374 at a9c1d8f8, before correction. Claims in fisher-t0xu 1fa6d14d.
+# Same fields and conventions as guard-cancellation.tsv. Linux bench alone, real coverage entry point,
+# simulated children and inert callbacks. The reviews supplied schedules only. See fee3893d, #349,
+# fisher-lkj6 07721846, a4788252 and be166b8c, fisher-uyg7 a699f2ac and both guard guides.
+# case	scope	stop	input	result	status	causes	effect	replay	lock
+#
+# As in stderr-ready in guard-cancellation-stderr.tsv, the supervisor has exited. Both complete lines
+# "error[E0308]: mismatched types" and "expected u8, found bool" are waiting unread, each with a newline.
+# Closed has no stderr writer left. Open retains a silent outside writer. No more bytes arrive.
+# At post-launch only the owner accepts TERM after launch returns its child handle but before handing
+# the workload to coverage for reading. At first-read the handoff has happened and the owner accepts
+# TERM as it starts reading stderr, still before consuming bytes. Observe both lines on operator stderr
+# exactly once in order, alongside interruption and all known failures. Reap the supervisor. Prompt
+# excludes needing another signal, future input, writer close or fixture rescue. No time or drain limit
+# specified. See replay_diagnostics at 86b6e3dd and https://man7.org/linux/man-pages/man7/pipe.7.html
+#
+# A separate outside lock duplicate survives in every case. Without confirmation keep the waiter out
+# until last close. The supervisor either died with -9 without a report or exited 1 reporting EIO and
+# unconfirmed cleanup. Neither establishes a Cargo exit. In the confirmed case Cargo independently exited
+# 67, cleanup succeeded and the owner returns an interruption result normally. Report 67 and release the
+# lock even beside the duplicate. The matched first-read case has no cleanup error to end the read.
+postlaunch-missing	linux-crate	post-launch	no-confirm-9+ready-closed|no-confirm-9+ready-open	interrupted	-	compiler-error+compiler-detail+unconfirmed	prompt+no-attribution	-	held
+postlaunch-error	linux-crate	post-launch	unconfirmed-EIO+ready-closed|unconfirmed-EIO+ready-open	interrupted	-	compiler-error+compiler-detail+supervisor-EIO+unconfirmed	prompt+no-attribution	-	held
+postlaunch-confirmed	linux-crate	post-launch	confirmed67+ready-closed|confirmed67+ready-open	interrupted	launcher67	compiler-error+compiler-detail	prompt+drain	-	released
+first-read-confirmed	linux-crate	first-read	confirmed67+ready-open	interrupted	launcher67	compiler-error+compiler-detail	prompt+drain	-	released

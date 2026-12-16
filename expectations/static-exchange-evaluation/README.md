@@ -219,7 +219,7 @@ with its staged form byte for byte.
 | Module | When to activate | What it reads |
 |---|---|---|
 | `value` | With the first caller of the calculation | All 42 chosen rows, all 51 published rows and every capture value in the search cases |
-| `inside` | With the order inside the depth (fisher-qda.3) | The staged capture classes and a losing capture that alone reaches the reference score |
+| `inside` | With the order inside the depth (fisher-qda.3) | The staged capture classes, reference score at the eligible site, and score reached only by a losing capture |
 | `quiescence` | With the order in quiescence search (fisher-qda.4) | The staged capture classes and eligible moves, with and without check |
 
 For `value`, add a test-private `exchange_value(&Position, Move) -> i32`
@@ -227,6 +227,25 @@ adapter in the parent test module that calls the candidate's calculation.
 The two ordering modules use the existing search and observer and can be
 registered independently. Evidence from the candidate, including the
 deliberate failures it must show, belongs on its ticket.
+
+### Compare the other search phase with the retained parent
+
+In disposable checkouts of the candidate and its immediate retained parent,
+add the same temporary test to `static_exchange_evaluation.rs`. For each
+site from `eligible()` and `alone()`, print the source table, site name,
+path and the UCI moves returned by `observed_moves(site)` in play order.
+The path length and the staged depth identify the phase. Use the same
+one-depth search conditions as the eligible-move check. Diff the printed
+lines for quiescence search on fisher-qda.3 and for the search inside the
+depth, including the root, on fisher-qda.4. Keep the moves in their
+recorded order, including repeats. Record both revisions and the result
+on the candidate ticket. The comparison judges each candidate against
+its own parent, including when fisher-qda.4 starts after a dropped order.
+
+In each candidate's disposable copy, swap two eligible plays in the
+search phase under comparison while keeping their membership. The trace
+comparison must detect the swap. Keep the temporary test and fault out of
+the candidate commit.
 
 ## What these files do not settle
 

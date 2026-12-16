@@ -12,7 +12,7 @@ use crate::{
     tests::{
         before_test_node,
         draws::game_after,
-        observer::{self, Reached},
+        observer::{self, Attempt, Outcome, Reached, Record},
         past_the_horizon::exported,
     },
 };
@@ -21,30 +21,45 @@ use crate::{
 enum Class {
     Winning,
     Equal,
+    QueenPromotion,
     Quiet,
     Losing,
 }
 
-fn classes<'a>(case: &Eligible<'a>) -> BTreeMap<&'a str, Option<Class>> {
+fn classes<'a>(case: &Eligible<'a>) -> BTreeMap<&'a str, Class> {
     case.moves
         .iter()
         .map(|movement| {
-            let class = movement.value.map(|value| match value.cmp(&0) {
-                std::cmp::Ordering::Greater => Class::Winning,
-                std::cmp::Ordering::Equal => Class::Equal,
-                std::cmp::Ordering::Less => Class::Losing,
-            });
+            let class = match movement.value {
+                Some(value) => match value.cmp(&0) {
+                    std::cmp::Ordering::Greater => Class::Winning,
+                    std::cmp::Ordering::Equal => Class::Equal,
+                    std::cmp::Ordering::Less => Class::Losing,
+                },
+                None if movement.movement.ends_with('q') => Class::QueenPromotion,
+                None => Class::Quiet,
+            };
             (movement.movement, class)
         })
         .collect()
 }
 
-fn check_order(played: &[Move], class_of: impl Fn(Move) -> Option<Class>) {
-    let classes: Vec<_> = played.iter().copied().filter_map(class_of).collect();
+fn check_order(played: &[Move], class_of: impl Fn(Move) -> Class) {
+    let classes: Vec<_> = played.iter().copied().map(class_of).collect();
     assert!(
-        classes.is_sorted(),
+        classes
+            .iter()
+            .filter(|&&class| class != Class::QueenPromotion)
+            .is_sorted(),
         "expected winning, equal, quiet, then losing; played {:?} as {classes:?}",
         played.iter().copied().map(move_text).collect::<Vec<_>>()
+    );
+    assert!(
+        !classes
+            .iter()
+            .skip_while(|&&class| class < Class::Quiet)
+            .any(|&class| class == Class::QueenPromotion),
+        "a non-capturing queen promotion followed a quiet move or losing capture: {classes:?}"
     );
 }
 
@@ -58,13 +73,10 @@ fn the_search_inside_the_depth_orders_the_staged_moves_by_class() -> TestResult 
     check_moves(case, &played);
     let staged = classes(case);
     check_order(&played, |movement| {
-        Some(
-            staged
-                .get(move_text(movement).as_str())
-                .copied()
-                .flatten()
-                .unwrap_or(Class::Quiet),
-        )
+        staged
+            .get(move_text(movement).as_str())
+            .copied()
+            .unwrap_or(Class::Quiet)
     });
     Ok(())
 }
@@ -95,32 +107,179 @@ fn the_root_orders_winning_and_equal_captures_before_quiet_moves() -> TestResult
         staged
             .get(move_text(movement).as_str())
             .copied()
-            .unwrap_or(Some(Class::Quiet))
+            .unwrap_or(Class::Quiet)
     });
     Ok(())
 }
 
 fn inside(
     position: &Position,
-    killers: &mut [KillerMoves],
-    history: &mut History,
-    table: &mut TranspositionTable,
+    ply: u8,
+    progress: &mut SearchProgress<'_>,
     previous: &[Move],
-) -> TestResult<Vec<Move>> {
-    let mut progress = SearchProgress::new(&[], position, killers, history, table);
+) -> TestResult<(i32, Record)> {
     let (score, record) = observer::observe(position, || {
         search(
             position,
-            0,
+            ply,
             FULL_BOUNDS,
-            &mut progress,
+            progress,
             &mut [Vec::new()],
             previous,
             &mut before_test_node(|| false),
         )
     });
-    let _score = score.map_err(|error| format!("{error:?}"))?;
+    Ok((score.map_err(|error| format!("{error:?}"))?, record))
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Hint {
+    Remembered,
+    Table,
+    Killer,
+    History,
+}
+
+#[test]
+fn remembered_and_table_moves_go_first_but_killer_and_history_do_not_promote_captures() -> TestResult
+{
+    let cases = eligible()?;
+    let case = cases
+        .get("inside-the-depth")
+        .ok_or("missing inside-the-depth case")?;
+    let (earlier, position) = game_after(case.site.fen, case.site.path)?;
+    let losing = staged_losing_capture(case, &position)?;
+    for hint in [Hint::Remembered, Hint::Table, Hint::Killer, Hint::History] {
+        let played = with_hint(&earlier, &position, losing, hint)?;
+        check_moves(case, &played);
+        let expected = match hint {
+            Hint::Remembered | Hint::Table => played.first(),
+            Hint::Killer | Hint::History => played.last(),
+        };
+        assert_eq!(
+            expected,
+            Some(&losing),
+            "losing capture with only the {hint:?} hint"
+        );
+    }
+    Ok(())
+}
+
+fn with_hint(
+    earlier: &[Position],
+    position: &Position,
+    losing: Move,
+    hint: Hint,
+) -> TestResult<Vec<Move>> {
+    let ply = u8::try_from(earlier.len())?;
+    let mut killers = vec![KillerMoves::default(); earlier.len() + 1];
+    let mut history = History::default();
+    let mut table = TranspositionTable::with_entries(usize::from(matches!(hint, Hint::Table)));
+    let remembered = [losing];
+    let mut previous = &[][..];
+    match hint {
+        Hint::Remembered => previous = &remembered,
+        Hint::Table => table.remember(
+            position.position_hash(),
+            Some(MoveKey::from(&losing)),
+            (ply, 0),
+            position.halfmove_clock(),
+            (0, FULL_BOUNDS),
+        ),
+        Hint::Killer => killers
+            .last_mut()
+            .ok_or("missing killer moves")?
+            .remember(losing),
+        Hint::History => history.remember(position.side_to_move(), losing, 1),
+    }
+    let mut progress =
+        SearchProgress::new(earlier, position, &mut killers, &mut history, &mut table);
+    let (_, record) = inside(position, ply, &mut progress, previous)?;
     Ok(moves_from(&record))
+}
+
+fn staged_losing_capture(case: &Eligible<'_>, position: &Position) -> TestResult<Move> {
+    let losing = case
+        .moves
+        .iter()
+        .find(|movement| movement.value.is_some_and(|value| value < 0))
+        .ok_or("missing staged losing capture")?;
+    legal_move(position, losing.movement)
+}
+
+fn legal_move(position: &Position, text: &str) -> TestResult<Move> {
+    position
+        .legal_moves()
+        .into_iter()
+        .find(|&movement| move_text(movement) == text)
+        .ok_or_else(|| format!("missing legal move {text}").into())
+}
+
+#[test]
+fn a_losing_capture_does_not_get_the_quiet_tie_allowance() -> TestResult {
+    let cases = eligible()?;
+    let case = cases
+        .get("inside-the-depth")
+        .ok_or("missing inside-the-depth case")?;
+    let (earlier, position) = game_after(case.site.fen, case.site.path)?;
+    let ply = u8::try_from(earlier.len())?;
+    assert_eq!(
+        (ply, case.site.depth),
+        (1, 2),
+        "observe the full reply bounds below the root"
+    );
+    let decisive_quiet = case
+        .moves
+        .iter()
+        .find(|movement| movement.value.is_none() && movement.without != case.site.score)
+        .ok_or("missing quiet move that alone reaches the staged score")?;
+    let killer = legal_move(&position, decisive_quiet.movement)?;
+    let losing = staged_losing_capture(case, &position)?;
+    let mut killers = vec![KillerMoves::default(); earlier.len() + 1];
+    killers
+        .last_mut()
+        .ok_or("missing killer moves")?
+        .remember(killer);
+    let mut history = History::default();
+    let mut table = TranspositionTable::with_entries(0);
+    let mut progress =
+        SearchProgress::new(&earlier, &position, &mut killers, &mut history, &mut table);
+    let (_, record) = inside(&position, ply, &mut progress, &[])?;
+    let staged_score = centipawns(case.site.score)?;
+    let played = moves_from(&record);
+    check_moves(case, &played);
+    let killer_attempt = reply_attempt(&record, killer)?;
+    let losing_attempt = reply_attempt(&record, losing)?;
+    // The killer alone sets the best score before the losing capture is tried.
+    assert_eq!(killer_attempt.outcome, Some(Outcome::Score(staged_score)));
+    assert!(killer_attempt.entry.plays < losing_attempt.entry.plays);
+    assert_eq!(
+        losing_attempt.bounds,
+        (-FULL_BOUNDS.1, staged_score),
+        "the losing capture received the quiet tie allowance"
+    );
+    Ok(())
+}
+
+fn reply_attempt(record: &Record, movement: Move) -> TestResult<&Attempt> {
+    let index = record
+        .plays
+        .iter()
+        .position(|play| play.from == Reached::Root && play.movement == movement)
+        .ok_or_else(|| format!("{} was not played", move_text(movement)))?;
+    let attempts: Vec<_> = record
+        .attempts
+        .iter()
+        .filter(|attempt| attempt.reached == Reached::By(index))
+        .collect();
+    let [attempt] = attempts.as_slice() else {
+        return Err(format!(
+            "expected one attempt after {}, got {attempts:?}",
+            move_text(movement)
+        )
+        .into());
+    };
+    Ok(attempt)
 }
 
 #[test]
@@ -137,13 +296,13 @@ fn table_and_remembered_moves_precede_capture_classes_and_the_existing_quiet_ord
         staged
             .get(move_text(movement).as_str())
             .copied()
-            .unwrap_or(Some(Class::Quiet))
+            .unwrap_or(Class::Quiet)
     };
     let legal = position.legal_moves();
     let mut quiet: Vec<_> = legal
         .iter()
         .copied()
-        .filter(|&movement| class_of(movement) == Some(Class::Quiet))
+        .filter(|&movement| class_of(movement) == Class::Quiet)
         .collect();
     let killer = quiet.pop().ok_or("missing quiet move for killer")?;
     let historical = quiet.pop().ok_or("missing quiet move for history")?;
@@ -151,7 +310,7 @@ fn table_and_remembered_moves_precede_capture_classes_and_the_existing_quiet_ord
     let remembered = legal
         .iter()
         .copied()
-        .find(|&movement| class_of(movement) == Some(Class::Losing))
+        .find(|&movement| class_of(movement) == Class::Losing)
         .ok_or("missing losing capture for remembered move")?;
 
     let mut killers = [KillerMoves::default()];
@@ -166,13 +325,9 @@ fn table_and_remembered_moves_precede_capture_classes_and_the_existing_quiet_ord
         position.halfmove_clock(),
         (0, FULL_BOUNDS),
     );
-    let played = inside(
-        &position,
-        &mut killers,
-        &mut history,
-        &mut table,
-        &[remembered],
-    )?;
+    let mut progress = SearchProgress::new(&[], &position, &mut killers, &mut history, &mut table);
+    let (_, record) = inside(&position, 0, &mut progress, &[remembered])?;
+    let played = moves_from(&record);
     let expected: Vec<_> = std::iter::once(table_move)
         .chain([killer, historical])
         .chain(quiet)
@@ -185,7 +340,7 @@ fn check_precedence(
     legal: &[Move],
     quiet: &[Move],
     remembered: Move,
-    class_of: impl Fn(Move) -> Option<Class>,
+    class_of: impl Fn(Move) -> Class,
 ) -> TestResult {
     let [table_move, remembered_move, rest @ ..] = played else {
         return Err("missing the two priority moves".into());
@@ -203,7 +358,7 @@ fn check_precedence(
     let quiet_played: Vec<_> = played
         .iter()
         .copied()
-        .filter(|&movement| class_of(movement) == Some(Class::Quiet))
+        .filter(|&movement| class_of(movement) == Class::Quiet)
         .collect();
     assert_eq!(quiet_played, quiet, "quiet moves retain their order");
     assert_all_legal(played, legal);
@@ -219,6 +374,13 @@ fn assert_all_legal(played: &[Move], legal: &[Move]) {
     );
 }
 
+fn centipawns(score: &str) -> TestResult<i32> {
+    Ok(score
+        .strip_prefix("cp ")
+        .ok_or("expected a centipawn score")?
+        .parse()?)
+}
+
 #[test]
 fn a_cutoff_by_a_losing_capture_does_not_update_quiet_move_memory() -> TestResult {
     let (site, capture) = alone()?
@@ -228,15 +390,9 @@ fn a_cutoff_by_a_losing_capture_does_not_update_quiet_move_memory() -> TestResul
     let (earlier, position) = game_after(site.fen, site.path)?;
     let ply = u8::try_from(earlier.len())?;
     assert_eq!(ply, 1, "scores below are from the opposite side's view");
-    let score = |text: &str| -> TestResult<i32> {
-        Ok(text
-            .strip_prefix("cp ")
-            .ok_or("expected a centipawn score")?
-            .parse()?)
-    };
-    let beta = -score(site.score)?;
+    let beta = -centipawns(site.score)?;
     assert!(
-        -score(capture.without)? < beta,
+        -centipawns(capture.without)? < beta,
         "{} must cause the cutoff alone",
         capture.movement
     );

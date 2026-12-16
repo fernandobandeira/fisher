@@ -22,6 +22,7 @@ mod static_exchange_evaluation;
 mod syzygy;
 mod table_positions;
 mod transposition_table;
+mod within_class;
 
 #[path = "tests/support/draw_policy.rs"]
 mod draw_policy;

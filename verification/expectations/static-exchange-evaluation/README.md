@@ -221,12 +221,18 @@ contain 25 moves in total.
 
 The staged originals are in
 [`crates/search/tests/staged/static_exchange_evaluation/`](../../../crates/search/tests/staged/static_exchange_evaluation/).
-This trial uses active copies of `value.rs` and `inside.rs` under
+The active search tests use copies of `value.rs` and `inside.rs` under
 `crates/search/src/tests/static_exchange_evaluation/`. The `quiescence.rs`
-check is still staged. Verify the digests below before activation. Copy each
+check is staged for fisher-qda.4. Verify the digests below before activation. Copy each
 selected file unchanged to `crates/search/src/tests/static_exchange_evaluation/`
 and declare its module in `static_exchange_evaluation.rs`. Compare the file
 with its staged form byte for byte.
+
+The [staged `within_class.rs`](../../../crates/search/tests/staged/static_exchange_evaluation/within_class.rs)
+is copied unchanged to [`crates/search/src/tests/within_class.rs`](../../../crates/search/src/tests/within_class.rs)
+and registered in `crates/search/src/tests.rs`. It checks the order within
+capture classes and the placement of queen promotions that take nothing
+inside the depth and at the root.
 
 | Module | When to activate | What it reads |
 |---|---|---|
@@ -326,10 +332,11 @@ eligible-move positions and the active and staged search checks.
 | `crates/search/tests/staged/static_exchange_evaluation/inside.rs` | `e587a9e2d19765b761bcb9785cc0b53079771892e8b467bf318d43caef8bd1bd` |
 | `crates/search/tests/staged/static_exchange_evaluation/quiescence.rs` | `96a23f972c7f7039fb4d3f8e8e874e3f62ae1bb808891a70d6f4b1a0dafb3d76` |
 
-### Digests after relocation
+### Relocated digests at the preactivation parent `8afc2b59`
 
 These files have path changes relative to `73ce6701`. All other files
-in the reviewed table retain their digests at the relocated paths.
+in the reviewed table retain their digests at the relocated paths at
+`8afc2b59`.
 
 | Repository-root path | SHA-256 |
 |---|---|
@@ -337,3 +344,14 @@ in the reviewed table retain their digests at the relocated paths.
 | `verification/expectations/piece-square-tables/pesto.py` | `d2e5d475df26bf245acef4f36d750c8ee472a81ec12f757bed049e54a683a50a` |
 | `crates/search/src/tests/static_exchange_evaluation.rs` | `79982dcf99634ac647c69ecfd96047c046f00a27ec68a392b7a42d0a706a6634` |
 | `crates/search/tests/staged/static_exchange_evaluation/value.rs` | `6d5ef7d97425acbc60979ca7d94c2844bb68eed205518c2483815ce915f3c727` |
+
+### Digests for fisher-qda.3 activation
+
+The active parent test module below registers the value and inside checks.
+The staged and active copies of the within-class check share a digest.
+
+| Repository-root path | SHA-256 |
+|---|---|
+| Active `crates/search/src/tests/static_exchange_evaluation.rs` | `2b286ced571bcc31c3be45d595c32f71a70c6217a0c60dc69b3efc527e1d6f94` |
+| Staged `crates/search/tests/staged/static_exchange_evaluation/within_class.rs` | `47217e06fef0c76d3e7168ce5f559181c682fb8241cbc1cf7e66093b03c4f5dd` |
+| Active `crates/search/src/tests/within_class.rs` | `47217e06fef0c76d3e7168ce5f559181c682fb8241cbc1cf7e66093b03c4f5dd` |

@@ -28,6 +28,8 @@ test and decide no result.
 | [`narrow-windows.tsv`](narrow-windows.tsv) | 170 nodes, each reached by one move from one of ten roots, with its score from its side to move at a remaining depth of 2 or 3, entered one ply below a root. |
 | [`nodes.tsv`](nodes.tsv) | Seven nodes, with every move's score and the searches the rule makes of their moves, in order, with their bounds. |
 | [`plays.tsv`](plays.tsv) | For each move of the seven nodes, what each of its searches must play one ply below it, every reply's score, and the table entry that answers the first search of one move and not its second. |
+| [`first-replies.tsv`](first-replies.tsv) | The eight first replies of `plays.tsv` that change when losing captures come last. Staged, not active. |
+| [`first_replies.py`](first_replies.py) | Writes `first-replies.tsv`. `--check` exits 1 if it differs, or if anything else would change. |
 | [`tablebase-bound.tsv`](tablebase-bound.tsv) | One node whose lower bound a tablebase win raises before its first move, with the searches the rule makes of its moves. |
 | [`tablebase.py`](tablebase.py) | Writes `tablebase-bound.tsv`. `--check` exits 1 if it differs. |
 | [`budgets.tsv`](budgets.tsv) | The node budget of each new test, counted on main for the calls the test makes. |
@@ -248,6 +250,84 @@ candidate that takes `window.0.max(best.score)` in place of
 raises the lower bound also starts the best score at the same value, and
 the best score never falls), so no check requires it to fail.
 
+## first-replies.tsv
+
+Staged on 2026-12-16 by fisher-qda.5 for fisher-qda.3, under fisher-r6y D196
+and D197, and not active. The base is
+`bc36d726e0b5775cec0bd70ed5440d8d58f74c2b`. The author implements nothing in
+iteration 16 and wrote no check for it.
+
+`plays.tsv` names first replies by the capture order of its base. The order
+that fisher-qda.3 tries is new: winning captures, equal captures, quiet moves,
+then losing captures. Eight of the 45 named first replies are losing captures that the new
+order tries later. The owner approved changing those eight and nothing else.
+
+| Move | Lines of `plays.tsv` | First reply there | In the new order | Why |
+|---|---|---|---|---|
+| `e1d1` | 20, 773 | `a5d8` | `quiet` | `a5d8` is the only capture and loses 600: it takes 300, and `d1d8` takes 900 |
+| `g1f2` | 391, 1144 | `a5e1` | `a5d8` | `a5e1` loses 400: it takes 500, and `f2e1` takes 900. `a5d8` wins 300 |
+| `g1f1` | 459, 1212 | `a5e1` | `a5d8` | `a5e1` loses 400: it takes 500, and `f1e1` takes 900. `a5d8` wins 300 |
+| `d8h4` | 725, 1478 | `a5e1` | `quiet` | `a5e1` is the only capture and loses 400: it takes 500, and `h4e1` takes 900 |
+
+The first line of each pair belongs to `later-capture-mates`, the second to
+`later-capture-mates-deeper`.
+
+Fields, split at tabs: name, move, the first reply in `plays.tsv`, and the
+first reply in the new order. That last field is one of two things:
+
+- **A UCI move.** The one reply played is that move.
+- **`quiet`.** Exactly one reply is played, and it is a quiet move as
+  `GLOSSARY.md` defines it. Any of the 32 legal quiet moves passes, because
+  the rules for quiet moves choose among them. The losing capture fails.
+
+`quiet` is not the `-` of `plays.tsv`. A `-` asks nothing of the first reply,
+so a losing capture played first would pass it.
+
+Every other line and field of `plays.tsv` holds in the new order as it stands:
+the scores, the kinds of search, the numbers of replies, the `seed` line and
+the other 37 named first replies. The 22 moves of `tie-after-table-move` with
+a `cutoff` and a `-` keep the `-`. They leave nothing to take, so every reply
+there is quiet. `nodes.tsv` does not change either: no capture of its seven
+nodes loses.
+
+### Derive them again
+
+[`first_replies.py`](first_replies.py) takes the class of each capture from
+[`../static-exchange-evaluation/exchange.py`](../static-exchange-evaluation/exchange.py),
+and the order within a class, the scores and the bounds from `derive.py`. It
+derives every line of `nodes.tsv` and `plays.tsv` again in the new order, and
+exits 1 if anything but a first reply differs from them. From this directory,
+with the same python-chess 1.11.2:
+
+```sh
+venv/bin/python -I -B first_replies.py --check   # about 40 s
+```
+
+It prints:
+
+```text
+nodes.tsv: 261 lines, none differs
+plays.tsv: 1949 lines, 8 first replies differ and nothing else
+first-replies.tsv: 8 lines, unchanged
+```
+
+No value came from fisher's search. The legal order in `derive.py` came from
+`rules` ("Reproduce"). It orders the quiet moves of `nodes.tsv` and decides
+none of the eight.
+
+### When the new order is tried
+
+- **Until then** nothing reads this file, and `plays.tsv` is the active
+  evidence in full.
+- **The candidate of fisher-qda.3** is judged by `plays.tsv` with the last
+  field of these eight lines taken from this file. A check finds each line by
+  its name and move, and requires its first reply in `plays.tsv` to be the one
+  this file gives. Neither file is edited, so both `--check` commands still
+  pass. The checks, and the steps that activate them, come from another author.
+- **If the order is kept**, these eight replace those of `plays.tsv` for good.
+- **If it is dropped**, this file stays inactive and `plays.tsv` stays active
+  as it is.
+
 ## budgets.tsv
 
 `measured_budget` allows four times what it is given, as for every test of
@@ -326,6 +406,9 @@ checks, at this revision (`shasum -a 256 <file>` from this directory):
 | `narrow-windows.tsv` | `6c36272785d45d4743fc5e5605461840be98d884ed7bcf84345f53a23fdb85bd` |
 | `nodes.tsv` | `366dfb5daa3715f02528640f7b2396fb15fc17794399ce895409239886da183a` |
 | `plays.tsv` | `e34016d40edd859387b9f3e9730378a7f2a7533270563840e9bc7c01a3fdccc5` |
+| `../static-exchange-evaluation/exchange.py` | `3a40b90fd854a90630603f11185f9c28decab82d36f20bc9c9ccb57b717fc996` |
+| `first_replies.py` | `f1488e763eac78f90774c74e9ed774e5619b6e843398d363e3c41d49cad76405` |
+| `first-replies.tsv` | `e9fa2b2ec1a7e127802d8d4233032a259054b79e2320658668f3e9025e4256c8` |
 | `tablebase.py` | `6c890c7ffdee62e8e494fc5f635dcb300809a73355e1d6028b9ca2de2995fe1c` |
 | `../../test-data/syzygy/KRvK.rtbw` | `386fbde73308e49a4207836922c68b30b664e83c5a37f7fa37305a15cd16f2f1` (as in that folder's `SHA256SUMS`) |
 | `../../test-data/syzygy/KRvK.rtbz` | `cab59f42e75c2a25da3939231850a79fa838593fff5c28d7772da92062ed965a` (the same) |

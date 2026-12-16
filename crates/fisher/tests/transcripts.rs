@@ -45,7 +45,7 @@ mod bench_agreement {
 
     #[test]
     fn bench_counts_match_go_depth_five() -> io::Result<()> {
-        let positions: Vec<_> = include_str!("../../../expectations/perft.epd")
+        let positions: Vec<_> = include_str!("../../../verification/expectations/perft/perft.epd")
             .lines()
             .map(str::trim)
             .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -127,194 +127,194 @@ mod transcript_documents {
 
     register_transcripts! {
         play_transcript {
-            go_mate_stops_mating => "go-mate/stops-mating",
-            go_mate_stops_mated => "go-mate/stops-mated",
-            go_mate_beyond_limit => "go-mate/beyond-limit",
-            go_mate_mate_zero => "go-mate/mate-zero",
-            go_mate_interrupted_depth => "go-mate/interrupted-depth",
-            go_mate_go_infinite_mate => "go-mate/go-infinite-mate",
-            searchmoves_eligible_root_moves => "searchmoves/eligible-root-moves",
-            searchmoves_held_move => "searchmoves/held-move",
-            searchmoves_multipv => "searchmoves/multipv",
-            searchmoves_one_eligible_move => "searchmoves/one-eligible-move",
-            searchmoves_remembered_move => "searchmoves/remembered-move",
-            searchmoves_restricted_best => "searchmoves/restricted-best",
-            searchmoves_first => "searchmoves/searchmoves-first",
-            searchmoves_syzygy_fallback => "searchmoves/syzygy-fallback",
-            searchmoves_syzygy_ranking => "searchmoves/syzygy-ranking",
-            syzygy_options_accepted_values => "syzygy/options/accepted-values",
-            syzygy_options_during_search_limit => "syzygy/options/during-search-limit",
-            syzygy_options_during_search_probe_depth => "syzygy/options/during-search-probe-depth",
-            syzygy_options_during_search => "syzygy/options/during-search",
-            syzygy_options_fifty_moves_rule_off => "syzygy/options/fifty-moves-rule-off",
-            syzygy_options_limit_0_ranked_root => "syzygy/options/limit-0-ranked-root",
-            syzygy_options_limit_0 => "syzygy/options/limit-0",
-            syzygy_options_limit_3_ranked_root => "syzygy/options/limit-3-ranked-root",
-            syzygy_options_limit_3 => "syzygy/options/limit-3",
-            syzygy_options_limit_above_maximum => "syzygy/options/limit-above-maximum",
-            syzygy_options_limit_empty_value => "syzygy/options/limit-empty-value",
-            syzygy_options_limit_negative => "syzygy/options/limit-negative",
-            syzygy_options_limit_two_values => "syzygy/options/limit-two-values",
-            syzygy_options_probe_depth_2_limit_above => "syzygy/options/probe-depth-2-limit-above",
-            syzygy_options_probe_depth_2 => "syzygy/options/probe-depth-2",
-            syzygy_options_probe_depth_3_fewer_pieces => "syzygy/options/probe-depth-3-fewer-pieces",
-            syzygy_options_probe_depth_above_maximum => "syzygy/options/probe-depth-above-maximum",
-            syzygy_options_probe_depth_fraction => "syzygy/options/probe-depth-fraction",
-            syzygy_options_probe_depth_lowercase_name => "syzygy/options/probe-depth-lowercase-name",
-            syzygy_options_probe_depth_no_value => "syzygy/options/probe-depth-no-value",
-            syzygy_options_probe_depth_not_a_number => "syzygy/options/probe-depth-not-a-number",
-            syzygy_options_probe_depth_zero => "syzygy/options/probe-depth-zero",
-            syzygy_options_rule_no_value => "syzygy/options/rule-no-value",
-            syzygy_options_rule_not_a_word => "syzygy/options/rule-not-a-word",
-            syzygy_options_rule_number => "syzygy/options/rule-number",
-            draws_opening_4_moves => "draws/opening-4-moves",
-            draws_opening_4_fen => "draws/opening-4-fen",
-            draws_fifty_moves => "draws/fifty-moves",
-            draws_insufficient_material => "draws/insufficient-material",
-            fen_pilot_field_counts => "fen-pilot/field-counts",
-            fen_pilot_move_letter_case => "fen-pilot/move-letter-case",
-            handshake => "multipv/handshake",
-            hash_accepted_values => "hash/accepted-values",
-            hash_during_search => "hash/during-search",
-            hash_zero => "hash/zero",
-            hash_above_maximum => "hash/above-maximum",
-            hash_beyond_u64 => "hash/beyond-u64",
-            hash_negative => "hash/negative",
-            hash_not_a_number => "hash/not-a-number",
-            hash_fraction => "hash/fraction",
-            hash_two_values => "hash/two-values",
-            hash_empty_value => "hash/empty-value",
-            hash_no_value => "hash/no-value",
-            hash_lowercase_name => "hash/lowercase-name",
-            multipv_settings => "multipv/settings",
-            multipv_option_values => "multipv/option-values",
-            multipv_retained_setting => "multipv/retained-setting",
-            multipv_root_move_count => "multipv/root-move-count",
-            multipv_finished_depths => "multipv/finished-depths",
-            multipv_setoption_during_search => "multipv/setoption-during-search",
-            setoption_any_word => "setoption-name/any-word",
-            setoption_missing_name_word => "setoption-name/missing-name-word",
-            setoption_no_break_space_name => "setoption-name/no-break-space-name",
-            setoption_value_in_name_position => "setoption-name/value-in-name-position",
-            unknown_input => "unknown-input",
-            ignored_commands => "ignored-commands",
-            quit => "quit",
-            end_of_input => "end-of-input",
-            startpos => "startpos",
-            new_game => "new-game",
-            position_moves => "position-moves",
-            position_fen_four_fields => "position-fen-four-fields",
-            position_fen_five_fields => "position-fen-five-fields",
-            kingside_k => "castling-letters/kingside-k",
-            kingside_kk => "castling-letters/kingside-kk",
-            kingside_h => "castling-letters/kingside-h",
-            promoted_marker => "fen-boards/promoted-marker",
-            nine_pawns => "fen-boards/nine-pawns",
-            excess_material_white => "fen-boards/excess-material-white",
-            excess_material_black => "fen-boards/excess-material-black",
-            go_parameters => "go-parameters",
-            go_depth => "go-depth",
-            startpos_depth_two => "startpos-depth-2",
-            selective_depth => "selective-depth",
-            go_nodes => "go-nodes",
-            mate_past_the_horizon => "mate-past-the-horizon",
-            go_movetime => "go-movetime",
-            go_nodes_movetime => "go-nodes-movetime",
-            go_white_clock_exhausted => "go-white-clock-exhausted",
-            go_black_clock_exhausted => "go-black-clock-exhausted",
-            go_healthy_clock => "go-healthy-clock",
-            go_clock_terminal => "go-clock-terminal",
-            quit_while_deepening => "quit-while-deepening",
-            end_of_input_while_deepening => "end-of-input-while-deepening",
-            terminal_positions => "terminal-positions",
-            halfmove_clock => "halfmove-clock",
-            whitespace_no_break_space_command => "whitespace/no-break-space-command",
-            whitespace_tab_command => "whitespace/tab-command",
-            whitespace_tab_then_isready => "whitespace/tab-then-isready",
-            whitespace_vertical_tab_command => "whitespace/vertical-tab-command",
-            whitespace_vertical_tab_then_isready => "whitespace/vertical-tab-then-isready",
-            whitespace_no_break_space_in_fen => "whitespace/no-break-space-in-fen",
-            rejected_position => "rejected-position",
-            rejected_position_opposite_check => "rejected-position-opposite-check",
-            go_infinite => "go-infinite",
-            go_infinite_terminal => "go-infinite-terminal",
-            quit_while_held => "quit-while-held",
-            end_of_input_while_held => "end-of-input-while-held",
-            go_then_quit => "go-then-quit",
-            go_then_end_of_input => "go-then-end-of-input",
-            stop_position_go => "stop-position-go",
-            mate_in_one => "mate-in-one",
-            material_zero => "material-zero",
-            ponder_end_of_input_while_deepening => "pondering/end-of-input-while-deepening",
-            ponder_end_of_input_while_held => "pondering/end-of-input-while-held",
-            ponder_infinite => "pondering/infinite",
-            ponder_limit_held => "pondering/limit-held",
-            ponder_ponderhit_ignored => "pondering/ponderhit-ignored",
-            ponder_quit_while_deepening => "pondering/quit-while-deepening",
-            ponder_quit_while_held => "pondering/quit-while-held",
-            ponder_rejected => "pondering/rejected",
-            ponder_terminal => "pondering/terminal",
-            ponder_wrong_guess => "pondering/wrong-guess",
-            pondering_depths => "pondering/depths",
-            pondering_no_ponder_move => "pondering/no-ponder-move",
-            pondering_held_move => "pondering/held-move",
-            pondering_multipv => "pondering/multipv",
-            ponder_option_values => "pondering/option-values",
-            ponder_option_line_after_value => "pondering/option-line-after-value",
-            ponder_option_during_search => "pondering/during-search",
-            syzygy_during_search => "syzygy/during-search",
-            syzygy_empty => "syzygy/empty",
-            syzygy_empty_directory => "syzygy/empty-directory",
-            syzygy_found_files => "syzygy/found-files",
-            syzygy_missing_directory => "syzygy/missing-directory",
-            syzygy_no_value => "syzygy/no-value",
-            syzygy_search_castling_right_kept_no_path => "syzygy/search/castling-right-kept-no-path",
-            syzygy_search_drawn_capture_no_path => "syzygy/search/drawn-capture-no-path",
-            syzygy_search_lost_capture_no_path => "syzygy/search/lost-capture-no-path",
-            syzygy_search_won_capture_castling_no_path => "syzygy/search/won-capture-castling-no-path",
-            syzygy_search_won_capture_mate_no_path => "syzygy/search/won-capture-mate-no-path",
-            syzygy_search_won_capture_no_path => "syzygy/search/won-capture-no-path",
-            syzygy_tbhits => "syzygy/tbhits",
+            go_mate_stops_mating => "go-mate/sessions/stops-mating",
+            go_mate_stops_mated => "go-mate/sessions/stops-mated",
+            go_mate_beyond_limit => "go-mate/sessions/beyond-limit",
+            go_mate_mate_zero => "go-mate/sessions/mate-zero",
+            go_mate_interrupted_depth => "go-mate/sessions/interrupted-depth",
+            go_mate_go_infinite_mate => "go-mate/sessions/go-infinite-mate",
+            searchmoves_eligible_root_moves => "searchmoves/sessions/eligible-root-moves",
+            searchmoves_held_move => "searchmoves/sessions/held-move",
+            searchmoves_multipv => "searchmoves/sessions/multipv",
+            searchmoves_one_eligible_move => "searchmoves/sessions/one-eligible-move",
+            searchmoves_remembered_move => "searchmoves/sessions/remembered-move",
+            searchmoves_restricted_best => "searchmoves/sessions/restricted-best",
+            searchmoves_first => "searchmoves/sessions/searchmoves-first",
+            searchmoves_syzygy_fallback => "searchmoves/sessions/syzygy-fallback",
+            searchmoves_syzygy_ranking => "searchmoves/sessions/syzygy-ranking",
+            syzygy_options_accepted_values => "syzygy/sessions/options/accepted-values",
+            syzygy_options_during_search_limit => "syzygy/sessions/options/during-search-limit",
+            syzygy_options_during_search_probe_depth => "syzygy/sessions/options/during-search-probe-depth",
+            syzygy_options_during_search => "syzygy/sessions/options/during-search",
+            syzygy_options_fifty_moves_rule_off => "syzygy/sessions/options/fifty-moves-rule-off",
+            syzygy_options_limit_0_ranked_root => "syzygy/sessions/options/limit-0-ranked-root",
+            syzygy_options_limit_0 => "syzygy/sessions/options/limit-0",
+            syzygy_options_limit_3_ranked_root => "syzygy/sessions/options/limit-3-ranked-root",
+            syzygy_options_limit_3 => "syzygy/sessions/options/limit-3",
+            syzygy_options_limit_above_maximum => "syzygy/sessions/options/limit-above-maximum",
+            syzygy_options_limit_empty_value => "syzygy/sessions/options/limit-empty-value",
+            syzygy_options_limit_negative => "syzygy/sessions/options/limit-negative",
+            syzygy_options_limit_two_values => "syzygy/sessions/options/limit-two-values",
+            syzygy_options_probe_depth_2_limit_above => "syzygy/sessions/options/probe-depth-2-limit-above",
+            syzygy_options_probe_depth_2 => "syzygy/sessions/options/probe-depth-2",
+            syzygy_options_probe_depth_3_fewer_pieces => "syzygy/sessions/options/probe-depth-3-fewer-pieces",
+            syzygy_options_probe_depth_above_maximum => "syzygy/sessions/options/probe-depth-above-maximum",
+            syzygy_options_probe_depth_fraction => "syzygy/sessions/options/probe-depth-fraction",
+            syzygy_options_probe_depth_lowercase_name => "syzygy/sessions/options/probe-depth-lowercase-name",
+            syzygy_options_probe_depth_no_value => "syzygy/sessions/options/probe-depth-no-value",
+            syzygy_options_probe_depth_not_a_number => "syzygy/sessions/options/probe-depth-not-a-number",
+            syzygy_options_probe_depth_zero => "syzygy/sessions/options/probe-depth-zero",
+            syzygy_options_rule_no_value => "syzygy/sessions/options/rule-no-value",
+            syzygy_options_rule_not_a_word => "syzygy/sessions/options/rule-not-a-word",
+            syzygy_options_rule_number => "syzygy/sessions/options/rule-number",
+            draws_opening_4_moves => "draws/sessions/opening-4-moves",
+            draws_opening_4_fen => "draws/sessions/opening-4-fen",
+            draws_fifty_moves => "draws/sessions/fifty-moves",
+            draws_insufficient_material => "draws/sessions/insufficient-material",
+            fen_pilot_field_counts => "fen-pilot/sessions/field-counts",
+            fen_pilot_move_letter_case => "fen-pilot/sessions/move-letter-case",
+            handshake => "multipv/sessions/handshake",
+            hash_accepted_values => "hash/sessions/accepted-values",
+            hash_during_search => "hash/sessions/during-search",
+            hash_zero => "hash/sessions/zero",
+            hash_above_maximum => "hash/sessions/above-maximum",
+            hash_beyond_u64 => "hash/sessions/beyond-u64",
+            hash_negative => "hash/sessions/negative",
+            hash_not_a_number => "hash/sessions/not-a-number",
+            hash_fraction => "hash/sessions/fraction",
+            hash_two_values => "hash/sessions/two-values",
+            hash_empty_value => "hash/sessions/empty-value",
+            hash_no_value => "hash/sessions/no-value",
+            hash_lowercase_name => "hash/sessions/lowercase-name",
+            multipv_settings => "multipv/sessions/settings",
+            multipv_option_values => "multipv/sessions/option-values",
+            multipv_retained_setting => "multipv/sessions/retained-setting",
+            multipv_root_move_count => "multipv/sessions/root-move-count",
+            multipv_finished_depths => "multipv/sessions/finished-depths",
+            multipv_setoption_during_search => "multipv/sessions/setoption-during-search",
+            setoption_any_word => "uci/sessions/setoption-name/any-word",
+            setoption_missing_name_word => "uci/sessions/setoption-name/missing-name-word",
+            setoption_no_break_space_name => "uci/sessions/setoption-name/no-break-space-name",
+            setoption_value_in_name_position => "uci/sessions/setoption-name/value-in-name-position",
+            unknown_input => "uci/sessions/unknown-input",
+            ignored_commands => "uci/sessions/ignored-commands",
+            quit => "uci/sessions/quit",
+            end_of_input => "uci/sessions/end-of-input",
+            startpos => "uci/sessions/startpos",
+            new_game => "uci/sessions/new-game",
+            position_moves => "uci/sessions/position-moves",
+            position_fen_four_fields => "uci-short-fen/sessions/position-fen-four-fields",
+            position_fen_five_fields => "uci-short-fen/sessions/position-fen-five-fields",
+            kingside_k => "uci/sessions/castling-letters/kingside-k",
+            kingside_kk => "uci/sessions/castling-letters/kingside-kk",
+            kingside_h => "uci/sessions/castling-letters/kingside-h",
+            promoted_marker => "uci/sessions/fen-boards/promoted-marker",
+            nine_pawns => "uci/sessions/fen-boards/nine-pawns",
+            excess_material_white => "uci/sessions/fen-boards/excess-material-white",
+            excess_material_black => "uci/sessions/fen-boards/excess-material-black",
+            go_parameters => "uci/sessions/go-parameters",
+            go_depth => "uci-depth-and-nodes/sessions/go-depth",
+            startpos_depth_two => "uci-depth-and-nodes/sessions/startpos-depth-2",
+            selective_depth => "past-the-horizon/sessions/selective-depth",
+            go_nodes => "uci-depth-and-nodes/sessions/go-nodes",
+            mate_past_the_horizon => "past-the-horizon/sessions/mate-past-the-horizon",
+            go_movetime => "uci-go-movetime/sessions/go-movetime",
+            go_nodes_movetime => "uci-go-movetime/sessions/go-nodes-movetime",
+            go_white_clock_exhausted => "uci-go-clocks/sessions/go-white-clock-exhausted",
+            go_black_clock_exhausted => "uci-go-clocks/sessions/go-black-clock-exhausted",
+            go_healthy_clock => "uci-go-clocks/sessions/go-healthy-clock",
+            go_clock_terminal => "uci-go-clocks/sessions/go-clock-terminal",
+            quit_while_deepening => "uci/sessions/quit-while-deepening",
+            end_of_input_while_deepening => "uci/sessions/end-of-input-while-deepening",
+            terminal_positions => "uci/sessions/terminal-positions",
+            halfmove_clock => "uci/sessions/halfmove-clock",
+            whitespace_no_break_space_command => "uci/sessions/whitespace/no-break-space-command",
+            whitespace_tab_command => "uci/sessions/whitespace/tab-command",
+            whitespace_tab_then_isready => "uci/sessions/whitespace/tab-then-isready",
+            whitespace_vertical_tab_command => "uci/sessions/whitespace/vertical-tab-command",
+            whitespace_vertical_tab_then_isready => "uci/sessions/whitespace/vertical-tab-then-isready",
+            whitespace_no_break_space_in_fen => "uci/sessions/whitespace/no-break-space-in-fen",
+            rejected_position => "uci/sessions/rejected-position",
+            rejected_position_opposite_check => "uci/sessions/rejected-position-opposite-check",
+            go_infinite => "uci/sessions/go-infinite",
+            go_infinite_terminal => "uci/sessions/go-infinite-terminal",
+            quit_while_held => "uci/sessions/quit-while-held",
+            end_of_input_while_held => "uci/sessions/end-of-input-while-held",
+            go_then_quit => "uci/sessions/go-then-quit",
+            go_then_end_of_input => "uci/sessions/go-then-end-of-input",
+            stop_position_go => "uci/sessions/stop-position-go",
+            mate_in_one => "uci/sessions/mate-in-one",
+            material_zero => "uci/sessions/material-zero",
+            ponder_end_of_input_while_deepening => "pondering/sessions/end-of-input-while-deepening",
+            ponder_end_of_input_while_held => "pondering/sessions/end-of-input-while-held",
+            ponder_infinite => "pondering/sessions/infinite",
+            ponder_limit_held => "pondering/sessions/limit-held",
+            ponder_ponderhit_ignored => "pondering/sessions/ponderhit-ignored",
+            ponder_quit_while_deepening => "pondering/sessions/quit-while-deepening",
+            ponder_quit_while_held => "pondering/sessions/quit-while-held",
+            ponder_rejected => "pondering/sessions/rejected",
+            ponder_terminal => "pondering/sessions/terminal",
+            ponder_wrong_guess => "pondering/sessions/wrong-guess",
+            pondering_depths => "pondering/sessions/depths",
+            pondering_no_ponder_move => "pondering/sessions/no-ponder-move",
+            pondering_held_move => "pondering/sessions/held-move",
+            pondering_multipv => "pondering/sessions/multipv",
+            ponder_option_values => "pondering/sessions/option-values",
+            ponder_option_line_after_value => "pondering/sessions/option-line-after-value",
+            ponder_option_during_search => "pondering/sessions/during-search",
+            syzygy_during_search => "syzygy/sessions/during-search",
+            syzygy_empty => "syzygy/sessions/empty",
+            syzygy_empty_directory => "syzygy/sessions/empty-directory",
+            syzygy_found_files => "syzygy/sessions/found-files",
+            syzygy_missing_directory => "syzygy/sessions/missing-directory",
+            syzygy_no_value => "syzygy/sessions/no-value",
+            syzygy_search_castling_right_kept_no_path => "syzygy/sessions/search/castling-right-kept-no-path",
+            syzygy_search_drawn_capture_no_path => "syzygy/sessions/search/drawn-capture-no-path",
+            syzygy_search_lost_capture_no_path => "syzygy/sessions/search/lost-capture-no-path",
+            syzygy_search_won_capture_castling_no_path => "syzygy/sessions/search/won-capture-castling-no-path",
+            syzygy_search_won_capture_mate_no_path => "syzygy/sessions/search/won-capture-mate-no-path",
+            syzygy_search_won_capture_no_path => "syzygy/sessions/search/won-capture-no-path",
+            syzygy_tbhits => "syzygy/sessions/tbhits",
         }
         play_colon_separated_transcript {
-            searchmoves_syzygy_excluded_broken_table => "searchmoves/syzygy-excluded-broken-table",
-            searchmoves_syzygy_partial_coverage => "searchmoves/syzygy-partial-coverage",
-            syzygy_options_blessed_capture_rule_off => "syzygy/options/blessed-capture-rule-off",
-            syzygy_options_blessed_capture => "syzygy/options/blessed-capture",
-            syzygy_options_blessed_root_rule_off => "syzygy/options/blessed-root-rule-off",
-            syzygy_options_blessed_root => "syzygy/options/blessed-root",
-            syzygy_options_cursed_capture_rule_off => "syzygy/options/cursed-capture-rule-off",
-            syzygy_options_cursed_capture => "syzygy/options/cursed-capture",
-            syzygy_options_cursed_root_clock_99_rule_off => "syzygy/options/cursed-root-clock-99-rule-off",
-            syzygy_options_cursed_root_clock_99_wdl_only_rule_off => "syzygy/options/cursed-root-clock-99-wdl-only-rule-off",
-            syzygy_options_cursed_root_clock_99_wdl_only => "syzygy/options/cursed-root-clock-99-wdl-only",
-            syzygy_options_cursed_root_clock_99 => "syzygy/options/cursed-root-clock-99",
-            syzygy_options_cursed_root_rule_off => "syzygy/options/cursed-root-rule-off",
-            syzygy_options_cursed_root_wdl_only_rule_off => "syzygy/options/cursed-root-wdl-only-rule-off",
-            syzygy_options_cursed_root_wdl_only => "syzygy/options/cursed-root-wdl-only",
-            syzygy_options_cursed_root => "syzygy/options/cursed-root",
-            syzygy_options_during_search_rule => "syzygy/options/during-search-rule",
-            syzygy_one_missing_directory => "syzygy/one-missing-directory",
-            syzygy_two_directories => "syzygy/two-directories",
-            syzygy_whitespace => "syzygy/whitespace",
+            searchmoves_syzygy_excluded_broken_table => "searchmoves/sessions/syzygy-excluded-broken-table",
+            searchmoves_syzygy_partial_coverage => "searchmoves/sessions/syzygy-partial-coverage",
+            syzygy_options_blessed_capture_rule_off => "syzygy/sessions/options/blessed-capture-rule-off",
+            syzygy_options_blessed_capture => "syzygy/sessions/options/blessed-capture",
+            syzygy_options_blessed_root_rule_off => "syzygy/sessions/options/blessed-root-rule-off",
+            syzygy_options_blessed_root => "syzygy/sessions/options/blessed-root",
+            syzygy_options_cursed_capture_rule_off => "syzygy/sessions/options/cursed-capture-rule-off",
+            syzygy_options_cursed_capture => "syzygy/sessions/options/cursed-capture",
+            syzygy_options_cursed_root_clock_99_rule_off => "syzygy/sessions/options/cursed-root-clock-99-rule-off",
+            syzygy_options_cursed_root_clock_99_wdl_only_rule_off => "syzygy/sessions/options/cursed-root-clock-99-wdl-only-rule-off",
+            syzygy_options_cursed_root_clock_99_wdl_only => "syzygy/sessions/options/cursed-root-clock-99-wdl-only",
+            syzygy_options_cursed_root_clock_99 => "syzygy/sessions/options/cursed-root-clock-99",
+            syzygy_options_cursed_root_rule_off => "syzygy/sessions/options/cursed-root-rule-off",
+            syzygy_options_cursed_root_wdl_only_rule_off => "syzygy/sessions/options/cursed-root-wdl-only-rule-off",
+            syzygy_options_cursed_root_wdl_only => "syzygy/sessions/options/cursed-root-wdl-only",
+            syzygy_options_cursed_root => "syzygy/sessions/options/cursed-root",
+            syzygy_options_during_search_rule => "syzygy/sessions/options/during-search-rule",
+            syzygy_one_missing_directory => "syzygy/sessions/one-missing-directory",
+            syzygy_two_directories => "syzygy/sessions/two-directories",
+            syzygy_whitespace => "syzygy/sessions/whitespace",
         }
         compare_best_moves {
-            equal_scores => "equal-scores",
+            equal_scores => "uci/sessions/equal-scores",
         }
         compare_tied_searchmoves {
-            searchmoves_tied_list_order => "searchmoves/tied-list-order",
+            searchmoves_tied_list_order => "searchmoves/sessions/tied-list-order",
         }
         compare_pondering_searches {
-            pondering_changes_no_score => "pondering/scores-go" and "pondering/scores-ponder",
+            pondering_changes_no_score => "pondering/sessions/scores-go" and "pondering/sessions/scores-ponder",
         }
         compare_responses {
-            syzygy_options_defaults_castling_right_kept => "syzygy/search/castling-right-kept" and "syzygy/options/defaults/castling-right-kept",
-            syzygy_options_defaults_drawn_capture => "syzygy/search/drawn-capture" and "syzygy/options/defaults/drawn-capture",
-            syzygy_options_defaults_lost_capture => "syzygy/search/lost-capture" and "syzygy/options/defaults/lost-capture",
-            syzygy_options_defaults_won_capture_castling => "syzygy/search/won-capture-castling" and "syzygy/options/defaults/won-capture-castling",
-            syzygy_options_defaults_won_capture_mate => "syzygy/search/won-capture-mate" and "syzygy/options/defaults/won-capture-mate",
-            syzygy_options_defaults_won_capture => "syzygy/search/won-capture" and "syzygy/options/defaults/won-capture",
-            ponder_option_changes_nothing => "pondering/unchanged-true" and "pondering/unchanged-false",
+            syzygy_options_defaults_castling_right_kept => "syzygy/sessions/search/castling-right-kept" and "syzygy/sessions/options/defaults/castling-right-kept",
+            syzygy_options_defaults_drawn_capture => "syzygy/sessions/search/drawn-capture" and "syzygy/sessions/options/defaults/drawn-capture",
+            syzygy_options_defaults_lost_capture => "syzygy/sessions/search/lost-capture" and "syzygy/sessions/options/defaults/lost-capture",
+            syzygy_options_defaults_won_capture_castling => "syzygy/sessions/search/won-capture-castling" and "syzygy/sessions/options/defaults/won-capture-castling",
+            syzygy_options_defaults_won_capture_mate => "syzygy/sessions/search/won-capture-mate" and "syzygy/sessions/options/defaults/won-capture-mate",
+            syzygy_options_defaults_won_capture => "syzygy/sessions/search/won-capture" and "syzygy/sessions/options/defaults/won-capture",
+            ponder_option_changes_nothing => "pondering/sessions/unchanged-true" and "pondering/sessions/unchanged-false",
         }
     }
 
@@ -323,8 +323,7 @@ mod transcript_documents {
 
     #[test]
     fn every_transcript_is_played_or_staged() -> io::Result<()> {
-        let mut documents = BTreeSet::new();
-        collect_transcript_paths(&transcript_directory(), Path::new(""), &mut documents)?;
+        let documents = documented_transcript_paths()?;
         let played = registered_transcript_paths();
         let staged: BTreeMap<_, _> = STAGED_TRANSCRIPTS
             .iter()
@@ -334,14 +333,14 @@ mod transcript_documents {
         for path in &played {
             assert!(
                 documents.contains(path),
-                "{} is registered for playback but missing from expectations/uci/. Restore the document or remove its playback registration.",
+                "{} is registered for playback but missing from verification/expectations/. Restore the document or remove its playback registration.",
                 path.display()
             );
         }
         for (path, ticket) in &staged {
             assert!(
                 documents.contains(path),
-                "{} is staged for {ticket} but missing from expectations/uci/. Restore the document or remove its staged entry.",
+                "{} is staged for {ticket} but missing from verification/expectations/. Restore the document or remove its staged entry.",
                 path.display()
             );
             assert!(
@@ -353,7 +352,7 @@ mod transcript_documents {
         for path in documents.difference(&played) {
             assert!(
                 staged.contains_key(path),
-                "{} has no playback registration or staged entry. Add its test to register_transcripts! or, if the expectations mark it staged, list it with its activation ticket.",
+                "{} has no playback registration or staged entry. Add its test to register_transcripts! or, if the expectation marks it staged, list it with its activation ticket.",
                 path.display()
             );
         }
@@ -369,6 +368,32 @@ mod transcript_documents {
             );
         }
         played
+    }
+
+    fn documented_transcript_paths() -> io::Result<BTreeSet<PathBuf>> {
+        let mut documents = BTreeSet::new();
+        let root = expectations_directory();
+        for feature in fs::read_dir(&root)? {
+            let feature = feature?;
+            let kind = feature.file_type()?;
+            if kind.is_file() {
+                continue;
+            }
+            let directory = PathBuf::from(feature.file_name()).join("sessions");
+            match fs::symlink_metadata(root.join(&directory)) {
+                Ok(metadata) => {
+                    assert!(
+                        kind.is_dir() && metadata.is_dir(),
+                        "{} is not a session directory",
+                        directory.display()
+                    );
+                    collect_transcript_paths(&root, &directory, &mut documents)?;
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(documents)
     }
 
     fn collect_transcript_paths(
@@ -412,8 +437,8 @@ mod transcript_documents {
         true
     }
 
-    fn transcript_directory() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../expectations/uci")
+    fn expectations_directory() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verification/expectations")
     }
 
     fn transcript_path(name: &str) -> PathBuf {
@@ -457,7 +482,7 @@ mod transcript_documents {
     }
 
     fn read_transcript(name: &str) -> io::Result<String> {
-        fs::read_to_string(transcript_directory().join(transcript_path(name)))
+        fs::read_to_string(expectations_directory().join(transcript_path(name)))
     }
 
     fn compare_responses(first: &str, second: &str) -> io::Result<()> {
@@ -485,8 +510,8 @@ mod transcript_documents {
 
     #[test]
     fn draws_opening_4_fen_replaces_earlier_positions() -> io::Result<()> {
-        let moves = read_transcript("draws/opening-4-moves")?;
-        let fen = read_transcript("draws/opening-4-fen")?;
+        let moves = read_transcript("draws/sessions/opening-4-moves")?;
+        let fen = read_transcript("draws/sessions/opening-4-fen")?;
         let first = moves
             .strip_suffix("> quit\n! exit\n")
             .ok_or_else(|| io::Error::other("opening-4-moves must end with quit and exit"))?;
@@ -495,9 +520,11 @@ mod transcript_documents {
             .ok_or_else(|| io::Error::other("opening-4-fen must set the position"))?;
         let with_position_replaced = format!("{first}> position {second}");
 
-        let reused =
-            transcript_responses("draws/opening-4-replace-position", &with_position_replaced)?;
-        let fresh = transcript_responses("draws/opening-4-fen", &fen)?;
+        let reused = transcript_responses(
+            "draws/sessions/opening-4-replace-position",
+            &with_position_replaced,
+        )?;
+        let fresh = transcript_responses("draws/sessions/opening-4-fen", &fen)?;
         // The second search can use entries from the first search's table,
         // changing the number of nodes and deepest ply reached.
         let without_search_counts = |mut replies: Vec<String>| {
@@ -998,7 +1025,7 @@ fn with_horizon<T>(looks_past: bool, run: impl FnOnce() -> T) -> T {
 
 /// Every full-spelling searched line carries
 /// `seldepth N` right after `depth D`, as Stockfish 19 sends it
-/// (`expectations/past-the-horizon/seldepth/`). A record may state N, or
+/// (`verification/expectations/past-the-horizon/seldepth/`). A record may state N, or
 /// leave the slot out, which reads as `seldepth {seldepth}`.
 const SEARCH_SENDS_SELDEPTH: bool = true;
 
@@ -1024,7 +1051,7 @@ fn with_seldepth<T>(sends: bool, run: impl FnOnce() -> T) -> T {
 
 /// The positions where a transcript leaves the score open. The tests of
 /// `search` compare each of them with plain minimax at depths 1 to 4.
-const OPEN_SCORES: &str = include_str!("../../../test-data/open-scores.txt");
+const OPEN_SCORES: &str = include_str!("../../../verification/fixtures/open-scores.txt");
 
 #[test]
 fn single_replies_keep_allowances_to_literal_depths() {
@@ -1075,7 +1102,7 @@ fn info_allowance_matches_the_documented_grammar() {
     with_horizon(false, || {
         let expected =
             "info depth 4 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}";
-        // The allowance pattern in expectations/README.md sets these results.
+        // The allowance pattern in verification/expectations/README.md sets these results.
         let cases = [
             ("cp 0 nodes 0 nps 0 time 1 pv a7a8q", true),
             (
@@ -1115,7 +1142,7 @@ fn info_allowance_matches_the_documented_grammar() {
 }
 
 /// The `seldepth` slot staged for fisher-esh.6
-/// (`expectations/past-the-horizon/seldepth/README.md`).
+/// (`verification/expectations/past-the-horizon/seldepth/README.md`).
 #[test]
 fn seldepth_follows_depth_once_fisher_sends_it() {
     let line = |rest: &str| {
@@ -1168,7 +1195,7 @@ fn seldepth_follows_depth_once_fisher_sends_it() {
     });
 }
 
-/// `e2e4` scores cp 32 at depth 1 (expectations/piece-square-tables/pesto.py; reference.py
+/// `e2e4` scores cp 32 at depth 1 (verification/expectations/piece-square-tables/pesto.py; reference.py
 /// `--evaluation=tables`).
 #[test]
 fn a_record_with_seldepth_loads_only_once_fisher_sends_it_under_the_tables() -> io::Result<()> {
@@ -1461,7 +1488,7 @@ fn verify_mate_reached(score: &str, pv: &str) -> io::Result<()> {
 }
 
 /// A `{score}` at depths 1 to `REPLAY_DEPTH` must come from a position
-/// listed in `test-data/open-scores.txt`.
+/// listed in `verification/fixtures/open-scores.txt`.
 fn verify_open_score_is_covered(position: &Tracked, depth: u8) -> io::Result<()> {
     let fen = position.fen();
     let covered = OPEN_SCORES.lines().any(|listed| listed == fen);
@@ -1470,7 +1497,7 @@ fn verify_open_score_is_covered(position: &Tracked, depth: u8) -> io::Result<()>
     } else {
         Err(io::Error::other(format!(
             "{{score}} at depth {depth} from {fen} is not compared with plain minimax. \
-             Add the position to test-data/open-scores.txt"
+             Add the position to verification/fixtures/open-scores.txt"
         )))
     }
 }
@@ -2374,7 +2401,7 @@ struct Variations {
 }
 
 fn every_variation_and_the_first_for_bestmove(variations: &Variations) {
-    // D5 and the MultiPV section of expectations/README.md.
+    // D5 and the MultiPV section of verification/expectations/README.md.
     let ((first_move, first_cp), (second_move, second_cp)) = (variations.first, variations.second);
     let (depth_two, depth_two_cp) = variations.depth_two;
     let line = |multipv: u8, score: i32, nodes: &str, pv: &str| {
@@ -2553,7 +2580,7 @@ fn variations_in_the_wrong_score_order([capture, quiet]: [i32; 2]) {
     );
 }
 
-// k7/8/8/8/8/8/8/K7 w is legal and missing from test-data/open-scores.txt.
+// k7/8/8/8/8/8/8/K7 w is legal and missing from verification/fixtures/open-scores.txt.
 // 7k/8/5K1Q/8/8/8/8/8 b is listed there.
 
 #[test]
@@ -2626,7 +2653,7 @@ fn short_fens_are_set_up_as_uci_sets_them_up() {
 fn a_record_with_a_cr_sends_two_commands() {
     // `uci` ends a line at CR, so this record sends `ucinewgame` and then a
     // position: the starting position with a halfmove clock of 1, which
-    // test-data/open-scores.txt does not list.
+    // verification/fixtures/open-scores.txt does not list.
     let transcript = |clock: &str| {
         format!(
             "> ucinewgame\\rposition fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR \
@@ -2692,7 +2719,7 @@ fn the_runner_sets_up_the_fens_fisher_accepts() {
         (format!("{board} w KQkq - 0"), true),
         (format!("{board} w qkQK - 01 1"), true),
         (format!("{board} w KQkq - 99999999999 1"), true),
-        // seven-queens-8-pawns-over in expectations/fen-verdicts/verdicts.tsv.
+        // seven-queens-8-pawns-over in verification/expectations/fen-verdicts/verdicts.tsv.
         ("k7/8/8/8/8/8/PPPPPPPP/QQQQQQQK w - - 0 1".to_owned(), false),
         ("4k3/8/3N1N2/8/8/8/8/4K3 b - - 0 1".to_owned(), true),
         (format!("{board} w KQkq - 0 0"), false),
@@ -2727,7 +2754,7 @@ fn the_runner_sets_up_the_fens_fisher_accepts() {
 
 #[test]
 fn the_runner_matches_staged_fen_verdicts() -> Result<(), String> {
-    let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
+    let verdicts = include_str!("../../../verification/expectations/fen-verdicts/verdicts.tsv");
     for line in verdicts.lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -2746,11 +2773,12 @@ fn the_runner_matches_staged_fen_verdicts() -> Result<(), String> {
     Ok(())
 }
 
-const FEN_PILOT_COMMANDS: &str = include_str!("../../../expectations/fen-pilot/commands.tsv");
+const FEN_PILOT_COMMANDS: &str =
+    include_str!("../../../verification/expectations/fen-pilot/commands.tsv");
 
 #[test]
 fn the_runner_matches_staged_fen_pilot_commands() -> Result<(), String> {
-    // aii-three-fields-castling in expectations/fen-pilot/commands.tsv.
+    // aii-three-fields-castling in verification/expectations/fen-pilot/commands.tsv.
     let previous_fen = "4k2r/8/8/8/8/8/8/4K2R w K - 0 1";
     let setup = format!("position fen {previous_fen}");
     let mut mismatches = Vec::new();
@@ -2804,7 +2832,7 @@ fn the_runner_matches_staged_fen_pilot_commands() -> Result<(), String> {
 
 #[test]
 fn the_runner_rejects_invalid_fen_boards() {
-    // Stockfish 19 verdicts recorded in expectations for fisher-2ou.
+    // Stockfish 19 verdicts recorded in verification/expectations for fisher-2ou.
     for (fen, accepted) in [
         ("4k3/8/8/8/8/8/8/4K2R~ w K - 0 1", false),
         ("4k3/8/8/8/8/8/8/R~3K3 w Q - 0 1", false),
@@ -3078,7 +3106,7 @@ fn fisher_rejects_position_and_go_during_an_infinite_search() {
             vec!["bestmove e2e4"],
             vec!["info depth 4 score cp 0 nodes 99", "bestmove e2e4"],
         ];
-        // The starting position stays, and test-data/open-scores.txt lists it.
+        // The starting position stays, and verification/fixtures/open-scores.txt lists it.
         let result = run_against_fake(&transcript, replies);
         assert!(result.is_ok(), "{next}: {result:?}");
     }
@@ -3497,7 +3525,7 @@ fn rejects_nonzero_stalemate_score() -> io::Result<()> {
     Ok(())
 }
 
-// expectations/syzygy/search/: roots outside the tables whose root moves
+// verification/expectations/syzygy/search/: roots outside the tables whose root moves
 // enter positions the 3 and 4 piece tables hold (fisher-wkh.4). The replay
 // reads the committed tables through shakmaty-syzygy and requires the score
 // D128 gives the position where a variation ends.
@@ -3506,7 +3534,7 @@ const LOST_CAPTURE: &str = "8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1";
 
 fn syzygy_directory(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../test-data/syzygy")
+        .join("../../verification/fixtures/syzygy")
         .join(name)
 }
 
@@ -3645,7 +3673,7 @@ fn with_tables_a_quiet_move_or_a_castling_right_is_no_table_position() -> io::Re
 // D154 (fisher-wkh.6): at a root the tables rank, fisher reports each root
 // move's table result, a win 20000 and a draw 0 whatever the ply, and no move
 // beyond the searched depth. random-3:320 of
-// expectations/syzygy/search/root-ranks.tsv is a won root for Black, so for
+// verification/expectations/syzygy/search/root-ranks.tsv is a won root for Black, so for
 // White to move the same board is lost; random-3:924 is a drawn root. The
 // results come from shakmaty-syzygy, not from fisher. fisher-esh.10 replaces
 // the D137 check that stood here, which read a ranked root's score as
@@ -4039,10 +4067,10 @@ fn a_variation_beyond_255_plies_is_refused_without_panicking() {
 }
 
 // The replays keep the variations used in fisher-esh.10 for the Syzygy
-// positions in expectations/uci/syzygy/search/. Their evaluations come from
-// expectations/piece-square-tables/runner-fixtures.md. At depth 3 the
+// positions in verification/expectations/syzygy/sessions/search/. Their evaluations come from
+// verification/expectations/piece-square-tables/runner-fixtures.md. At depth 3 the
 // lost-capture replay ends in c6b5 (cp -1026). The reference in
-// expectations/past-the-horizon/syzygy/root-scores.tsv ends in c6c5 (cp -1010).
+// verification/expectations/past-the-horizon/syzygy/root-scores.tsv ends in c6c5 (cp -1010).
 const WON_CAPTURE_MATE: &str = "8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1";
 const LOST_CAPTURE_LINE: [&str; 5] = ["c5b5", "a6a7", "b5c6", "a7a8q", "c6b5"];
 
@@ -4258,7 +4286,7 @@ fn replay_line_with_tables(
     score: &str,
     variation: &[&str],
 ) -> io::Result<Vec<String>> {
-    const SET: &str = "setoption name SyzygyPath value test-data/syzygy";
+    const SET: &str = "setoption name SyzygyPath value verification/fixtures/syzygy";
     const FOUND: &str = "info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).";
     let info = format!(
         "info depth {depth} multipv 1 score {score} nodes 1 nps 1000 tbhits 1 time 1 pv {}",
@@ -4288,7 +4316,7 @@ fn the_runner_ranks_only_eligible_root_moves_with_partial_tables() -> io::Result
     let info = "info depth 1 multipv 1 score cp 20000 nodes 1 nps 1000 tbhits 1 time 1 pv a5d8";
     let bestmove = "bestmove a5d8";
     let transcript = format!(
-        "> setoption name SyzygyPath value test-data/syzygy{separator}test-data/syzygy/five pieces\n\
+        "> setoption name SyzygyPath value verification/fixtures/syzygy{separator}verification/fixtures/syzygy/five pieces\n\
          < {found}\n> position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1\n\
          > go depth 1 searchmoves a5d8\n< {info}\n< {bestmove}\n! exit\n"
     );
@@ -4337,7 +4365,7 @@ fn syzygy_session_past_the_horizon([lost_line, mate_line]: [&str; 2]) -> io::Res
     Ok(())
 }
 
-// The root before 26...Qb1 of opening 4 (expectations/draws/README.md), with
+// The root before 26...Qb1 of opening 4 (verification/expectations/draws/README.md), with
 // the moves that reach it and from its FEN alone. With the moves, a2b1 makes
 // the third occurrence of its position.
 const OPENING_4_MOVES: &str = "fen 1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22 \
@@ -4407,7 +4435,7 @@ fn ends_at_a_halfmove_clock_of_100(capture: i32) -> io::Result<()> {
 
 #[test]
 fn a_checkmate_at_a_halfmove_clock_of_100_stands() -> io::Result<()> {
-    // From expectations/draws/: the hundredth ply, Ra8, is checkmate.
+    // From verification/expectations/draws/: the hundredth ply, Ra8, is checkmate.
     let root = "fen 6k1/8/6K1/8/8/8/8/R7 w - - 99 71";
     assert!(reference_line_end(root, &["a1a8"])?.is_checkmate());
     for depth in 2..=4 {
@@ -4438,7 +4466,7 @@ fn accepts_a_variation_that_ends_at_insufficient_material_with_score_0() -> io::
 
 #[test]
 fn checks_the_staged_second_occurrence() -> Result<(), Box<dyn std::error::Error>> {
-    let fixture = include_str!("../../../test-data/second-occurrence-fortress.tsv");
+    let fixture = include_str!("../../../verification/fixtures/second-occurrence-fortress.tsv");
     let mut rows = fixture
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -4529,7 +4557,7 @@ fn check_second_occurrence_line(
 /// At `search`'s staged fortress, the replay ends the variations as draws at the second
 /// occurrence after the root. Back at the root after four plies the tables score it cp -78 for
 /// White, and after h1g2 a8b8 g2f1 b8a8 f1g2 cp -44
-/// (`expectations/piece-square-tables/pesto.py`).
+/// (`verification/expectations/piece-square-tables/pesto.py`).
 #[test]
 fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0_under_the_tables()
 -> io::Result<()> {
@@ -4603,7 +4631,7 @@ fn second_occurrence_ends_a_variation(
 
 // The replay of D5 for a variation that runs past the horizon (fisher-esh.2,
 // D141 to D143 and D151), on variations reasoned by hand from the staged
-// exchanges of expectations/past-the-horizon/. The same cases run on the copy
+// exchanges of verification/expectations/past-the-horizon/. The same cases run on the copy
 // in the tests of `search`.
 mod past_the_horizon {
     use std::io;
@@ -4813,7 +4841,7 @@ mod past_the_horizon {
 // The options of fisher-r6y D155 in the replay (fisher-a2q.10 to
 // fisher-a2q.12, staged on 2026-12-03): the runner keeps the values a
 // session sets and replays a variation under D159, so a session of
-// expectations/syzygy/options/ is judged by Stockfish 19's rules for them.
+// verification/expectations/syzygy/options/ is judged by Stockfish 19's rules for them.
 // The positions are that directory's; the table results are
 // shakmaty-syzygy's, not fisher's.
 const CURSED_CAPTURE: &str = "8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1";
@@ -5006,7 +5034,7 @@ fn rule_off_dtz_supplies_the_best_ranked_fallback_at_large_halfmove_clocks() -> 
     for clock in [3_000_000_000_u64, u64::MAX] {
         // Astra's review of #240 reproduced f4c4 as the best ranked fallback.
         let transcript = format!(
-            "> setoption name SyzygyPath value test-data/syzygy{separator}test-data/syzygy/cursed-win\n\
+            "> setoption name SyzygyPath value verification/fixtures/syzygy{separator}verification/fixtures/syzygy/cursed-win\n\
              < info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).\n\
              > setoption name Syzygy50MoveRule value false\n\
              > position fen 8/3B4/8/1R6/5r2/4K3/8/5k2 b - - {clock} 1\n\

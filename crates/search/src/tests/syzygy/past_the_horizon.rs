@@ -6,13 +6,13 @@
 //!
 //! These checks replace the exported-search checks that used the reference
 //! that stops at the horizon or counted every node as a root move.
-//! `expectations/past-the-horizon/README.md` ("The Syzygy values") lists
+//! `verification/expectations/past-the-horizon/README.md` ("The Syzygy values") lists
 //! each, with its old and new values. The rest hold either way; the `kept_`
 //! tests check the values they assert against the reference past the
 //! horizon.
 //!
 //! The staged root scores past the horizon,
-//! `expectations/past-the-horizon/syzygy/root-scores.tsv`, come from
+//! `verification/expectations/past-the-horizon/syzygy/root-scores.tsv`, come from
 //! python-chess's `reference.py --past-the-horizon`; the reference in the
 //! tests of `search` gives every one
 //! (`the_reference_past_the_horizon_gives_every_staged_root_score`).
@@ -27,8 +27,9 @@ use crate::play_legal_move;
 
 use super::*;
 
-const PAST_ROOT_SCORES: &str =
-    include_str!("../../../../../expectations/past-the-horizon/syzygy/root-scores.tsv");
+const PAST_ROOT_SCORES: &str = include_str!(
+    "../../../../../verification/expectations/past-the-horizon/syzygy/root-scores.tsv"
+);
 
 /// The rules of the search on main for a root given alone, with the
 /// committed tables or none: D119 and the second occurrence after the root
@@ -322,7 +323,7 @@ fn at_the_horizon(
 /// a line from it to a position the committed tables hold, and the deepest
 /// depth at which no position inside the depth meets D128's conditions.
 ///
-/// - The five roots of `expectations/syzygy/search/`: a root move that
+/// - The five roots of `verification/expectations/syzygy/search/`: a root move that
 ///   reaches it at the horizon, ply 1. At depth 2 that position has a ply of
 ///   depth and is probed as D128 says, so depth 1 only.
 /// - A six-piece root: one capture past the horizon, ply 2, a child of the
@@ -444,7 +445,7 @@ fn search_once(
 }
 
 /// The names of the committed set, every file replaced by a copy of
-/// `test-data/syzygy/broken/`'s file with a bad magic number of the same kind.
+/// `verification/fixtures/syzygy/broken/`'s file with a bad magic number of the same kind.
 struct CorruptTables(std::path::PathBuf);
 
 impl CorruptTables {
@@ -520,7 +521,7 @@ fn kept_repeated_won_root() -> TestResult {
 /// `a_lower_rank_with_more_material_keeps_the_remembered_best_move`: Qg5 has
 /// the best score of any root move, so of any of its rank too, and the
 /// remembered move keeps its place. It holds under either evaluation
-/// (fisher-b2e.3; expectations/searchmoves/reference.py `--past-the-horizon`
+/// (fisher-b2e.3; verification/expectations/searchmoves/reference.py `--past-the-horizon`
 /// at depth 1): by the material count the 16 winning moves tie at cp 400; under
 /// `PeSTO`'s tables Qe5 and Qg5 tie at cp 505, Qe5 first in legal order, so the
 /// remembered Qg5 keeps its place only by being remembered. Qh5, which this
@@ -538,7 +539,7 @@ fn kept_lower_rank_with_more_material() -> TestResult {
     Ok(())
 }
 
-/// `h7h1` is best at cp 908 (expectations/searchmoves/reference.py `--past-the-horizon
+/// `h7h1` is best at cp 908 (verification/expectations/searchmoves/reference.py `--past-the-horizon
 /// --evaluation=tables`), still below 19999.
 #[test]
 fn kept_unbeaten_table_win_under_the_tables() -> TestResult {
@@ -581,7 +582,7 @@ fn kept_root_above_the_piece_limit() -> TestResult {
     Ok(())
 }
 
-/// Standing pat gives the evaluation, 234 (expectations/piece-square-tables/pesto.py).
+/// Standing pat gives the evaluation, 234 (verification/expectations/piece-square-tables/pesto.py).
 #[test]
 fn kept_depth_zero_under_the_tables() -> TestResult {
     depth_zero_stands_pat(234)
@@ -603,7 +604,7 @@ fn the_search_uses_the_staged_ranks_with_and_without_dtz_past_the_horizon() -> T
 }
 
 #[test]
-#[ignore = "requires the full Syzygy set downloaded by scripts/fetch-syzygy"]
+#[ignore = "requires the full Syzygy set downloaded by scripts/maintenance/fetch-syzygy"]
 fn the_search_ranks_the_staged_five_piece_roots_past_the_horizon() -> TestResult {
     let download = syzygy_download()?;
     let [committed] = COMMITTED else {
@@ -627,7 +628,7 @@ fn the_search_gives_all_344_staged_scores_without_remembered_entries_past_the_ho
     })
 }
 
-/// `expectations/past-the-horizon/syzygy/root-scores.tsv` stages 317 robust
+/// `verification/expectations/past-the-horizon/syzygy/root-scores.tsv` stages 317 robust
 /// root moves. In won-capture, a remembered score can change the cp 387 that f2d1 gets at depth
 /// 4.
 #[test]

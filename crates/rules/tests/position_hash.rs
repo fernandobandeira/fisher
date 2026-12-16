@@ -19,9 +19,11 @@ use shakmaty::{
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const POLYGLOT_KEYS: &str = include_str!("../../../expectations/polyglot-keys.tsv");
-const HASH_PAIRS: &str = include_str!("../../../expectations/position-hash-pairs.tsv");
-const PERFT: &str = include_str!("../../../expectations/perft.epd");
+const POLYGLOT_KEYS: &str =
+    include_str!("../../../verification/expectations/position-hash/polyglot-keys.tsv");
+const HASH_PAIRS: &str =
+    include_str!("../../../verification/expectations/position-hash/position-hash-pairs.tsv");
+const PERFT: &str = include_str!("../../../verification/expectations/perft/perft.epd");
 
 /// One published key of the Polyglot book format.
 struct PublishedKey {
@@ -50,7 +52,7 @@ fn published_keys() -> Result<Vec<PublishedKey>, Box<dyn Error>> {
     Ok(keys)
 }
 
-/// One pair of `expectations/position-hash-pairs.tsv`.
+/// One pair of `verification/expectations/position-hash/position-hash-pairs.tsv`.
 struct HashPair {
     differs_in: &'static str,
     same: bool,

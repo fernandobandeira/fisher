@@ -6,12 +6,15 @@ use rules::Position;
 use super::{Below, Draws, Game, Variations, variations};
 use crate::tests::draws::{data_lines, game_after};
 
-const CASES: &str =
-    include_str!("../../../../../../expectations/past-the-horizon/node-check/cases.tsv");
-const OUTSIDE: &str =
-    include_str!("../../../../../../expectations/past-the-horizon/node-check/outside.tsv");
-const SAME_POSITION: &str =
-    include_str!("../../../../../../expectations/past-the-horizon/node-check/same-position.tsv");
+const CASES: &str = include_str!(
+    "../../../../../../verification/expectations/past-the-horizon/node-check/cases.tsv"
+);
+const OUTSIDE: &str = include_str!(
+    "../../../../../../verification/expectations/past-the-horizon/node-check/outside.tsv"
+);
+const SAME_POSITION: &str = include_str!(
+    "../../../../../../verification/expectations/past-the-horizon/node-check/same-position.tsv"
+);
 
 pub(super) struct Case {
     pub(super) name: &'static str,
@@ -35,7 +38,7 @@ fn staged_variations(name: &str) -> Result<Variations, Box<dyn Error>> {
     macro_rules! staged {
         ($case:literal) => {
             include_str!(concat!(
-                "../../../../../../expectations/past-the-horizon/node-check/variations/",
+                "../../../../../../verification/expectations/past-the-horizon/node-check/variations/",
                 $case,
                 ".tsv"
             ))

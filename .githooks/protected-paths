@@ -1,4 +1,4 @@
-^expectations/
+^verification/expectations/
 ^scripts/
 ^crates/xtask/
 ^\.githooks/
@@ -15,7 +15,7 @@
 ^crates/uci/tests/support/session_rules\.rs$
 ^crates/uci/tests/session_rules\.rs$
 ^crates/rules/tests/legal_move_order\.rs$
-^test-data/
+^verification/fixtures/
 ^strength/ordering-sample\.tsv$
 ^strength/ordering$
 ^strength/parallel-ordering$
@@ -24,3 +24,14 @@
 ^strength/test-ordering\.py$
 ^strength/test-parallel-ordering\.py$
 ^strength/test-series\.py$
+^verification/models/pondering/
+^strength/tools/(ordering|parallel-ordering|series|clocked-sprt|hosted-sprt|install-fastchess|run-ponder-match)$
+^strength/tools/check-(clock|ponder)-match$
+^strength/tools/clock-match-(build-)?requirements\.txt$
+^strength/tools/clocked-sprt\.md$
+^strength/tools/(clocked_sprt|outside_match|sprt_history|sprt_statistic)\.py$
+^strength/tests/
+^strength/records/ordering-sample\.tsv$
+^strength/records/ordering-threshold\.tsv$
+^expectations/
+^test-data/

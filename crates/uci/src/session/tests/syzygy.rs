@@ -4,7 +4,10 @@ use std::{panic::resume_unwind, path::Path};
 
 use super::*;
 
-const DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy");
+const DIRECTORY: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../verification/fixtures/syzygy"
+);
 pub(super) const FOUND: &str =
     "info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).\n";
 const SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
@@ -82,7 +85,7 @@ fn ranked_root_hits_reach_the_gui() -> io::Result<()> {
 }
 
 /// With a limit of 3 the four pieces are not probed, and depth 2 scores cp 398
-/// (expectations/searchmoves/reference.py `--past-the-horizon --evaluation=tables`, f2d3
+/// (verification/expectations/searchmoves/reference.py `--past-the-horizon --evaluation=tables`, f2d3
 /// alone).
 #[test]
 fn the_probe_limit_changes_the_real_workers_search_under_the_tables() -> io::Result<()> {
@@ -90,7 +93,7 @@ fn the_probe_limit_changes_the_real_workers_search_under_the_tables() -> io::Res
 }
 
 fn probe_limit_changes_the_real_workers_search(depth_two: i32) -> io::Result<()> {
-    // expectations/uci/syzygy/options/limit-3.uci:37 stages cp 400 with
+    // verification/expectations/syzygy/sessions/options/limit-3.uci:37 stages cp 400 with
     // no hits and the same catalog, limit and position on the first go.
     // The session defaults to MultiPV 1, which the transcript sets explicitly.
     let commands = format!(
@@ -435,7 +438,7 @@ fn invalid_syzygy_values_report_the_staged_reason_and_end_the_session() -> io::R
     macro_rules! staged {
         ($($name:literal),+ $(,)?) => {
             [$(include_str!(concat!(
-                "../../../../../expectations/uci/syzygy/options/", $name, ".uci"
+                "../../../../../verification/expectations/syzygy/sessions/options/", $name, ".uci"
             ))),+]
         };
     }

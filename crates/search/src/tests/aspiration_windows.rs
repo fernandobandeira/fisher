@@ -1242,8 +1242,9 @@ mod worked;
 #[test]
 fn the_d181_refusal_follows_the_mating_root_move() -> TestResult {
     let _budget = measured_budget(49, 37);
-    const SESSION: &str =
-        include_str!("../../../../expectations/uci/go-mate/interrupted-depth.uci");
+    const SESSION: &str = include_str!(
+        "../../../../verification/expectations/go-mate/sessions/interrupted-depth.uci"
+    );
     let fen = SESSION
         .lines()
         .find_map(|line| line.strip_prefix("> position fen "))

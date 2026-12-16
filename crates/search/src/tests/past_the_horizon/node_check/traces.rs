@@ -20,10 +20,12 @@ use crate::{
     tests::{comparison::move_text, draws::data_lines},
 };
 
-const TRACES: &str =
-    include_str!("../../../../../../expectations/past-the-horizon/node-check/traces.tsv");
-const RETRIES: &str =
-    include_str!("../../../../../../expectations/past-the-horizon/node-check/retries.tsv");
+const TRACES: &str = include_str!(
+    "../../../../../../verification/expectations/past-the-horizon/node-check/traces.tsv"
+);
+const RETRIES: &str = include_str!(
+    "../../../../../../verification/expectations/past-the-horizon/node-check/retries.tsv"
+);
 
 type TestResult = Result<(), Box<dyn Error>>;
 type Trace<'a> = VecDeque<(&'a str, &'a str)>;

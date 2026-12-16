@@ -111,7 +111,7 @@ _Avoid_: history, game history
 ### Search
 
 **Bench signature**:
-The total of the node counts from the last finished depth of an iterative deepening to a fixed depth on each position in `expectations/perft.epd`. Bench uses `deepening`'s own search, so each count includes the earlier depths as a `go` reports them. The total is compared between revisions to show whether a change altered which nodes the search reaches.
+The total of the node counts from the last finished depth of an iterative deepening to a fixed depth on each position in `verification/expectations/perft/perft.epd`. Bench uses `deepening`'s own search, so each count includes the earlier depths as a `go` reports them. The total is compared between revisions to show whether a change altered which nodes the search reaches.
 _Avoid_: benchmark, bench number
 
 **Ply**:

@@ -54,7 +54,7 @@ jobs:
         run: |
           ORDERING_RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/parallel-ordering-rustup.XXXXXX")
           export ORDERING_RUSTUP_HOME
-          python3 -I strength/parallel-ordering -- "$PROFILE" measure "$SAMPLE_RUNNER" "$RUNNER_TEMP/runner.json"
+          python3 -I strength/tools/parallel-ordering -- "$PROFILE" measure "$SAMPLE_RUNNER" "$RUNNER_TEMP/runner.json"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: parallel-ordering-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.runner }}
@@ -83,5 +83,5 @@ jobs:
           BASE_REVISION: ${{ inputs.base }}
           MEASURED_REVISION: ${{ inputs.measured }}
         run: |
-          python3 -I strength/parallel-ordering -- "$PROFILE" join "$RUNNER_TEMP/parallel-ordering" |
+          python3 -I strength/tools/parallel-ordering -- "$PROFILE" join "$RUNNER_TEMP/parallel-ordering" |
             tee -a "$GITHUB_STEP_SUMMARY"

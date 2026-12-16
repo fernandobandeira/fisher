@@ -1,4 +1,4 @@
-// The UCI observations in expectations/uci-go-clocks/README.md.
+// The UCI observations in verification/expectations/uci-go-clocks/README.md.
 // The scripted reports retain the totals from the search without cutoffs.
 // The private deepening tests check the counts from the real search.
 

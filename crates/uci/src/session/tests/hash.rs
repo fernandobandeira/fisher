@@ -479,7 +479,7 @@ fn held_search_with_tablebase() -> io::Result<Running> {
     const TABLES: &str = concat!(
         "setoption name SyzygyPath value ",
         env!("CARGO_MANIFEST_DIR"),
-        "/../../test-data/syzygy\n"
+        "/../../verification/fixtures/syzygy\n"
     );
     let found = super::syzygy::FOUND.trim_end();
     let session = Running::with_held_changes()?;
@@ -640,7 +640,7 @@ fn commands_after_memory_that_cannot_be_had_are_ignored() -> io::Result<()> {
 
 /// D102: a malformed or out-of-range value ends fisher before it reaches
 /// the table, by itself while its input is still open. The sessions in
-/// `expectations/hash/` cover each kind of value through the binary; this
+/// `verification/expectations/hash/` cover each kind of value through the binary; this
 /// one shows the table untouched. Fails on the copy that sets the table to
 /// 1 MiB before it ends, and on the copy that ends only when its input
 /// closes.

@@ -36,7 +36,7 @@ struct Symbol {
 // The standard generator uses a maximum shift of 6 for WDL and 10 for DTZ.
 // https://github.com/syzygy1/tb/blob/0bb8aeee525f364bb750f96df312a1a7c9b54398/src/tbgen.c#L1080-L1108
 // https://github.com/syzygy1/tb/blob/0bb8aeee525f364bb750f96df312a1a7c9b54398/src/tbgenp.c#L1156-L1158
-// Reproduce the Lichess header scan with scripts/scan-tablebase-block-shifts.
+// Reproduce the Lichess header scan with scripts/maintenance/scan-tablebase-block-shifts.
 const MAX_BLOCK_SHIFT: u8 = 10;
 const MAX_BLOCK_BYTES: usize = 1 << MAX_BLOCK_SHIFT;
 

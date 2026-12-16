@@ -292,7 +292,7 @@ fn check_against_the_reference(
 
 /// At `FORTRESS_UNDER_THE_TABLES`: entered at ply 1 with four plies left it still scores 0, and
 /// taken as the root at depth 4 it scores cp -28, h1g2's score
-/// (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
+/// (`verification/expectations/piece-square-tables/fortress.py --evaluation=tables`).
 #[test]
 fn below_the_root_the_position_entered_counts_for_the_second_occurrence_under_the_tables()
 -> TestResult {

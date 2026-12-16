@@ -1,5 +1,5 @@
 #![cfg(test)]
-//! The mates in two of `expectations/mate-in-two.tsv` at depth 3 (D147).
+//! The mates in two of `verification/expectations/mate-in-two/mate-in-two.tsv` at depth 3 (D147).
 //! The checkmate stands on the horizon, three plies from the root, so a
 //! search that looks past it finds the published move with `mate 2`, a mate
 //! of three plies. Today the search needs depth 4.
@@ -45,7 +45,7 @@ fn check_mate(search: &Search, id: &str, fen: &str, published: &str) -> Result<(
 }
 
 /// A rook mate in two small enough for the reference without cutoffs in
-/// every build (`expectations/go-mate/`): d3c4, a5a4 forced, f6a6.
+/// every build (`verification/expectations/go-mate/`): d3c4, a5a4 forced, f6a6.
 const ROOK_MATE: (&str, &str, &str) = ("rook mate", "8/8/5R2/k7/8/3K4/8/8 w - - 0 1", "d3c4");
 
 #[test]
@@ -56,7 +56,7 @@ fn the_reference_finds_a_rook_mate_in_two_at_depth_three() {
 }
 
 /// Stopping at the horizon, d3c4 is best alone at cp 546 to depth 3, where the material count
-/// tied twenty moves at cp 500 (expectations/searchmoves/reference.py `--evaluation=tables`,
+/// tied twenty moves at cp 500 (verification/expectations/searchmoves/reference.py `--evaluation=tables`,
 /// without `--past-the-horizon`). It chooses the published move and still misses the mate.
 #[test]
 fn stopping_at_the_horizon_misses_the_rook_mate_at_depth_three_under_the_tables() {
@@ -74,9 +74,9 @@ fn misses_the_rook_mate(error: &str) {
 
 /// The three breakages that keep a checkmate's score still find the mate. Scoring the checkmate
 /// by the evaluation, d3c4 is best alone at cp 546 to depth 3: a copy of
-/// expectations/searchmoves/reference.py `--past-the-horizon --evaluation=tables` whose
+/// verification/expectations/searchmoves/reference.py `--past-the-horizon --evaluation=tables` whose
 /// `past_the_horizon` returns the evaluation of a checkmated position gives it (the README of
-/// expectations/piece-square-tables/ has the copy), where the material count tied twenty moves
+/// verification/expectations/piece-square-tables/ has the copy), where the material count tied twenty moves
 /// at cp 500.
 #[test]
 fn every_broken_reference_is_seen_by_the_rook_mate_under_the_tables() {

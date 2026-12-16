@@ -13,7 +13,7 @@ use tablebase::{Tablebase, Wdl};
 
 use support::{TestResult, with_probe_timeout};
 
-const WDL: &[u8] = include_bytes!("../../../test-data/syzygy/KRvKN.rtbw");
+const WDL: &[u8] = include_bytes!("../../../verification/fixtures/syzygy/KRvKN.rtbw");
 const POSITION: &str = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1";
 
 struct Folder(PathBuf);
@@ -211,7 +211,7 @@ fn catalog_ignores_other_entries_and_uses_the_first_directory() -> TestResult {
         fs::create_dir(folder.join("KQvK.rtbw"))?;
         fs::write(folder.join("KRvKN.rtbw"), WDL)?;
         let broken = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../test-data/syzygy/broken/wdl-bad-magic");
+            .join("../../verification/fixtures/syzygy/broken/wdl-bad-magic");
         let tables = Tablebase::open(&[folder, folder, &broken])?;
         assert_eq!(
             (
@@ -267,7 +267,7 @@ fn king_pair_encoding_requires_kings_first() -> TestResult {
 #[test]
 fn catalog_counts_only_dtz_with_wdl() -> TestResult {
     Folder::with_probe_timeout(|folder| {
-        let dtz = include_bytes!("../../../test-data/syzygy/KRvKN.rtbz");
+        let dtz = include_bytes!("../../../verification/fixtures/syzygy/KRvKN.rtbz");
         fs::write(folder.join("KQQQQQvK.rtbz"), dtz)?;
         let Err(error) = Tablebase::open(&[folder]) else {
             return Err("opened a catalog with no WDL files".into());
@@ -306,7 +306,7 @@ fn a_removed_dtz_file_is_an_error() -> TestResult {
         let path = folder.join("KRvKN.rtbz");
         fs::write(
             &path,
-            include_bytes!("../../../test-data/syzygy/KRvKN.rtbz"),
+            include_bytes!("../../../verification/fixtures/syzygy/KRvKN.rtbz"),
         )?;
         let tables = Tablebase::open(&[folder])?;
         fs::remove_file(&path)?;
@@ -364,7 +364,8 @@ fn catalog_errors_name_the_broken_symlink() -> Result<(), Box<dyn std::error::Er
 fn a_failed_parse_can_retry_with_a_replacement_file() -> TestResult {
     Folder::with_probe_timeout(|folder| {
         let path = folder.join("KRvKN.rtbw");
-        let broken = include_bytes!("../../../test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw");
+        let broken =
+            include_bytes!("../../../verification/fixtures/syzygy/broken/wdl-bad-magic/KRvKN.rtbw");
         fs::write(&path, broken)?;
         let tables = Tablebase::open(&[folder])?;
         let position = Position::from_fen(POSITION)?;
@@ -390,7 +391,7 @@ fn a_capture_requiring_uncataloged_material_has_no_result() -> Result<(), Box<dy
     fs::write(folder.0.join("KRvKN.rtbw"), WDL)?;
     fs::write(
         folder.0.join("KRvKN.rtbz"),
-        include_bytes!("../../../test-data/syzygy/KRvKN.rtbz"),
+        include_bytes!("../../../verification/fixtures/syzygy/KRvKN.rtbz"),
     )?;
     let tables = folder.open()?;
     // Black can capture the rook on d5, which requires the absent KNvK WDL.
@@ -403,7 +404,8 @@ fn a_capture_requiring_uncataloged_material_has_no_result() -> Result<(), Box<dy
 #[test]
 fn wdl_only_answers_dtz_when_the_result_needs_no_dtz_file() -> TestResult {
     Folder::with_probe_timeout(|folder| {
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/syzygy");
+        let source =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verification/fixtures/syzygy");
         for entry in fs::read_dir(source)? {
             let entry = entry?;
             if entry.path().extension().is_some_and(|ext| ext == "rtbw") {

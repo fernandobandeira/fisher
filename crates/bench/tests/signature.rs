@@ -34,7 +34,7 @@ fn reports_the_depth_five_signature_within_the_published_bounds() -> Result<(), 
     assert_eq!(lines.next(), None);
 
     // This revision's measured signature is the "previous revision" baseline
-    // in docs/evidence.md for later changes. The outside values are the bounds above.
+    // in docs/verification/evidence.md for later changes. The outside values are the bounds above.
     assert_eq!(
         output,
         concat!(

@@ -74,7 +74,7 @@ fn positioned_read_returns_the_stored_bytes_and_rejects_eof()
     // KRvKN WDL magic, documented in the Fathom reader.
     let file = std::fs::File::open(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../test-data/syzygy/KRvKN.rtbw"
+        "/../../verification/fixtures/syzygy/KRvKN.rtbw"
     ))?;
     assert_eq!(super::read_at::<4>(&file, 0)?, [0x71, 0xe8, 0x23, 0x5d]);
     let error = super::read_at::<1>(&file, file.metadata()?.len())

@@ -105,7 +105,7 @@ fn session_output(
 /// it writes more positions than a table of 1 MiB holds, whether the search
 /// stops at the horizon or looks past it, so 1 MiB must give some up. The
 /// starting position at depth 6 stopped telling the sizes apart past the
-/// horizon (fisher-esh.10, `expectations/past-the-horizon/README.md`).
+/// horizon (fisher-esh.10, `verification/expectations/past-the-horizon/README.md`).
 const SIZE_SEARCH: &[u8] = b"position fen 4k3/p1pppppp/8/8/8/8/P1PPPPPP/4K3 w - - 0 1\n\
                              isready\ngo depth 10\n";
 
@@ -392,7 +392,7 @@ fn reports_a_flush_failure_on_each_protocol_response() -> io::Result<()> {
     }
 
     // Handshake and readiness, a rejected position, the held-move guards,
-    // and the searched and terminal responses are specified in expectations/uci.
+    // and the searched and terminal responses are specified in verification/expectations/uci/sessions.
     const COMMANDS: &[u8] = b"uci\nisready\nposition\n        position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\n        go infinite\nposition startpos\ngo\nstop\ngo depth\nquit\n";
     let successful = session_output(COMMANDS, finished_search)?;
     // Two ID responses, seven option declarations, uciok, readyok, the

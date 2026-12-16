@@ -383,6 +383,7 @@ fn todo_workspace() -> io::Result<Workspace> {
     for directory in [
         "scripts",
         "strength/subdirectory",
+        "verification/models/pondering",
         "crates/xtask/fixtures",
         "crates/target",
     ] {
@@ -432,6 +433,10 @@ fn todos_checks_script_comments_by_extension_and_shebang() -> io::Result<()> {
         workspace.0.join("strength/subdirectory/shell.script"),
         shell,
     )?;
+    fs::write(
+        workspace.0.join("verification/models/pondering/check"),
+        python,
+    )?;
     let python_lines: &[usize] = &[2, 3, 4];
     let shell_lines: &[usize] = &[2, 3, 4, 7, 11, 12, 16, 17, 18];
     let expected: Vec<_> = [
@@ -439,6 +444,7 @@ fn todos_checks_script_comments_by_extension_and_shebang() -> io::Result<()> {
         ("scripts/example.sh", shell_lines),
         ("strength/subdirectory/python", python_lines),
         ("strength/subdirectory/shell.script", shell_lines),
+        ("verification/models/pondering/check", python_lines),
     ]
     .into_iter()
     .flat_map(|(path, lines)| lines.iter().map(move |&line| (path, line)))

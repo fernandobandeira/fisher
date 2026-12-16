@@ -1,0 +1,930 @@
+#!/usr/bin/env python3
+"""Check LLVM region coverage against each crate's reviewed floor."""
+
+import argparse
+from collections import defaultdict
+from contextlib import ExitStack, contextmanager, redirect_stderr
+from contextvars import ContextVar
+from decimal import Decimal, InvalidOperation
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+from shutil import copyfileobj, rmtree
+import subprocess
+import sys
+from tempfile import TemporaryDirectory, TemporaryFile
+from unittest.mock import MagicMock, patch
+
+sys.dont_write_bytecode = True
+from heavy_check import (
+    GuardFailure, StderrFragment, WorkloadInterrupted, check_output, combine_errors, heavy_check_lock, preserve_cleanup,
+    run, stop_signals, workload,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+VERSION = "0.9.2"
+# Without incremental compilation, rustc compiles a small function only in the crates
+# that call it. In the function's own crate it leaves a record under the function's
+# name with hash 0 and no counters. A test executable that never calls the function
+# holds only that record, and llvm-cov can keep it and discard the counts another
+# executable recorded under the same name. With this flag the function's own crate
+# compiles it, and a calling crate compiles its copy under a different name. No empty
+# record then shares a name with a function in the profile.
+LINK_DEAD_CODE = "-Clink-dead-code"
+# Cargo joins this variable with the build.rustflags of every config file it reads. It
+# ignores both when RUSTFLAGS, CARGO_ENCODED_RUSTFLAGS or a target's rustflags are set.
+# The check therefore reads the flag back from each compiler command Cargo shows.
+FLAGS_VARIABLE = "CARGO_BUILD_RUSTFLAGS"
+FLAG_SOURCE = re.compile(r"(CARGO_ENCODED_|CARGO_BUILD_|CARGO_TARGET_.+_)?RUSTFLAGS")
+COMPILER_COMMAND = re.compile(r"\s*Running `(.+)`")
+COLOR = re.compile(r"\x1b\[[0-9;]*m")
+TEST_MODULE = re.compile(
+    r"(?m)^\s*#\[\s*cfg\s*\(\s*test\s*\)\s*\]"
+    r"(?:\s*#\[[^]\n]*\])*\s*mod\s+(\w+)\s*;"
+)
+
+
+def test_only_path(path):
+    return path.name == "tests.rs" or "tests" in path.parts[:-1]
+
+
+def test_layout_problems(root):
+    problems = [
+        f"{manifest.with_name('build.rs').relative_to(root)}: coverage cannot track generated source. "
+        "Remove the build script and keep Rust source under src/."
+        for manifest in sorted(root.glob("crates/*/Cargo.toml"))
+        if manifest.with_name("build.rs").is_file()
+    ]
+    for path in sorted(root.glob("crates/*/src/**/*.rs")):
+        source = path.read_text(encoding="utf-8")
+        relative = path.relative_to(root)
+        test_path = test_only_path(Path(*relative.parts[3:]))
+        marked = source.startswith("#![cfg(test)]\n")
+        if test_path and not marked:
+            problems.append(f"{relative}: start a wholly test-only source with #![cfg(test)] "
+                            "or move production code outside tests.rs and tests/.")
+        elif marked and not test_path:
+            problems.append(f"{relative}: put wholly test-only source in tests.rs or under tests/.")
+        if not test_path and any(name != "tests" for name in TEST_MODULE.findall(source)):
+            problems.append(f"{relative}: put out-of-line #[cfg(test)] modules in tests.rs or tests/. "
+                            "Declare mod tests and keep any submodules beneath it.")
+    return problems
+
+
+def production_source(filename, root):
+    path = Path(filename)
+    if path.is_absolute():
+        if not path.is_relative_to(root):
+            return None
+        path = path.relative_to(root)
+    parts = path.parts
+    normalized = Path(os.path.normpath(path))
+    if len(parts) >= 3 and parts[0] == "crates" and parts[2] == "src":
+        src = Path(*parts[:3])
+        if not normalized.is_relative_to(src):
+            raise ValueError(f"{path}: coverage source resolves outside {src}/. Move it under {src}/")
+    parts = normalized.parts
+    if len(parts) < 4 or parts[0] != "crates" or parts[2] != "src":
+        return None
+    if test_only_path(Path(*parts[3:])):
+        return None
+    return normalized
+
+
+def region_counts(report, root):
+    totals = defaultdict(lambda: (0, 0))
+    for unit in report["data"]:
+        for source in unit["files"]:
+            path = production_source(source["filename"], root)
+            if path is None:
+                continue
+            crate = path.parts[1]
+            regions = source["summary"]["regions"]
+            covered, count = totals[crate]
+            totals[crate] = covered + regions["covered"], count + regions["count"]
+    return totals
+
+
+def uncovered_regions(report, root, directory):
+    counts = defaultdict(int)
+    for unit in report["data"]:
+        for function in unit.get("functions", []):
+            for line, column, end_line, end_column, count, index, _, kind in function["regions"]:
+                if kind != 0:  # LLVM code regions
+                    continue
+                path = production_source(function["filenames"][index], root)
+                if path is not None and path.parts[1] == directory:
+                    counts[path, line, column, end_line, end_column] += count
+    # A shared region may occur in more than one instantiation.
+    return [
+        f"{path}:{line}:{column}-{end_line}:{end_column}"
+        for (path, line, column, end_line, end_column), count in sorted(counts.items())
+        if count == 0
+    ]
+
+
+def own_coverage(packages, root, artifacts, read_report):
+    totals = {}
+    uncovered = {}
+    for directory, package in sorted(packages.items()):
+        report = read_report(package, artifacts / directory)
+        counts = region_counts(report, root)
+        if directory in counts:
+            totals[directory] = counts[directory]
+            uncovered[directory] = uncovered_regions(report, root, directory)
+    return totals, uncovered
+
+
+def coverage_command(package):
+    # With -vv, cargo-llvm-cov passes -v to Cargo, which then shows each compiler command.
+    command = [
+        "cargo", "llvm-cov", "--locked", "--package", package, "--tests", "--json",
+        "--disable-default-ignore-filename-regex", "-vv",
+    ]
+    if package == "search":
+        # Parallel corpus searches contend on shared LLVM coverage counters.
+        command.extend(["--", "--test-threads=1"])
+    return command
+
+
+def coverage_environment(directory):
+    # llvm-cov scans executables for every workspace target in the build directories.
+    # Isolate both directories so there are only objects from this package's test run.
+    return {
+        "CARGO_LLVM_COV_TARGET_DIR": str(directory),
+        "CARGO_LLVM_COV_BUILD_DIR": str(directory),
+        "CARGO_TARGET_DIR": str(directory),
+        "CARGO_BUILD_BUILD_DIR": str(directory),
+        FLAGS_VARIABLE: " ".join([*os.environ.get(FLAGS_VARIABLE, "").split(), LINK_DEAD_CODE]),
+    }
+
+
+def compiler_arguments(line):
+    """Return the arguments of the compiler command a line of Cargo's output shows, if it shows one."""
+    shown = COMPILER_COMMAND.fullmatch(COLOR.sub("", line.rstrip("\n")))
+    arguments = shlex.split(shown[1]) if shown else []
+    return arguments if "--crate-name" in arguments else None
+
+
+def links_dead_code(arguments):
+    """Say whether the compiler's last link-dead-code setting in these arguments turns it on."""
+    settings = []
+    arguments = iter(arguments)
+    for argument in arguments:
+        if argument in ("-C", "--codegen"):
+            option = next(arguments, "")
+        elif argument.startswith("--codegen="):
+            option = argument[len("--codegen="):]
+        elif argument.startswith("-C"):
+            option = argument[2:]
+        else:
+            continue
+        name, _, value = option.partition("=")
+        if name.replace("_", "-") == "link-dead-code":
+            settings.append(value)
+    return bool(settings) and settings[-1] in ("", "y", "yes", "on", "true")
+
+
+def crate_directory(path, root):
+    """Name the workspace crate whose directory holds a source, if one does."""
+    # Cargo shows a workspace source relative to the workspace root.
+    path = Path(root, path)
+    if not path.is_relative_to(root / "crates"):
+        return None
+    parts = path.relative_to(root).parts
+    return parts[1] if len(parts) > 2 else None
+
+
+def flag_problem(report, compiled, root):
+    """Name the crates in a report that Cargo has not shown it compiled with the flag."""
+    flagged = defaultdict(list)
+    unread = defaultdict(set)
+    for arguments in compiled:
+        # rustc replaces an argument that starts with @ with the lines of the file it names.
+        files = {argument for argument in arguments if argument.startswith("@")}
+        for argument in arguments:
+            crate = crate_directory(argument, root) if argument.endswith(".rs") else None
+            if crate:
+                flagged[crate].append(links_dead_code(arguments))
+                if files:
+                    unread[crate] |= files
+    if unread:
+        files = sorted(set().union(*unread.values()))
+        return (f"Cargo compiled {', '.join(sorted(unread))} with {', '.join(files)}, and rustc takes more "
+                f"arguments from such a response file. The check does not read it, so it cannot tell whether "
+                f"{LINK_DEAD_CODE} stays on. Pass the file's arguments as compiler flags instead")
+    measured = {
+        crate_directory(source["filename"], root) for unit in report["data"] for source in unit["files"]
+    } - {None}
+    unproven = sorted(crate for crate in measured | flagged.keys() if not all(flagged.get(crate, [False])))
+    if not unproven:
+        return None
+    return (f"Cargo compiled {', '.join(unproven)} without {LINK_DEAD_CODE}, or showed no compiler command "
+            f"for it, so the report can lose counts. The check carries the flag in "
+            f"{FLAGS_VARIABLE}, which Cargo ignores when RUSTFLAGS, CARGO_ENCODED_RUSTFLAGS, "
+            f"CARGO_TARGET_<triple>_RUSTFLAGS or a target's rustflags key in a Cargo config file is set. "
+            f"Move those flags to build.rustflags or {FLAGS_VARIABLE}, or add {LINK_DEAD_CODE} to them")
+
+
+def coverage_process(package, directory, root, output, stderr, *, supervisor_stderr=None):
+    environment = {**os.environ, **coverage_environment(directory)}
+    observed = COVERAGE_DIAGNOSTICS.get()
+    return workload(
+        coverage_command(package), targets=(directory.resolve(),), cwd=root, env=environment,
+        observe=observed.record if observed is not None else None,
+        stdout=output, stderr=stderr, text=True, errors="replace", supervisor_stderr=supervisor_stderr,
+    )
+
+
+class CompilerDiagnostic(ValueError):
+    def __init__(self, package, error):
+        self.package = package
+        super().__init__(f"Could not parse a compiler command: {error}")
+
+
+def replay_diagnostics(lines, *, package=None):
+    compiled = []
+    malformed = None
+    line_ended = True
+    try:
+        for line in lines:
+            try:
+                arguments = None if isinstance(line, StderrFragment) else compiler_arguments(line)
+            except ValueError as error:
+                if malformed is None:
+                    malformed = CompilerDiagnostic(package, error)
+                    observed = COVERAGE_DIAGNOSTICS.get()
+                    if observed is not None:
+                        observed.record(malformed, defer=True)
+                continue
+            if arguments is None:
+                sys.stderr.write(line)
+                line_ended = line.endswith("\n")
+            else:
+                compiled.append(arguments)
+    finally:
+        if not line_ended:
+            print(file=sys.stderr)
+        sys.stderr.flush()
+    return compiled, malformed
+
+
+def coverage_result(process, output, diagnostics, root):
+    compiled, malformed = diagnostics
+    if process.returncode:
+        if malformed and COVERAGE_DIAGNOSTICS.get() is None:
+            print(malformed, file=sys.stderr)
+        raise subprocess.CalledProcessError(process.returncode, process.args)
+    if malformed:
+        raise malformed
+    output.seek(0)
+    report = json.load(output)
+    problem = flag_problem(report, compiled, root)
+    if problem:
+        raise ValueError(problem)
+    return report
+
+
+def coverage_report(package, directory, root=ROOT):
+    with ExitStack() as stack:
+        output = stack.enter_context(TemporaryFile())
+        supervisor_log = None
+        if sys.platform == "linux":
+            supervisor_log = stack.enter_context(TemporaryFile(mode="w+", encoding="utf-8", errors="replace"))
+
+            def replay_supervisor():
+                supervisor_log.seek(0)
+                replay_diagnostics(supervisor_log, package=package)
+
+            stack.enter_context(preserve_cleanup(replay_supervisor))
+        with coverage_process(package, directory, root, output, subprocess.PIPE,
+                              supervisor_stderr=supervisor_log) as process:
+            diagnostics = replay_diagnostics(process.stderr_lines(), package=package)
+            process.wait()
+        return coverage_result(process, output, diagnostics, root)
+
+
+COVERAGE_ERRORS = (OSError, subprocess.CalledProcessError, ValueError, KeyError, InvalidOperation)
+
+
+class ReportedFailure(Exception):
+    """Carry the precedence of a failure already displayed in serial order."""
+
+    def __init__(self, status, error):
+        self.displayed = error.errors if isinstance(error, (GuardFailure, WorkloadInterrupted)) else (error,)
+        super().__init__(status)
+
+
+class FloorDiagnostic(ValueError):
+    pass
+
+
+class CoverageDiagnostics:
+    """Retain evidence independently of the crate chosen for an ordinary exit."""
+
+    def __init__(self):
+        self.facts = {}
+        self.deferred = set()
+        self.shown = set()
+        self.signum = None
+
+    def record(self, error, *, defer=False):
+        if error is None:
+            return ()
+        if isinstance(error, WorkloadInterrupted) and self.signum is None:
+            self.signum = error.signum
+        leaves = error.errors if isinstance(error, (GuardFailure, WorkloadInterrupted)) else (error,)
+        keys = []
+        for leaf in leaves:
+            if isinstance(leaf, ReportedFailure):
+                continue
+            key = (type(leaf), getattr(leaf, "package", None), str(leaf))
+            self.facts.setdefault(key, leaf)
+            keys.append(key)
+        if defer:
+            self.deferred.update(keys)
+        return keys
+
+    def render(self, keys, *, interruption=None):
+        lines = []
+        for key in self.facts:
+            if key not in keys or key in self.shown:
+                continue
+            self.shown.add(key)
+            error = self.facts[key]
+            text = str(error)
+            if isinstance(error, CompilerDiagnostic) and any(
+                isinstance(other, CompilerDiagnostic) and other.package != error.package
+                and str(other) == text for other in self.facts.values()
+            ):
+                text += f" ({error.package})"
+            if isinstance(error, FloorDiagnostic) or interruption is None and isinstance(error, CompilerDiagnostic):
+                if lines:
+                    print_coverage_failure("\n".join(lines))
+                    lines.clear()
+                print(text, file=sys.stderr)
+            else:
+                lines.append(text)
+        if interruption is not None:
+            lines.append(interruption)
+        if lines:
+            print_coverage_failure("\n".join(lines))
+
+    def finish(self, status, verdicts, *, signum=None):
+        signum = signum if signum is not None else self.signum
+        if signum is not None:
+            self.render(self.facts, interruption=WorkloadInterrupted(signum).reason)
+            return 1
+        self.render(self.deferred)
+        for message, stream in verdicts:
+            print(message, file=stream)
+        return status
+
+
+COVERAGE_DIAGNOSTICS = ContextVar("coverage_diagnostics", default=None)
+
+
+@contextmanager
+def coverage_diagnostics():
+    observed = CoverageDiagnostics()
+    token = COVERAGE_DIAGNOSTICS.set(observed)
+    try:
+        yield observed
+    finally:
+        COVERAGE_DIAGNOSTICS.reset(token)
+
+
+def print_coverage_failure(message):
+    ending = "" if message.endswith(".") else "."
+    print(f"Could not check region coverage: {message}{ending}", file=sys.stderr)
+
+
+def report_failure(error, *, displayed=()):
+    failures = error.errors if isinstance(error, (GuardFailure, WorkloadInterrupted)) else (error,)
+    observed = COVERAGE_DIAGNOSTICS.get()
+    if observed is not None:
+        keys = set(observed.record(error))
+        if not isinstance(error, WorkloadInterrupted):
+            observed.render(keys - observed.deferred)
+    else:
+        reported = [item for item in failures if isinstance(item, ReportedFailure)]
+        seen = {(type(item), str(item)) for item in displayed}
+        seen.update((type(item), str(item)) for notice in reported for item in notice.displayed)
+        lines = [str(item) for item in failures
+                 if not isinstance(item, ReportedFailure) and (type(item), str(item)) not in seen]
+        if isinstance(error, WorkloadInterrupted):
+            lines.append(error.reason)
+        if lines:
+            print_coverage_failure("\n".join(lines))
+    if isinstance(error, WorkloadInterrupted):
+        return 1
+    first = failures[0]
+    if isinstance(first, ReportedFailure):
+        return first.args[0]
+    if isinstance(first, subprocess.CalledProcessError):
+        return first.returncode if first.returncode > 0 else 128 - first.returncode
+    return 1
+
+
+def replay_search(log, reason, package):
+    log.seek(0)
+    print(f"\n--- search coverage output ({reason}) ---", file=sys.stderr, flush=True)
+    diagnostics = replay_diagnostics(log, package=package)
+    print("--- end of search coverage output ---", file=sys.stderr, flush=True)
+    return diagnostics
+
+
+def workspace_coverage(packages, root, artifacts, *, announce=None):
+    if "search" not in packages:
+        return own_coverage(packages, root, artifacts, coverage_report)
+    before = {directory: package for directory, package in packages.items() if directory < "search"}
+    after = {directory: package for directory, package in packages.items() if directory > "search"}
+    if announce is None:
+        def announce(message):
+            print(message, file=sys.stderr)
+    with (
+        TemporaryFile() as output,
+        TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as search_log,
+        TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as later_log,
+        stop_signals() as stop,
+    ):
+        reason = "finished"
+        later_error = None
+        earlier_failed = False
+        other_crate = None
+
+        def other_report(package, directory):
+            nonlocal other_crate
+            other_crate = directory.name
+            return coverage_report(package, directory, root)
+
+        try:
+            try:
+                with coverage_process(packages["search"], artifacts / "search", root, output, search_log) as search:
+                    reason = "stopped because an earlier crate failed"
+                    try:
+                        totals, uncovered = own_coverage(before, root, artifacts, other_report)
+                    except InterruptedError:
+                        raise
+                    except COVERAGE_ERRORS as error:
+                        earlier_failed = True
+                        raise ReportedFailure(report_failure(error), error) from error
+                    reason = "finished"
+                    with redirect_stderr(later_log):
+                        try:
+                            later_totals, later_uncovered = own_coverage(after, root, artifacts, other_report)
+                        except InterruptedError:
+                            raise
+                        except COVERAGE_ERRORS as error:
+                            later_error = error
+                    search.wait()
+            except InterruptedError as error:
+                # The runner uses the same signals for a job time limit and cancellation.
+                detail = error.reason if isinstance(error, WorkloadInterrupted) else str(error)
+                reason = f"interrupted by a signal (including job time limit or cancellation): {detail}"
+                raise
+            finally:
+                if stop.signum is not None:
+                    detail = WorkloadInterrupted(stop.signum).reason
+                    reason = f"interrupted by a signal (including job time limit or cancellation): {detail}"
+                diagnostics = replay_search(search_log, reason, packages["search"])
+                if reason != "finished" and diagnostics[1] and COVERAGE_DIAGNOSTICS.get() is None:
+                    print(diagnostics[1], file=sys.stderr)
+
+            def search_report(_package, _directory):
+                return coverage_result(search, output, diagnostics, root)
+
+            try:
+                search_totals, search_uncovered = own_coverage(
+                    {"search": packages["search"]}, root, artifacts, search_report,
+                )
+            except COVERAGE_ERRORS as error:
+                if later_error is None:
+                    raise
+                raise ReportedFailure(report_failure(error), error) from error
+        finally:
+            if after:
+                later_log.seek(0)
+                copyfileobj(later_log, sys.stderr)
+                sys.stderr.flush()
+            if later_error is not None:
+                pending = sys.exc_info()[1]
+                if stop.signum is not None:
+                    raise combine_errors(later_error, pending) from None
+                if isinstance(pending, ReportedFailure):
+                    retained = pending.displayed
+                elif isinstance(pending, GuardFailure):
+                    retained = pending.errors
+                else:
+                    retained = (pending,) if pending is not None else ()
+                later_status = report_failure(later_error, displayed=retained)
+            if earlier_failed and stop.signum is None:
+                announce(f"Returning coverage failure for {other_crate}.")
+
+        if later_error is not None:
+            announce(f"Returning coverage failure for {other_crate}.")
+            raise ReportedFailure(later_status, later_error)
+        return totals | search_totals | later_totals, uncovered | search_uncovered | later_uncovered
+
+
+def workspace_packages():
+    metadata = json.loads(check_output(
+        ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd=ROOT
+    ))
+    members = set(metadata["workspace_members"])
+    return {
+        Path(package["manifest_path"]).parent.name: package["name"]
+        for package in metadata["packages"] if package["id"] in members
+    }
+
+
+def compare(totals, floors, packages, artifacts, uncovered=None):
+    crates = packages.keys()
+    summaries = []
+    problems = []
+
+    for crate in sorted(crates - floors.keys()):
+        problems.append(f"{crate}: measure region coverage and add its floor to .cargo/coverage-floors.json.")
+    for crate in sorted(floors.keys() - crates):
+        problems.append(f"{crate}: remove the stale floor from .cargo/coverage-floors.json.")
+    for crate in sorted(crates & floors.keys()):
+        covered, count = totals.get(crate, (0, 0))
+        floor = Decimal(floors[crate])
+        if not 0 <= floor <= 100 or floor * 2 != (floor * 2).to_integral_value():
+            problems.append(f"{crate}: set a floor from 0% to 100% in half-point increments.")
+            continue
+        if not 0 <= covered <= count or count == 0:
+            problems.append(
+                f"{crate}: LLVM reported no usable regions. Run scripts/checks/check-coverage with the crate’s own tests."
+            )
+            continue
+
+        measured = Decimal(100 * covered) / count
+        summary = f"{crate}: {measured:.3f}% ({covered}/{count} regions), floor {floor}%"
+        summaries.append(summary)
+        if 100 * covered < floor * count:
+            environment = coverage_environment(artifacts / crate)
+            command = shlex.join([
+                "env", *(f"{key}={value}" for key, value in environment.items()),
+                *coverage_command(packages[crate]),
+            ])
+            problems.append(f"{summary}. Restore coverage with tests. Reproduce with `{command}`.")
+            locations = uncovered.get(crate, []) if uncovered else []
+            if locations:
+                problems.append(
+                    "  Uncovered locations (generic instantiations merged). "
+                    "The region count above comes from LLVM's summary."
+                )
+                problems.extend(f"    {location}" for location in locations)
+    return summaries, problems
+
+
+def self_test():
+    def source(path, covered, count):
+        return {"filename": path, "summary": {"regions": {"covered": covered, "count": count}}}
+
+    root = Path("/work")
+    report = {"data": [{"files": [
+        source("/work/crates/rules/src/tests/../lib.rs", 2, 2),
+        source("/work/crates/rules/src/fen.rs", 97, 98),
+        source("/work/crates/search/src/lib.rs", 1000, 1000),
+        source("/work/crates/rules/tests/rules.rs", 80, 80),
+        source("/work/crates/rules/src/rules/tests/fixtures.rs", 80, 80),
+        source("/work/crates/rules/src/tests.rs", 80, 80),
+        source("/other/crates/rules/src/lib.rs", 90, 90),
+    ], "functions": [{
+        "filenames": [
+            "/work/crates/rules/src/fen.rs",
+            "/work/crates/rules/src/rules/tests/fixtures.rs",
+            "/work/crates/search/src/lib.rs",
+        ],
+        "regions": [
+            [10, 1, 10, 10, 0, 0, 0, 0],
+            [11, 1, 11, 10, 0, 0, 0, 0],
+            [11, 1, 11, 10, 1, 0, 0, 0],
+            [12, 1, 12, 10, 0, 1, 0, 0],
+            [13, 1, 13, 10, 0, 2, 0, 0],
+        ],
+    }]}]}
+    totals = region_counts(report, root)
+    assert totals == {"rules": (99, 100), "search": (1000, 1000)}
+    floors = {"rules": Decimal("99.5"), "search": 100}
+    packages = {"rules": "rules-package", "search": "search"}
+    artifacts = root / "target" / "coverage"
+    uncovered = {"rules": uncovered_regions(report, root, "rules")}
+    with patch.dict(os.environ, {"CARGO_BUILD_RUSTFLAGS": "--cfg caller"}):
+        summaries, problems = compare(totals, floors, packages, artifacts, uncovered)
+    assert len(summaries) == 2
+    assert len(problems) == 3 and problems[0].startswith("rules: 99.000%")
+    assert "`env CARGO_LLVM_COV_TARGET_DIR=/work/target/coverage/rules " in problems[0]
+    assert shlex.join(coverage_command("rules-package")) in problems[0]
+    assert " 'CARGO_BUILD_RUSTFLAGS=--cfg caller -Clink-dead-code' cargo llvm-cov " in problems[0]
+    assert "generic instantiations merged" in problems[1]
+    assert problems[2] == "    crates/rules/src/fen.rs:10:1-10:10"
+
+    escaped_report = {"data": [{"files": [
+        source("/work/crates/search/src/../tests/support/production.rs", 0, 5),
+    ]}]}
+    try:
+        region_counts(escaped_report, root)
+    except ValueError as error:
+        assert "coverage source resolves outside crates/search/src/" in str(error)
+    else:
+        raise AssertionError("coverage accepted a source path escaping its crate's src/")
+
+    # A dependency can have full coverage while running the caller's tests.
+    caller_report = {"data": [{"files": [
+        source("/work/crates/rules/src/lib.rs", 100, 100),
+        source("/work/crates/search/src/lib.rs", 1000, 1000),
+    ]}]}
+    reports = {"rules-package": report, "search": caller_report}
+
+    def read_report(package, directory):
+        expected = "rules" if package == "rules-package" else "search"
+        assert directory == artifacts / expected
+        return reports.pop(package)
+
+    own_totals, _ = own_coverage(packages, root, artifacts, read_report)
+    assert not reports
+    assert own_totals == {"rules": (99, 100), "search": (1000, 1000)}
+    assert len(compare(own_totals, floors, packages, artifacts)[1]) == 1
+    assert not compare(region_counts(caller_report, root), floors, packages, artifacts)[1]
+
+    with TemporaryDirectory() as directory:
+        workspace = Path(directory)
+        src = workspace / "crates/example/src"
+        src.mkdir(parents=True)
+        (src.parent / "Cargo.toml").write_text('[package]\nname = "example"\nversion = "0.1.0"\n')
+        (src / "lib.rs").write_text("#[cfg(test)]\nmod test_helpers;\n")
+        (src / "test_helpers.rs").write_text("#![cfg(test)]\n")
+        assert len(test_layout_problems(workspace)) == 2
+        (src / "lib.rs").write_text("#[cfg(test)]\nmod tests;\n")
+        (src / "test_helpers.rs").rename(src / "tests.rs")
+        assert not test_layout_problems(workspace)
+        (src.parent / "build.rs").write_text("fn main() {}\n")
+        assert test_layout_problems(workspace)[0].startswith("crates/example/build.rs:")
+        (src.parent / "build.rs").unlink()
+        (src / "tests.rs").write_text("pub fn example() {}\n")
+        assert "move production code" in test_layout_problems(workspace)[0]
+
+    # Equality passes, while a missing report or an unregistered crate fails.
+    floors["rules"] = 99
+    assert not compare(totals, floors, packages, artifacts)[1]
+    assert "no usable regions" in compare({}, floors, packages, artifacts)[1][0]
+    assert "add its floor" in compare(totals, floors, {**packages, "bench": "bench"}, artifacts)[1][0]
+    assert "remove the stale floor" in compare(totals, floors, {"rules": "rules-package"}, artifacts)[1][0]
+    flags_self_test(artifacts / "rules")
+    tool_self_test()
+
+
+def flags_self_test(directory):
+    def compiler(*arguments):
+        return ["rustc", "--crate-name", "rules", "crates/rules/src/lib.rs", *arguments]
+
+    # The compiler takes the last setting, in any of its spellings.
+    assert links_dead_code(compiler("--cfg", "caller", "-Clink-dead-code"))
+    assert links_dead_code(compiler("-C", "link-dead-code"))
+    assert links_dead_code(compiler("--codegen=link_dead_code=yes"))
+    assert links_dead_code(compiler("-Clink-dead-code=no", "--codegen", "link-dead-code=on"))
+    assert not links_dead_code(compiler()) and not links_dead_code(compiler("-Cdebug-assertions"))
+    assert not links_dead_code(compiler("-Clink-dead-code=no"))
+    assert not links_dead_code(compiler("-Clink-dead-code", "-C", "link_dead_code=off"))
+    assert not links_dead_code(compiler("--out-dir", "/work/-Clink-dead-code", "-Clinker=link-dead-code"))
+
+    command = "/bin/cargo-llvm-cov /bin/rustc --crate-name rules crates/rules/src/lib.rs --cfg 'feature=\"a b\"'"
+    assert compiler_arguments(f"     Running `{command}`\n")[-2:] == ["--cfg", 'feature="a b"']
+    assert compiler_arguments(f"\x1b[1m\x1b[92m     Running\x1b[0m `{command}`\n") == shlex.split(command)
+    assert compiler_arguments("     Running `/work/target/debug/deps/rules-0123 --test-threads=1`\n") is None
+    assert compiler_arguments("   Compiling rules v0.1.0 (/work/crates/rules)\n") is None
+
+    # Every crate in the report needs a compiler command, and every command shown for it needs the flag.
+    root = Path("/work")
+    report = {"data": [{"files": [
+        {"filename": "/work/crates/rules/src/lib.rs"}, {"filename": "/work/crates/search/tests/corpus.rs"},
+        {"filename": "/registry/dependency/src/lib.rs"},
+    ]}]}
+    rules = compiler("-Clink-dead-code")
+    search = ["rustc", "--crate-name", "corpus", "/work/crates/search/tests/corpus.rs", "-Clink-dead-code"]
+    dependency = ["rustc", "--crate-name", "dependency", "/registry/dependency/src/lib.rs"]
+    assert flag_problem(report, [rules, search, dependency], root) is None
+    assert flag_problem(report, [rules, dependency], root).startswith("Cargo compiled search without ")
+    unflagged = compiler("--test")
+    assert flag_problem(report, [rules, search, unflagged], root).startswith("Cargo compiled rules without ")
+    unmeasured = ["rustc", "--crate-name", "uci", "crates/uci/src/lib.rs"]
+    assert flag_problem(report, [rules, search, unmeasured], root).startswith("Cargo compiled uci without ")
+    assert flag_problem(report, [], root).startswith("Cargo compiled rules, search without ")
+    # A response file can turn the flag off after the command turns it on. Only a measured crate's matters.
+    assert flag_problem(report, [rules, search, [*dependency, "@/off.rsp"]], root) is None
+    unread = flag_problem(report, [[*rules, "@/off.rsp"], search, dependency], root)
+    assert unread.startswith("Cargo compiled rules with @/off.rsp, "), unread
+
+    # Stands in for cargo-llvm-cov and for Cargo, which reads compiler flags from the first source set.
+    calls = []
+
+    def tool(command, cwd, env, stdout, stderr, **_):
+        assert command == coverage_command("rules-package") and stderr == subprocess.PIPE
+        calls.append((cwd, env))
+        sources = ("CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS")
+        flags = next((env[source] for source in sources if source in env), "")
+        stdout.write(json.dumps({"data": [{"files": [{"filename": f"{cwd}/crates/rules/src/lib.rs"}]}]}).encode())
+        process = MagicMock()
+        process.__enter__.return_value = process
+        process.wait.return_value = 0
+        process.returncode = 0
+        process.stderr_lines.return_value = [
+            "   Compiling rules v0.1.0\n",
+            f"     Running `rustc --crate-name rules crates/rules/src/lib.rs {flags}`\n",
+            "test result: ok.\n",
+        ]
+        return process
+
+    def measured(caller):
+        shown = StringIO()
+        with patch.dict(os.environ, caller, clear=True), \
+                patch.dict(globals(), {"workload": tool}), redirect_stderr(shown):
+            report = coverage_report("rules-package", directory)
+        assert shown.getvalue() == "   Compiling rules v0.1.0\ntest result: ok.\n"
+        assert report["data"][0]["files"][0]["filename"] == f"{ROOT}/crates/rules/src/lib.rs"
+        return calls[-1]
+
+    # The measuring build receives the caller's environment with the literal flag last.
+    directories = dict.fromkeys(
+        ("CARGO_LLVM_COV_TARGET_DIR", "CARGO_LLVM_COV_BUILD_DIR", "CARGO_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"),
+        str(directory),
+    )
+    assert measured({"HOME": "/home"}) == (ROOT, {
+        "HOME": "/home", **directories, "CARGO_BUILD_RUSTFLAGS": "-Clink-dead-code",
+    })
+    assert measured({
+        "CARGO_BUILD_RUSTFLAGS": "--cfg caller",
+        **dict.fromkeys(directories, "/caller/target"),
+    }) == (ROOT, {
+        **directories, "CARGO_BUILD_RUSTFLAGS": "--cfg caller -Clink-dead-code",
+    })
+    assert measured({"RUSTFLAGS": "-Clink-dead-code"})[1]["RUSTFLAGS"] == "-Clink-dead-code"
+
+    # A source that hides the flag stops the check before it compares any count.
+    def refusal(caller):
+        version = subprocess.CompletedProcess([], 0, stdout=f"cargo-llvm-cov {VERSION}\n")
+        message = StringIO()
+        with patch.dict(os.environ, caller, clear=True), patch.object(sys, "argv", ["check-coverage"]), \
+                patch.dict(globals(), {"workspace_packages": lambda: {"rules": "rules-package"}}), \
+                patch.dict(globals(), {"run": lambda *args, **kwargs: version, "workload": tool}), \
+                redirect_stderr(message):
+            assert main() == 1
+        return message.getvalue().splitlines()[-1]
+
+    for caller in ({"RUSTFLAGS": "--cfg caller"}, {"RUSTFLAGS": ""}, {"CARGO_ENCODED_RUSTFLAGS": ""}):
+        assert refusal(caller).startswith("Could not check region coverage: Cargo compiled rules without "), caller
+
+
+def tool_self_test():
+    """Run the pinned tool on a crate whose build fails unless Cargo passes its configured compiler flag."""
+    package = 'name = "example"\nversion = "0.1.0"\n'
+    files = {
+        "Cargo.toml": '[workspace]\nmembers = ["crates/example"]\nresolver = "3"\n',
+        "Cargo.lock": f"version = 4\n\n[[package]]\n{package}",
+        "crates/example/Cargo.toml": f'[package]\n{package}edition = "2024"\n',
+        "crates/example/src/lib.rs": (
+            '#[cfg(not(configured))]\ncompile_error!("Cargo dropped the configured compiler flag");\n'
+            "pub fn double(value: u32) -> u32 {\n    value * 2\n}\n"
+            "#[test]\nfn doubles() {\n    assert_eq!(double(2), 4);\n}\n"
+        ),
+        ".cargo/config.toml": 'include = ["more.toml"]\n',
+        "off.rsp": "-Clink-dead-code=no\n",
+        "rust-toolchain.toml": (ROOT / "rust-toolchain.toml").read_text(),
+    }
+
+    def measure(included, caller=()):
+        with TemporaryDirectory() as directory:
+            workspace = Path(directory).resolve()
+            for name, text in {**files, ".cargo/more.toml": included}.items():
+                (workspace / name).parent.mkdir(parents=True, exist_ok=True)
+                (workspace / name).write_text(text)
+            shown = StringIO()
+            # Each case sets every source of compiler flags itself, so none comes from the caller.
+            inherited = {name: value for name, value in os.environ.items() if not FLAG_SOURCE.fullmatch(name)}
+            shared_target, shared_build = workspace / "shared-target", workspace / "shared-build"
+            inherited.update(CARGO_TARGET_DIR=str(shared_target), CARGO_BUILD_BUILD_DIR=str(shared_build))
+            try:
+                with patch.dict(os.environ, {**inherited, **dict(caller)}, clear=True), redirect_stderr(shown):
+                    report = coverage_report("example", workspace / "target", workspace)
+            except subprocess.CalledProcessError:
+                raise AssertionError(shown.getvalue()) from None
+            finally:
+                assert not shared_target.exists() and not shared_build.exists()
+            return region_counts(report, workspace)
+
+    configured = 'rustflags = ["--cfg", "configured"]\n'
+    # Cargo joins the flag with build.rustflags from an included config file.
+    covered, count = measure(f"[build]\n{configured}")["example"]
+    assert covered == count > 0
+    # A target's flags and RUSTFLAGS each hide the flag, and the check then measures nothing.
+    # Nor does it measure when a response file, here one that turns the flag off, follows the flag.
+    for included, caller, refusal in (
+        (f"[target.'cfg(all())']\n{configured}", (), "Cargo compiled example without "),
+        ("", {"RUSTFLAGS": "--cfg configured"}, "Cargo compiled example without "),
+        ("", {"RUSTFLAGS": "--cfg configured -Clink-dead-code @off.rsp"}, "Cargo compiled example with @off.rsp, "),
+    ):
+        try:
+            measure(included, caller)
+        except ValueError as error:
+            assert str(error).startswith(refusal), error
+        else:
+            raise AssertionError(f"coverage measured a build without proof of the flag: {included, caller}")
+    # The same source passes once it carries the flag itself.
+    assert measure("", {"RUSTFLAGS": "--cfg configured -C link-dead-code"})["example"] == (covered, count)
+
+
+@contextmanager
+def artifact_directory(requested):
+    if requested is None:
+        target = ROOT / "target"
+        target.mkdir(exist_ok=True)
+        directory = TemporaryDirectory(prefix="coverage-", dir=target)
+        with preserve_cleanup(directory.cleanup):
+            yield Path(directory.name)
+        return
+
+    # Give sccache repeatable Cargo inputs while keeping every report isolated.
+    directory = requested.resolve()
+    directory.mkdir()
+    with preserve_cleanup(lambda: rmtree(directory)):
+        yield directory
+
+
+def check_coverage(verdicts, observed):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--artifacts", type=Path, help="Use a fresh directory at a fixed path")
+    args = parser.parse_args()
+
+    install = (
+        f"Install cargo-llvm-cov with `cargo install cargo-llvm-cov --version {VERSION} --locked` "
+        "and LLVM tools with `rustup component add llvm-tools`."
+    )
+    try:
+        version = run(
+            ["cargo", "llvm-cov", "--version"], cwd=ROOT, capture_output=True, text=True
+        )
+    except OSError as error:
+        return report_failure(error)
+    if version.returncode or version.stdout.strip() != f"cargo-llvm-cov {VERSION}":
+        print(install, file=sys.stderr)
+        return 1
+    try:
+        if args.self_test:
+            # The fixtures run the pinned tool just like the workspace check.
+            self_test()
+            return 0
+        problems = test_layout_problems(ROOT)
+        if problems:
+            print("\n".join(problems), file=sys.stderr)
+            return 1
+        floors = json.loads((ROOT / ".cargo/coverage-floors.json").read_text(), parse_float=Decimal)
+        packages = workspace_packages()
+        def announce(message):
+            verdicts.append((message, sys.stderr))
+
+        with artifact_directory(args.artifacts) as directories:
+            totals, uncovered = workspace_coverage(packages, ROOT, directories, announce=announce)
+            summaries, problems = compare(totals, floors, packages, directories, uncovered)
+            for problem in problems:
+                observed.record(FloorDiagnostic(problem))
+    except ReportedFailure as error:
+        return error.args[0]
+    except COVERAGE_ERRORS as error:
+        return report_failure(error)
+
+    for stream, lines in ((sys.stdout, summaries), (sys.stderr, problems)):
+        for line in lines:
+            verdicts.append((line, stream))
+    return int(bool(problems))
+
+
+def main():
+    with coverage_diagnostics() as observed:
+        verdicts = []
+        status = check_coverage(verdicts, observed)
+        return observed.finish(status, verdicts)
+
+
+def entry_point():
+    try:
+        with heavy_check_lock(), coverage_diagnostics() as observed:
+            verdicts = []
+            with stop_signals(report=False) as stop:
+                status = check_coverage(verdicts, observed)
+            return observed.finish(status, verdicts, signum=stop.signum)
+    except WorkloadInterrupted as error:
+        return report_failure(error)
+    except OSError as error:
+        print(f"Could not lock region coverage: {error}.", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(entry_point())

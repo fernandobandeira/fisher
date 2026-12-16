@@ -240,7 +240,7 @@ impl Tables {
     /// of the root move's DTZ, 20000 when its distance and the clock together
     /// stay within the fifty-move rule (`|dtz| + clock <= 100`) and 1
     /// otherwise. The root move's DTZ is Stockfish 19's `root_probe`'s
-    /// (`../../../../expectations/syzygy/search/README.md`, "The root
+    /// (`../../../../verification/expectations/syzygy/search/README.md`, "The root
     /// positions"): `dtz_before_zeroing` of the WDL after a capture or pawn
     /// move (1, 101, 0, -101, -1), and otherwise the DTZ after the move,
     /// negated and moved one ply further from 0. The same rule as
@@ -898,10 +898,10 @@ fn sameness(position: &Chess) -> Setup {
 /// or before it does not count; D119 needs a third there (Stockfish 19's
 /// `Position::is_repetition`, as `draw_policy.rs` in the tests of `search`
 /// states it). The same rule as `second_occurrence_after_root` there, written
-/// again here: `scripts/check-source-paths` lets no test of `fisher` compile
+/// again here: `scripts/checks/check-source-paths` lets no test of `fisher` compile
 /// a source file of `search`.
 /// Both suites run `checks_the_staged_second_occurrence` on the replays and
-/// verdicts in `test-data/second-occurrence-fortress.tsv` (D161).
+/// verdicts in `verification/fixtures/second-occurrence-fortress.tsv` (D161).
 pub(super) fn second_occurrence_after_root(game: &[Chess], root: usize) -> bool {
     let Some((newest, before)) = game.split_last() else {
         return false;
@@ -932,10 +932,10 @@ fn drawn_by_rule(game: &[Chess]) -> bool {
 }
 
 /// `PeSTO`'s evaluation on shakmaty, read from the staged data file
-/// `expectations/piece-square-tables/pesto.tsv` (fisher-b2e.2, fisher-r6y
+/// `verification/expectations/piece-square-tables/pesto.tsv` (fisher-b2e.2, fisher-r6y
 /// D162 and D163), with none of its numbers kept here: they come from the
 /// file, read when the tests are built. The computation is the one
-/// `expectations/piece-square-tables/README.md` records from `PeSTO`'s code.
+/// `verification/expectations/piece-square-tables/README.md` records from `PeSTO`'s code.
 /// The tests of `search` keep a second copy, with the broken copies the
 /// staged values catch; the test below holds this one to every staged value.
 mod piece_square_tables {
@@ -943,7 +943,8 @@ mod piece_square_tables {
 
     use shakmaty::{Chess, Color, Position as _, Role, Square};
 
-    const TABLES: &str = include_str!("../../../../expectations/piece-square-tables/pesto.tsv");
+    const TABLES: &str =
+        include_str!("../../../../verification/expectations/piece-square-tables/pesto.tsv");
 
     /// The records `pesto.tsv` holds: 12 piece values, 12 tables of 8 ranks,
     /// 6 phase weights and the maximum.
@@ -1118,13 +1119,14 @@ mod piece_square_tables {
 
     /// The Python evaluation and this one agree on every staged position:
     /// the 2,300 nobody picked and the examples counted by hand
-    /// (`expectations/piece-square-tables/`).
+    /// (`verification/expectations/piece-square-tables/`).
     #[test]
     fn the_replay_s_evaluation_meets_every_staged_value() -> Result<(), String> {
-        const EVALUATIONS: &str =
-            include_str!("../../../../expectations/piece-square-tables/evaluations.tsv");
+        const EVALUATIONS: &str = include_str!(
+            "../../../../verification/expectations/piece-square-tables/evaluations.tsv"
+        );
         const COUNTED: &str =
-            include_str!("../../../../expectations/piece-square-tables/counted.tsv");
+            include_str!("../../../../verification/expectations/piece-square-tables/counted.tsv");
         let staged = data_records(EVALUATIONS)
             .into_iter()
             .map(|record| record.get(2..).map(<[&str]>::to_vec))

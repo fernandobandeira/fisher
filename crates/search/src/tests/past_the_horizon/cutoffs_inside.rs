@@ -6,12 +6,12 @@
 //! - Against the form with no cutoffs (`Horizon::LookPast`): every case of
 //!   the small corpus of `staged.rs`, given after its earlier positions and
 //!   with its draws, and every line of
-//!   `expectations/past-the-horizon/root-scores.tsv` (in `witness.rs`).
+//!   `verification/expectations/past-the-horizon/root-scores.tsv` (in `witness.rs`).
 //! - Against the form with cutoffs past the horizon only
 //!   (`Horizon::LookPastWithCutoffs`, D152): the same small corpus, and every
 //!   case of the comparison corpus of `comparison.rs` where that form
 //!   finishes within a few minutes in release, which is all of it but perft
-//!   position 2 at depth 3 (1052 s; `expectations/past-the-horizon/README.md`
+//!   position 2 at depth 3 (1052 s; `verification/expectations/past-the-horizon/README.md`
 //!   holds the timings).
 //!
 //! Every pin applies the draws of the search on main, D119 and the second
@@ -185,7 +185,7 @@ fn first_difference_on_the_small_corpus(
     Ok(None)
 }
 
-/// Perft position 2 of `expectations/perft.epd`.
+/// Perft position 2 of `verification/expectations/perft/perft.epd`.
 fn perft_position_two() -> Result<Position, Box<dyn Error>> {
     let records = records()?;
     let record = records.get(1).ok_or("perft.epd has no second position")?;

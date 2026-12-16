@@ -19,8 +19,9 @@ use crate::{
     MoveOrderMemory, Score, TablebaseProbing, TranspositionTable, minimax_variations_with_tablebase,
 };
 
-const STAGED: &str =
-    include_str!("../../../../../expectations/principal-variation-search/tablebase-bound.tsv");
+const STAGED: &str = include_str!(
+    "../../../../../verification/expectations/principal-variation-search/tablebase-bound.tsv"
+);
 
 /// What `tablebase-bound.tsv` stages.
 pub(super) struct Witness {

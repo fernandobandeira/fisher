@@ -11,7 +11,7 @@ jobs:
   clock-match:
     name: Play part ${{ matrix.part }}
     runs-on: ubuntu-latest
-    # See docs/guardrails/behaviour-evidence.md#real-clock-match-limits.
+    # See docs/verification/guardrails/behaviour-evidence.md#real-clock-match-limits.
     timeout-minutes: 130
     strategy:
       fail-fast: false
@@ -25,21 +25,21 @@ jobs:
           persist-credentials: false
       - name: Download and verify fastchess
         timeout-minutes: 3
-        run: scripts/install-fastchess "$RUNNER_TEMP/fastchess"
+        run: strength/tools/install-fastchess "$RUNNER_TEMP/fastchess"
       - &install_replay
         name: Download and install the PGN replay library
         timeout-minutes: 3
         run: |
           python3 -m venv "$RUNNER_TEMP/clock-venv"
           pip="$RUNNER_TEMP/clock-venv/bin/pip"
-          if ! "$pip" install --timeout 15 --retries 2 --only-binary :all: --require-hashes -r scripts/clock-match-build-requirements.txt ||
-             ! "$pip" install --timeout 15 --retries 2 --no-build-isolation --no-deps --require-hashes -r scripts/clock-match-requirements.txt; then
+          if ! "$pip" install --timeout 15 --retries 2 --only-binary :all: --require-hashes -r strength/tools/clock-match-build-requirements.txt ||
+             ! "$pip" install --timeout 15 --retries 2 --no-build-isolation --no-deps --require-hashes -r strength/tools/clock-match-requirements.txt; then
             echo "::error::PGN replay library download or installation failed."
             exit 1
           fi
       - name: Install the pinned Rust toolchain
         timeout-minutes: 3
-        run: scripts/install-rust-toolchain
+        run: scripts/ci/install-rust-toolchain
       - name: Download Rust build dependencies
         timeout-minutes: 3
         env:
@@ -50,13 +50,13 @@ jobs:
             exit 1
           fi
       - name: Play and verify the real-clock match
-        # See docs/guardrails/behaviour-evidence.md#real-clock-match-limits.
+        # See docs/verification/guardrails/behaviour-evidence.md#real-clock-match-limits.
         timeout-minutes: 105
         env:
           CARGO_NET_OFFLINE: 'true'
           MATCH_PART: ${{ matrix.part }}
         run: |
-          "$RUNNER_TEMP/clock-venv/bin/python" scripts/check-clock-match --part "$MATCH_PART" "$RUNNER_TEMP/fastchess" clock-match-evidence
+          "$RUNNER_TEMP/clock-venv/bin/python" strength/tools/check-clock-match --part "$MATCH_PART" "$RUNNER_TEMP/fastchess" clock-match-evidence
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         timeout-minutes: 3
@@ -86,7 +86,7 @@ jobs:
         env:
           PLAY_RESULT: ${{ needs.clock-match.result }}
         run: |
-          "$RUNNER_TEMP/clock-venv/bin/python" scripts/check-clock-match --join --play-result "$PLAY_RESULT" "$RUNNER_TEMP/clock-match-parts" clock-match-joined
+          "$RUNNER_TEMP/clock-venv/bin/python" strength/tools/check-clock-match --join --play-result "$PLAY_RESULT" "$RUNNER_TEMP/clock-match-parts" clock-match-joined
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         timeout-minutes: 3

@@ -100,7 +100,7 @@ fn confirm_ponder_move(
     Ok(())
 }
 
-// UCI observations from expectations/pondering/schedules.md.
+// UCI observations from verification/expectations/pondering/schedules.md.
 #[test]
 fn ponderhit_releases_the_last_finished_depth() -> io::Result<()> {
     let ms = |value| Some(Duration::from_millis(value));

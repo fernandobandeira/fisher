@@ -7,7 +7,7 @@ use crate::tests::TempDirectory;
 
 const WDL: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../test-data/syzygy/KRvKN.rtbw"
+    "/../../verification/fixtures/syzygy/KRvKN.rtbw"
 );
 
 #[test]

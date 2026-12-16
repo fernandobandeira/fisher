@@ -4,9 +4,9 @@
 //! declares this module yet. fisher-2ha.4 activates it with
 //! `#[path = "staged/ponder_option.rs"] mod ponder_option;` in
 //! `threaded_session.rs` and changes nothing else in it (see
-//! expectations/pondering/README.md, Activation).
+//! verification/expectations/pondering/README.md, Activation).
 //!
-//! The cases and their arithmetic are in expectations/pondering/schedules.md,
+//! The cases and their arithmetic are in verification/expectations/pondering/schedules.md,
 //! "The Ponder option and the clock", worked out from D49 to D52. White's
 //! `wtime 1500` gives a time for the move of 1500 / 30 = 50 ms; the search
 //! must receive that clock as sent. White's `wtime 14400000` (four hours)

@@ -1,5 +1,5 @@
 #![cfg(test)]
-//! Prints the reference for one root, for `expectations/past-the-horizon/sessions.py
+//! Prints the reference for one root, for `verification/expectations/past-the-horizon/sessions.py
 //! --rust` (fisher-esh.3): the sessions whose positions have too many pieces
 //! for python-chess's reference without cutoffs take their values from here.
 //! It checks nothing, and runs only when asked.

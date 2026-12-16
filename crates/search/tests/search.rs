@@ -27,7 +27,7 @@ type TestResult = Result<(), Box<dyn Error>>;
 /// The kings far apart and the pawns blocked: no capture, promotion or
 /// check within five plies, so nothing is tried past the horizon there and
 /// its node totals are the same whether the search stops at the horizon or
-/// looks past it (fisher-r6y D145; expectations/past-the-horizon/README.md,
+/// looks past it (fisher-r6y D145; verification/expectations/past-the-horizon/README.md,
 /// "What replaces the 59 of D38").
 ///
 /// The halfmove clock of 98 makes the totals hold under any evaluation too
@@ -35,12 +35,12 @@ type TestResult = Result<(), Box<dyn Error>>;
 /// a halfmove clock of 100 and scores 0 by D119, whatever the evaluation.
 /// With the clock at 0 the replies scored 0 by the material count alone;
 /// under `PeSTO`'s tables they score apart and the total depends on the
-/// order of moves (expectations/piece-square-tables/README.md).
+/// order of moves (verification/expectations/piece-square-tables/README.md).
 const BLOCKED_PAWNS: &str = "4k3/8/8/p7/P7/8/8/4K3 w - - 98 50";
 
 /// The blocked pawns one ply nearer the fifty-move rule: every root move
 /// reaches a halfmove clock of 100 and scores 0, so all five tie under any
-/// evaluation (fisher-b2e.3; expectations/searchmoves/
+/// evaluation (fisher-b2e.3; verification/expectations/searchmoves/
 /// reference.py `--past-the-horizon`, under each `--evaluation`).
 const BLOCKED_PAWNS_AT_THE_RULE: &str = "4k3/8/8/p7/P7/8/8/4K3 w - - 99 50";
 
@@ -69,7 +69,7 @@ fn depth_two_counts_only_moves_played() -> TestResult {
     // The first root move costs 1 + 5 nodes. Each of the other 4 costs
     // 1 + 1: its first reply already scores 0, a draw by the fifty-move
     // rule, and cuts off. Whatever the order of moves and the evaluation, 14
-    // (expectations/past-the-horizon/README.md; fisher-b2e.3).
+    // (verification/expectations/past-the-horizon/README.md; fisher-b2e.3).
     assert_eq!(
         checked_minimax(&Position::from_fen(BLOCKED_PAWNS)?, 2)?.nodes,
         14
@@ -150,7 +150,7 @@ fn score_value(score: Score) -> i32 {
 }
 
 /// After Rxa7, `7k/R7/8/8/8/8/8/7K b` evaluates to -521 for Black
-/// (expectations/piece-square-tables/pesto.py), so cp 521 for White.
+/// (verification/expectations/piece-square-tables/pesto.py), so cp 521 for White.
 #[test]
 fn replay_rejects_a_variation_that_does_not_support_the_score_under_the_tables() -> TestResult {
     replay_rejects_an_unsupported_variation(521)
@@ -223,7 +223,7 @@ fn mate_in_one_scores_as_a_win() -> TestResult {
     Ok(())
 }
 
-/// `b5a6` alone is best at depths 1 and 2, cp 935 (expectations/searchmoves/reference.py
+/// `b5a6` alone is best at depths 1 and 2, cp 935 (verification/expectations/searchmoves/reference.py
 /// `--past-the-horizon --evaluation=tables`, 53 and 209 nodes).
 #[test]
 fn stalemate_on_the_horizon_scores_0_past_it_under_the_tables() -> TestResult {
@@ -524,7 +524,7 @@ fn tied_root_moves_keep_legal_order_across_the_last_requested_place() -> TestRes
     let root = Position::from_fen("k7/8/1QK5/8/8/8/8/8 w - - 99 50")?;
     // At depth one, Qb7 is checkmate, mate 1. Every other move reaches a
     // halfmove clock of 100 without checkmate and scores 0 by D119, so 22
-    // moves tie at 0 whatever the evaluation (fisher-b2e.3; expectations/
+    // moves tie at 0 whatever the evaluation (fisher-b2e.3; verification/expectations/
     // searchmoves/reference.py `--past-the-horizon` under each
     // `--evaluation`, 23 nodes). `7k/n7/8/8/8/8/8/R6K w`, which this check
     // used before, tied its quiet moves at 200 by the material count alone.
@@ -614,7 +614,7 @@ fn a_finished_root_can_have_no_variations() -> TestResult {
 /// At the staged fortress `k2b1b2/p1pPp1p1/P1P1P1P1/8/8/8/8/7K w - - 0 1`
 /// (`FORTRESS_UNDER_THE_TABLES` of the tests inside the crate): the position repeats and the
 /// line draws at ply 5, and back at the root after four plies the tables score it cp -78 for
-/// White (`expectations/piece-square-tables/pesto.py`).
+/// White (`verification/expectations/piece-square-tables/pesto.py`).
 #[test]
 fn the_replay_past_the_horizon_ends_a_variation_at_a_second_occurrence_under_the_tables()
 -> TestResult {
@@ -645,7 +645,7 @@ fn replay_ends_a_variation_at_a_second_occurrence(fen: &str, at_the_root: i32) -
 }
 
 /// After Qxd5 cxd5, `7k/8/8/3p4/8/8/8/7K w` evaluates to -87 for White
-/// (expectations/piece-square-tables/pesto.py).
+/// (verification/expectations/piece-square-tables/pesto.py).
 #[test]
 fn the_replay_past_the_horizon_accepts_a_capture_taken_back_under_the_tables() -> TestResult {
     replay_accepts_a_capture_taken_back(-87)

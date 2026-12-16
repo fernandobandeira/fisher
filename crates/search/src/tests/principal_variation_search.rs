@@ -1,11 +1,11 @@
 #![cfg(test)]
 //! Staged by fisher-2a6.1 for fisher-2a6.2, by an author who implements
 //! neither principal variation search nor aspiration windows. Every expected
-//! value comes from `expectations/principal-variation-search/`, which
+//! value comes from `verification/expectations/principal-variation-search/`, which
 //! python-chess's plain minimax wrote (fisher-r6y D35), and agrees with the
 //! reference in these tests
 //! (`the_staged_scores_agree_with_the_reference_of_these_tests`). The
-//! expectations' README.md says where each value comes from, which check
+//! verification/expectations' README.md says where each value comes from, which check
 //! reads it, and what is still due on the candidate.
 //!
 //! The checks of the search run now and must still pass once it searches a
@@ -34,7 +34,7 @@
 //! `check_searches` judges the searches a node makes of its moves against
 //! the staged trace. The search on main records none of them, so the test
 //! that reads what the candidate records is staged as
-//! `expectations/principal-variation-search/observed.rs`, for fisher-2a6.2
+//! `verification/expectations/principal-variation-search/observed.rs`, for fisher-2a6.2
 //! to activate. Here `check_searches` accepts each staged trace and rejects
 //! each broken trace the README lists.
 
@@ -72,11 +72,13 @@ mod variation;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const NARROW_WINDOWS: &str =
-    include_str!("../../../../expectations/principal-variation-search/narrow-windows.tsv");
-const NODES: &str = include_str!("../../../../expectations/principal-variation-search/nodes.tsv");
+const NARROW_WINDOWS: &str = include_str!(
+    "../../../../verification/expectations/principal-variation-search/narrow-windows.tsv"
+);
+const NODES: &str =
+    include_str!("../../../../verification/expectations/principal-variation-search/nodes.tsv");
 const BUDGETS: &str =
-    include_str!("../../../../expectations/principal-variation-search/budgets.tsv");
+    include_str!("../../../../verification/expectations/principal-variation-search/budgets.tsv");
 
 /// Every staged node is entered one ply below a root.
 const PLY: u8 = 1;

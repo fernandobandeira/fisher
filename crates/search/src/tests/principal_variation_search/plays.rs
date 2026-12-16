@@ -23,7 +23,7 @@ use crate::{
 };
 
 const PLAYS: &str =
-    include_str!("../../../../../expectations/principal-variation-search/plays.tsv");
+    include_str!("../../../../../verification/expectations/principal-variation-search/plays.tsv");
 
 /// One move of a staged node, with what each of its searches must play one
 /// ply below it: `every` reply once, the first reply alone (`cutoff`), or

@@ -8,11 +8,11 @@ Keep this file short. A rule that can be a check belongs in the check, not here.
 
 Every claim that matters names the observation that would prove it wrong, and someone other than the implementer chose the expected value.
 
-"Move generation is correct" is a claim. "Perft from the standard positions matches the published counts" is the observation. A ticket, a commit or a pull request that makes a claim carries the claims table from [docs/evidence.md](docs/evidence.md).
+"Move generation is correct" is a claim. "Perft from the standard positions matches the published counts" is the observation. A ticket, a commit or a pull request that makes a claim carries the claims table from [evidence rules](docs/verification/evidence.md).
 
 ## Green
 
-`scripts/check` defines local green. Run it before you say a change is done. Merging also requires the pull-request gates in [docs/guardrails/README.md](docs/guardrails/README.md). Mutation and coverage use each crate’s own unit and integration tests. Git runs it before every commit, and Claude Code runs it before an agent may end its turn.
+`scripts/check` defines local green. Run it before you say a change is done. Merging also requires the pull-request gates in [docs/verification/guardrails/README.md](docs/verification/guardrails/README.md). Mutation and coverage use each crate’s own unit and integration tests. Git runs it before every commit, and Claude Code runs it before an agent may end its turn.
 
 If it is red and you cannot fix it, say so plainly with the output. Do not weaken a check to make it pass.
 
@@ -23,14 +23,17 @@ If it is red and you cannot fix it, say so plainly with the output. Do not weake
 | `crates/` | The code. One crate per capability; a crate's `lib.rs` exports are its whole public interface. |
 | `crates/xtask/` | The project's own checks (glossary and crate interfaces). |
 | `GLOSSARY.md` | The vocabulary. The build enforces the banned words in it. |
-| `docs/evidence.md` | What counts as evidence, and the claims table. |
-| `docs/guardrails/README.md` | The guards, what they protect, and when they run. |
+| `docs/verification/evidence.md` | What counts as evidence, and the claims table. |
+| `docs/verification/guardrails/README.md` | The guards, what they protect, and when they run. |
 | `docs/process.md` | How a change goes from idea to merge, and what the human reads. |
 | `CODING_STANDARDS.md` | How a review comment becomes a check, and the few rules that are still prose. |
-| `docs/adr/` | Decisions that are hard to reverse, and why. |
-| `expectations/` | Expected values that came from outside the implementer. |
-| `test-data/` | Shared test inputs used by the search and transcript tests. |
-| `strength/` | The record of how strongly each revision plays, and the script that measures it. |
+| `docs/architecture/` | How the crates fit together. |
+| `docs/decisions/` | Decisions that are hard to reverse, and why. |
+| `verification/expectations/` | Expected values that came from outside the implementer. |
+| `verification/fixtures/` | Shared test inputs used by the search and transcript tests. |
+| `verification/models/` | The pondering model and its TLC check. |
+| `strength/` | Match and measurement tools, inputs and records. |
+| `scripts/` | The local check, CI helpers and maintenance commands. |
 | `.beads/` | Local Beads issue tracker. |
 
 ## Boundaries
@@ -61,7 +64,7 @@ The human reads every change to the things that do the checking. Two mechanisms 
 - A commit that touches a path listed in `.githooks/protected-paths` needs a `Guard-Change: <why>` line on its own in the commit body. Find them with `git log --grep '^Guard-Change:'`. CI enforces the rule on pull requests and pushes to `main`.
 - A lint is suppressed only with `#[expect(<lint>, reason = "...")]`, never `#[allow]`. Each one is a request for the human to agree.
 
-Never edit a file in `expectations/` to make a test pass. If an expected value looks wrong, stop and say why.
+Never edit a file in `verification/expectations/` to make a test pass. If an expected value looks wrong, stop and say why.
 
 ## Project references
 
@@ -75,4 +78,4 @@ Use the [triage label reference](docs/agents/triage-labels.md) when applying or 
 
 ### Domain docs
 
-Fisher has one glossary and one ADR directory at the repo root. See [domain docs](docs/agents/domain.md).
+Fisher keeps its glossary at the repository root and its ADRs under `docs/decisions/`. See [domain docs](docs/agents/domain.md).

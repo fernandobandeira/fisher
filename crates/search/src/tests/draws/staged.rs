@@ -625,7 +625,7 @@ fn root_scored_as_a_draw(roots: &[Root], [at_one, at_two]: [&str; 2]) {
     );
 }
 
-/// In `expectations/draws/root-scores.tsv` opening 4 at depth 1 ranks e8d8
+/// In `verification/expectations/draws/root-scores.tsv` opening 4 at depth 1 ranks e8d8
 /// at cp 1376 just above a2b1 at cp 0, and its first variation, a2d2, scores cp 1522.
 #[test]
 fn a_search_that_puts_the_variations_out_of_order_fails_under_the_tables() -> TestResult {

@@ -2,12 +2,12 @@
 //! The reference that looks past the horizon (fisher-esh.2), its witnesses,
 //! and the checks staged for fisher-esh.5. The reference is
 //! `plain_minimax::past_the_horizon_*`; the rule, the expected values and
-//! where they come from are in `expectations/past-the-horizon/README.md`.
+//! where they come from are in `verification/expectations/past-the-horizon/README.md`.
 //!
 //! - `witness`: the reference against python-chess, against itself without
 //!   remembering, and against the forms that stop at the horizon.
 //! - `exchanges`: the staged exchanges, counted by hand.
-//! - `mates`: the mates in two of `expectations/mate-in-two.tsv` at depth 3.
+//! - `mates`: the mates in two of `verification/expectations/mate-in-two/mate-in-two.tsv` at depth 3.
 //! - `staged`: every finished depth of the exported search against the
 //!   reference, on the corpus, with earlier positions and with the second
 //!   occurrence.

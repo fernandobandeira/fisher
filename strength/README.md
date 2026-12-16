@@ -5,32 +5,42 @@ A record of how strongly each revision of fisher plays. Compare matches played u
 The node-limited series is a repeatable record and judges no claim of
 strength. The clocked SPRT uses SPRT bounds fixed before play to settle
 claims of strength. Both run separately from `scripts/check`. See
-[Evidence](../docs/evidence.md).
+[Evidence](../docs/verification/evidence.md).
 
-Start with the [parallel ordering comparison](parallel-ordering.md#routine-development-feedback)
+Start with the [parallel ordering comparison](tools/parallel-ordering.md#routine-development-feedback)
 for advisory development timing where the measurement rules allow it.
+
+
+| Directory | What it holds |
+|---|---|
+| [`tools/`](tools/) | Commands for playing, replaying, measuring and auditing matches or samples. |
+| [`positions/`](positions/) | Opening lists supplied to the tools. |
+| [`records/`](records/) | Retained game and measurement results, and the reviewed ordering sample and threshold. |
+| [`tests/`](tests/) | Tests of the tools and their local inputs. |
+
+Independent expected answers for the tools live under [expectations](../verification/expectations/README.md).
 
 ## What is here
 
 | Path | What it holds |
 |---|---|
-| `records.tsv` | One line per recorded series or match played by hand. |
+| `records/records.tsv` | One line per recorded series or match played by hand. |
 | `measure` | Plays a clocked match by hand under conditions 2. |
-| `summarise.py` | Counts results and queen-ahead games in a PGN. |
-| `openings.epd` | The 200 positions for conditions 1, 2 and 6. |
-| `sprt-records.tsv` | One row per recorded clocked SPRT dispatch. |
+| `tools/summarise.py` | Counts results and queen-ahead games in a PGN. |
+| `positions/openings.epd` | The 200 positions for conditions 1, 2 and 6. |
+| `records/sprt-records.tsv` | One row per recorded clocked SPRT dispatch. |
 | `series` | Plays and validates ranges, checks for identical games, measures speed, and joins the games for a record. |
-| `series-openings.epd` | The 2,000 positions in draw order. Conditions 3, 4 and 5 use the first 2,000, 500 and 50 respectively. |
-| `ordering-sample.tsv` | 300 positions from real play and the finished depths used to judge move order under D64. |
+| `positions/series-openings.epd` | The 2,000 positions in draw order. Conditions 3, 4 and 5 use the first 2,000, 500 and 50 respectively. |
+| `records/ordering-sample.tsv` | 300 positions from real play and the finished depths used to judge move order under D64. |
 | `ordering` | Draws the sample, compares two revisions, and calibrates the time threshold. |
-| `ordering-threshold.tsv` | The time threshold and its runner, CPU model, date and run link. A header alone means calibration is pending. |
+| `records/ordering-threshold.tsv` | The time threshold and its runner, CPU model, date and run link. A header alone means calibration is pending. |
 | `puzzles` | Counts the tactical puzzles of D139 a revision solves at `go depth 4`. |
-| `puzzle-records.tsv` | One row per measured revision: commit, count, date and the puzzle file's SHA-256. |
+| `records/puzzle-records.tsv` | One row per measured revision: commit, count, date and the puzzle file's SHA-256. |
 
 ## Measuring move order (D64)
 
 The committed sample judges whether a move order saves work. A series in
-`records.tsv` records games. For D64, compare an ordering against the revision
+`records/records.tsv` records games. For D64, compare an ordering against the revision
 immediately before it. Keep it if it searches fewer nodes on the sample and its
 median time increase is at most the threshold. A time saving smaller than the
 threshold counts as no gain in time.
@@ -52,7 +62,7 @@ model. The script also prints the CPU model associated with the recorded
 threshold.
 
 To repeat the node measurement locally, run
-`strength/ordering measure <base-commit> <measured-commit>` from the checkout
+`strength/tools/ordering measure <base-commit> <measured-commit>` from the checkout
 that contains the sample. Use the hosted run's times for D64.
 
 ### The same node count at each position
@@ -60,7 +70,7 @@ that contains the sample. Use the hosted run's times for D64.
 A change that must leave the search as it was, such as iteration 13
 under D178, keeps the node count of every position of the sample, not
 only the total: equal totals can hide differences that cancel. Run
-`strength/ordering nodes <base-commit> <measured-commit>` from the
+`strength/tools/ordering nodes <base-commit> <measured-commit>` from the
 checkout that contains the sample. It builds both revisions as `measure`
 does, searches each position once with each build at the sample's depth,
 prints each build's total, and names every position whose two counts
@@ -76,7 +86,7 @@ it took 97 seconds for `09ee0854` against itself, which passed with
 25,484,434 nodes each, and it failed `f04c029` against `09ee0854`, across
 the change to PeSTO's tables, at 297 of the 300 positions.
 
-`strength/test-ordering.py` plants a difference in two positions whose
+`strength/tests/test-ordering.py` plants a difference in two positions whose
 totals agree, and one in a single position, and checks that each fails
 and names the positions; a copy of `nodes` that compares only totals fails
 the first. It also plants a measured list one position short, two lists
@@ -84,14 +94,14 @@ that agree but are shorter than the sample, and a run that errors, each of
 which fails, and checks that two names for one commit are refused before
 anything is built. A copy without the length check fails the two shortened
 fixtures, and a copy without the refusal fails the last. It also checks
-that `expectations/legal-move-order/moves.tsv` stages the sample's 300
+that `verification/expectations/legal-move-order/moves.tsv` stages the sample's 300
 FENs in the order of its data lines, which the test in `crates/rules` may
-not read (`scripts/check-source-paths`).
+not read (`scripts/checks/check-source-paths`).
 
 ### Time threshold
 
 The owner's agent settled the verdict rule on 2026-11-28. The recorded 1%
-threshold in [`ordering-threshold.tsv`](ordering-threshold.tsv) always governs
+threshold in [`records/ordering-threshold.tsv`](records/ordering-threshold.tsv) always governs
 a D64 verdict. A measurement on any hosted CPU model counts, and node counts
 are exact across machines. The time verdict is about the measured median time
 on the runner used.
@@ -262,7 +272,7 @@ Lightweight tags keep the three control revisions available to rebuild.
 git fetch origin 'refs/tags/ordering-qualification/*:refs/tags/ordering-qualification/*'
 ```
 
-Run `python3 strength/test-ordering.py` to check the timing comparison with
+Run `python3 strength/tests/test-ordering.py` to check the timing comparison with
 a planted first-run cost and verify classification at the time-change bounds.
 
 ### Reproduce the draw
@@ -274,11 +284,11 @@ rejoin the original run, install the pinned Python dependencies as in
 
 ```sh
 gh run download 45876884742 -p 'series-*' -D /tmp/fisher-ordering-ranges
-strength/series join -- d15ccc2 8b9c254 3 2026-11-26 success \
+strength/tools/series join -- d15ccc2 8b9c254 3 2026-11-26 success \
   /tmp/fisher-ordering-ranges /tmp/fisher-ordering-joined
-strength/ordering draw /tmp/fisher-ordering-joined/games.jsonl 9e7dad8a \
+strength/tools/ordering draw /tmp/fisher-ordering-joined/games.jsonl 9e7dad8a \
   > /tmp/fisher-ordering-sample.tsv
-cmp strength/ordering-sample.tsv /tmp/fisher-ordering-sample.tsv
+cmp strength/records/ordering-sample.tsv /tmp/fisher-ordering-sample.tsv
 ```
 
 The join uses the played commit `d15ccc2` in the PGN tags, as described below.
@@ -327,7 +337,7 @@ at `09ee0854`. To reproduce it, draw with the revision that supplied its
 depths:
 
 ```sh
-strength/ordering draw /tmp/fisher-ordering-joined/games.jsonl 9772649 \
+strength/tools/ordering draw /tmp/fisher-ordering-joined/games.jsonl 9772649 \
   > /tmp/fisher-ordering-earlier-sample.tsv
 git show 09ee0854:strength/ordering-sample.tsv | \
   cmp - /tmp/fisher-ordering-earlier-sample.tsv
@@ -337,7 +347,7 @@ The sample with the depths from `21772ab9` is the file at `9e7dad8a`. It
 reproduces the same way:
 
 ```sh
-strength/ordering draw /tmp/fisher-ordering-joined/games.jsonl 21772ab9 \
+strength/tools/ordering draw /tmp/fisher-ordering-joined/games.jsonl 21772ab9 \
   > /tmp/fisher-ordering-21772ab9-sample.tsv
 git show 9e7dad8a:strength/ordering-sample.tsv | \
   cmp - /tmp/fisher-ordering-21772ab9-sample.tsv
@@ -345,9 +355,9 @@ git show 9e7dad8a:strength/ordering-sample.tsv | \
 
 ## Tactical puzzles (D139)
 
-[`expectations/tactical-puzzles.tsv`](../expectations/tactical-puzzles.tsv)
+[`verification/expectations/tactical-puzzles/tactical-puzzles.tsv`](../verification/expectations/tactical-puzzles/tactical-puzzles.tsv)
 holds 1,000 published Lichess puzzles with no mate theme. Run
-`strength/puzzles <revision>` from a checkout that contains the file, with
+`strength/tools/puzzles <revision>` from a checkout that contains the file, with
 Python 3.9 or newer and Cargo. The script builds the revision in release and
 plays every puzzle in one fresh process. For each puzzle it sends
 `ucinewgame`, waits for `readyok`, then sends `position fen` and
@@ -357,10 +367,10 @@ move.
 The script plays the puzzles twice, each time in a new process. It stops
 with an error if any `bestmove` differs between the two runs. Otherwise it
 prints the count, the time for the first run, a row for
-`puzzle-records.tsv` and the IDs of the solved puzzles. The count needs no
+`records/puzzle-records.tsv` and the IDs of the solved puzzles. The count needs no
 hosted runner, because a depth limit makes it the same on every machine.
 
-`puzzle-records.tsv` is a record, not a gate. Add a row for a revision whose
+`records/puzzle-records.tsv` is a record, not a gate. Add a row for a revision whose
 pull request makes a claim about the count, as fisher-esh does under D139,
 and compare only rows with the same puzzle file SHA-256. At a fixed depth a
 revision that searches past the horizon visits more nodes, so a higher
@@ -372,7 +382,7 @@ gain test settles strength.
 | `commit` | The commit of fisher that was measured. |
 | `count` | Puzzles solved at `go depth 4`, out of 1,000. |
 | `date` | The day of the measurement. |
-| `puzzles_sha256` | The SHA-256 of `expectations/tactical-puzzles.tsv` that was measured. |
+| `puzzles_sha256` | The SHA-256 of `verification/expectations/tactical-puzzles/tactical-puzzles.tsv` that was measured. |
 
 The first row is `main` at `99f76ba` (fisher-dlc). It solved 649 of 1,000.
 The first run took 2.8 s on an Apple M5 Max, and a second
@@ -387,7 +397,7 @@ lightweight tag and never merged:
 
 ```sh
 git fetch origin 'refs/tags/puzzles-qualification/*:refs/tags/puzzles-qualification/*'
-strength/puzzles puzzles-qualification/first-legal-move
+strength/tools/puzzles puzzles-qualification/first-legal-move
 ```
 
 ## Taking a measurement
@@ -406,7 +416,7 @@ conditions 3 and 25 under conditions 4. `repeat-01` plays the first range
 on a separate hosted runner. The last job checks the expected games and
 compares the repeat. It prints a tab-separated record and saves the
 record and joined games in the `strength-record` artifact. Add the
-printed line to `records.tsv` in a pull request.
+printed line to `records/records.tsv` in a pull request.
 
 Artifacts expire after 90 days. A new dispatch reproduces the games. “Re-run failed jobs” joins ranges from different attempts and keeps the first attempt's date.
 
@@ -464,7 +474,7 @@ channels with the minimal profile in a fresh Rustup directory on the hosted runn
 The release builds explicitly use those installations.
 
 For a clocked match by hand, check out the revision to measure and run
-`strength/measure stockfish /tmp/fisher-against-stockfish` with fastchess,
+`strength/tools/measure stockfish /tmp/fisher-against-stockfish` with fastchess,
 Stockfish and Python 3 with `chess==1.11.2`. Give a new directory for the
 games. The script sets Stockfish's `UCI_Elo` to 1320 (conditions 2).
 For conditions 6, use the same fastchess command with
@@ -474,7 +484,7 @@ only plays at 1320.
 
 ## What a record says
 
-Each line of `records.tsv` describes one match, from the measured revision's point of view.
+Each line of `records/records.tsv` describes one match, from the measured revision's point of view.
 
 The four alpha-beta records name the squash commit `5c5d6cf`. The conditions 4
 series and both conditions 2 matches were played on `1a2d03d`, which has the
@@ -501,13 +511,13 @@ after the played revision became unreachable to the record job.
 
 A revision was a queen ahead in a game if its material minus the opponent's was at least 900 in two positions in a row, so that the lead outlasted a reply. The queen-ahead count uses fixed piece values: pawn 100, knight 300, bishop 300, rook 500, queen 900. The queen-ahead games it drew or lost are the games it failed to finish. The count does not say why: it may have been unable to give checkmate, or it may have blundered later.
 
-`summarise.py` replays the moves in the PGN with python-chess and stops if one is illegal. That checks the PGN, not the engines: when an engine plays an illegal move, fastchess ends the game, leaves the move out of the PGN, and the game is counted in `abnormal_endings`.
+`tools/summarise.py` replays the moves in the PGN with python-chess and stops if one is illegal. That checks the PGN, not the engines: when an engine plays an illegal move, fastchess ends the game, leaves the move out of the PGN, and the game is counted in `abnormal_endings`.
 
 ## Conditions
 
 ### 1 (closed)
 
-- 400 games: each of the 200 positions in `openings.epd` once with each color, in the order of the document.
+- 400 games: each of the 200 positions in `positions/openings.epd` once with each color, in the order of the document.
 - A game ends by checkmate, stalemate, threefold repetition, the fifty-move rule or insufficient material, or abnormally when an engine crashes, plays an illegal move or runs out of time. No game is adjudicated on its score, and no engine resigns.
 - fisher gets a clock of 600 seconds plus 10 a move and no other limit. Revisions before `fisher-5sg.10` ignore the clock and search to their own fixed depth. The clock lets fastchess end a game if fisher hangs.
 - Stockfish runs with `UCI_LimitStrength` on and `UCI_Elo` 1320, the lowest it allows, on one thread with a 16 MB hash and a clock of 10 seconds plus 0.1 a move.
@@ -549,9 +559,9 @@ Both revisions must include `4fd3002`.
 ```sh
 python3 -m venv /tmp/fisher-series-venv
 . /tmp/fisher-series-venv/bin/activate
-python3 -m pip install --only-binary :all: --require-hashes -r strength/series-build-requirements.txt
-python3 -m pip install --no-build-isolation --no-deps --require-hashes -r strength/series-requirements.txt
-strength/series --concurrency 4 -- a5dac71 4fd3002 3 1 100 /tmp/fisher-series-3
+python3 -m pip install --only-binary :all: --require-hashes -r strength/tools/series-build-requirements.txt
+python3 -m pip install --no-build-isolation --no-deps --require-hashes -r strength/tools/series-requirements.txt
+strength/tools/series --concurrency 4 -- a5dac71 4fd3002 3 1 100 /tmp/fisher-series-3
 ```
 
 Give the measured revision, opponent revision, conditions, first opening
@@ -561,7 +571,7 @@ once, up to the machine's core count. The default is one.
 
 The directory holds the PGN, fastchess log and ordered game data. To compute
 the digest from the PGN, encode each game as a compact JSON array containing,
-in order, the opening's one-based line number in `series-openings.epd`, the opening FEN, White's
+in order, the opening's one-based line number in `positions/series-openings.epd`, the opening FEN, White's
 full commit, an array of UCI move strings, the result, and the termination.
 Use ASCII escaping for JSON strings, no spaces around separators, and one
 line feed (byte `0x0a`) after each array, including the last. Write the games
@@ -586,7 +596,7 @@ range does not contribute. [Fishtest worker bench](https://github.com/official-s
 
 ### 5 (Stockfish at depth 1)
 
-Play the first 50 positions in `series-openings.epd` in order, once with
+Play the first 50 positions in `positions/series-openings.epd` in order, once with
 each color. Run eight games at a time. Give fisher 250,000 nodes per move
 and Stockfish a depth limit of 1, one thread and a 16 MB hash. Neither
 engine has a clock. Use no `UCI_Elo` setting, adjudication or resignation.
@@ -614,13 +624,13 @@ In GitHub Actions, select **Outside match** and **Run workflow**. Choose
 revision you want to compare in `measured`. Use full commit IDs so both
 choices are fixed before play. They must name different commits.
 
-The [match script](../scripts/outside_match.py) verifies the pinned
+The [match script](tools/outside_match.py) verifies the pinned
 Stockfish 19 archive and opening file, the engine’s identity and its options.
 Stockfish uses `Threads=1`, `Hash=16` (16 MB), `UCI_LimitStrength=true` and
 `UCI_Elo=1800`. Each engine gets 10 seconds plus 0.1 seconds per move.
 There is no other limit, adjudication or resignation.
 
-Each release build plays all 200 positions in [openings.epd](openings.epd)
+Each release build plays all 200 positions in [openings.epd](positions/openings.epd)
 in file order, once as White and once as Black. Two games run at a time.
 For positions 1–20 the base plays all 40 games before the measured build
 starts. The builds switch order every 20 positions through position 200.
@@ -647,7 +657,7 @@ The measured/base score ratio is undefined if the base scores zero.
 The series reports bench speed separately as `speed_ratio`.
 
 Compare scores only within one attempt. Stockfish’s move choices and runner
-load can vary. Keep these results out of `records.tsv` and separate from
+load can vary. Keep these results out of `records/records.tsv` and separate from
 local matches under conditions 6, which run eight games at a time.
 
 ## Identical games under a node limit (D80)
@@ -681,7 +691,7 @@ With the [range dependencies](#play-a-range-by-hand) installed, run the
 same check locally in one command:
 
 ```sh
-strength/series --identical-games --concurrency 4 -- <measured> <opponent> 3 1 100 /tmp/fisher-identical-games
+strength/tools/series --identical-games --concurrency 4 -- <measured> <opponent> 3 1 100 /tmp/fisher-identical-games
 ```
 
 Use `--pgn path/to/games.pgn` before `--` to replay a saved PGN with the
@@ -707,7 +717,7 @@ on each machine to catch large slowdowns. Treat values within about 1%
 of 1 as noise. The first series had per-range ratios of 0.9813–1.0175 under
 conditions 3 and 0.9557–1.0826 under conditions 4.
 
-The four speed ratios in `records.tsv` dated 2026-11-25 and 2026-11-26 used
+The four speed ratios in `records/records.tsv` dated 2026-11-25 and 2026-11-26 used
 one direct search to depth 4 per position. For the two ratios near 0.19
 (0.1927 and 0.1905), alpha-beta searched 94,178 nodes and plain minimax
 searched 11,024,485.
@@ -728,7 +738,7 @@ methods on one hosted Ubuntu 26.04 runner with an AMD EPYC 9V74 processor.
 Each method warmed up both builds once, then took five samples per build,
 alternating which build went first.
 
-The run first called `measure_speed` from `strength/series` at `f3c86967`
+The run first called `measure_speed` from `strength/tools/series` at `f3c86967`
 once, the same timing a series job performs for one range. A complete
 series record takes the median of the 20 range ratios, excluding the repeat.
 
@@ -765,9 +775,9 @@ is.
 
 ## Where the openings come from
 
-`openings.epd` holds 200 positions from `noob_3moves.epd` in [official-stockfish/books](https://github.com/official-stockfish/books) at commit `37751b0`, which that repository publishes under CC0. Each is a position after three moves by each color. fastchess drew them at random with `-srand 20261123` for the first match, before any result was known, and they are kept in the order it drew them.
+`positions/openings.epd` holds 200 positions from `noob_3moves.epd` in [official-stockfish/books](https://github.com/official-stockfish/books) at commit `37751b0`, which that repository publishes under CC0. Each is a position after three moves by each color. fastchess drew them at random with `-srand 20261123` for the first match, before any result was known, and they are kept in the order it drew them.
 
-The source for `series-openings.epd` is
+The source for `positions/series-openings.epd` is
 [`noob_3moves.epd.zip` at `37751b08db745aa02babfa74056dd1168b9da803`](https://github.com/official-stockfish/books/blob/37751b08db745aa02babfa74056dd1168b9da803/noob_3moves.epd.zip)
 ([raw download](https://raw.githubusercontent.com/official-stockfish/books/37751b08db745aa02babfa74056dd1168b9da803/noob_3moves.epd.zip)),
 published under CC0. The archive SHA-256 is
@@ -799,7 +809,7 @@ Both engines get 10 seconds plus 0.1 seconds per move. The two revisions
 seed the draw from the published opening positions. The draw leaves out
 the positions of the node-limited series. Each opening is played once with
 each color. The points from both games are one observation. See
-[how the openings are drawn](../scripts/clocked-sprt.md#draw-the-openings).
+[how the openings are drawn](tools/clocked-sprt.md#draw-the-openings).
 
 The judge counts pairs in draw order. The first log-likelihood ratio at
 or beyond either threshold decides the verdict. The upper threshold is
@@ -825,8 +835,8 @@ the option for an engine that does not declare it. Tablebase adjudication
 stays off. The plan keeps the digest of the two table lists, and the record
 row includes it in `detail`.
 
-To reproduce the digest in the [recorded runs](sprt-records.tsv), use
-the files in `test-data/syzygy/` at the workflow revision. Compute SHA-256
+To reproduce the digest in the [recorded runs](records/sprt-records.tsv), use
+the files in `verification/fixtures/syzygy/` at the workflow revision. Compute SHA-256
 over the full bytes of each file separately. Concatenate the raw 32-byte
 digest of `download.tsv` followed by the raw 32-byte digest of `SHA256SUMS`.
 Hash those 64 bytes with SHA-256 and write the result in lowercase hex.
@@ -850,7 +860,7 @@ about 0.12 seconds per move from a starting allowance of about 0.43 seconds.
 The hosted replays took 28 to 32 seconds each.
 See the [predecessor run](https://github.com/fernandobandeira/fisher/actions/runs/46001457732),
 the [self-match continuation](https://github.com/fernandobandeira/fisher/actions/runs/46000161044)
-and the [qualification rows](sprt-records.tsv).
+and the [qualification rows](records/sprt-records.tsv).
 
 For a revision that spends its clock, estimate 20 to 30 runner-seconds
 per pair, or about 17 to 25 minutes of play per 50-pair range. Each playing
@@ -886,11 +896,11 @@ result, including **no verdict yet**. Otherwise they use the latest
 attempt that saved a plan or played games.
 
 To check the arithmetic locally, pass the cumulative `games.pgn` from
-the record artifact to `scripts/clocked-sprt --pgn`. Keep the revision
+the record artifact to `strength/tools/clocked-sprt --pgn`. Keep the revision
 order and the full range starting at 1. Choose either test and add
 `--opponent-view` to score the opponent's points. A local replay leaves
 the hosted result unchanged. See the
-[local replay instructions](../scripts/clocked-sprt.md).
+[local replay instructions](tools/clocked-sprt.md).
 
 ### A verdict stands
 
@@ -898,7 +908,7 @@ A pass, a fail and an inconclusive result are final. Swapping the two
 revisions, choosing the other test or changing the Syzygy setting still
 counts as testing the same two revisions.
 
-Before play, the plan job reads [`sprt-records.tsv`](sprt-records.tsv)
+Before play, the plan job reads [`records/sprt-records.tsv`](records/sprt-records.tsv)
 from the latest `main` and checks the saved plans and records of manual
 dispatches on the default branch. A later plan can read a printed row
 once the run uploads it or the row reaches `main`. A recovery row counts
@@ -963,7 +973,7 @@ block applies if Actions canceled the run after the planning step
 succeeded and no evidence survives, or if a successful run has neither
 listed jobs nor surviving evidence.
 
-Check the named run and attempt against [`sprt-records.tsv`](sprt-records.tsv).
+Check the named run and attempt against [`records/sprt-records.tsv`](records/sprt-records.tsv).
 If you can verify the printed row, restore it in a
 [record pull request](#record-and-artifacts) subject to the usual audit.
 Otherwise report the missing data and leave the block in place.
@@ -972,7 +982,7 @@ supply or override a result.
 
 A rerun uses the workflow and scripts of the original commit, which
 may predate these checks. `scripts/check` runs
-`scripts/hosted-sprt audit strength/sprt-records.tsv` to check rows in
+`strength/tools/hosted-sprt audit strength/records/sprt-records.tsv` to check rows in
 file order, including rows from older workflows and rows added by hand.
 The header and first 13 rows through run 46013930062 must stay byte for
 byte unchanged. They count when the audit checks each later row.
@@ -982,7 +992,7 @@ byte unchanged. They count when the audit checks each later row.
 A qualification match tests the judge and can use two revisions that
 already have a final result. Before the first game, declare the match
 and each planned reading of its games in
-[`expectations/sprt-qualifications.tsv`](../expectations/sprt-qualifications.tsv).
+[`verification/expectations/sprt/sprt-qualifications.tsv`](../verification/expectations/sprt/sprt-qualifications.tsv).
 Give the corresponding `id` in the `qualification` input.
 
 | Field | Meaning |
@@ -1129,7 +1139,7 @@ git fetch origin 'refs/tags/sprt-qualification/*:refs/tags/sprt-qualification/*'
 ### Record and artifacts
 
 The record job replays the joined games with the judge and prints the row
-for [`sprt-records.tsv`](sprt-records.tsv). Verify each printed row and
+for [`records/sprt-records.tsv`](records/sprt-records.tsv). Verify each printed row and
 merge it promptly in a pull request, in the order the runs depend on
 one another. This reduces GitHub API calls during planning.
 See [A verdict stands](#a-verdict-stands).
@@ -1148,7 +1158,7 @@ stops the job without a row. An invalid request, judge refusal or
 unforeseen error also fails the job.
 
 If the record job printed a row but the upload failed, save the printed
-row in `sprt-records.tsv`. To recover an attempt with a saved plan and
+row in `records/sprt-records.tsv`. To recover an attempt with a saved plan and
 no row, dispatch a replay with the same test and view. If recovery
 itself saved a plan but printed no row, set `replay_run` to the last
 such replay.
@@ -1163,7 +1173,7 @@ declaring the attempt void.
 | `date`, `run` | UTC date the run was planned and its Actions URL. |
 | `measured`, `opponent`, `view` | Full commits in original playing order and the side scored by this reading. |
 | `test`, `sprt_low_elo`, `sprt_high_elo`, `time_control` | Gain or no-loss, its SPRT bounds in Elo, and the clock for both engines. |
-| `seed`, `draw` | The two full commits separated by a colon and the [SHA-256 method that orders positions](../scripts/clocked-sprt.md#draw-the-openings). |
+| `seed`, `draw` | The two full commits separated by a colon and the [SHA-256 method that orders positions](tools/clocked-sprt.md#draw-the-openings). |
 | `first`, `pairs_requested` | First opening and length of the range requested in this dispatch. |
 | `pairs_counted`, `pair_counts` | Pairs used by the judge and their counts in order of 0, 0.5, 1, 1.5, and 2 points. |
 | `elo_difference_and_95_interval`, `llr` | Logistic Elo difference with its 95% interval, when estimable, and the log-likelihood ratio at the last pair counted. |
@@ -1179,7 +1189,7 @@ create or update a batch task in shared Beads for manual publication.
 Actions normally keeps artifacts for 90 days. Check each artifact's
 expiry date and set the task deadline before the earliest one.
 
-1. Take every unpublished row in [`sprt-records.tsv`](sprt-records.tsv),
+1. Take every unpublished row in [`records/sprt-records.tsv`](records/sprt-records.tsv),
    whether pass, fail, no verdict yet, inconclusive or void.
    Read the run ID and attempt from the row's Actions URL. A URL without
    `/attempts/N` means attempt 1.
@@ -1196,7 +1206,7 @@ expiry date and set the task deadline before the earliest one.
 4. Check each original ZIP against the byte count and SHA-256 in GitHub's
    artifact list. Add one line per ZIP to `provenance.tsv` with the run ID,
    attempt, workflow commit, artifact ID, file path, SHA-256 and byte count.
-   As a separate asset, include the full `sprt-records.tsv` from the
+   As a separate asset, include the full `records/sprt-records.tsv` from the
    commit to be tagged.
 5. In a directory containing just these assets, run
    `shasum -a 256 *.tsv *.zip > SHA256SUMS`. Save the digest from
@@ -1246,7 +1256,7 @@ first row.
 ```
 
 Hosted replay and continuation require the original Actions artifacts.
-After they expire, the public PGNs support [local replay](../scripts/clocked-sprt.md)
+After they expire, the public PGNs support [local replay](tools/clocked-sprt.md)
 only. The checkout needs both commits from the row. Ten commits fall
 outside the first release tag's ancestry. The `sprt-qualification/slow-*`
 tags above preserve four of them. For any missing commit, try

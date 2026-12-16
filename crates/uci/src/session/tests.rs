@@ -231,7 +231,7 @@ fn setup_position_keeps_earlier_positions_in_move_order() -> Result<(), String> 
 #[test]
 fn position_fen_uses_stockfish_clock_defaults() -> Result<(), String> {
     // Stockfish 19's FENs after g5g7, recorded in
-    // expectations/uci-short-fen/README.md.
+    // verification/expectations/uci-short-fen/README.md.
     for (command, expected) in [
         (
             "position fen 7k/8/5K2/6Q1/8/8/8/8 w - - moves g5g7",
@@ -253,8 +253,8 @@ fn position_fen_uses_stockfish_clock_defaults() -> Result<(), String> {
 
 #[test]
 fn position_matches_staged_fen_pilot_commands() -> Result<(), String> {
-    let commands = include_str!("../../../../expectations/fen-pilot/commands.tsv");
-    // aii-three-fields-castling in expectations/fen-pilot/commands.tsv.
+    let commands = include_str!("../../../../verification/expectations/fen-pilot/commands.tsv");
+    // aii-three-fields-castling in verification/expectations/fen-pilot/commands.tsv.
     let previous_fen = "4k2r/8/8/8/8/8/8/4K2R w K - 0 1";
     let mut mismatches = Vec::new();
     for line in commands

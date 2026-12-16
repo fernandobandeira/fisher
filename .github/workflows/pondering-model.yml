@@ -3,12 +3,12 @@ on:
   pull_request:
     paths:
       - .github/workflows/pondering-model.yml
-      - scripts/pondering-model/**
+      - verification/models/pondering/**
       - crates/deepening/src/**
       - crates/uci/src/**
       - crates/uci/tests/threaded_session.rs
       - crates/uci/tests/threaded_session/pondering_model.rs
-      - test-data/pondering-replays.tsv
+      - verification/fixtures/pondering-replays.tsv
       - crates/uci/tests/staged/pondering.rs
       - crates/uci/tests/support/session_rules.rs
   workflow_dispatch:
@@ -25,9 +25,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the model and its replay inputs
-        run: PONDERING_JAVA="$JAVA_HOME_21_X64/bin/java" scripts/pondering-model/check
+        run: PONDERING_JAVA="$JAVA_HOME_21_X64/bin/java" verification/models/pondering/check
       - name: Install the repository Rust toolchain
-        run: scripts/install-rust-toolchain
+        run: scripts/ci/install-rust-toolchain
       - name: Replay the schedules and check the real worker at zero limits
         shell: bash
         run: |

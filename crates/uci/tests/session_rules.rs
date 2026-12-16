@@ -950,7 +950,7 @@ fn the_session_checker_rejects_more_than_eight_pawns_of_a_color() {
 
 #[test]
 fn the_session_checker_matches_staged_fen_verdicts() -> Result<(), String> {
-    let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
+    let verdicts = include_str!("../../../verification/expectations/fen-verdicts/verdicts.tsv");
     for line in verdicts.lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -972,7 +972,8 @@ fn the_session_checker_matches_staged_fen_verdicts() -> Result<(), String> {
     Ok(())
 }
 
-const FEN_PILOT_COMMANDS: &str = include_str!("../../../expectations/fen-pilot/commands.tsv");
+const FEN_PILOT_COMMANDS: &str =
+    include_str!("../../../verification/expectations/fen-pilot/commands.tsv");
 
 #[test]
 fn the_session_checker_matches_staged_fen_pilot_commands() -> Result<(), String> {
@@ -1392,7 +1393,7 @@ fn multipv_setoption_uses_stockfish_whitespace() {
 
 #[test]
 fn setoption_consumes_any_token_in_the_name_position() {
-    // Use the accepted commands from expectations/uci/setoption-name/.
+    // Use the accepted commands from verification/expectations/uci/sessions/setoption-name/.
     // The busy diagnostic distinguishes a declared option from one the
     // checker ignored. An idle valid command is silent in either case.
     for command in [
@@ -2046,7 +2047,7 @@ const POSITION_W: Event<'_> = Command("position fen 7K/8/5k1q/8/8/8/8/8 w - - 0 
 // ignore it"); searchmoves takes the moves after it (fisher-7vo), and with no
 // legal listed move every legal move is searched; of the clocks only the
 // side to move's counts (D51), and an increment alone sets no time (D50);
-// mate may end a search early when positive (expectations/pondering/
+// mate may end a search early when positive (verification/expectations/pondering/
 // README.md, Activation). Of two values for one parameter the later valid
 // one counts, as Stockfish 19 reads them.
 #[test]
@@ -2800,8 +2801,8 @@ fn terminal_zero_limit_and_unpondered_ends_under_mate_are_judged_as_before() {
 }
 
 // The one chess result among these records: the first search of
-// expectations/uci/go-mate/stops-mated.uci, from the plain minimax of
-// fisher-ycgn (expectations/go-mate/README.md, "Forced, mated in one"). At A
+// verification/expectations/go-mate/sessions/stops-mated.uci, from the plain minimax of
+// fisher-ycgn (verification/expectations/go-mate/README.md, "Forced, mated in one"). At A
 // under `go mate 1`, depth 1 scores cp -1022 with h8g8 and depth 2 mate -1
 // with h8g8 h6g7: two plies, within 2N = 2, so the search ends there. Here
 // it ponders, holds the move until ponderhit and names the ponder move h6g7
@@ -3180,7 +3181,7 @@ fn rule_5_ponder_castling_uses_the_king_destination() {
 
 // D106: a ponder move is the second move of variation 1 of the last
 // finished depth, legal after the move. Whether one must be sent is the
-// transcript runner's check (expectations/pondering/bestmove-record.md).
+// transcript runner's check (verification/expectations/pondering/bestmove-record.md).
 #[test]
 fn a_ponder_move_is_the_second_move_of_variation_one() {
     let depth = two_variations(A, &["h8g8", "h6g7"], &[]);
@@ -4119,7 +4120,7 @@ mod model {
 // order, and a setoption for any of them during a search gets the busy
 // diagnostic. Until then fisher ignores the names, and the staged verdicts
 // wait behind SYZYGY_OPTIONS_DECLARED. A bad value idle ends fisher (D156),
-// which the transcripts of expectations/syzygy/options/ judge, not this
+// which the transcripts of verification/expectations/syzygy/options/ judge, not this
 // checker.
 #[test]
 fn the_syzygy_options_follow_syzygy_path() {

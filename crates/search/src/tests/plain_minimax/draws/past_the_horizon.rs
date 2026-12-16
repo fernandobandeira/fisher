@@ -18,7 +18,7 @@
 //!   to move stands pat, is checkmated or stalemated, or reaches a draw by
 //!   rule (D142).
 //! - A move that gives check and is not in the Capture group is not tried,
-//!   as Stockfish 19 does not try it (`expectations/past-the-horizon/README.md`
+//!   as Stockfish 19 does not try it (`verification/expectations/past-the-horizon/README.md`
 //!   records the lines read).
 //! - Past the horizon no table is probed (D128 asks for a ply of depth) and
 //!   no depth limit applies: captures and promotions run out.

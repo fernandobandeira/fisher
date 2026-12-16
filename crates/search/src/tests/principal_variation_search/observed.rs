@@ -4,7 +4,7 @@
 //! copy unchanged to
 //! `crates/search/src/tests/principal_variation_search/observed.rs` and
 //! declare with `mod observed;` in `principal_variation_search.rs`
-//! (`expectations/principal-variation-search/README.md`, "Activation").
+//! (`verification/expectations/principal-variation-search/README.md`, "Activation").
 //!
 //! Every check here reads the observer's record (`crates/search/src/tests/observer.rs`),
 //! which main keeps under `cfg(test)`. Each needs a search that asks about

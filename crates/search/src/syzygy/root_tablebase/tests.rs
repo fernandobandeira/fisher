@@ -5,7 +5,7 @@ use crate::tests::with_probe_timeout;
 
 const COMMITTED: &[&str] = &[concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../test-data/syzygy"
+    "/../../verification/fixtures/syzygy"
 )];
 
 #[test]

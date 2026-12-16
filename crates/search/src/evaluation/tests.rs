@@ -30,7 +30,7 @@ fn built_in_values_match_the_published_tables() {
         }
     }
     let mut expected: Vec<_> =
-        include_str!("../../../../expectations/piece-square-tables/pesto.tsv")
+        include_str!("../../../../verification/expectations/piece-square-tables/pesto.tsv")
             .lines()
             .filter(|line| !line.is_empty() && !line.starts_with('#'))
             .collect();

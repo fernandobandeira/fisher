@@ -1,0 +1,161 @@
+# Positions of searches settled by hand, for restage.py --plan (fisher-b2e.3).
+# One row a search: the session (relative to verification/expectations/), the first and last line
+# of its records, its position and moves, its MultiPV, the depths its bestmove may come
+# from (N, A-B, any for a root with one legal move, or - for none), and why.
+# session	first	last	position	moves	multipv	bestmove depths	why
+pondering/sessions/end-of-input-while-deepening.uci	22	27	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go ponder movetime 1: no depth is known; h8g8 is the one legal move
+pondering/sessions/end-of-input-while-held.uci	32	40	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	4	go ponder without limits searches to the default depth 4 (D28) and holds its move
+pondering/sessions/held-move.uci	36	43	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	3	go infinite depth 3: the move of depth 3, held until stop
+pondering/sessions/held-move.uci	51	59	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go infinite: no depth is known; h8g8 is the one legal move
+pondering/sessions/infinite.uci	36	45	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go ponder infinite depth 2: the move of depth 2, held until stop
+pondering/sessions/infinite.uci	49	58	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go ponder infinite: no depth is known; h8g8 is the one legal move
+pondering/sessions/during-search.uci	17	35	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go infinite: no depth is known; h8g8 is the one legal move; the rejected setoption changes nothing
+pondering/sessions/limit-held.uci	44	50	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go ponder depth 2: the depth limit
+pondering/sessions/limit-held.uci	58	63	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	1	go ponder nodes 10: depth 1 enters its 10 legal moves (no position at its horizon has a capture, a promotion or a check, D145), so depth 2 cannot finish
+pondering/sessions/limit-held.uci	73	79	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go ponder movetime 1 depth 2: the session reads depth 2 before the bestmove
+pondering/sessions/limit-held.uci	84	90	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go ponder wtime 0 btime 60000 depth 2: the session reads depth 2 before the bestmove
+pondering/sessions/limit-held.uci	93	103	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	4	go ponder: the default depth 4 (D28)
+pondering/sessions/limit-held.uci	116	124	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go ponder movetime 1: no depth is known; h8g8 is the one legal move
+pondering/sessions/no-ponder-move.uci	51	54	fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1	-	1	2	go depth 2
+pondering/sessions/no-ponder-move.uci	58	60	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go depth 3 at a checkmate: depth 0 reports mate 0 and bestmove 0000
+pondering/sessions/no-ponder-move.uci	62	64	fen 7k/5K2/6Q1/8/8/8/8/8 b - - 0 1	-	1	1	go depth 3 at a stalemate: depth 0 reports cp 0 and bestmove 0000
+pondering/sessions/option-values.uci	74	78	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	3	go depth 3; the accepted and rejected Ponder values change no search
+pondering/sessions/ponderhit-ignored.uci	49	52	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go depth 2; ponderhit outside go ponder is ignored
+pondering/sessions/ponderhit-ignored.uci	58	65	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go infinite depth 2: the move of depth 2, held until stop
+pondering/sessions/ponderhit-ignored.uci	74	80	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go depth 4
+pondering/sessions/quit-while-deepening.uci	22	27	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go ponder movetime 1: no depth is known; h8g8 is the one legal move
+pondering/sessions/quit-while-held.uci	32	40	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	4	go ponder: the default depth 4 (D28)
+pondering/sessions/rejected.uci	34	48	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go ponder depth 2; the position, go and setoption sent while searching are rejected (info string), so the position stays
+pondering/sessions/rejected.uci	50	52	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	1	go depth 1 from the retained position
+pondering/sessions/rejected.uci	55	62	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	1	go infinite depth 1 from the retained position; the go ponder sent while searching is rejected
+pondering/sessions/scores-ponder.uci	38	46	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	4	go ponder depth 4
+pondering/sessions/scores-ponder.uci	48	56	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go ponder depth 4
+pondering/sessions/scores-ponder.uci	58	66	startpos	-	1	4	go ponder depth 4 from the position sent after the bestmove
+pondering/sessions/wrong-guess.uci	31	39	startpos	e2e4 e7e5	1	1	go ponder depth 1, stopped; the bestmove at line 39 is this search's
+pondering/sessions/wrong-guess.uci	40	42	startpos	e2e4 c7c5	1	1	go depth 1 from the position sent after stop, which fisher reads once the stopped search ends
+pondering/sessions/unchanged-false.uci	38	42	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	3	go depth 3
+pondering/sessions/unchanged-false.uci	47	53	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go infinite depth 2: the move of depth 2, held until stop
+pondering/sessions/unchanged-false.uci	55	60	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	2	2	go depth 2 with MultiPV 2
+pondering/sessions/unchanged-false.uci	63	68	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go depth 4
+pondering/sessions/unchanged-true.uci	38	42	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	3	go depth 3
+pondering/sessions/unchanged-true.uci	47	53	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go infinite depth 2: the move of depth 2, held until stop
+pondering/sessions/unchanged-true.uci	55	60	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	2	2	go depth 2 with MultiPV 2
+pondering/sessions/unchanged-true.uci	63	68	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go depth 4
+uci/sessions/castling-letters/kingside-h.uci	15	27	fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1	-	1	1	go depth 1; H grants the kingside right as K does (owner decision on fisher-4h7), so this is kingside-k.uci's position
+uci/sessions/castling-letters/kingside-h.uci	39	43	fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1	e1g1 e8d8 g1f2 d8c8 f2e3 c8b7 e3d4 b7a6 d4c5 a6a5 f1a1	1	1	go depth 1 at the checkmate the moves reach (H grants the kingside right): depth 0 reports mate 0
+uci/sessions/castling-letters/kingside-kk.uci	15	27	fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1	-	1	1	go depth 1; KK grants the kingside right as K does (owner decision on fisher-4h7), so this is kingside-k.uci's position
+uci/sessions/castling-letters/kingside-kk.uci	39	43	fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1	e1g1 e8d8 g1f2 d8c8 f2e3 c8b7 e3d4 b7a6 d4c5 a6a5 f1a1	1	1	go depth 1 at the checkmate the moves reach (KK grants the kingside right): depth 0 reports mate 0
+uci/sessions/fen-boards/excess-material-black.uci	35	44	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go depth 1 from the position kept after the three rejected FENs
+uci/sessions/fen-boards/excess-material-black.uci	52	59	fen rrr1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1	-	1	1	go depth 1 from the accepted FEN
+uci/sessions/fen-boards/excess-material-white.uci	37	45	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go depth 1 from the position kept after the three rejected FENs
+uci/sessions/fen-boards/excess-material-white.uci	53	59	fen 4k3/8/8/8/8/8/PPPPPPP1/QQ2K3 w - - 0 1	-	1	1	go depth 1 from the accepted FEN
+uci/sessions/fen-boards/nine-pawns.uci	25	33	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go depth 1 from the position kept after the two rejected FENs
+uci/sessions/fen-boards/nine-pawns.uci	40	47	fen 4k3/8/8/8/8/8/PPPPPPPP/4K2R w K - 0 1	-	1	1	go depth 1 from the accepted FEN
+uci/sessions/fen-boards/promoted-marker.uci	27	35	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go depth 1 from the position kept after the two rejected FENs with a promoted-piece marker
+uci/sessions/halfmove-clock.uci	36	47	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4 (D28)
+uci/sessions/halfmove-clock.uci	49	59	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4; the halfmove clock 00 reads as 0
+uci/sessions/setoption-name/any-word.uci	23	26	startpos	-	2	1	go depth 1 with MultiPV 2: the word in the name position is consumed (Stockfish 19, fisher-38w)
+uci/sessions/setoption-name/missing-name-word.uci	25	27	startpos	-	1	1	go depth 1; without the word name the setoption sets nothing, so MultiPV stays 1
+uci/sessions/setoption-name/no-break-space-name.uci	25	28	startpos	-	2	1	go depth 1 with MultiPV 2: U+00A0 stays inside the token in the name position, which is consumed
+uci/sessions/setoption-name/value-in-name-position.uci	24	27	startpos	-	2	1	go depth 1 with MultiPV 2: the word value in the name position is consumed
+hash/sessions/accepted-values.uci	19	21	startpos	-	1	1	go depth 1 from the starting position; the Hash values change no search
+hash/sessions/during-search.uci	15	31	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go infinite: no depth is known; h8g8 is the one legal move; the rejected setoption changes nothing
+multipv/sessions/option-values.uci	24	28	startpos	-	3	1	go depth 1 with MultiPV 3; MultiPV 0 is rejected and the setting stays 3
+multipv/sessions/option-values.uci	34	38	startpos	-	3	1	go depth 1; MultiPV 256 is rejected
+multipv/sessions/option-values.uci	44	48	startpos	-	3	1	go depth 1; the out-of-range value is rejected
+multipv/sessions/option-values.uci	54	58	startpos	-	3	1	go depth 1; a setoption without value is rejected
+multipv/sessions/option-values.uci	64	68	startpos	-	3	1	go depth 1; a value that is no number is rejected
+multipv/sessions/option-values.uci	74	78	startpos	-	3	1	go depth 1; an undeclared option is ignored
+multipv/sessions/setoption-during-search.uci	23	33	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	3	any	go infinite with MultiPV 3 at a root with one legal move: one variation; h8g8 is the one legal move
+multipv/sessions/setoption-during-search.uci	36	40	startpos	-	3	1	go depth 1: the rejected MultiPV 5 left the setting at 3
+multipv/sessions/settings.uci	14	16	startpos	-	1	1	go depth 1
+multipv/sessions/settings.uci	20	24	startpos	-	3	1	go depth 1 with MultiPV 3 (the name matches in any case)
+multipv/sessions/settings.uci	27	29	startpos	-	1	1	go depth 1 with MultiPV 1 again
+uci-go-clocks/sessions/go-black-clock-exhausted.uci	7	10	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go btime 0: no depth is known; h8g8 is the one legal move
+uci-go-clocks/sessions/go-black-clock-exhausted.uci	12	15	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go btime -500: as above
+uci-go-clocks/sessions/go-black-clock-exhausted.uci	17	20	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go wtime 60000 btime 0: as above
+uci-go-clocks/sessions/go-black-clock-exhausted.uci	22	25	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go wtime 60000 btime -500: as above
+uci/sessions/rejected-position-opposite-check.uci	44	54	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4 from the position kept after the rejected FEN
+uci-depth-and-nodes/sessions/go-depth.uci	26	27	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go depth 0: no depth finishes; h8g8 is the one legal move
+uci-depth-and-nodes/sessions/go-depth.uci	30	36	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	5	go depth 5
+uci-depth-and-nodes/sessions/go-depth.uci	39	44	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go infinite depth 1: the move of depth 1, held until stop
+uci-depth-and-nodes/sessions/go-depth.uci	47	49	startpos	-	1	1	go depth 1
+uci-depth-and-nodes/sessions/go-depth.uci	50	53	startpos	-	1	2	go depth 2
+uci-depth-and-nodes/sessions/go-depth.uci	61	63	startpos	-	1	1	go depth 1 nodes 497: the depth limit
+uci-depth-and-nodes/sessions/go-depth.uci	64	66	startpos	-	1	1	go nodes 497 depth 1: the depth limit
+uci-depth-and-nodes/sessions/go-depth.uci	69	71	startpos	-	1	1	go depth 2 nodes 20: depth 1 enters its 20 legal moves (no capture, promotion or check at its horizon, D145), and no node is left for depth 2
+uci-depth-and-nodes/sessions/go-depth.uci	72	74	startpos	-	1	1	go nodes 20 depth 2: as above
+uci-depth-and-nodes/sessions/go-depth.uci	78	80	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go depth 2 at a checkmate: depth 0 reports mate 0
+uci-depth-and-nodes/sessions/go-depth.uci	83	85	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go depth 0 at the same checkmate: the terminal report precedes the zero limit
+uci-go-movetime/sessions/go-movetime.uci	41	44	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	any	go movetime 0: no depth is known; h8h7 is the one legal move
+uci/sessions/go-infinite.uci	33	41	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go depth infinite: an infinite search; h8g8 is the one legal move
+uci/sessions/go-infinite.uci	47	64	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	the go behind an unknown word; the go and position sent while searching are rejected; h8g8 is the one legal move
+uci/sessions/go-infinite.uci	69	78	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4; the original position is kept
+uci/sessions/go-infinite.uci	79	88	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4, still the original position
+uci/sessions/go-infinite.uci	91	100	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	4	go from the replacement position
+uci/sessions/go-infinite.uci	101	109	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	4	go: the replacement position again
+uci/sessions/go-parameters.uci	28	32	startpos	-	1	1	go depth 1
+uci/sessions/go-parameters.uci	34	38	startpos	-	1	1	go nodes 20: depth 1 enters its 20 legal moves (D145) and no node is left for depth 2
+uci/sessions/go-parameters.uci	53	60	startpos	-	1	4	go btime 60000: White's clock is not set, so the default depth 4
+uci/sessions/go-parameters.uci	61	68	startpos	-	1	4	go winc 1000: the default depth 4
+uci/sessions/go-parameters.uci	69	76	startpos	-	1	4	go binc 1000: the default depth 4
+uci/sessions/go-parameters.uci	77	84	startpos	-	1	4	go movestogo 40: the default depth 4
+uci/sessions/go-parameters.uci	85	92	startpos	-	1	4	go mate 1: ignored at this revision, so the default depth 4
+uci/sessions/go-parameters.uci	93	100	startpos	-	1	4	go searchmoves e2e4 d2d4: ignored at this revision, so every root move, depth 4
+uci/sessions/go-parameters.uci	101	112	startpos	-	1	4	go ponder, then ponderhit: the default depth 4
+uci/sessions/go-parameters.uci	115	124	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4
+uci/sessions/go-parameters.uci	126	135	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	4	go after the position behind unknown words, which fisher applies
+uci/sessions/go-parameters.uci	138	147	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	4	go: the unknown word and the setoption of an undeclared option consume the rest, so the position stays
+uci/sessions/go-parameters.uci	148	157	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	4	go: the same position
+uci/sessions/rejected-position.uci	47	56	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4 from the position kept after the rejected position command
+uci/sessions/rejected-position.uci	63	72	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4 from the position kept after the rejected position command
+uci/sessions/rejected-position.uci	79	88	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4 from the position kept after the rejected position command
+uci/sessions/rejected-position.uci	95	104	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4 from the position kept after the rejected position command
+uci/sessions/rejected-position.uci	109	117	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4 from the position kept after the rejected position command
+uci/sessions/rejected-position.uci	122	130	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4 from the position kept after the rejected position command
+uci/sessions/rejected-position.uci	135	143	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4 from the position kept after the rejected position command
+past-the-horizon/sessions/selective-depth.uci	22	24	startpos	-	1	1	go depth 1
+past-the-horizon/sessions/selective-depth.uci	31	35	fen 7k/8/8/8/8/8/8/K7 w - - 0 1	-	1	3	go depth 3; every position after a root move is a draw by insufficient material
+past-the-horizon/sessions/selective-depth.uci	42	45	fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1	-	1	2	go depth 2 after ucinewgame
+past-the-horizon/sessions/selective-depth.uci	52	54	fen q6k/8/4Q1K1/p2p4/8/8/1p6/B7 w - - 0 1	-	1	1	go depth 1
+uci/sessions/stop-position-go.uci	31	42	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go infinite; the position sent while searching is rejected; h8g8 is the one legal move
+uci/sessions/stop-position-go.uci	44	49	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go: the default depth 4 from the kept position
+uci/sessions/stop-position-go.uci	51	67	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go infinite, stopped; h8g8 is the one legal move
+uci/sessions/stop-position-go.uci	68	73	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	4	go from the position sent after stop, which fisher reads once the stopped search ends
+uci-depth-and-nodes/sessions/go-nodes.uci	74	76	startpos	-	1	1	go nodes 20: depth 1 enters its 20 legal moves (D145) and no node is left for depth 2
+uci-depth-and-nodes/sessions/go-nodes.uci	79	81	startpos	-	1	1	go nodes 21: depth 1, then one node of depth 2, which cannot finish
+uci-depth-and-nodes/sessions/go-nodes.uci	88	90	fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1	-	1	1	replaced by hand in the successor, whose own rows are in plan-successors.tsv (uci/README.md)
+uci-depth-and-nodes/sessions/go-nodes.uci	94	97	fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1	-	1	2	replaced by hand in the successor, whose own rows are in plan-successors.tsv (uci/README.md)
+uci-depth-and-nodes/sessions/go-nodes.uci	101	102	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 0: no depth finishes; h8g8 is the one legal move
+uci-depth-and-nodes/sessions/go-nodes.uci	108	115	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 3276: depth 5 finishes within the count without cutoffs (1 + 32 + 52 + 990 + 2201), whatever the evaluation; h8g8 is the one legal move
+uci-depth-and-nodes/sessions/go-nodes.uci	118	130	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go infinite nodes 1, stopped: one node, h8g8 alone, finishes depth 1 and leaves none for depth 2; the position and go sent while searching are rejected
+uci-depth-and-nodes/sessions/go-nodes.uci	131	131	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 0 from the kept position; h8g8 is the one legal move
+uci-depth-and-nodes/sessions/go-nodes.uci	133	134	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	any	go nodes 0; h8h7 is the one legal move
+uci-depth-and-nodes/sessions/go-nodes.uci	138	140	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go nodes 0 at a checkmate: the terminal report precedes the zero limit
+fen-pilot/sessions/field-counts.uci	38	40	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go depth 1
+fen-pilot/sessions/field-counts.uci	48	50	fen 4k2r/8/8/8/8/8/8/4K2R w - - 0 1	-	1	1	two fields: no castling, no en passant, clocks 0 and 1 (fisher-aii)
+fen-pilot/sessions/field-counts.uci	53	55	fen 4k2r/8/8/8/8/8/8/4K2R b - - 0 1	-	1	1	two fields, Black to move
+fen-pilot/sessions/field-counts.uci	60	62	fen 4k2r/8/8/8/8/8/8/4K2R w K - 0 1	-	1	1	three fields: the kingside right
+fen-pilot/sessions/field-counts.uci	66	73	fen 4k2r/8/8/8/8/8/8/4K2R w K - 0 1	-	1	1	e1g1 is illegal without the right the command leaves out, so the position of line 59 stays
+fen-pilot/sessions/field-counts.uci	77	79	fen 4k2r/8/8/8/8/8/8/4K2R w K - 0 1	e1g1	1	1	three fields and e1g1, which the right allows
+fen-pilot/sessions/field-counts.uci	83	85	fen 4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1	-	1	1	three fields: no en passant square
+fen-pilot/sessions/field-counts.uci	88	90	fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1	-	1	1	four fields: d6, so e5d6 is legal
+fen-pilot/sessions/field-counts.uci	93	95	fen 4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1	-	1	1	five fields: the fullmove number defaults to 1
+fen-pilot/sessions/field-counts.uci	98	100	fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1	-	1	1	six fields
+fen-pilot/sessions/field-counts.uci	103	105	fen 4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1	-	1	1	seven fields: the seventh is ignored (fisher-ec3)
+fen-pilot/sessions/field-counts.uci	111	113	fen 4k3/8/8/8/8/8/8/R3K3 w - - 0 1	-	1	1	Moves is not the exact word moves, so the words after the sixth field are ignored and no move is played
+fen-pilot/sessions/field-counts.uci	116	118	fen 4k3/8/8/8/8/8/8/R3K3 w - - 0 1	e1e2	1	1	two fields and moves e1e2
+fen-pilot/sessions/field-counts.uci	122	124	fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1	-	1	1	a seventh field is ignored
+fen-pilot/sessions/field-counts.uci	128	130	fen 4k3/8/8/8/8/8/8/R3K3 w - - 0 1	e1e2	1	1	junk after the sixth field is ignored up to moves
+fen-pilot/sessions/field-counts.uci	151	153	fen 4k3/8/8/8/8/8/8/R3K3 w - - 0 1	e1e2	1	1	the three rejected commands keep the position of line 127
+fen-pilot/sessions/move-letter-case.uci	39	41	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go depth 1
+fen-pilot/sessions/move-letter-case.uci	44	46	startpos	e2e4	1	1	moves match ignoring ASCII letter case (fisher-bdh)
+fen-pilot/sessions/move-letter-case.uci	51	53	startpos	e2e4 d7d5	1	1	as above
+fen-pilot/sessions/move-letter-case.uci	65	67	startpos	e2e4 d7d5 e4d5	1	1	as above
+fen-pilot/sessions/move-letter-case.uci	74	76	fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1	a7a8q	1	1	A7A8Q, a7a8Q: the promotion letter ignores case too
+fen-pilot/sessions/move-letter-case.uci	81	83	fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1	a7a8n	1	1	as above
+fen-pilot/sessions/move-letter-case.uci	86	88	fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1	a7a8q	1	1	as above
+fen-pilot/sessions/move-letter-case.uci	102	104	fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1	a7a8q	1	1	the two rejected commands keep the position of line 85
+fen-pilot/sessions/move-letter-case.uci	107	109	fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1	e1g1	1	1	E1G1 castles
+fen-pilot/sessions/move-letter-case.uci	116	118	fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1	e1g1	1	1	E1H1 is rejected, so the position of line 106 stays
+fen-pilot/sessions/move-letter-case.uci	123	125	fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1	e1d2 e8d7	1	1	as above

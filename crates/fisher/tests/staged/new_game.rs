@@ -11,7 +11,7 @@
 //! worker in `uci` and cleared at `ucinewgame` (fisher-cba.8). The checks
 //! speak UCI to the wired binary only, so no export is named here.
 //!
-//! `expectations/uci/new-game.uci` sends `ucinewgame` before its first
+//! `verification/expectations/uci/sessions/new-game.uci` sends `ucinewgame` before its first
 //! search and cannot tell a cleared table from a kept one. These checks
 //! compare two searches instead, so they carry no node count: every
 //! expected line comes from a fresh fisher process.
@@ -139,7 +139,8 @@ fn after_ucinewgame_a_search_matches_a_fresh_process() -> io::Result<()> {
 
 #[test]
 fn repeating_the_position_command_after_ucinewgame_matches_a_fresh_process() -> io::Result<()> {
-    let transcript = include_str!("../../../../expectations/uci/draws/opening-4-moves.uci");
+    let transcript =
+        include_str!("../../../../verification/expectations/draws/sessions/opening-4-moves.uci");
     let position = transcript
         .lines()
         .filter_map(|line| line.strip_prefix("> "))

@@ -4,7 +4,7 @@
 //! Staged for fisher-2a6.4 as a case first found in review (D187). The
 //! staged terminal check searches the stalemate root once, at depth 1, where
 //! a missing depth and a depth below 5 both give full bounds. The worked
-//! stalemate start of `expectations/aspiration-windows/worked.tsv` (line 28)
+//! stalemate start of `verification/expectations/aspiration-windows/worked.tsv` (line 28)
 //! has a nonempty variation and tests the origin only. Neither has a finished
 //! depth just before the searched one whose principal variation is empty.
 //!
@@ -12,7 +12,7 @@
 //!
 //! - `7k/5Q2/6K1/8/8/8/8/8 b - - 0 1` (`roots.tsv` line 91) has no legal
 //!   move and Black is not in check, a stalemate (python-chess 1.11.2).
-//! - The plain minimax of D35 (`expectations/searchmoves/reference.py`,
+//! - The plain minimax of D35 (`verification/expectations/searchmoves/reference.py`,
 //!   with and without `--past-the-horizon`) and `minimax.py` of the staging
 //!   give the root no root move, score 0, no variation and 0 nodes at depths
 //!   4 and 5. `minimax.terminal` tags the score `stalemate`.

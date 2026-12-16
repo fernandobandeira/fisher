@@ -21,7 +21,7 @@ const AFTER_NF3: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQk
 /// no capture. To depth 1 c1b2, the first legal move, and c1d2 tie at cp
 /// -203. To depth 3 c1d2 alone is best at cp -200.
 /// A seeded search over kings, pawns and one minor piece found this position
-/// with expectations/searchmoves/reference.py
+/// with verification/expectations/searchmoves/reference.py
 /// `--past-the-horizon --evaluation=tables` (2026-12-05).
 const TABLES_TIE: &str = "8/8/4p3/8/8/3B4/5K2/2k5 b - - 0 1";
 

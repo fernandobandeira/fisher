@@ -7,7 +7,7 @@ use deepening::search;
 use rules::Position;
 use uci::search_nodes_at_depth;
 
-const POSITIONS: &str = include_str!("../../../expectations/perft.epd");
+const POSITIONS: &str = include_str!("../../../verification/expectations/perft/perft.epd");
 const DEPTH: u64 = 5;
 
 /// Runs the bench for the first command-line argument `bench` and returns whether it matched.

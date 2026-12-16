@@ -1,6 +1,6 @@
 # Aspiration window checks
 
-The expected values live in [expectations/aspiration-windows](../../../../../expectations/aspiration-windows/README.md). They were derived on retained main `7227b198ffa057e2f643f428eb4549f217b141cd` and committed independently in `c925dbdac99d3f3891d01bb8094a96acae2a4410`, `330c285f61f1f75b4392484f8bd2fa45ea4dd427` and `9e4257d2127363bf3fa0636729d6682fce9e0830`. The two supplemental runs were independently staged in `d6132535424fe18c749e146f02ed28713a3da90d` and activated in a later commit.
+The expected values live in [verification/expectations/aspiration-windows](../../../../../verification/expectations/aspiration-windows/README.md). They were derived on retained main `7227b198ffa057e2f643f428eb4549f217b141cd` and committed independently in `c925dbdac99d3f3891d01bb8094a96acae2a4410`, `330c285f61f1f75b4392484f8bd2fa45ea4dd427` and `9e4257d2127363bf3fa0636729d6682fce9e0830`. The two supplemental runs were independently staged in `d6132535424fe18c749e146f02ed28713a3da90d` and activated in a later commit.
 
 ## Run on retained search
 
@@ -21,9 +21,9 @@ The active interruption check refuses the second callback in retained depth 5 wi
 
 ### Fresh go on the preceding go's depth-four entry
 
-[`supplemental/fail-high-seed.tsv`](../../../../../expectations/aspiration-windows/supplemental/fail-high-seed.tsv) adds five scored depths and five ranked places. The first go starts with empty slots and finishes depths 1–4. The second begins at depth 5 with fresh memory and its own copy of the table. Before the call and at the attempt, the actual root slot must hold the exact score, depth and move from the first go's final staged finish and rank. The second go enters at full bounds and finishes in one attempt. The active check reads every attempt, finish and rank row of both runs. The candidate's natural matrix also checks the actual bypass reason and remembered score for these runs.
+[`supplemental/fail-high-seed.tsv`](../../../../../verification/expectations/aspiration-windows/supplemental/fail-high-seed.tsv) adds five scored depths and five ranked places. The first go starts with empty slots and finishes depths 1–4. The second begins at depth 5 with fresh memory and its own copy of the table. Before the call and at the attempt, the actual root slot must hold the exact score, depth and move from the first go's final staged finish and rank. The second go enters at full bounds and finishes in one attempt. The active check reads every attempt, finish and rank row of both runs. The candidate's natural matrix also checks the actual bypass reason and remembered score for these runs.
 
-The proof required by [the independent staging note](../../../../../expectations/aspiration-windows/supplemental/NOTE.md) is recorded before activation in Beads comment `44f6b75f`. On a disposable copy of the verifier at `85593f7c` with this activation, make the real root search at depth 5 seed from its actual table entry only when memory is fresh and the entry holds an exact score at d−1. Use that center and the staged widths, pass each actual window to both the root observer and the search, and retry on failure. Run:
+The proof required by [the independent staging note](../../../../../verification/expectations/aspiration-windows/supplemental/NOTE.md) is recorded before activation in Beads comment `44f6b75f`. On a disposable copy of the verifier at `85593f7c` with this activation, make the real root search at depth 5 seed from its actual table entry only when memory is fresh and the entry holds an exact score at d−1. Use that center and the staged widths, pass each actual window to both the root observer and the search, and retry on failure. Run:
 
 ```sh
 cargo test --locked -p search --lib every_finished_depth_matches_plain_minimax_and_replays_every_place
@@ -147,9 +147,9 @@ In that comparison `observer.rs` remained `8ca20437b30540e313ca1b5c5158c677c92c3
 ### Repository checks
 
 - The commit hook runs `scripts/check` for the staged checks and the existing suite.
-- `scripts/check-mutants --diff 7227b198ffa057e2f643f428eb4549f217b141cd` selected 22 mutants, caught 13 and classified 9 as unviable.
-- `scripts/check-mutants --check-proofs` verified 2 reviewed mutants and 3 proof dependencies against 2,589 workspace mutants.
-- With `CI=true`, `scripts/check-coverage --self-test` and `scripts/check-coverage --artifacts <dir>` passed. Search covered 2,035/2,035 regions on the combined verifier and supplemental activation. All eight crate floors passed.
+- `scripts/checks/check-mutants --diff 7227b198ffa057e2f643f428eb4549f217b141cd` selected 22 mutants, caught 13 and classified 9 as unviable.
+- `scripts/checks/check-mutants --check-proofs` verified 2 reviewed mutants and 3 proof dependencies against 2,589 workspace mutants.
+- With `CI=true`, `scripts/checks/check-coverage --self-test` and `scripts/checks/check-coverage --artifacts <dir>` passed. Search covered 2,035/2,035 regions on the combined verifier and supplemental activation. All eight crate floors passed.
 - Run `scripts/check-guard-change --event pull_request 7227b198ffa057e2f643f428eb4549f217b141cd HEAD` on the commit range. The hook and CI also check protected paths.
 
 ## Activate on fisher-2a6.4
@@ -175,16 +175,16 @@ Paths are relative to the repository root. The source files in `crates/search/sr
 
 | File | SHA-256 |
 |---|---|
-| `expectations/aspiration-windows/README.md` | `fea7cea77a399c56bd171bef0bc6f03c560a0add8e105462c96293e046e88954` |
-| `expectations/aspiration-windows/derive.py` | `babcaf2f30cd2bfeccf55beef4414c44b964e16e1c5f58f36a4fc0be8d10735f` |
-| `expectations/aspiration-windows/legal_order.py` | `6df39c0fabc5ac83e33719e9aab58dbb550a5c6a70f059c218bd90daf37732bb` |
-| `expectations/aspiration-windows/minimax.py` | `e15dc90496e5476b1189d8be3be71ed4b501c89f7615ace03c76deae137f206a` |
-| `expectations/aspiration-windows/origins.py` | `63bf21133249a276d0b47bb1eb31ac1fd9f3ebb96800a8b6e61a2db08b2cebb6` |
-| `expectations/aspiration-windows/roots.tsv` | `9524bd1567dcd70f4370fea627d7d1e3dcfa10238c6f3075c64a2ad6b18ed094` |
-| `expectations/aspiration-windows/rule.py` | `c4a18f21911f29efcd8c29d951ad4fb1d0dce6f0e1933e279ebf6689dc7a63a5` |
-| `expectations/aspiration-windows/runs.tsv` | `e84197b1aafd688406c6f889dfc24aeb975e09a3d10e4a988df0676556e90ac2` |
-| `expectations/aspiration-windows/variations.tsv` | `6767a3716b3dfd8b00b00e0db84b38390f501df6e033c41449fb343fb0ce9620` |
-| `expectations/aspiration-windows/worked.tsv` | `76a5c417f560b83dc73e0d9cdc7ac8eacf1b9c2fbe2242ae4a034430697c47a4` |
+| `verification/expectations/aspiration-windows/README.md` | `fea7cea77a399c56bd171bef0bc6f03c560a0add8e105462c96293e046e88954` |
+| `verification/expectations/aspiration-windows/derive.py` | `babcaf2f30cd2bfeccf55beef4414c44b964e16e1c5f58f36a4fc0be8d10735f` |
+| `verification/expectations/aspiration-windows/legal_order.py` | `6df39c0fabc5ac83e33719e9aab58dbb550a5c6a70f059c218bd90daf37732bb` |
+| `verification/expectations/aspiration-windows/minimax.py` | `e15dc90496e5476b1189d8be3be71ed4b501c89f7615ace03c76deae137f206a` |
+| `verification/expectations/aspiration-windows/origins.py` | `63bf21133249a276d0b47bb1eb31ac1fd9f3ebb96800a8b6e61a2db08b2cebb6` |
+| `verification/expectations/aspiration-windows/roots.tsv` | `9524bd1567dcd70f4370fea627d7d1e3dcfa10238c6f3075c64a2ad6b18ed094` |
+| `verification/expectations/aspiration-windows/rule.py` | `c4a18f21911f29efcd8c29d951ad4fb1d0dce6f0e1933e279ebf6689dc7a63a5` |
+| `verification/expectations/aspiration-windows/runs.tsv` | `e84197b1aafd688406c6f889dfc24aeb975e09a3d10e4a988df0676556e90ac2` |
+| `verification/expectations/aspiration-windows/variations.tsv` | `6767a3716b3dfd8b00b00e0db84b38390f501df6e033c41449fb343fb0ce9620` |
+| `verification/expectations/aspiration-windows/worked.tsv` | `76a5c417f560b83dc73e0d9cdc7ac8eacf1b9c2fbe2242ae4a034430697c47a4` |
 | `crates/search/src/tests/aspiration_windows/adapter.rs` | `7e48b53aedd525350363091448390b5434e5399ab545721e90aeb25503054262` |
 | `crates/search/src/tests/aspiration_windows/candidate.rs` | `98c55ca216e01812e1f429322a43ff9922b6afe5f338cc2c42e62134532cc85d` |
 | `crates/search/src/tests/aspiration_windows/candidate_registration.rs` | `68e52bb949f7f6db8e42a89e8dbd17a5bfca779ead3c1919f04c0ec859624c92` |
@@ -205,15 +205,15 @@ Paths are relative to the repository root. The source files in `crates/search/sr
 | `crates/search/src/tests/aspiration_windows/tree.rs` | `ecf262d7cf2c82bf269794680112a75c20bd83513fcd89a7945995c50f4215de` |
 | `crates/search/src/history.rs` | `cde711e209842b4d3f82faf7ccf56c75ae8dd7543c8d3feaa7fa59b623649452` |
 | `crates/search/src/syzygy.rs` | `5bc4ce1bb6bfa4ed1c637c1c358c0acd8df2f31f29c04ea1664205652a1ad7fc` |
-| `expectations/syzygy/search/root-ranks.tsv` | `c27d42b62cd4848fedadc435ffca91dddbbc543176e96c1ea37b0966848793fd` |
-| `expectations/syzygy/search/root-moves.tsv` | `113ee87f89959dbb16fd612e2a58b038227a251d41e7949fcdfda64628cba41e` |
+| `verification/expectations/syzygy/search/root-ranks.tsv` | `c27d42b62cd4848fedadc435ffca91dddbbc543176e96c1ea37b0966848793fd` |
+| `verification/expectations/syzygy/search/root-moves.tsv` | `113ee87f89959dbb16fd612e2a58b038227a251d41e7949fcdfda64628cba41e` |
 | `crates/search/src/move_order.rs` | `91775bea46eaa47309b0590928fea6e2a0731e8b0d2609c602d2565f208cea09` |
 | `crates/search/src/tests/support/table_rules.rs` | `92ac151dc198d171b8099b171d003dbf5a8fe3b9af310b9545a929d3a5f671a1` |
 | `crates/search/src/tests/support/draw_policy.rs` | `a9bedc4d6d31dd2ad149d3e99e3aec83eb578216aef994137cd4471ef05e7a93` |
 | `crates/search/src/tests/aspiration_windows/supplemental.rs` | `14681589fd6668b27b81640ba2f587c0dbcd7df165be3e70bd77f4f9a3e8d069` |
-| `expectations/aspiration-windows/supplemental/NOTE.md` | `d7233e1f8723e9bf500e78e5f83d3dee3f008799f70289371a50f9a97adc661b` |
-| `expectations/aspiration-windows/supplemental/fail-high-seed.tsv` | `1b40e7132b3e7d9ca8cdcaa47af61d02ba80a8d261224f84259d3569adc0d165` |
-| `expectations/aspiration-windows/supplemental/seed.py` | `5299e9571cffe5ccff40c8a39902cd4140a523771f67fb4af539a519f0a4b319` |
+| `verification/expectations/aspiration-windows/supplemental/NOTE.md` | `d7233e1f8723e9bf500e78e5f83d3dee3f008799f70289371a50f9a97adc661b` |
+| `verification/expectations/aspiration-windows/supplemental/fail-high-seed.tsv` | `1b40e7132b3e7d9ca8cdcaa47af61d02ba80a8d261224f84259d3569adc0d165` |
+| `verification/expectations/aspiration-windows/supplemental/seed.py` | `5299e9571cffe5ccff40c8a39902cd4140a523771f67fb4af539a519f0a4b319` |
 
 ### Candidate activation before implementation
 
@@ -268,7 +268,7 @@ Each private-search refusal was the second callback of its named attempt. The nu
 
 #### Live UCI publication
 
-In a disposable build, log the real root attempt's entry bounds, entry and exit node and hit counts, exit reason and raw failed return. Log each callback ask immediately before the callback, each accepted root play and the actual transposition scores returned. Start a fresh release UCI process for each full run and each interrupted run, with Hash 16, MultiPV 1, and the root FEN in `roots.tsv`. Load `test-data/syzygy` only where that root uses Syzygy. For a retained test first run `go depth 6` on the same FEN in each process, send the FEN again, and retain the table. The candidate's uninstrumented release binary gave the same finished reports and best moves in the matched cases. Compare score, selective depth, nodes and complete PV of every published place, excluding the elapsed time and rate fields. Replay each variation with python-chess 1.11.2. The independent search matrix additionally checks scores along each variation.
+In a disposable build, log the real root attempt's entry bounds, entry and exit node and hit counts, exit reason and raw failed return. Log each callback ask immediately before the callback, each accepted root play and the actual transposition scores returned. Start a fresh release UCI process for each full run and each interrupted run, with Hash 16, MultiPV 1, and the root FEN in `roots.tsv`. Load `verification/fixtures/syzygy` only where that root uses Syzygy. For a retained test first run `go depth 6` on the same FEN in each process, send the FEN again, and retain the table. The candidate's uninstrumented release binary gave the same finished reports and best moves in the matched cases. Compare score, selective depth, nodes and complete PV of every published place, excluding the elapsed time and rate fields. Replay each variation with python-chess 1.11.2. The independent search matrix additionally checks scores along each variation.
 
 | Fresh go | Failed raw scores | Exact finish |
 |---|---|---|
@@ -330,7 +330,7 @@ Under D191, the aspiration matrix agrees exactly with D35, including initially e
 
 #### Bench signature
 
-Run `cargo build --locked --release -p fisher` and `target/release/fisher bench` on each revision. In separate fresh processes for each FEN in `expectations/perft.epd`, send `uci`, `position fen <FEN>` and `go depth 5`, waiting for `bestmove` before `quit`. The default table is fresh for each go. Each UCI depth-5 node count matched its bench line on both revisions. All 30 scores and complete variations and all six best moves were identical across the pair.
+Run `cargo build --locked --release -p fisher` and `target/release/fisher bench` on each revision. In separate fresh processes for each FEN in `verification/expectations/perft/perft.epd`, send `uci`, `position fen <FEN>` and `go depth 5`, waiting for `bestmove` before `quit`. The default table is fresh for each go. Each UCI depth-5 node count matched its bench line on both revisions. All 30 scores and complete variations and all six best moves were identical across the pair.
 
 | Perft position | Retained fce56f93 | Candidate |
 |---|---:|---:|
@@ -354,9 +354,9 @@ The 36 unchanged files in the 39-entry staging table are byte-identical to the b
 | `adapter.rs` | `7e48b53aedd525350363091448390b5434e5399ab545721e90aeb25503054262` | `37e75cc950be4829a59080daedfb6632227dde94e9b79861f31e4f928ec50caa` |
 | `candidate_registration.rs` | `68e52bb949f7f6db8e42a89e8dbd17a5bfca779ead3c1919f04c0ec859624c92` | `5e3928302ce8021e0bd425a86f980039407a615d2830d3a0a1ca4f3278b36a1f` |
 
-The first `scripts/check-mutants --diff fce56f93e109fe461489a14bb37e9f5d2626d103` caught 63, classified 11 unviable and reported one survivor. Its change inverted only the observer's flag for a failed ranking. The verifier directly asserts the flag for exact nonterminal attempts. On failed attempts it verifies the ranking indirectly through the plays, score bounds, writes, memory and publication. The root now uses the same ranking to set the flag for every exit. With that change the diff run passed, with 63 caught, 11 unviable and zero survivors or timeouts.
+The first `scripts/checks/check-mutants --diff fce56f93e109fe461489a14bb37e9f5d2626d103` caught 63, classified 11 unviable and reported one survivor. Its change inverted only the observer's flag for a failed ranking. The verifier directly asserts the flag for exact nonterminal attempts. On failed attempts it verifies the ranking indirectly through the plays, score bounds, writes, memory and publication. The root now uses the same ranking to set the flag for every exit. With that change the diff run passed, with 63 caught, 11 unviable and zero survivors or timeouts.
 
-`scripts/check-mutants --check-proofs` first rejected the old digest for `search`, a dependency of the reviewed `BestReply::wins_tie` mutant. An independent Opus 5.5 review of tree `69c7dbdae1244294d8d24412e19a28ed5ff6d59b` reproduced the stale diagnostic and confirmed the proof. Each search call has its own best reply. Each legal index is distinct, and retrying a reply within principal variation search keeps it in that move's iteration. A root retry carries History and table work while using a new reply search. The candidate has the same reviewed `search` digest, `a08998d595c86fff1ebc9271d33238d34eb135a0adec52c9720f2189d700040d`. The coordinator authorized changing this one dependency digest with the proof text and all other pins intact. The guard then verified two reviewed mutants and three dependencies against 2,637 workspace mutants.
+`scripts/checks/check-mutants --check-proofs` first rejected the old digest for `search`, a dependency of the reviewed `BestReply::wins_tie` mutant. An independent Opus 5.5 review of tree `69c7dbdae1244294d8d24412e19a28ed5ff6d59b` reproduced the stale diagnostic and confirmed the proof. Each search call has its own best reply. Each legal index is distinct, and retrying a reply within principal variation search keeps it in that move's iteration. A root retry carries History and table work while using a new reply search. The candidate has the same reviewed `search` digest, `a08998d595c86fff1ebc9271d33238d34eb135a0adec52c9720f2189d700040d`. The coordinator authorized changing this one dependency digest with the proof text and all other pins intact. The guard then verified two reviewed mutants and three dependencies against 2,637 workspace mutants.
 
 The published perft check passed at depths 6, 5, 7, 5, 5, 5, with counts 119,060,324, 193,690,690, 178,633,661, 15,833,292, 89,941,194 and 164,075,551. All 100 published mates passed. Run `FISHER_PERFT_DEPTHS=6,5,7,5,5,5 cargo test --locked --release -p rules --test positions -- --exact --ignored perft_at_selected_depths` and `cargo test --locked --release -p search --test search -- --exact --ignored all_published_mates_in_two`.
 
@@ -370,7 +370,7 @@ The coordinator ruled before activation that both NoPreviousVariation and OtherO
 
 The preactivation proof is in fisher-2a6.4 comment `bc54aff9`. Fast-forwarding to `686979f9` kept the independent staging commit and authorship. The unmodified module registration has SHA-256 `833ccc9ccb4f4e219fcc489569a2e122927675045bf75b267c45d865cab7b585`. The test source matches the staged blob after only the single deletion above.
 
-With the check active, `cargo test --locked -p search --lib terminal_root_depths` passed. `scripts/check` and `CI=true scripts/check-coverage --artifacts <directory>` passed, with all eight crate floors met and 2,321 of 2,321 search regions covered.
+With the check active, `cargo test --locked -p search --lib terminal_root_depths` passed. `scripts/check` and `CI=true scripts/checks/check-coverage --artifacts <directory>` passed, with all eight crate floors met and 2,321 of 2,321 search regions covered.
 
 ### D187 activation of wider equality and selected score origins
 
@@ -409,6 +409,6 @@ On an interrupted attempt, the observed `has_variation = false` describes the re
 #### Gates on the activated suite
 
 - `cargo test --locked -p search --lib move_order_memory` passed all nine tests, including the seven activated cases.
-- `scripts/check` passed. `CI=true scripts/check-coverage --artifacts <directory>` passed all eight crate floors, with 2,321/2,321 search regions covered.
-- `scripts/check-mutants --diff fce56f93e109fe461489a14bb37e9f5d2626d103` tested 74 mutations. It caught 63 and classified 11 as unviable, with zero survivors and zero timeouts. `scripts/check-mutants --check-proofs` verified two reviewed mutants and three dependencies against 2,637 workspace mutants.
+- `scripts/check` passed. `CI=true scripts/checks/check-coverage --artifacts <directory>` passed all eight crate floors, with 2,321/2,321 search regions covered.
+- `scripts/checks/check-mutants --diff fce56f93e109fe461489a14bb37e9f5d2626d103` tested 74 mutations. It caught 63 and classified 11 as unviable, with zero survivors and zero timeouts. `scripts/checks/check-mutants --check-proofs` verified two reviewed mutants and three dependencies against 2,637 workspace mutants.
 - `cargo build --locked --release -p fisher` and `target/release/fisher bench` reproduced 14,227, 197,854, 4,084, 33,421, 59,064 and 94,474 nodes, totaling 403,124. All six fresh UCI depth-5 counts matched. D182 remains pending.

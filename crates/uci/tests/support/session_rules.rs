@@ -947,7 +947,7 @@ struct Limits {
 /// Reads the tokens of a `go` in order, at a position with `side_to_move`.
 /// A parameter's value is the token after it ("depth <x>", UCI, go), never
 /// a later one. A token that is not a valid value is no value and is read
-/// in its own right, as expectations/uci/go-infinite.uci stages for
+/// in its own right, as verification/expectations/uci/sessions/go-infinite.uci stages for
 /// `go depth infinite` (fisher-5sg): `go depth ponder 256` ponders with no
 /// depth, and its 256 is a stray word. An unknown word is ignored (UCI: "If
 /// the engine or the GUI receives an unknown command or token it should just
@@ -969,7 +969,7 @@ struct Limits {
 /// `searchmoves` takes the moves after it
 /// and ends at the first word that is not one; with no legal listed move
 /// every legal move is searched, so it never ends a search early
-/// (expectations/searchmoves/README.md).
+/// (verification/expectations/searchmoves/README.md).
 fn go_parameters<'a>(words: impl Iterator<Item = &'a str>, side_to_move: Color) -> GoParameters {
     let mut words = words.peekable();
     let mut go = GoParameters::default();
@@ -1221,7 +1221,7 @@ fn score_text(score: Score) -> String {
     }
 }
 
-// D41 and expectations/README.md specify the fields and their spelling.
+// D41 and verification/expectations/README.md specify the fields and their spelling.
 fn info(depth: &FinishedDepth, multipv: usize, score: Score, variation: &[rules::Move]) -> String {
     let score = score_text(score);
     let time = depth.elapsed.as_millis().clamp(1, u128::from(u64::MAX));

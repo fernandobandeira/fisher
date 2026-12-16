@@ -1,0 +1,2230 @@
+#!/usr/bin/env python3
+"""Check mutation proofs or run cargo-mutants and check its survivors."""
+
+import argparse
+from collections import Counter, defaultdict, deque
+from contextlib import ExitStack, contextmanager, nullcontext, redirect_stderr, redirect_stdout
+from errno import ELOOP, ENOENT, ENOTDIR
+from hashlib import sha256
+from io import StringIO
+import json
+import os
+import re
+from pathlib import Path, PurePosixPath
+import shutil
+from shutil import copy, copyfile, copytree
+import signal
+from stat import S_ISDIR, S_ISLNK
+import subprocess
+import sys
+from tempfile import TemporaryDirectory, gettempdir, mkdtemp
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+from heavy_check import STOP_SIGNALS, check_output, heavy_check_lock, run
+from mutation_order import binary_id
+from mutation_watchdog import KILL_LOG, REPORT_STATUSES, require_direct_test_launch, supervise, test_artifact
+
+ROOT = Path(__file__).resolve().parents[2]
+BINDINGS_PATH = Path("scripts/checks/mutation-bindings/Cargo.toml")
+BINDINGS_MANIFEST = ROOT / BINDINGS_PATH
+CONFIG = ".cargo/mutation-gate.json"
+VERSION = "27.1.0"
+NEXTEST_VERSION = "0.9.152"
+MUTATION_PROFILE = "mutation"
+LOCAL_JOBS = 4
+PROCESS_LIMIT_KIB = 2 * 1024 * 1024
+OUTCOMES = {
+    "CaughtMutant": "caught",
+    "Unviable": "unviable",
+    "MissedMutant": "surviving",
+    "Timeout": "timeout",
+}
+NEXTEST_RESULTS = {
+    "CaughtMutant": ("Test", {"Failure": 100}),
+    "Unviable": ("Build", {"Failure": 101}),
+    "MissedMutant": ("Test", "Success"),
+}
+
+
+def key(mutant, site):
+    function = mutant["function"]
+    if isinstance(function, dict):
+        function = function["function_name"]
+    return mutant["file"], function, mutant["replacement"], tuple(site)
+
+
+def function_key(entry):
+    return entry["file"], entry.get("function")
+
+
+def reviewed_entries(entries):
+    reviewed = {}
+    for entry in entries:
+        identity = key(entry, entry["site"])
+        if identity in reviewed or not entry["proof"].strip() or not identity[-1]:
+            raise ValueError(f"Give each equivalent mutant one distinct site and a proof: {identity}")
+        dependencies = entry.get("dependencies", [])
+        if not isinstance(dependencies, list) or any(not isinstance(item, dict) for item in dependencies):
+            raise ValueError(f"List proof dependencies as records: {identity}")
+        sources = set()
+        for item in [entry, *dependencies]:
+            file, function = function_key(item)
+            if (not isinstance(file, str) or not file or PurePosixPath(file).is_absolute()
+                    or ".." in PurePosixPath(file).parts or PurePosixPath(file).as_posix() != file):
+                raise ValueError(f"Name proof source by its repository-relative file: {identity}")
+            if "function" in item:
+                if not isinstance(function, str) or not function.strip() or "file_sha256" in item:
+                    raise ValueError(f"Name the reviewed function and its digest: {identity}")
+                digest = item.get("function_sha256")
+            else:
+                if "function_sha256" in item:
+                    raise ValueError(f"Use file_sha256 for a whole-file proof dependency: {identity}")
+                digest = item.get("file_sha256")
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise ValueError(f"Record the SHA-256 of the reviewed source: {(file, function)}")
+            if (file, function) in sources:
+                raise ValueError(f"List each proof source once: {(file, function)} in {identity}")
+            sources.add((file, function))
+        reviewed[identity] = entry
+    return reviewed
+
+
+def mutation_site(diff):
+    # Ignore hunk coordinates and unchanged context. Keep the mutation marker so
+    # two replacements on the same source line can still be distinguished.
+    return tuple(
+        line[0] + line[1:].strip()
+        for line in diff.splitlines()[2:]
+        if line.startswith(("-", "+"))
+    )
+
+
+def proof_digest(function, bindings):
+    payload = json.dumps([function, *bindings], ensure_ascii=False, separators=(",", ":"))
+    return sha256(payload.encode("utf-8")).hexdigest()
+
+
+def function_digest(source, span, bindings=()):
+    # Cargo-mutants reports one-based character positions and an exclusive end.
+    lines = source.split("\n")
+    start, end = span["start"], span["end"]
+    first, last = start["line"] - 1, end["line"] - 1
+    begin, limit = start["column"] - 1, end["column"] - 1
+    if first == last:
+        function = lines[first][begin:limit]
+    else:
+        function = "\n".join([lines[first][begin:], *lines[first + 1:last], lines[last][:limit]])
+    return proof_digest(function, bindings)
+
+
+def source_digest(file, span, bindings, *, root=None):
+    return function_digest(((root or ROOT) / file).read_bytes().decode("utf-8"), span, bindings[file])
+
+
+def file_bindings(files, *, target=None, root=None):
+    files = sorted(files)
+    if not files:
+        return {}
+    build_directory = (
+        TemporaryDirectory(prefix="fisher-mutation-bindings-") if target is None else nullcontext(target)
+    )
+    manifest = BINDINGS_MANIFEST if root is None else root / BINDINGS_PATH
+    with build_directory as target:
+        items = json.loads(check_output(
+            ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(manifest),
+             "--", *(str((root or ROOT) / file) for file in files)],
+            cwd=manifest.parent,
+            env={**os.environ, "CARGO_TARGET_DIR": target, "CARGO_BUILD_BUILD_DIR": target},
+        ))
+    if len(items) != len(files):
+        raise ValueError("Could not read module bindings for every reviewed proof file.")
+    return dict(zip(files, items))
+
+
+def reconcile(results, reviewed, log_directory="mutants.out/log", *, stale_proofs=None):
+    stale_proofs = stale_proofs or {}
+    counts = defaultdict(Counter)
+    seen = Counter()
+    listed_survivors = set()
+    reviewed_survivors = set()
+    problems = [problem for messages in stale_proofs.values() for problem in messages]
+    for mutant, outcome, site in results:
+        identity = key(mutant, site)
+        seen[identity] += 1
+        crate = mutant["package"]
+        if outcome == "surviving" and identity in reviewed:
+            reviewed_survivors.add(identity)
+            if mutant["function_sha256"] != reviewed[identity]["function_sha256"]:
+                problems.append(
+                    f"{mutant['name']} survived after its enclosing function or file bindings changed. "
+                    f"Review its proof in {CONFIG} before updating the digest "
+                    f"({mutant['function_sha256']}), or add a test that catches it."
+                )
+            elif identity not in stale_proofs:
+                counts[crate]["equivalent"] += 1
+                listed_survivors.add(identity)
+                continue
+        counts[crate][outcome] += 1
+        if outcome == "timeout":
+            problems.append(
+                f"{mutant['name']} timed out. Inspect its log in {log_directory} "
+                "and add a test that rejects the mutation without hanging."
+            )
+        if outcome == "surviving" and identity not in reviewed:
+            problems.append(
+                f"{mutant['name']} survived. Add a test that catches it, or propose a proof "
+                f"of equivalence in {CONFIG}.\n  Site: {json.dumps(site)}"
+            )
+    for identity in listed_survivors:
+        if seen[identity] != 1:
+            problems.append(f"Ambiguous equivalent mutant {identity}. Give it a distinct site.")
+    for identity in reviewed.keys() - reviewed_survivors:
+        if identity not in seen:
+            problems.append(f"Reviewed mutant {identity} no longer exists. Update {CONFIG}.")
+        else:
+            problems.append(f"Reviewed mutant {identity} no longer survives. Update {CONFIG}.")
+    return counts, sorted(problems)
+
+
+def verify_mutants(expected, actual, label):
+    # The full report identity includes spans and diffs. The reviewed-equivalent
+    # key ignores coordinates so proofs can survive unrelated edits.
+    expected = Counter(json.dumps(mutant, sort_keys=True) for mutant in expected)
+    actual = Counter(json.dumps(mutant, sort_keys=True) for mutant in actual)
+    duplicates = [json.loads(mutant)["name"] for mutant, count in actual.items() if count > 1]
+    missing = [json.loads(mutant)["name"] for mutant in expected - actual]
+    unexpected = [json.loads(mutant)["name"] for mutant in actual - expected]
+    if duplicates or missing or unexpected:
+        raise ValueError(
+            f"{label}: duplicate mutants {duplicates}, missing mutants {missing}, "
+            f"unexpected mutants {unexpected}"
+        )
+
+
+def read_scenario_log(item, output):
+    log = output / item["log_path"]
+    lines = log.read_text(errors="replace").splitlines()
+    if any(re.match(r"^info: (?:for the (?:host|target) platform, )?using target runner ", line)
+           or re.match(r"^(?:warn|warning): could not determine target runner", line) for line in lines):
+        raise ValueError(f"Nextest reported a Cargo target runner. Inspect {log}.")
+    return log, lines
+
+
+def test_summary(log, lines):
+    summaries = [line for line in lines if line.startswith("     Summary [")]
+    if len(summaries) == 1:
+        match = re.fullmatch(r"     Summary \[[^\]]+\] (\d+)(?:/\d+)? tests? run: (.+)", summaries[0])
+        if match:
+            return int(match[1]), match[2]
+    raise ValueError(f"Expected exactly one nextest test summary. Inspect {log}.")
+
+
+def baseline_test_counts(item, output):
+    log, lines = read_scenario_log(item, output)
+    if any(re.match(r"^\s*(?:TRY \d+ |FLAKY \d+/\d+ )", line) for line in lines):
+        raise ValueError(f"Nextest retried a baseline test. Inspect {log}.")
+    tests_run, _ = test_summary(log, lines)
+    passed = re.compile(r"^\s+(?:PASS|LEAK) \[[^\]]+\] \(\s*\d+/\d+\) ([\w-]+)(?=::| )")
+    counts = Counter(match[1] for line in lines if (match := passed.match(line)))
+    if not tests_run or sum(counts.values()) != tests_run:
+        raise ValueError(f"Could not count every baseline test by package. Inspect {log}.")
+    return counts
+
+
+def require_compile_error(lines, mutant, log):
+    # Check every invocation's diagnostics, even after finding a source error.
+    package, source_file = mutant["package"], mutant["file"]
+    compiler_crash = (
+        f"{mutant['name']}: Rustc reported an internal compiler error. "
+        f"Reproduce the mutant locally and inspect {log}. Report a reproducible crash to rustc."
+    )
+    source_error = False
+    reported_errors = False
+    for line in lines:
+        if line.startswith("error: the compiler unexpectedly panicked"):
+            raise ValueError(compiler_crash)
+        if not line.startswith("{"):
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if record.get("reason") != "compiler-message":
+            continue
+        diagnostic = record["message"]
+        if diagnostic["level"] == "error: internal compiler error":
+            raise ValueError(compiler_crash)
+        if diagnostic["level"] != "error":
+            continue
+        reported_errors = True
+        message = diagnostic["message"]
+        if re.search(r"\bsignal: \d+\b", diagnostic.get("rendered") or message):
+            raise ValueError(f"Rustc reported a build tool failure. Inspect {log}.")
+        spans = diagnostic.get("spans", [])
+        if not spans:
+            raise ValueError(f"Rustc reported an error without a source span. Inspect {log}.")
+        code = (diagnostic.get("code") or {}).get("code")
+        if (code in {"E0460", "E0461", "E0462", "E0463", "E0464", "E0514", "E0786"}
+                or re.match(r"^extern location for \S+ does not exist: ", message)):
+            raise ValueError(f"Rustc could not load a dependency ({code or message}). Inspect {log}.")
+        if (code == "E0583" or message.startswith("couldn't read ")
+                or re.fullmatch(r"`.+` wasn't a utf-8 file", message, flags=re.DOTALL)
+                or (code is None and re.search(r"`[^`]+\.rs`", message))):
+            raise ValueError(f"Rustc could not read a source file. Inspect {log}.")
+        package_id = record["package_id"]
+        fragment = package_id.rsplit("#", 1)[-1]
+        name = fragment.split("@", 1)[0] if "@" in fragment else Path(record["manifest_path"]).parent.name
+        if package_id.startswith("path+") and name == package:
+            primary_files = {span["file_name"] for span in spans if span["is_primary"]}
+            source_error |= source_file in primary_files
+    if not source_error:
+        if reported_errors:
+            raise ValueError(
+                f"{mutant['name']}: rustc reported errors, but none from the mutant's crate with a primary "
+                f"span in the mutated file {source_file}. Apply the mutation diff locally and rerun the "
+                f"build command, both recorded in {log}. If the mutant is unviable, reshape the code or "
+                f"use the reproduction to change the mutation gate in a reviewed pull request."
+            )
+        raise ValueError(f"Cargo did not report a compile error in {source_file}. Inspect {log}.")
+
+
+def validate_nextest_result(item, output, baseline_counts):
+    summary = item["summary"]
+    last = item["phase_results"][-1]
+    phase, status = last["phase"], last["process_status"]
+    log, lines = read_scenario_log(item, output)
+    if summary == "Timeout" and phase in {"Build", "Test"} and status == "Timeout":
+        return
+
+    # Cargo-mutants treats any nonzero test exit as caught. Nextest can also
+    # exit 100 for a cancelled run or a failure to execute a test.
+    if (phase, status) != NEXTEST_RESULTS.get(summary):
+        raise ValueError(f"Unexpected nextest {phase} result {status!r}. Inspect {log}.")
+    mutant = item["scenario"]["Mutant"]
+    if summary == "Unviable":
+        if any(re.search(r"\(signal: \d+.*\)$", line) for line in lines):
+            raise ValueError(f"A Cargo build process was killed by a signal. Inspect {log}.")
+        require_compile_error(lines, mutant, log)
+        return
+
+    tests_run, results = test_summary(log, lines)
+    if summary == "MissedMutant":
+        package = mutant["package"]
+        expected = baseline_counts[package]
+        if not tests_run or tests_run != expected:
+            raise ValueError(f"Nextest ran {tests_run} tests in {package}. Baseline ran {expected}. Inspect {log}.")
+        return
+
+    if summary == "CaughtMutant":
+        if any(line.startswith(("  Cancelling due to ", "     Killing due to "))
+               and not line.startswith("  Cancelling due to test failure") for line in lines):
+            raise ValueError(f"Nextest cancelled the test run. Inspect {log}.")
+        if (not re.search(r", [1-9][0-9]* failed\b", results)
+                or " exec failed" in results):
+            raise ValueError(f"Nextest did not report a test failure without execution errors. Inspect {log}.")
+        if ("due to being leaky" in results
+                or "           - test configured to fail if flaky" in lines):
+            raise ValueError(f"Nextest attributed a failure to a leak or flaky test. Inspect {log}.")
+
+
+def read_results(output, allow_empty=False):
+    planned = json.loads((output / "mutants.json").read_text())
+    if allow_empty and planned == [] and not (output / "outcomes.json").exists():
+        # Cargo-mutants emits no baseline report for an empty shard. The
+        # merger still verifies the union against its own unsplit list.
+        return []
+    report = json.loads((output / "outcomes.json").read_text())
+    if not report["end_time"]:
+        raise ValueError(f"Mutation report is incomplete: {output}")
+    baselines = [item for item in report["outcomes"] if item["scenario"] == "Baseline"]
+    if [item["summary"] for item in baselines] != ["Success"]:
+        raise ValueError(f"Mutation report has no successful baseline: {output}")
+    baseline_counts = baseline_test_counts(baselines[0], output)
+    results = []
+    for item in report["outcomes"]:
+        if item["scenario"] == "Baseline":
+            continue
+        validate_nextest_result(item, output, baseline_counts)
+        diff = (output / item["diff_path"]).read_text()
+        mutant = {**item["scenario"]["Mutant"], "diff": diff}
+        results.append((mutant, OUTCOMES[item["summary"]]))
+    verify_mutants(planned, (mutant for mutant, _ in results), output)
+    return results
+
+
+KILL_MESSAGE = re.compile(
+    r"Mutation watchdog killed (.+) \(PID \d+, memory \d+ KiB\) with SIGKILL\. "
+    r"(?:per-process|combined) limit \d+ KiB, combined memory \d+ KiB\."
+)
+KILLED_TEST = re.compile(r"^\s+SIGKILL \[[^\]]+\] \(\s*\d+/\d+\) (\S+) ")
+
+
+def kill_record(line):
+    message, _, payload = line.partition("\t")
+    match = KILL_MESSAGE.fullmatch(message)
+    if not match:
+        return None
+    try:
+        record = json.loads(payload)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(record, dict) or not isinstance(record.get("baseline"), bool):
+        return None
+    executable, scenario = record.get("executable"), record.get("scenario")
+    if (not isinstance(executable, str) or match[1] != (Path(executable).name or "unknown executable")
+            or "scenario" not in record or (scenario is not None and not isinstance(scenario, str))):
+        return None
+    return record
+
+
+def killed_binary(record, log, lines, crate):
+    executable = record["executable"]
+    artifact = None
+    try:
+        artifact = test_artifact(executable, lines)
+        if artifact is None:
+            return None
+        package_id = artifact.get("package_id", "")
+        fragment = package_id.rsplit("#", 1)[-1]
+        package = fragment.split("@", 1)[0] if "@" in fragment else Path(artifact.get("manifest_path", "")).parent.name
+        if not package_id.startswith("path+") or package != crate:
+            return None
+        target = artifact["target"]
+        return binary_id(package, target["kind"][0], target["name"])
+    except (KeyError, TypeError, AttributeError, IndexError) as error:
+        source = repr(artifact) if artifact is not None else f"for executable {executable!r}"
+        raise ValueError(f"{log}: compiler-artifact {source}: {type(error).__name__}: {error}") from error
+
+
+def report_watchdog_kills(paths, crates):
+    counts = Counter(dict.fromkeys(crates, 0))
+    named = defaultdict(list)
+    total = baseline = 0
+    unattributed = []
+    for path in paths:
+        with (path / KILL_LOG).open(encoding="utf-8", errors="backslashreplace") as stream:
+            records = [line.rstrip("\n") for line in stream]
+        if not records:
+            continue
+        total += len(records)
+        outcomes = path / "outcomes.json"
+        scenarios = {item["log_path"]: item for item in json.loads(outcomes.read_text())["outcomes"]} \
+            if outcomes.exists() else {}
+        charged = defaultdict(Counter)
+        for line in records:
+            record = kill_record(line)
+            item = scenarios.get(record["scenario"]) if record is not None else None
+            if record is not None and (record["baseline"] or (item and item["scenario"] == "Baseline")):
+                baseline += 1
+            elif item is not None:
+                crate = item["scenario"]["Mutant"]["package"]
+                log, lines = read_scenario_log(item, path)
+                if binary := killed_binary(record, log, lines, crate):
+                    counts[crate] += 1
+                    charged[item["log_path"]][binary] += 1
+                else:
+                    unattributed.append((path.name, line))
+            else:
+                unattributed.append((path.name, line))
+        for scenario, kills in charged.items():
+            item = scenarios[scenario]
+            mutant = item["scenario"]["Mutant"]
+            count = sum(kills.values())
+            kill_only = False
+            if item["summary"] == "CaughtMutant":
+                log, lines = read_scenario_log(item, path)
+                _, summary = test_summary(log, lines)
+                failed = re.search(r", (\d+) failed\b", summary)
+                signals = Counter(match[1] for line in lines if (match := KILLED_TEST.match(line)))
+                kill_only = bool(failed and int(failed[1]) == count and signals == kills)
+            named[mutant["package"]].append((mutant["name"], count, kill_only))
+    lines = ["Mutation watchdog kills", "", f"Total: {total}", f"Charged to mutants: {sum(counts.values())}",
+             f"During baseline: {baseline}", f"Not attributable: {len(unattributed)}", ""]
+    for crate, count in sorted(counts.items()):
+        lines.append(f"- {crate}: {count}")
+        for name, count, kill_only in sorted(named[crate]):
+            label = "Caught only by watchdog: " if kill_only else ""
+            lines.append(f"  - {label}{name} ({count})")
+    for part, line in unattributed:
+        lines.append(f"- Not attributable in {part}: {line!r}")
+    return "\n".join(lines) + "\n"
+
+
+def publish_watchdog_report(report, summary_path):
+    print(report, end="")
+    if summary_path:
+        try:
+            with Path(summary_path).open("a", encoding="utf-8") as stream:
+                stream.write(report)
+        except OSError as error:
+            print(f"Could not write the mutation watchdog summary: {error}", file=sys.stderr)
+
+
+def merge_parts(directory, parts, expected, scope=(), *, summary_path=None):
+    paths = [directory / f"mutation-part-{part}" for part in range(parts)]
+    missing = [path.name for path in paths if not path.is_dir()]
+    if missing:
+        raise ValueError(f"Missing mutation parts: {', '.join(missing)}")
+    unexpected = sorted(path.name for path in set(directory.glob("mutation-part-*")) - set(paths))
+    if unexpected:
+        raise ValueError(f"Unexpected mutation parts: {', '.join(unexpected)}")
+    missing_logs = [path.name for path in paths if not (path / KILL_LOG).is_file()]
+    if missing_logs:
+        raise ValueError(f"Missing {KILL_LOG} in mutation parts: {', '.join(missing_logs)}")
+    results = [result for path in paths for result in read_results(path, allow_empty=bool(scope))]
+    verify_mutants(expected, (mutant for mutant, _ in results), "Mutation scope")
+    print(f"Verified {len(results)} mutants across {parts} parts against the unsplit list.")
+    try:
+        report = report_watchdog_kills(paths, set(scope) | {mutant["package"] for mutant, _ in results})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+        report = f"Could not build the mutation watchdog kill report: {error}\n"
+    publish_watchdog_report(report, summary_path)
+    return results
+
+
+def reviewed_results(results, bindings, *, root=None):
+    for mutant, outcome in results:
+        function = mutant["function"]
+        digest = (
+            source_digest(mutant["file"], function["span"], bindings, root=root)
+            if function and outcome == "surviving" and mutant["file"] in bindings else None
+        )
+        yield {
+            **mutant,
+            "function": function["function_name"] if function else None,
+            "function_sha256": digest,
+        }, outcome, mutation_site(mutant["diff"])
+
+
+def write_test_part(path, mutant, summary="CaughtMutant"):
+    path.mkdir(exist_ok=True)
+    (path / KILL_LOG).touch()
+    mutant = {"package": "fixture", **mutant}
+    (path / "mutants.json").write_text(json.dumps([{**mutant, "diff": "diff\n"}]))
+    (path / "change.diff").write_text("diff\n")
+    (path / "baseline.log").write_text(
+        "        PASS [   0.003s] (1/1) fixture witness\n"
+        "     Summary [   0.005s] 1 test run: 1 passed, 0 skipped\n"
+    )
+    (path / "scenario.log").write_text(
+        "     Summary [   0.010s] 1 test run: "
+        + ("0 passed, 1 failed\n" if summary == "CaughtMutant" else "1 passed, 0 skipped\n")
+    )
+    status = {"Failure": 100} if summary == "CaughtMutant" else "Success"
+    (path / "outcomes.json").write_text(json.dumps({
+        "end_time": "finished",
+        "outcomes": [
+            {"scenario": "Baseline", "summary": "Success", "log_path": "baseline.log"},
+            {"scenario": {"Mutant": mutant}, "summary": summary, "diff_path": "change.diff",
+             "log_path": "scenario.log", "phase_results": [{"phase": "Test", "process_status": status}]},
+        ],
+    }))
+
+
+def test_merge_parts():
+    def expect_failure(directory, expected, message):
+        try:
+            merge_parts(directory, 2, expected)
+        except ValueError as error:
+            assert message in str(error), error
+        else:
+            raise AssertionError(f"Expected merge to fail with {message}")
+
+    with TemporaryDirectory() as temporary:
+        directory = Path(temporary)
+        first, second = ({"name": name, "package": "fixture"} for name in ("first mutant", "second mutant"))
+        expected = [{**mutant, "diff": "diff\n"} for mutant in (first, second)]
+        write_test_part(directory / "mutation-part-0", first)
+        expect_failure(directory, expected, "Missing mutation parts: mutation-part-1")
+        write_test_part(directory / "mutation-part-1", first)
+        expect_failure(directory, expected, "duplicate mutants ['first mutant']")
+        write_test_part(directory / "mutation-part-1", second)
+        expect_failure(directory, [*expected, {"name": "third mutant"}], "missing mutants ['third mutant']")
+        assert [mutant for mutant, _ in merge_parts(directory, 2, expected)] == expected
+        second_part = directory / "mutation-part-1"
+        (second_part / "mutants.json").write_text("[]")
+        (second_part / "outcomes.json").unlink()
+        assert merge_parts(directory, 2, expected[:1], ("fisher",)) == [(expected[0], "caught")]
+        try:
+            merge_parts(directory, 2, expected, ("fisher",))
+        except ValueError as error:
+            assert "missing mutants ['second mutant']" in str(error), error
+        else:
+            raise AssertionError("An empty scoped shard concealed a missing mutant")
+
+
+def test_shard_notice():
+    with TemporaryDirectory() as temporary:
+        write_test_part(Path(temporary) / "mutants.out", {"name": "planted mutant"}, "MissedMutant")
+        args = ["--shard", "0/2", "--output", temporary]
+        stderr = StringIO()
+        with ExitStack() as stack:
+            stack.enter_context(patch(__name__ + ".check_version"))
+            stack.enter_context(patch(__name__ + ".check_nextest_version"))
+            stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
+            stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
+            stack.enter_context(patch(__name__ + ".supervise", return_value=2))
+            stack.enter_context(patch.dict(os.environ, {"CI": "true"}))
+            stack.enter_context(patch(__name__ + ".local_source_snapshot", side_effect=AssertionError("hosted shard")))
+            stack.enter_context(redirect_stdout(StringIO()))
+            stack.enter_context(redirect_stderr(stderr))
+            status = main(args)
+        assert status == 0, stderr.getvalue()
+        notice = stderr.getvalue()
+        assert "gives no verdict" in notice, f"Missing verdict notice in {notice!r}"
+        assert "scripts/checks/check-mutants without arguments" in notice, notice
+
+
+def init_git_fixture(root, env):
+    def git(*args):
+        return check_output(["git", *args], cwd=root, env=env).strip()
+
+    git("init", "--quiet")
+    return git
+
+
+def test_diff_run():
+    with TemporaryDirectory() as temporary:
+        root = Path(temporary).resolve()
+        source = root / "src/adjacent.rs"
+        library = root / "src/lib.rs"
+        tests = root / "tests/witness.rs"
+        source.parent.mkdir()
+        tests.parent.mkdir()
+        (root / "Cargo.toml").write_text('[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n')
+        library.write_text("pub mod adjacent;\n")
+        before = "pub fn before(x: i32) -> bool { x > 3 }\n"
+        changed = "pub fn changed(x: i32) -> bool { x < 5 }\n"
+        after = "pub fn after(x: i32) -> bool { x != 0 }\n"
+        source.write_text(before + changed + after)
+        tests.write_text("#[test]\nfn witness() { assert!(fixture::adjacent::changed(0)); }\n")
+        git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+
+        git = init_git_fixture(root, git_env)
+        git("config", "diff.renames", "true")
+        git("add", "src", "tests")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+            "commit", "--quiet", "-m", "Base")
+
+        def run_fixture(command, cwd, output, *_):
+            listed = check_output([*command, "--list", "--json"], cwd=cwd)
+            selected = json.loads(listed) if listed.strip() else []
+            assert selected == expected, (case, selected)
+            if selected:
+                write_test_part(output / "mutants.out", {"name": "selected mutant"}, summary)
+                if case == "invalid outcome":
+                    (output / "mutants.out/scenario.log").write_text("runner exited unexpectedly\n")
+            return 2 if summary == "MissedMutant" else 0
+
+        args = ["--diff", "HEAD", "--output", str(root / "output")]
+        with ExitStack() as stack:
+            stack.enter_context(patch(__name__ + ".ROOT", root))
+            stack.enter_context(patch(__name__ + ".check_nextest_version"))
+            stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
+            stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
+            stack.enter_context(patch(__name__ + ".supervise", side_effect=run_fixture))
+            stack.enter_context(patch.dict(os.environ, git_env, clear=True))
+            for case, status, lines in (
+                ("comparison", 0, {2}),
+                ("whitespace", 0, {2}),
+                ("rename", 0, {1, 2, 3}),
+                ("test only", 0, set()),
+                ("deleted function", 0, set()),
+                ("two hunks", 0, {1, 3}),
+                ("survivor", 1, {2}),
+                ("invalid outcome", 1, {2}),
+            ):
+                git("reset", "--hard", "--quiet", "HEAD")
+                filename = "src/adjacent.rs"
+                if case == "rename":
+                    filename = "src/moved.rs"
+                    git("mv", "src/adjacent.rs", filename)
+                    library.write_text("pub mod moved;\n")
+                    tests.write_text(tests.read_text().replace("::adjacent::", "::moved::"))
+                elif case == "test only":
+                    tests.write_text(tests.read_text().replace("changed(0)", "changed(1)"))
+                elif case == "deleted function":
+                    source.write_text(before + after)
+                elif case == "two hunks":
+                    source.write_text(before.replace("> 3", "> 4") + changed + after.replace("!= 0", "!= 1"))
+                else:
+                    replacement = changed.replace("x < 5", "x  < 5" if case == "whitespace" else "x < 4")
+                    source.write_text(before + replacement + after)
+                unfiltered = json.loads(check_output(
+                    [*mutation_command(LOCAL_JOBS), "--list", "--json"], cwd=root,
+                ))
+                expected = [mutant for mutant in unfiltered if mutant["file"] == filename
+                            and mutant["span"]["start"]["line"] in lines]
+                assert {mutant["span"]["start"]["line"] for mutant in expected} == lines, case
+                summary = "MissedMutant" if case == "survivor" else "CaughtMutant"
+                ci = {"comparison": "", "whitespace": "0"}.get(case, "FaLsE")
+                with patch.dict(os.environ, {"CI": ci, "GITHUB_ACTIONS": "false"}):
+                    with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+                        result = main(args)
+                assert result == status, (case, stderr.getvalue())
+                assert "gives no verdict for the mutation gate" in stderr.getvalue(), case
+                assert "ignores reviewed equivalents and outdated proofs" in stderr.getvalue(), case
+                if not expected:
+                    assert "No mutants selected" in stdout.getvalue(), case
+            for extra_env, flags, message in (
+                ({"CI": "true"}, [], "only available outside CI"),
+                ({"CI": "TRUE"}, [], "only available outside CI"),
+                ({"CI": "1"}, [], "only available outside CI"),
+                ({"CI": "yes"}, [], "only available outside CI"),
+                ({"GITHUB_ACTIONS": "true"}, [], "only available outside CI"),
+                ({}, ["--shard", "0/2"], "not allowed with argument"),
+                ({}, ["--merge", temporary, "--parts", "2"], "not allowed with argument"),
+                ({}, ["--scope", "fixture"], "excludes --diff"),
+            ):
+                with patch.dict(os.environ, {"CI": "0", "GITHUB_ACTIONS": "false", **extra_env}):
+                    with redirect_stderr(StringIO()) as stderr:
+                        try:
+                            main([*args, *flags])
+                        except SystemExit as error:
+                            assert error.code == 2 and message in stderr.getvalue(), stderr.getvalue()
+                        else:
+                            raise AssertionError(f"Accepted --diff with {extra_env or flags}")
+
+
+def test_local_source_snapshot(case="checkout file"):
+    with TemporaryDirectory() as temporary:
+        directory = Path(temporary).resolve()
+        checkout = directory / "checkout"
+        git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+
+        def git(root, *args):
+            return check_output(["git", *args], cwd=root, env=git_env).strip()
+
+        repository = directory / "repository"
+        repository.mkdir()
+        init_git_fixture(repository, git_env)
+        (repository / "Cargo.toml").write_text('[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n')
+        (repository / ".gitignore").write_text("*.bin\n")
+        (repository / "src").mkdir()
+        (repository / "src/lib.rs").write_text("")
+        untouched = repository / "src/untouched.rs"
+        untouched.write_text("// Unchanged\n")
+        git(repository, "add", ".")
+        git(repository, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "Base")
+        git(repository, "worktree", "add", "--quiet", "--detach", checkout)
+        git(checkout, "config", "--file", str(repository / ".git/config"), "diff.autoRefreshIndex", "false")
+        revision = git(checkout, "rev-parse", "HEAD").decode()
+        os.utime(checkout / untouched.relative_to(repository), (1000000000, 1000000000))
+        source = checkout / "src/lib.rs"
+        source.write_text("mod staged;\n")
+        staged = checkout / "src/staged.rs"
+        staged.write_text("pub fn staged() -> bool { true }\n")
+        git(checkout, "add", "src")
+        source.write_text(source.read_text() + "mod untracked;\n" + "".join(
+            f"pub fn witness_{index}() -> bool {{ true }}\n" for index in range(8)
+        ))
+        (checkout / "src/untracked.rs").write_text("pub fn untracked() -> bool { true }\n")
+        included = checkout / "src/witness.bin"
+        included.write_bytes(b"four")
+        (checkout / "src/witness-link.bin").symlink_to(included.name)
+        (checkout / "src/absolute-link.bin").symlink_to(included)
+        (directory / "src-alias").symlink_to(included.parent, target_is_directory=True)
+        (checkout / "src/alias-link.bin").symlink_to(directory / "src-alias" / included.name)
+        (checkout / "src/reentry-link.bin").symlink_to(repository / ".." / checkout.name / "src" / included.name)
+        (checkout / "src/relative-reentry.bin").symlink_to(Path("../..") / checkout.name / "src" / included.name)
+        (checkout / "src/nested").mkdir()
+        (checkout / "nested-alias").symlink_to(checkout / "src/nested", target_is_directory=True)
+        (checkout / "src/parent-link.bin").symlink_to(checkout / "nested-alias" / ".." / included.name)
+        (checkout / included.name).write_bytes(b"lexical")
+        (repository / "nested").mkdir()
+        external = repository / included.name
+        external.write_bytes(b"external")
+        outside_alias = checkout / "outside-alias"
+        outside_alias.symlink_to(repository / "nested", target_is_directory=True)
+        (checkout / "src/external-link.bin").symlink_to(checkout / "outside-alias" / ".." / included.name)
+        expected = {
+            file: sha256((checkout / file).read_bytes()).hexdigest()
+            for file in ("src/untracked.rs", "src/witness.bin", "src/witness-link.bin", "src/absolute-link.bin",
+                         "src/alias-link.bin", "src/reentry-link.bin", "src/relative-reentry.bin",
+                         "src/parent-link.bin", "src/external-link.bin")
+        }
+        read_path = included
+        edit = ("write", str(included), "now")
+        after = b"now"
+        if case == "macOS data-volume alias":
+            data_alias = Path("/System/Volumes/Data") / included.relative_to("/")
+            if sys.platform != "darwin" or not data_alias.is_file() or not data_alias.samefile(included):
+                return
+            read_alias = checkout / "src/data-volume-link.bin"
+            read_alias.symlink_to(data_alias)
+            expected[str(read_alias.relative_to(checkout))] = sha256(read_alias.read_bytes()).hexdigest()
+        elif case == "checkout alias to external file":
+            read_path = checkout / "src/external-link.bin"
+            assert read_path.samefile(external), case
+            edit = ("link", str(outside_alias), str(checkout / "src/nested"))
+            after = included.read_bytes()
+        elif case == "absent target through absolute re-entry":
+            read_path = checkout / "src/absent-link.bin"
+            generated = checkout / "src/generated.bin"
+            read_path.symlink_to(repository / ".." / checkout.name / "src" / generated.name)
+            try:
+                read_path.read_bytes()
+            except FileNotFoundError:
+                expected[str(read_path.relative_to(checkout))] = None
+            else:
+                raise AssertionError("The fixture target was readable before the baseline.")
+            edit = ("write", str(generated), "present")
+            after = b"present"
+        elif case == "external target through relative re-entry":
+            hop = checkout / "external-file-hop.bin"
+            hop.symlink_to(external)
+            read_path = checkout / "src/relative-external-link.bin"
+            read_path.symlink_to(Path("../..") / checkout.name / hop.name)
+            assert read_path.samefile(external), case
+            expected[str(read_path.relative_to(checkout))] = sha256(read_path.read_bytes()).hexdigest()
+            other = directory / "other-external.bin"
+            after = b"other external"
+            other.write_bytes(after)
+            edit = ("link", str(hop), str(other))
+        elif case == "external target through absolute directory hop":
+            hop = checkout / "external-directory-hop"
+            hop.symlink_to(repository, target_is_directory=True)
+            read_path = checkout / "src/absolute-external-link.bin"
+            read_path.symlink_to(hop / external.name)
+            assert read_path.samefile(external), case
+            expected[str(read_path.relative_to(checkout))] = sha256(read_path.read_bytes()).hexdigest()
+            other = directory / "other-external"
+            other.mkdir()
+            after = b"other external"
+            (other / external.name).write_bytes(after)
+            edit = ("link", str(hop), str(other))
+        elif case != "checkout file":
+            raise AssertionError(case)
+        external_hash = sha256(external.read_bytes()).hexdigest()
+        index = Path(os.fsdecode(git(checkout, "rev-parse", "--path-format=absolute", "--git-path", "index")))
+        git(checkout, "update-index", "--split-index")
+        shared_index = checkout / os.fsdecode(git(checkout, "rev-parse", "--shared-index-path"))
+        os.utime(shared_index, (1000000000, 1000000000))
+        shared_timestamp = shared_index.stat().st_mtime_ns
+        saved_index = index.read_bytes()
+        refs = git(repository, "for-each-ref")
+        reports = checkout / "reports"
+        # Put the relative re-entry case's worker copies alongside the checkout.
+        if case == "external target through relative re-entry":
+            copies = directory
+        else:
+            copies = directory / "workers"
+            copies.mkdir()
+        calls = directory / "calls"
+        calls.mkdir()
+        probe = directory / "cargo-probe"
+        probe.write_text("""#!/usr/bin/env python3
+from hashlib import sha256
+import json
+from pathlib import Path
+import os
+import sys
+from time import monotonic, sleep
+
+if sys.argv[1] != "nextest":
+    os.execvp("cargo", ["cargo", *sys.argv[1:]])
+
+cwd = Path.cwd()
+mutant = any("changed by cargo-mutants" in path.read_text() for path in (cwd / "src").glob("*.rs"))
+inputs = {}
+for file in json.loads(os.environ["FIXTURE_INPUTS"]):
+    try:
+        inputs[file] = sha256((cwd / file).read_bytes()).hexdigest()
+    except FileNotFoundError:
+        inputs[file] = None
+record = Path(os.environ["FIXTURE_CALLS"]) / (cwd.name if mutant else "baseline")
+record.write_text(json.dumps(inputs))
+if mutant:
+    # Each worker has to reach its first build before any can take a second mutant.
+    deadline = monotonic() + 15
+    while len(list(record.parent.iterdir())) < 5:
+        if monotonic() >= deadline:
+            sys.exit("Expected four worker directories after the baseline")
+        sleep(0.02)
+if "--no-run" not in sys.argv:
+    if mutant:
+        print("     Summary [   0.001s] 1 test run: 0 passed, 1 failed")
+        sys.exit(100)
+    print("        PASS [   0.001s] (1/1) fixture witness")
+    print("     Summary [   0.001s] 1 test run: 1 passed, 0 skipped", flush=True)
+    operation, path, value = json.loads(os.environ["FIXTURE_BASELINE_EDIT"])
+    path = Path(path)
+    if operation == "link":
+        path.unlink()
+        path.symlink_to(value)
+    else:
+        path.write_text(value, encoding="ascii")
+""")
+        probe.chmod(0o700)
+
+        def run_fixture(command, cwd, *_):
+            result = run(
+                ["cargo-mutants", *command[1:]], cwd=cwd,
+                env={**os.environ, "CARGO": str(probe), "TMPDIR": str(copies),
+                     "FIXTURE_BASELINE_EDIT": json.dumps(edit), "FIXTURE_CALLS": str(calls),
+                     "FIXTURE_INPUTS": json.dumps(list(expected))},
+                capture_output=True, text=True, timeout=60,
+            )
+            if result.returncode:
+                print(result.stdout, result.stderr, file=sys.stderr)
+            return result.returncode
+
+        with ExitStack() as stack:
+            stack.enter_context(patch(__name__ + ".ROOT", checkout))
+            stack.enter_context(patch(__name__ + ".check_nextest_version"))
+            stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
+            stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
+            supervisor = stack.enter_context(patch(__name__ + ".supervise", side_effect=run_fixture))
+            stack.enter_context(patch.dict(os.environ, {**git_env, "CI": "false", "GITHUB_ACTIONS": "false"},
+                                          clear=True))
+            stdout = stack.enter_context(redirect_stdout(StringIO()))
+            stderr = stack.enter_context(redirect_stderr(StringIO()))
+            status = main(["--diff", revision, "--jobs", "4", "--output", str(reports)])
+
+        assert status == 0, (stdout.getvalue(), stderr.getvalue())
+        assert read_path.read_bytes() == after, "The fixture did not edit the checkout after the baseline."
+        assert sha256(external.read_bytes()).hexdigest() == external_hash, "The fixture changed the external file."
+        records = {record.name: json.loads(record.read_text()) for record in calls.iterdir()}
+        assert len(records) == 5 and "baseline" in records, "Expected a baseline and four workers."
+        assert index.read_bytes() == saved_index, "The checkout's index changed."
+        assert shared_index.stat().st_mtime_ns == shared_timestamp, "Git refreshed the checkout's shared index."
+        assert git(repository, "for-each-ref") == refs, "The checkout's refs changed."
+        (report,) = reports.glob("run-*/mutants.out")
+        selected = json.loads((report / "mutants.json").read_text())
+        assert {item["file"] for item in selected} == {"src/lib.rs", "src/staged.rs"}
+        assert revision in stdout.getvalue()
+        for file in ("src/lib.rs", "src/staged.rs", *expected):
+            assert file in stdout.getvalue(), stdout.getvalue()
+        assert "src/untouched.rs" not in stdout.getvalue(), stdout.getvalue()
+        assert not supervisor.call_args.args[1].exists(), "The private source copy outlived the run."
+        mismatches = {
+            name: {file: (expected[file], inputs[file]) for file in expected if inputs[file] != expected[file]}
+            for name, inputs in records.items() if inputs != expected
+        }
+        assert not mismatches, (case, mismatches)
+
+
+def test_snapshot_flagged_paths():
+    with TemporaryDirectory() as temporary:
+        checkout = Path(temporary).resolve()
+        git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        git = init_git_fixture(checkout, git_env)
+        (checkout / "src").mkdir()
+        cases = (("src/assumed.rs", "assume-unchanged", b"h"), ("src/skipped.rs", "skip-worktree", b"S"))
+        for file, _, _ in cases:
+            (checkout / file).write_bytes(b"pub fn witness() -> bool { true }\n")
+        git("add", "src")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "Base")
+        expected = {}
+        for file, flag, marker in cases:
+            git("update-index", f"--{flag}", "--", file)
+            assert git("ls-files", "-v", "--", file) == marker + b" " + os.fsencode(file)
+            source = checkout / file
+            source.write_bytes(b"pub fn witness() -> bool { false }\n")
+            expected[file] = source.read_bytes()
+            assert git("show", f"HEAD:{file}") != expected[file]
+        expected_diff = git("--no-optional-locks", "diff", "HEAD", "--")
+        assert expected_diff == b"", expected_diff
+        index = checkout / ".git/index"
+        saved_index = index.read_bytes()
+        with patch(__name__ + ".ROOT", checkout), patch.dict(os.environ, git_env, clear=True):
+            with redirect_stdout(StringIO()) as stdout, local_source_snapshot("HEAD") as (snapshot, diff):
+                assert diff == expected_diff, diff
+                assert {file: (snapshot / file).read_bytes() for file in expected} == expected
+        assert index.read_bytes() == saved_index, "The checkout's index changed."
+        output = stdout.getvalue()
+        rows = {row.strip() for row in output.splitlines()}
+        expected_rows = {f"{flag} {json.dumps(file)}" for file, flag, _ in cases}
+        assert expected_rows <= rows, (sorted(expected_rows - rows), output)
+
+
+def test_snapshot_interruption():
+    import tempfile
+
+    with TemporaryDirectory() as temporary:
+        directory = Path(temporary).resolve()
+        checkout = directory / "checkout"
+        checkout.mkdir()
+        git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        git = init_git_fixture(checkout, git_env)
+        (checkout / "src").mkdir()
+        (checkout / "src/lib.rs").write_text("")
+        git("add", ".")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "Base")
+        (checkout / "src/staged.rs").write_text("pub fn staged() {}\n")
+        git("add", "src/staged.rs")
+        index = checkout / ".git/index"
+
+        def snapshot_path(path):
+            return Path(path).name.startswith(".fisher-mutation-sources-")
+
+        cases = (
+            ("os.stat", os.stat, lambda path: Path(path) == index, False),
+            ("os.scandir", os.scandir, lambda path: Path(path).name == "src" and snapshot_path(Path(path).parent),
+             False),
+            ("shutil.rmtree", shutil.rmtree, lambda path: Path(path).name.startswith("fisher-mutation-index-"),
+             False),
+            ("shutil.rmtree", shutil.rmtree, snapshot_path, True),
+        )
+        for name, operation, matches, after_run in cases:
+            for signum in STOP_SIGNALS:
+                sent = False
+                previous = [signal.getsignal(item) for item in STOP_SIGNALS]
+
+                def interrupt(path, *args, **kwargs):
+                    nonlocal sent
+                    if not sent and not isinstance(path, int) and matches(path):
+                        sent = True
+                        signal.raise_signal(signum)
+                    return operation(path, *args, **kwargs)
+
+                with ExitStack() as stack:
+                    stack.enter_context(patch(__name__ + ".ROOT", checkout))
+                    stack.enter_context(patch(__name__ + ".check_version"))
+                    stack.enter_context(patch(__name__ + ".check_nextest_version"))
+                    stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
+                    stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
+                    stack.enter_context(patch.dict(os.environ, {**git_env, "CI": "false", "GITHUB_ACTIONS": "false"},
+                                                  clear=True))
+                    stack.enter_context(patch("tempfile.tempdir", str(directory)))
+                    stack.enter_context(patch(name, new=interrupt))
+                    if name == "shutil.rmtree" and hasattr(tempfile, "_rmtree"):
+                        # Some Python versions bind rmtree directly in tempfile.
+                        stack.enter_context(patch.object(tempfile, "_rmtree", new=interrupt))
+                    run = stack.enter_context(patch(__name__ + ".run_mutants", return_value=(None, [])))
+                    stack.enter_context(redirect_stdout(StringIO()))
+                    stderr = stack.enter_context(redirect_stderr(StringIO()))
+                    status = main(["--diff", "HEAD"])
+
+                assert sent, (name, signum)
+                assert status == 1, (name, signum, status, stderr.getvalue())
+                assert f"interrupted by signal {signum}" in stderr.getvalue(), (name, signum, stderr.getvalue())
+                assert run.called == after_run, (name, signum)
+                assert [signal.getsignal(item) for item in STOP_SIGNALS] == previous, (name, signum)
+                assert sorted(path.name for path in directory.iterdir()) == ["checkout"], (name, signum)
+
+
+def test_local_run_reconciles():
+    with ExitStack() as stack:
+        stack.enter_context(patch(__name__ + ".check_version"))
+        stack.enter_context(patch(__name__ + ".check_nextest_version"))
+        stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
+        lock = stack.enter_context(patch(__name__ + ".heavy_check_lock", return_value=nullcontext(42)))
+        stack.enter_context(patch.dict(os.environ, {"CI": "false", "GITHUB_ACTIONS": "false"}))
+        source_copy = Path("snapshot")
+        snapshot = stack.enter_context(patch(__name__ + ".local_source_snapshot",
+                                            return_value=nullcontext((source_copy, None))))
+        run_mutants = stack.enter_context(patch(__name__ + ".run_mutants", return_value=(Path("report"), [])))
+        reconcile = stack.enter_context(patch(__name__ + ".check_results", return_value=1))
+        stack.enter_context(redirect_stdout(StringIO()))
+        for argv, scope in (([], ()), (["--scope", "rules"], ("rules",))):
+            assert main(argv) == 1
+            lock.assert_called_once_with()
+            snapshot.assert_called_once_with(None)
+            args, lock_fd = run_mutants.call_args.args
+            assert args.scope == scope and lock_fd == 42
+            assert run_mutants.call_args.kwargs == {"root": source_copy, "patch_bytes": None}
+            reconcile.assert_called_once_with([], Path("report/log"), scope, root=source_copy)
+            lock.reset_mock()
+            snapshot.reset_mock()
+            run_mutants.reset_mock()
+            reconcile.reset_mock()
+
+
+def test_proof_dependencies(target):
+    wins_tie = (
+        "fn wins_tie(index: usize, previous: usize) -> bool { "
+        "const OFFSET: usize = offset!(0); index < previous + OFFSET }"
+    )
+    ordered_moves = "fn ordered_moves(moves: &[u8]) -> Vec<(usize, &u8)> { moves.iter().enumerate().collect() }"
+    unrelated = "fn unrelated() -> u8 { 1 }"
+    constant = "const LIMIT: usize = 1;"
+    macro_definition = "macro_rules! offset { ($value:expr) => { $value }; }"
+    changed_bindings = (
+        ("type Index = usize;", "type Index = u64;"),
+        ("make_limit!(1);", "make_limit!(2);"),
+        ("const IMPL_LIMIT: usize = 1;", "const IMPL_LIMIT: usize = 2;"),
+        ("const TRAIT_LIMIT: usize = 1;", "const TRAIT_LIMIT: usize = 2;"),
+        ("type ImplIndex = usize;", "type ImplIndex = u64;"),
+        ("type TraitIndex: Into<u64>;", "type TraitIndex: Into<u128>;"),
+        (macro_definition, macro_definition.replace("{ $value }", "{ $value + 1 }")),
+    )
+    new_items = f"""mod inline {{
+    #[cfg(test)]
+    type Index = usize;
+    macro_rules! make_limit {{ ($value:expr) => {{ const MACRO_LIMIT: usize = $value; }}; }}
+    make_limit!(1);
+    struct Limits;
+    impl Limits {{
+        #[cfg(test)]
+        const IMPL_LIMIT: usize = 1;
+        fn limit() -> usize {{ 1 }}
+    }}
+    trait DefaultLimits {{
+        const TRAIT_LIMIT: usize = 1;
+        type TraitIndex: Into<u64>;
+    }}
+    trait IndexType {{
+        type ImplIndex;
+    }}
+    impl IndexType for Limits {{
+        type ImplIndex = usize;
+    }}
+}}
+{macro_definition}"""
+    mutant_file = "crates/search/src/lib.rs"
+    dependency_file = "crates/search/src/move_order.rs"
+
+    with TemporaryDirectory() as temporary:
+        root = Path(temporary).resolve()
+        (root / "Cargo.toml").write_text(
+            '[workspace]\nmembers = ["crates/search", "crates/support"]\nresolver = "3"\n'
+        )
+        for crate in ("search", "support"):
+            directory = root / "crates" / crate
+            (directory / "src").mkdir(parents=True)
+            (directory / "Cargo.toml").write_text(
+                f'[package]\nname = "{crate}"\nversion = "0.1.0"\nedition = "2024"\n'
+            )
+        imports = ("mod move_order;", "use move_order::{\n    ordered_moves,\n};")
+        mutant_source = "\n".join([*imports, constant, new_items, wins_tie, "#[cfg(any())]", ordered_moves, ""])
+        (root / mutant_file).write_text(mutant_source)
+        source = root / dependency_file
+        wrapper = ordered_moves.replace("fn ordered_moves", "fn ordered_moves_dup").replace(
+            ".enumerate()", ".map(|movement| (0, movement))",
+        )
+        original = f"{unrelated}\n{ordered_moves}\n{wrapper}\n"
+        source.write_text(original)
+        support_file = "crates/support/src/lib.rs"
+        (root / support_file).write_text(f"{constant}\n{original}")
+        registry = root / CONFIG
+        registry.parent.mkdir()
+        run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+
+        with patch(__name__ + ".ROOT", root):
+            mutants = json.loads(check_output(
+                [*mutation_command(1, ("search",)), "--list", "--json", "--diff",
+                 "--file", mutant_file], cwd=root,
+            ))
+            (survivor,) = [mutant for mutant in mutants if mutant["replacement"] == "<="]
+            dependency = {
+                "file": dependency_file,
+                "function": "ordered_moves",
+                "function_sha256": proof_digest(ordered_moves, ()),
+            }
+            bindings = file_bindings([mutant_file], target=target)
+            entry = {
+                "file": mutant_file,
+                "function": "wins_tie",
+                "replacement": "<=",
+                "site": mutation_site(survivor["diff"]),
+                "proof": "The two legal indices come from distinct iterator positions.",
+                "function_sha256": proof_digest(wins_tie, bindings[mutant_file]),
+                "dependencies": [dependency],
+            }
+            registry.write_text(json.dumps({"equivalent": [entry]}))
+
+            def check(results, expected_status, message="", scope=()):
+                stdout, stderr = StringIO(), StringIO()
+                with redirect_stdout(stdout), redirect_stderr(stderr):
+                    status = check_results(results, "fixture log", scope, bindings_target=target)
+                assert status == expected_status, (stdout.getvalue(), stderr.getvalue())
+                assert message in stderr.getvalue(), stderr.getvalue()
+                if results:
+                    expected = "1 surviving, 0 equivalent" if expected_status else "0 surviving, 1 equivalent"
+                    assert expected in stdout.getvalue(), stdout.getvalue()
+
+            results = [(survivor, "surviving")]
+            check(results, 0)
+            changed_constant = "const LIMIT: usize = 2;"
+            (root / mutant_file).write_text(mutant_source.replace(constant, changed_constant))
+            check(results, 1, "enclosing function or file bindings changed")
+            (root / mutant_file).write_text(mutant_source.replace(constant, f"{constant} // a comment"))
+            check(results, 0)
+            (root / mutant_file).write_text(mutant_source)
+            (root / support_file).write_text(f"{changed_constant}\n{original}")
+            check(results, 0)
+            (root / support_file).write_text(original)
+            for before, after in changed_bindings:
+                assert before in mutant_source, before
+                (root / mutant_file).write_text(mutant_source.replace(before, after))
+                check(results, 1, "enclosing function or file bindings changed")
+                (root / mutant_file).write_text(mutant_source.replace(before, f"{before} // a comment"))
+                check(results, 0)
+            (root / mutant_file).write_text(mutant_source)
+            (root / support_file).write_text(f"{new_items}\n{original}")
+            check(results, 0)
+            changed_items = new_items
+            for before, after in changed_bindings:
+                changed_items = changed_items.replace(before, after)
+            (root / support_file).write_text(f"{changed_items}\n{original}")
+            check(results, 0)
+            (root / support_file).write_text(original)
+            (root / mutant_file).write_text(mutant_source.replace(
+                "fn limit() -> usize { 1 }", "fn limit() -> usize { offset!(2) }",
+            ))
+            check(results, 0)
+            (root / mutant_file).write_text(mutant_source.replace("offset!(0)", "offset!(1)"))
+            check(results, 1, "enclosing function or file bindings changed")
+            (root / mutant_file).write_text(mutant_source.replace(
+                "    ordered_moves,", "    ordered_moves_dup as ordered_moves,",
+            ))
+            check(results, 1, "enclosing function or file bindings changed")
+            (root / mutant_file).write_text(mutant_source.replace(
+                "mod move_order;", '#[path = "move_order.rs"] mod move_order;',
+            ))
+            check(results, 1, "enclosing function or file bindings changed")
+            (root / mutant_file).write_text(mutant_source)
+            source.write_text("use std::iter;\n" + original)
+            check(results, 1, f"ordered_moves in {dependency_file} changed")
+            source.write_text(original + "#[cfg(any())]\n" + ordered_moves + "\n")
+            check(results, 1, "multiple definitions of ordered_moves")
+            # An unrelated edit shifts ordered_moves' source span by one line.
+            source.write_text("\n" + original.replace("{ 1 }", "{ 2 }"))
+            check(results, 0)
+            changed = original.replace(".enumerate()", ".rev().enumerate()")
+            source.write_text(changed)
+            check(results, 1, f"ordered_moves in {dependency_file} changed")
+            check(results, 1, f"ordered_moves in {dependency_file} changed", scope=("search",))
+            source.write_text(original.replace("fn ordered_moves", "fn renamed_moves"))
+            check(results, 1, "could not locate ordered_moves")
+            source.write_text(unrelated + "\n")
+            check(results, 1, "could not locate ordered_moves")
+            check([], 1, "could not locate ordered_moves", scope=("support",))
+
+            dependency["file"] = support_file
+            registry.write_text(json.dumps({"equivalent": [entry]}))
+            manifest = root / "crates/search/Cargo.toml"
+            original_manifest = manifest.read_text()
+
+            def add_edge(section):
+                manifest.write_text(original_manifest + f'\n[{section}]\nsupport = {{ path = "../support" }}\n')
+                run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+
+            for edge in (None, "dev-dependencies", "build-dependencies"):
+                if edge is not None:
+                    add_edge(edge)
+                try:
+                    check_results([], "fixture log", ("support",), bindings_target=target)
+                except ValueError as error:
+                    assert "search does not depend on support" in str(error), error
+                else:
+                    raise AssertionError(f"Accepted a reviewed proof dependency via {edge}")
+
+            add_edge("dependencies")
+            # Both files contain ordered_moves, but only the recorded path counts.
+            check([], 0, scope=("support",))
+            (root / mutant_file).write_text(mutant_source.replace("index < previous", "index <= previous"))
+            check([], 1, f"wins_tie in {mutant_file} changed", scope=("support",))
+            (root / mutant_file).write_text(mutant_source)
+            (root / support_file).write_text(changed)
+            check([], 1, f"ordered_moves in {support_file} changed", scope=("support",))
+            (root / support_file).write_text(unrelated + "\n")
+            check([], 1, "could not locate ordered_moves", scope=("support",))
+
+
+def test_file_bindings(target):
+    # The Rust parser must distinguish module items from code and strings that
+    # merely contain the same tokens.
+    with TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        source = root / "bindings.rs"
+        source.write_text(
+            """#! /usr/bin/env rust-script
+#[path = "variant.rs"]
+mod variant;
+const TEXT: &str = r#"use fake::item; mod fake;"#;
+mod inline {
+    /* É */ pub(super) use super::{one as alias, two};
+    #[cfg(test)]
+    static LIMIT: u8 = 1;
+    mod nested {
+        const NESTED: u8 = 2;
+        #[cfg(test)]
+        type Index = u8;
+        #[cfg(test)]
+        make_limit!(1);
+        impl Limits {
+            #[cfg(test)]
+            const LIMIT: u8 = 1;
+        }
+        impl IndexType for Limits {
+            #[cfg(test)]
+            type Index = u8;
+        }
+        trait Defaults {
+            #[cfg(test)]
+            const LIMIT: u8;
+            #[cfg(test)]
+            type Index;
+        }
+    }
+    fn local() { use super::variant; const LOCAL: u8 = 3; }
+}
+""",
+            encoding="utf-8",
+        )
+        with patch(__name__ + ".ROOT", root):
+            assert file_bindings(["bindings.rs"], target=target) == {
+                "bindings.rs": [
+                    '#[path = "variant.rs"]\nmod variant;',
+                    'const TEXT: &str = r#"use fake::item; mod fake;"#;',
+                    "mod inline {",
+                    "pub(super) use super::{one as alias, two};",
+                    "#[cfg(test)]\n    static LIMIT: u8 = 1;",
+                    "mod nested {",
+                    "const NESTED: u8 = 2;",
+                    "#[cfg(test)]\n        type Index = u8;",
+                    "#[cfg(test)]\n        make_limit!(1);",
+                    "#[cfg(test)]\n            const LIMIT: u8 = 1;",
+                    "#[cfg(test)]\n            type Index = u8;",
+                    "#[cfg(test)]\n            const LIMIT: u8;",
+                    "#[cfg(test)]\n            type Index;",
+                    "}",
+                    "}",
+                ],
+            }
+
+
+def test_file_proof():
+    file = "material.rs"
+    original = b"struct Board(u8); impl Board { fn new() -> Self { Self(0) } }"
+    decoy = (
+        b"struct Board(u8); "
+        b"#[cfg(any())] impl Board { fn new() -> Self { Self(0) } } "
+        b"impl self::Board { fn new() -> Self { Self(1) } }"
+    )
+    entry = {
+        "file": "search.rs",
+        "function": "probe",
+        "replacement": "false",
+        "proof": "The reader rejects oversized positions.",
+        "site": ["+false"],
+        "function_sha256": "0" * 64,
+        "dependencies": [{"file": file, "file_sha256": sha256(original).hexdigest()}],
+    }
+    reviewed = reviewed_entries([entry])
+    (identity,) = reviewed
+    with TemporaryDirectory() as temporary, patch(__name__ + ".ROOT", Path(temporary)):
+        source = ROOT / file
+        source.write_bytes(original)
+        assert not stale_proofs(reviewed, {}, {})
+        for changed in (original + b"\r\n", decoy):
+            source.write_bytes(changed)
+            assert "material.rs changed" in stale_proofs(reviewed, {}, {})[identity][0]
+        source.unlink()
+        assert "could not read material.rs" in stale_proofs(reviewed, {}, {})[identity][0]
+
+
+def test_check_proofs(target):
+    with TemporaryDirectory() as temporary, patch(__name__ + ".ROOT", Path(temporary).resolve()):
+        manifest = '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2024"\n'
+        profile = """
+[profile.mutation]
+inherits = "dev"
+debug = 0
+lto = "off"
+
+[profile.mutation.package.rules]
+opt-level = 3
+
+[profile.mutation.package.search]
+opt-level = 3
+"""
+        (ROOT / "Cargo.toml").write_text(manifest + profile)
+        (ROOT / "src").mkdir()
+        source = ROOT / "src/lib.rs"
+        function = "pub fn wins_tie(left: usize, right: usize) -> bool {\n    left < right\n}"
+        declaration = "const LIMIT: usize = 1;"
+        modules = f"mod linked;\n{declaration}\n"
+        source.write_text(modules + function + "\n")
+        linked = ROOT / "src/linked.rs"
+        dependency = "pub fn distinct(index: usize) -> usize { index + 1 }"
+        linked.write_text(dependency + "\n")
+        run(["cargo", "generate-lockfile", "--offline"], cwd=ROOT, check=True)
+        inventory = json.loads(check_output(
+            [*mutation_command(1), "--list", "--json", "--diff"], cwd=ROOT,
+        ))
+        (mutant,) = [item for item in inventory if item["replacement"] == "<="]
+        entry = {
+            "file": "src/lib.rs",
+            "function": "wins_tie",
+            "replacement": "<=",
+            "site": ["-left < right", "+left <= /* ~ changed by cargo-mutants ~ */ right"],
+            "proof": "Fixture inputs are distinct.",
+            "function_sha256": proof_digest(function, ["mod linked;", declaration]),
+            "dependencies": [
+                {"file": "src/linked.rs", "function": "distinct",
+                 "function_sha256": proof_digest(dependency, ())},
+                {"file": "src/linked.rs", "file_sha256": sha256(linked.read_bytes()).hexdigest()},
+            ],
+        }
+        registry = ROOT / CONFIG
+        registry.parent.mkdir()
+        original = json.dumps({"equivalent": [entry]})
+        registry.write_text(original)
+        read_bindings = file_bindings
+        cargo_output = check_output
+
+        def check(expected, message, *, listed=inventory):
+            def output(command, **kwargs):
+                if listed is not None and "--list" in command:
+                    assert command == [*mutation_command(1), "--list", "--json", "--diff"], command
+                    return json.dumps(listed)
+                return cargo_output(command, **kwargs)
+
+            with ExitStack() as stack:
+                stdout = stack.enter_context(redirect_stdout(StringIO()))
+                stderr = stack.enter_context(redirect_stderr(StringIO()))
+                nextest_version = stack.enter_context(patch(__name__ + ".check_nextest_version"))
+                stack.enter_context(patch(__name__ + ".check_output", side_effect=output))
+                stack.enter_context(patch(__name__ + ".file_bindings",
+                                          side_effect=lambda files, **_: read_bindings(files, target=target)))
+                for forbidden in ("heavy_check_lock", "supervise", "check_results"):
+                    stack.enter_context(patch(f"{__name__}.{forbidden}",
+                                              side_effect=AssertionError(forbidden)))
+                try:
+                    status = main(["--check-proofs"])
+                except SystemExit as error:
+                    raise AssertionError(stderr.getvalue()) from error
+            output = stdout.getvalue(), stderr.getvalue()
+            assert status == expected, output
+            assert message in output[bool(expected)], output
+            nextest_version.assert_called_once_with()
+            assert not (ROOT / "target/mutation").exists()
+
+        check(0, "1 reviewed mutant", listed=None)
+        registry.write_text(json.dumps({"equivalent": [{key: value for key, value in entry.items()
+                                                       if key != "dependencies"}]}))
+        check(0, "0 proof dependencies")
+        registry.write_text(original)
+        check(1, "whole-workspace mutant list is empty", listed=[])
+        check(1, "no longer exists", listed=[item for item in inventory if item != mutant])
+        check(1, "no longer exists", listed=[{**item, "diff": item["diff"].replace(
+            "+    left <=", "+    right <=",
+        )} if item == mutant else item for item in inventory])
+        check(1, "Ambiguous equivalent mutant", listed=[*inventory, mutant])
+        registry.write_text('{"equivalent": []}')
+        check(0, "0 reviewed mutants")
+        check(1, "whole-workspace mutant list is empty", listed=[])
+        for invalid in ("{", "{}", '{"equivalent": null}', '{"equivalent": [], "equivalent": []}',
+                        '{"equivalent": [], "equivalents": []}',
+                        json.dumps({"equivalent": [{**entry, "dependencies": {}}]}),
+                        json.dumps({"equivalent": [{**entry, "proof": 1}]}),
+                        json.dumps({"equivalent": [{**entry, "site": "bad site"}]}),
+                        json.dumps({"equivalent": [entry, entry]}),
+                        json.dumps({"equivalent": [{**entry, "function_sha256": "bad digest"}]})):
+            registry.write_text(invalid)
+            check(1, CONFIG)
+        registry.unlink()
+        check(1, CONFIG)
+        registry.write_text(original)
+        for invalid in (
+            profile.replace('inherits = "dev"', 'inherits = "deev"'),
+            profile.replace('lto = "off"', 'lto = "of"'),
+            "",
+            'profile = "mutation"\n',
+            "profile.mutation = []\n",
+            "[profile.mutation\n",
+            profile.replace('inherits = "dev"', ""),
+            profile.replace('lto = "off"', "lto = false"),
+            profile.replace('lto = "off"', ""),
+            profile.replace("debug = 0", "debug = 1"),
+            profile.replace("debug = 0", "debug = false"),
+            profile.replace("debug = 0", "debug = 0.0"),
+            profile.replace("debug = 0", ""),
+            profile.replace("debug = 0", "debug = 0\nopt-level = 3"),
+            profile.replace("package.rules", "package.other"),
+            profile.split("[profile.mutation.package.rules]")[0],
+            profile.split("[profile.mutation.package.search]")[0],
+            profile.replace("opt-level = 3", "opt-level = 2", 1),
+            profile.replace("opt-level = 3", 'opt-level = "3"', 1),
+            profile.replace("opt-level = 3", "opt-level = 3.0"),
+            profile.replace("opt-level = 3", "", 1),
+            profile.replace("opt-level = 3", "opt-level = 3\ndebug = 0", 1),
+            profile + '\n[profile.mutation.package."*"]\nopt-level = 3\n',
+        ):
+            (ROOT / "Cargo.toml").write_text(invalid + manifest)
+            check(1, "[profile.mutation]")
+        (ROOT / "Cargo.toml").write_text(manifest + profile)
+        nextest = ROOT / ".config/nextest.toml"
+        nextest.parent.mkdir()
+        nextest.write_text("[profile.default]\nretries = 2\n")
+        check(1, "only exact-test priority overrides")
+        nextest.unlink()
+        source.write_text(modules.replace("= 1", "= 2") + function + "\n")
+        check(1, "wins_tie in src/lib.rs changed", listed=None)
+        source.write_text(modules + function.replace("    left <", "    let _ = left;\n    left <") + "\n")
+        check(1, "wins_tie in src/lib.rs changed", listed=None)
+        source.write_text("\n" + modules + function + "\n")
+        check(0, "1 reviewed mutant", listed=None)
+        linked.write_text(dependency.replace("+ 1", "+ 2") + "\n")
+        check(1, "distinct in src/linked.rs changed", listed=None)
+        linked.write_text(dependency + "\n// An edit outside the pinned function.\n")
+        check(1, "src/linked.rs changed", listed=None)
+        linked.write_text(dependency + "\n#[cfg(any())]\n" + dependency + "\n")
+        check(1, "multiple definitions of distinct", listed=None)
+        linked.write_text(dependency.replace("distinct", "renamed") + "\n")
+        check(1, "could not locate distinct", listed=None)
+        linked.unlink()
+        check(1, "src/linked.rs", listed=None)
+
+
+def test_binding_build_directories():
+    def parser_targets(calls):
+        targets = []
+        for call in calls.call_args_list:
+            if str(BINDINGS_MANIFEST) in call.args[0]:
+                env = call.kwargs["env"]
+                assert env["CARGO_TARGET_DIR"] == env["CARGO_BUILD_BUILD_DIR"]
+                targets.append(Path(env["CARGO_TARGET_DIR"]))
+        return targets
+
+    with patch(__name__ + ".check_output", wraps=check_output) as calls:
+        with TemporaryDirectory(prefix="fisher-mutation-bindings-") as target:
+            test_proof_dependencies(target)
+            test_file_bindings(target)
+            if sys.version_info >= (3, 11):
+                test_check_proofs(target)
+            else:
+                print("Skipped: --check-proofs fixture requires Python 3.11 or newer.")
+        shared = parser_targets(calls)
+        assert len(shared) > 1 and set(shared) == {Path(target)}, "Reuse one build for the parser fixtures"
+        assert not Path(target).exists(), "Remove the self-test build after use"
+
+    # Observe the default path without starting two more Cargo builds.
+    with patch(__name__ + ".check_output", return_value="[[]]") as calls:
+        file_bindings(["bindings.rs"])
+        file_bindings(["bindings.rs"])
+        first, second = parser_targets(calls)
+        assert first != second, "Keep default parser builds separate"
+        assert not first.exists() and not second.exists(), "Remove default parser builds after use"
+
+
+def self_test():
+    source = "fn score(score: i32) -> bool {\n    score != 0 && score > 0\n}"
+    span = {"start": {"line": 1, "column": 1}, "end": {"line": 3, "column": 2}}
+    digest = function_digest(source, span)
+    assert digest == proof_digest(source, ())
+    shifted_span = {"start": {"line": 2, "column": 1}, "end": {"line": 4, "column": 2}}
+    assert function_digest("// a new comment\n" + source, shifted_span) == digest
+    assert function_digest("é fn f() {}", {
+        "start": {"line": 1, "column": 3}, "end": {"line": 1, "column": 12},
+    }) == proof_digest("fn f() {}", ())
+    changed_digest = function_digest(source.replace("score != 0", "score == 0"), span)
+
+    mutant = {
+        "file": "crates/search/src/lib.rs",
+        "function": "score",
+        "replacement": ">=",
+        "package": "search",
+        "name": "replace > with >=",
+        "function_sha256": digest,
+    }
+    diff = "--- before\n+++ after\n@@ -10,2 +10,2 @@\n-    score > 0\n+    score >= 0\n"
+    site = mutation_site(diff)
+    shifted = mutation_site(diff.replace("-10,2 +10,2", "-90,2 +90,2"))
+    assert site == shifted == ("-score > 0", "+score >= 0")
+    reviewed = reviewed_entries([{**mutant, "site": site, "proof": "Score cannot be zero here."}])
+
+    counts, problems = reconcile([(mutant, "surviving", shifted)], reviewed)
+    assert not problems
+    assert counts["search"] == {"equivalent": 1}
+    stale = {**mutant, "function_sha256": changed_digest}
+    assert "file bindings changed" in reconcile([(stale, "surviving", site)], reviewed)[1][0]
+    assert "survived" in reconcile([(mutant, "surviving", site)], {})[1][0]
+    other = ("-nodes > 0", "+nodes >= 0")
+    assert any("survived" in issue for issue in reconcile([(mutant, "surviving", other)], reviewed)[1])
+    assert "Ambiguous" in reconcile([(mutant, "surviving", site)] * 2, reviewed)[1][0]
+    assert "no longer survives" in reconcile([(mutant, "caught", site)], reviewed)[1][0]
+    assert "no longer exists" in reconcile([], reviewed)[1][0]
+    assert any("timed out" in problem for problem in
+               reconcile([(mutant, "timeout", site)], reviewed)[1])
+    metadata = {
+        "workspace_members": ["search-id", "uci-id"],
+        "packages": [
+            {"name": name, "id": f"{name}-id", "manifest_path": str(ROOT / "crates" / name / "Cargo.toml")}
+            for name in ("search", "uci")
+        ],
+        "resolve": {"nodes": [{"id": f"{name}-id", "deps": []} for name in ("search", "uci")]},
+    }
+    assert scoped_entries(reviewed, ("uci",), metadata) == ({}, {})
+    assert scoped_entries(reviewed, ("search",), metadata) == (reviewed, {})
+    test_merge_parts()
+    test_shard_notice()
+    test_diff_run()
+    test_local_source_snapshot()
+    test_local_source_snapshot("checkout alias to external file")
+    test_local_source_snapshot("absent target through absolute re-entry")
+    test_local_source_snapshot("external target through relative re-entry")
+    test_local_source_snapshot("external target through absolute directory hop")
+    test_local_source_snapshot("macOS data-volume alias")
+    test_snapshot_flagged_paths()
+    test_snapshot_interruption()
+    test_local_run_reconciles()
+    test_binding_build_directories()
+    test_file_proof()
+
+
+def check_version():
+    version = run(["cargo", "mutants", "--version"], cwd=ROOT, capture_output=True, text=True)
+    if version.returncode or version.stdout.strip() != f"cargo-mutants {VERSION}":
+        raise ValueError(f"Install cargo-mutants with `cargo install cargo-mutants --version {VERSION} --locked`.")
+
+
+def check_nextest_version():
+    version = run(["cargo", "nextest", "--version"], cwd=ROOT, capture_output=True, text=True)
+    # Nextest's first line may include a revision and build date.
+    banner = version.stdout.splitlines()[:1]
+    if version.returncode or not banner or banner[0].split()[:2] != ["cargo-nextest", NEXTEST_VERSION]:
+        raise ValueError(
+            f"Install cargo-nextest {NEXTEST_VERSION} with "
+            f"`cargo install cargo-nextest --version {NEXTEST_VERSION} --locked`."
+        )
+
+
+def mutation_command(jobs, scope=()):
+    selection = [argument for package in scope for argument in ("--package", package)]
+    return [
+        "cargo", "mutants", *(selection or ["--workspace"]), "--no-config", "--test-workspace=false",
+        "--cap-lints=true", "--minimum-test-timeout", "120", "--annotations=none",
+        "--test-tool", "nextest", "--profile", MUTATION_PROFILE, "--cargo-arg=--locked", "--cargo-arg=--tests",
+        "--copy-target=false", "--jobs", str(jobs),
+    ]
+
+
+def list_mutants(jobs, scope=(), *options, root=None):
+    return json.loads(check_output([*mutation_command(jobs, scope), "--list", "--json", *options],
+                                   cwd=root or ROOT))
+
+
+def added_lines_patch(diff):
+    """Keep the destination coordinates and additions from a zero-context patch."""
+    result = []
+    for file_diff in re.split(rb"(?m)(?=^diff --git )", diff):
+        headers, *hunks = re.split(rb"(?m)(?=^@@ )", file_diff)
+        additions = []
+        for hunk in hunks:
+            header, _, body = hunk.partition(b"\n")
+            match = re.fullmatch(rb"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@.*", header)
+            if not match:
+                raise ValueError("Unexpected Git diff hunk header.")
+            start = int(match[1])
+            lines = [line for line in body.splitlines(keepends=True) if line.startswith(b"+")]
+            if len(lines) != int(match[2] or b"1"):
+                raise ValueError("Expected a zero-context Git diff.")
+            if lines:
+                additions.append(f"@@ -{start - 1},0 +{start},{len(lines)} @@\n".encode())
+                additions.extend(lines)
+        if additions:
+            result.extend([headers, *additions])
+    return b"".join(result)
+
+
+class LocalMutationInterrupted(Exception):
+    """Abort the local run even inside filesystem probes that suppress OSError."""
+
+
+def link_with_suffix(path, components):
+    # An empty final component still requires the preceding path to be a directory.
+    return f"{str(path).rstrip('/')}/{'/'.join(components)}" if components else str(path)
+
+
+def snapshot_link_target(root, link, original, checkout):
+    parent = ROOT / link.parent.relative_to(root)
+    try:
+        # Use the kernel's link limit and check traversal permissions, including
+        # directories that the component walk can leave again via '..'.
+        os.stat(parent / link.name)
+    except OSError as error:
+        if error.errno == ELOOP:
+            return link.name
+        if error.errno not in {ENOENT, ENOTDIR}:
+            raise
+
+    components = deque(original.split("/"))
+    directory = parent
+    checkout_ancestor = ROOT
+    external_target = None
+    if os.path.isabs(original):
+        directory = Path("/")
+        checkout_ancestor = None
+        external_target = original
+
+    hops = 0
+    while components:
+        name = components.popleft()
+        if name in {"", "."}:
+            continue
+        if name == "..":
+            if directory == checkout_ancestor:
+                checkout_ancestor = None
+                external_target = link_with_suffix(directory.parent, components)
+            directory = directory.parent
+            continue
+
+        candidate = directory / name
+        try:
+            entry = candidate.lstat()
+        except FileNotFoundError:
+            break
+        if S_ISLNK(entry.st_mode):
+            hops += 1
+            if hops > 64:
+                raise ValueError(f"Link resolution changed while capturing {parent / link.name}")
+            target = os.readlink(candidate)
+            if os.path.isabs(target):
+                if checkout_ancestor is not None:
+                    external_target = link_with_suffix(target, components)
+                directory = Path("/")
+                checkout_ancestor = None
+            components.extendleft(reversed(target.split("/")))
+            continue
+        if not S_ISDIR(entry.st_mode):
+            break
+        directory = candidate
+        if os.path.samestat(entry, checkout):
+            # Directory identity also recognizes alternate mount spellings.
+            checkout_ancestor = directory
+            external_target = None
+    else:
+        candidate = directory
+        if name in {"", "."}:
+            components.append("")
+
+    if external_target is not None:
+        return external_target
+    # Keep a missing component, or the suffix after a non-directory, in the
+    # copy. In particular, never collapse 'file/..' or discard a trailing slash.
+    destination = root / candidate.relative_to(checkout_ancestor)
+    return link_with_suffix(os.path.relpath(destination, link.parent), components)
+
+
+def relocate_snapshot_links(root):
+    def scan_failed(error):
+        raise error
+
+    checkout = ROOT.stat()
+    for directory, subdirectories, files in os.walk(root, onerror=scan_failed):
+        for name in subdirectories + files:
+            link = Path(directory) / name
+            if not S_ISLNK(link.lstat().st_mode):
+                continue
+            original = os.readlink(link)
+            replacement = snapshot_link_target(root, link, original, checkout)
+            if replacement != original:
+                link.unlink()
+                link.symlink_to(replacement)
+
+
+@contextmanager
+def local_source_snapshot(base):
+    environment = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+
+    def git(*args):
+        return check_output(["git", *args], cwd=ROOT, env=environment)
+
+    def revision(ref):
+        return git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}").strip().decode("ascii")
+
+    def git_path(*options):
+        return Path(os.fsdecode(git("rev-parse", *options).removesuffix(b"\n")))
+
+    def ignore(directory, _names):
+        # Match the pinned cargo-mutants copy with --no-config and --copy-target=false.
+        excluded = {".git", ".hg", ".bzr", ".svn", "_darcs", ".jj", ".pijul", "mutants.out", "mutants.out.old"}
+        with os.scandir(directory) as entries:
+            excluded.update(entry.name for entry in entries if
+                            not (entry.is_symlink() or entry.is_dir() or entry.is_file()))
+        return excluded
+
+    stop_signal = None
+    interruptible = False
+
+    def check_interrupted():
+        if stop_signal is not None:
+            raise LocalMutationInterrupted(f"Local mutation interrupted by signal {stop_signal}.")
+
+    def interrupted(signum, _frame):
+        nonlocal stop_signal
+        if stop_signal is None:
+            stop_signal = signum
+            if interruptible:
+                check_interrupted()
+
+    @contextmanager
+    def snapshot_directory(**options):
+        nonlocal interruptible
+        previous = interruptible
+        interruptible = False
+        try:
+            # Record signals while creating or removing a directory so the
+            # context can take ownership of the path and finish deleting it.
+            with TemporaryDirectory(**options) as directory:
+                try:
+                    interruptible = True
+                    check_interrupted()
+                    yield Path(directory)
+                finally:
+                    interruptible = False
+        finally:
+            interruptible = previous
+        check_interrupted()
+
+    handlers = {signum: signal.signal(signum, interrupted) for signum in STOP_SIGNALS}
+    try:
+        # Stay beside the checkout so Cargo can resolve relative paths outside it as before.
+        # The index is disposable. Keep it outside the sources from which workers are made.
+        with snapshot_directory(prefix=".fisher-mutation-sources-", dir=ROOT.parent) as root:
+            head = revision("HEAD")
+            comparison = None if base is None else revision(base)
+            git_dir = git_path("--absolute-git-dir")
+            common_dir = git_path("--path-format=absolute", "--git-common-dir")
+            index = git_path("--path-format=absolute", "--git-path", "index")
+            with snapshot_directory(prefix="fisher-mutation-index-") as private_git:
+                (private_git / "HEAD").write_text(f"{head}\n")
+                (private_git / "commondir").write_bytes(os.fsencode(common_dir) + b"\n")
+                # Even a read can freshen a split index's shared file. Give Git
+                # private copies of both the index and its backing files.
+                for source in [*git_dir.glob("sharedindex.*"), git_dir / "config.worktree"]:
+                    if source.is_file():
+                        copyfile(source, private_git / source.name)
+                if index.is_file():
+                    copyfile(index, private_git / "index")
+                excluded = ignore(ROOT, ()) | {"target"}
+                for source in ROOT.iterdir():
+                    if source.name in excluded:
+                        continue
+                    destination = root / source.name
+                    if source.is_symlink() or not source.is_dir():
+                        copy(source, destination, follow_symlinks=False)
+                    else:
+                        copytree(source, destination, symlinks=True, ignore=ignore, copy_function=copy)
+
+                def snapshot_git(*args):
+                    return check_output(
+                        ["git", "--git-dir", str(private_git), "--work-tree", str(root),
+                         "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=true", *args], cwd=root,
+                        env={**environment, "GIT_COMMON_DIR": str(common_dir),
+                             "GIT_INDEX_FILE": str(private_git / "index")},
+                    )
+
+                def changes(ref, *options):
+                    return snapshot_git(
+                        "diff", "--no-relative", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
+                        *options, ref, "--",
+                    )
+
+                tracked = changes(head, "--name-status", "-z").split(b"\0")[:-1]
+                untracked = snapshot_git("ls-files", "--others", "-z").split(b"\0")[:-1]
+                indexed = snapshot_git("ls-files", "-v", "-z").split(b"\0")[:-1]
+                patch_bytes = None if comparison is None else added_lines_patch(changes(
+                    comparison, "--patch", "--unified=0", "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/",
+                ))
+            # Git sees the original link text above, so relocation cannot add diff lines.
+            relocate_snapshot_links(root)
+            print(f"Local mutation source revision: {head}", flush=True)
+            if comparison is not None:
+                print(f"Mutation diff base: {comparison}", flush=True)
+            descriptions = [f"  {os.fsdecode(status)} {json.dumps(os.fsdecode(name))}"
+                            for status, name in zip(tracked[::2], tracked[1::2])]
+            descriptions.extend(f"  ? {json.dumps(os.fsdecode(name))}" for name in untracked)
+            for entry in indexed:
+                marker = entry[:1]
+                if marker.islower():
+                    descriptions.append(f"  assume-unchanged {json.dumps(os.fsdecode(entry[2:]))}")
+                if marker.upper() == b"S":
+                    descriptions.append(f"  skip-worktree {json.dumps(os.fsdecode(entry[2:]))}")
+            print("Working changes tested:\n" + "\n".join(descriptions or ["  none"]), flush=True)
+            yield root, patch_bytes
+    finally:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+        check_interrupted()
+
+
+def proof_function_spans(functions, mutants=None, *, root=None):
+    if not functions:
+        return {}
+    if mutants is None:
+        files = sorted({file for file, _ in functions})
+        selection = [argument for file in files for argument in ("--file", file)]
+        mutants = list_mutants(1, (), *selection, root=root)
+    spans = defaultdict(list)
+    for mutant in mutants:
+        function = mutant["function"]
+        if function is None:
+            continue
+        identity = mutant["file"], function["function_name"]
+        span = function["span"]
+        if identity in functions and span not in spans[identity]:
+            spans[identity].append(span)
+    return spans
+
+
+def stale_proofs(reviewed, dependency_scope_entries, bindings, *, mutants=None, root=None):
+    functions = {
+        identity: entry.get("dependencies", [])
+        for identity, entry in reviewed.items()
+    }
+    for identity, entry in dependency_scope_entries.items():
+        # No mutant from this crate ran. Check the enclosing function's
+        # digest alongside the dependencies, without requiring an outcome.
+        functions[identity] = [entry, *entry.get("dependencies", [])]
+    spans = proof_function_spans({
+        function_key(item) for items in functions.values() for item in items if "function" in item
+    }, mutants, root=root)
+    problems = defaultdict(list)
+    for identity, items in functions.items():
+        for item in items:
+            file, function = function_key(item)
+            prefix = f"Reviewed mutant {identity} has a stale proof"
+            if function is None:
+                try:
+                    digest = sha256(((root or ROOT) / file).read_bytes()).hexdigest()
+                except OSError as error:
+                    problems[identity].append(f"{prefix}: could not read {file}: {error}. Review {CONFIG}.")
+                    continue
+                if digest != item["file_sha256"]:
+                    problems[identity].append(
+                        f"{prefix}: {file} changed. Review its proof in {CONFIG} before updating the digest ({digest})."
+                    )
+                continue
+            candidates = spans.get((file, function), [])
+            if len(candidates) != 1:
+                reason = "could not locate" if not candidates else "found multiple definitions of"
+                problems[identity].append(f"{prefix}: {reason} {function} in {file}. Review {CONFIG}.")
+                continue
+            digest = source_digest(file, candidates[0], bindings, root=root)
+            if digest != item["function_sha256"]:
+                problems[identity].append(
+                    f"{prefix}: {function} in {file} changed (function or file bindings). Review its proof in {CONFIG} "
+                    f"before updating the digest ({digest}), or add a test that catches it."
+                )
+    return problems
+
+
+def total_limit_kib():
+    if sys.platform == "darwin":
+        memory = int(check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"]))
+    else:
+        memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    if memory <= 0:
+        raise ValueError("Could not determine physical memory for the mutation watchdog.")
+    return memory // 2048
+
+
+def run_mutants(args, lock_fd, *, root=None, patch_bytes=None):
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    if args.shard is None:
+        output = Path(mkdtemp(prefix="run-", dir=output))
+    print(f"Mutation reports: {output}", flush=True)
+    command = [*mutation_command(args.jobs, args.scope), "--output", str(output)]
+    # Preserve each source copy until the watchdog has drained its executables.
+    command.extend([
+        "--leak-dirs", "--cargo-arg=--cargo-message-format=json",
+        "--cargo-arg=--user-config-file=none", "--cargo-arg=--color=never",
+        "--cargo-test-arg=--test-threads=1", "--cargo-test-arg=--retries=0", "--cargo-test-arg=--no-tests=fail",
+        "--cargo-test-arg=--ignore-default-filter", "--cargo-test-arg=--status-level=pass",
+        "--cargo-test-arg=--final-status-level=none", "--cargo-test-arg=--message-format=human",
+    ])
+    if args.shard is not None:
+        command.extend(["--shard", args.shard, "--sharding", "round-robin"])
+    if patch_bytes is not None:
+        # cargo-mutants includes lines adjacent to deletions even with zero context.
+        path = output / "changes.diff"
+        path.write_bytes(patch_bytes)
+        command.extend(["--in-diff", str(path)])
+    status = supervise(command, root or ROOT, output, PROCESS_LIMIT_KIB, total_limit_kib(), lock_fd)
+    if status not in REPORT_STATUSES:
+        raise ValueError(
+            f"cargo-mutants exited {status}. Fix the error above and rerun scripts/checks/check-mutants."
+        )
+
+    report = output / "mutants.out"
+    if args.diff is not None and status == 0 and not report.exists():
+        # cargo-mutants exits before creating a report when the diff selects nothing.
+        print("No mutants selected by the diff.")
+        return report, []
+    results = read_results(report, allow_empty=bool(args.scope) and status == 0)
+    if not results and not args.scope:
+        raise ValueError("Mutation results are empty. Rerun scripts/checks/check-mutants.")
+    if status == 3 and not any(outcome == "timeout" for _, outcome in results):
+        raise ValueError(f"cargo-mutants reported a timeout. Inspect {report / 'log'}.")
+    return report, results
+
+
+def reachable_packages(package, graph):
+    reachable = {package}
+    pending = [package]
+    while pending:
+        new = graph[pending.pop()] - reachable
+        reachable.update(new)
+        pending.extend(new)
+    return reachable
+
+
+def scoped_entries(reviewed, scope, metadata, *, root=None):
+    members = set(metadata["workspace_members"])
+    names = {package["id"]: package["name"] for package in metadata["packages"] if package["id"] in members}
+    directories = {
+        Path(package["manifest_path"]).relative_to(root or ROOT).parent.parts: package["id"]
+        for package in metadata["packages"] if package["id"] in members
+    }
+    if not set(scope) <= set(names.values()):
+        raise ValueError("Mutation scope contains an unknown workspace package.")
+    in_scope = {package for package, name in names.items() if not scope or name in scope}
+    graph = {
+        node["id"]: {
+            edge["pkg"] for edge in node["deps"]
+            if any(kind["kind"] is None for kind in edge["dep_kinds"])
+        }
+        for node in metadata["resolve"]["nodes"]
+    }
+
+    def owner(file):
+        path = PurePosixPath(file)
+        owners = [package for directory, package in directories.items()
+                  if path.parts[:len(directory)] == directory]
+        if len(owners) != 1:
+            raise ValueError(f"Cannot map reviewed proof source {file} to one workspace package.")
+        return owners[0]
+
+    selected = {}
+    dependency_scope_entries = {}
+    for identity, entry in reviewed.items():
+        package = owner(entry["file"])
+        dependencies = entry.get("dependencies", [])
+        reachable = reachable_packages(package, graph) if dependencies else {package}
+        dependency_owners = set()
+        for item in dependencies:
+            dependency_owner = owner(item["file"])
+            if dependency_owner not in reachable:
+                raise ValueError(
+                    f"Reviewed mutant {identity} relies on {item['file']}, "
+                    f"but {names[package]} does not depend on {names[dependency_owner]}. Review {CONFIG}."
+                )
+            dependency_owners.add(dependency_owner)
+        if package in in_scope:
+            selected[identity] = entry
+        elif dependency_owners & in_scope:
+            dependency_scope_entries[identity] = entry
+    return selected, dependency_scope_entries
+
+
+def workspace_metadata(*, root=None):
+    return json.loads(check_output(
+        ["cargo", "metadata", "--locked", "--format-version", "1", "--all-features"], cwd=root or ROOT,
+    ))
+
+
+def reviewed_bindings(reviewed, *, target=None, root=None):
+    return file_bindings({
+        item["file"] for entry in reviewed.values()
+        for item in [entry, *entry.get("dependencies", [])] if "function" in item
+    }, target=target, root=root)
+
+
+def unique_json_fields(fields):
+    record = dict(fields)
+    if len(record) != len(fields):
+        raise ValueError("Repeated JSON field.")
+    return record
+
+
+def read_proof_registry():
+    try:
+        config = json.loads((ROOT / CONFIG).read_text(), object_pairs_hook=unique_json_fields)
+        if not isinstance(config, dict) or config.keys() != {"equivalent"} or not isinstance(config["equivalent"], list):
+            raise ValueError("Expected an object with an equivalent list.")
+        fields = {"file", "function", "replacement", "site", "proof", "function_sha256"}
+        source_fields = ({"file", "function", "function_sha256"}, {"file", "file_sha256"})
+        for entry in config["equivalent"]:
+            if not isinstance(entry, dict) or entry.keys() - {"dependencies"} != fields:
+                raise ValueError(f"Invalid equivalent mutant fields: {entry}")
+            if not isinstance(entry["replacement"], str) or not isinstance(entry["proof"], str):
+                raise ValueError("Expected text for the replacement and proof.")
+            site = entry["site"]
+            if not isinstance(site, list) or any(not isinstance(line, str) or not line.startswith(("-", "+"))
+                                                  for line in site):
+                raise ValueError("Expected a list of changed diff lines for the site.")
+            dependencies = entry.get("dependencies", [])
+            if (not isinstance(dependencies, list)
+                    or any(not isinstance(item, dict) or item.keys() not in source_fields for item in dependencies)):
+                raise ValueError("Expected a list of function or whole-file proof dependencies.")
+        return reviewed_entries(config["equivalent"])
+    except (OSError, ValueError, TypeError) as error:
+        raise ValueError(f"Invalid proof registry {CONFIG}: {error}") from error
+
+
+def check_mutation_profile():
+    import tomllib
+
+    # cargo-mutants can list candidates with settings that would fail a build. Check the
+    # declaration approved in Cargo.toml at a19dbe11.
+    values = {"inherits": "dev", "debug": 0, "lto": "off"}
+    try:
+        with (ROOT / "Cargo.toml").open("rb") as manifest:
+            profiles = tomllib.load(manifest).get("profile")
+        profile = profiles.get(MUTATION_PROFILE) if isinstance(profiles, dict) else None
+        if not isinstance(profile, dict):
+            raise ValueError("Expected a table.")
+        unknown = profile.keys() - {*values, "package"}
+        if unknown:
+            raise ValueError(f"Unexpected settings {', '.join(sorted(unknown))}.")
+        for name, expected in values.items():
+            actual = profile.get(name)
+            if type(actual) is not type(expected) or actual != expected:
+                raise ValueError(f"Expected {name} = {expected!r}, found {actual!r}.")
+
+        packages = profile.get("package")
+        if not isinstance(packages, dict) or packages.keys() != {"rules", "search"}:
+            raise ValueError("Expected package overrides for exactly rules and search.")
+        for name, override in packages.items():
+            if (not isinstance(override, dict) or override.keys() != {"opt-level"}
+                    or type(override["opt-level"]) is not int or override["opt-level"] != 3):
+                raise ValueError(f"Expected package.{name} to contain only the integer opt-level = 3.")
+    except (OSError, ValueError) as error:
+        raise ValueError(f"Invalid [profile.{MUTATION_PROFILE}] in Cargo.toml. {error}") from error
+
+
+def check_proofs():
+    if sys.version_info < (3, 11):
+        raise ValueError("--check-proofs requires Python 3.11 or newer.")
+    check_version()
+    check_nextest_version()
+    require_direct_test_launch(ROOT, Path(gettempdir()), os.environ)
+    check_mutation_profile()
+
+    reviewed = read_proof_registry()
+    scoped_entries(reviewed, (), workspace_metadata())
+    mutants = list_mutants(1, (), "--diff")
+    if not isinstance(mutants, list) or not mutants:
+        raise ValueError("The whole-workspace mutant list is empty or invalid.")
+    sites = Counter(key(mutant, mutation_site(mutant["diff"])) for mutant in mutants if mutant["function"])
+    problems = []
+    for identity in reviewed:
+        if sites[identity] == 0:
+            problems.append(f"Reviewed mutant {identity} no longer exists. Update {CONFIG}.")
+        elif sites[identity] != 1:
+            problems.append(f"Ambiguous equivalent mutant {identity}. Give it a distinct site.")
+    # With no test outcomes, the inventory supplies the enclosing spans as well
+    # as those of the declared dependencies.
+    stale = stale_proofs({}, reviewed, reviewed_bindings(reviewed), mutants=mutants)
+    problems.extend(problem for messages in stale.values() for problem in messages)
+    if problems:
+        raise ValueError("\n".join(sorted(problems)))
+    dependencies = sum(len(entry.get("dependencies", [])) for entry in reviewed.values())
+    print(f"Checked {len(reviewed)} reviewed mutants and {dependencies} proof dependencies "
+          f"against {len(mutants)} workspace mutants.")
+    return 0
+
+
+def check_results(results, log_directory, scope=(), *, bindings_target=None, root=None):
+    config = json.loads(((root or ROOT) / CONFIG).read_text())
+    reviewed = reviewed_entries(config["equivalent"])
+    scoped, dependency_scope_entries = scoped_entries(reviewed, scope, workspace_metadata(root=root), root=root)
+    bindings = reviewed_bindings(reviewed, target=bindings_target, root=root)
+    counts, problems = reconcile(
+        reviewed_results(results, bindings, root=root), scoped, log_directory,
+        stale_proofs=stale_proofs(reviewed, dependency_scope_entries, bindings, root=root),
+    )
+    for crate in sorted(counts):
+        summary = ", ".join(f"{counts[crate][name]} {name}" for name in
+                            ("caught", "unviable", "surviving", "equivalent", "timeout"))
+        print(f"{crate}: {summary}")
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    return int(bool(problems))
+
+
+def check_mutants(args, lock_fd):
+    check_version()
+    print(f"Mutation scope: {', '.join(args.scope) or 'whole workspace'}", flush=True)
+    if args.merge is not None:
+        expected = list_mutants(args.jobs, args.scope)
+        if not expected and not args.scope:
+            raise ValueError("The whole-workspace mutant list is empty.")
+        results = merge_parts(args.merge, args.parts, expected, args.scope,
+                              summary_path=os.environ.get("GITHUB_STEP_SUMMARY"))
+        return check_results(results, "the mutation-part artifacts under log/", args.scope)
+    check_nextest_version()
+    if args.diff is not None:
+        print(
+            "This local run on the diff gives no verdict for the mutation gate. "
+            "It ignores reviewed equivalents and outdated proofs. "
+            "Use scripts/checks/check-mutants --scope <crate> to reconcile a crate.",
+            file=sys.stderr,
+        )
+    sources = nullcontext((None, None)) if in_ci() else local_source_snapshot(args.diff)
+    with sources as (root, patch_bytes):
+        require_direct_test_launch(root or ROOT, Path(gettempdir()), os.environ)
+        report, results = run_mutants(args, lock_fd, root=root, patch_bytes=patch_bytes)
+        if args.diff is not None:
+            return int(any(outcome in {"surviving", "timeout"} for _, outcome in results))
+        if args.shard is not None:
+            print(
+                "This part of the mutation check gives no verdict. "
+                "Run scripts/checks/check-mutants without arguments for a verdict.",
+                file=sys.stderr,
+            )
+            return 0
+        return check_results(results, report / "log", args.scope, root=root)
+
+
+def in_ci():
+    return os.environ.get("CI", "").lower() not in {"", "0", "false"} or os.environ.get("GITHUB_ACTIONS") == "true"
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jobs", type=int, default=LOCAL_JOBS)
+    parser.add_argument("--output", type=Path, default=ROOT / "target/mutation")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--self-test", action="store_true")
+    mode.add_argument("--check-proofs", action="store_true",
+                      help="Check mutation configuration and reviewed proofs using the workspace mutant list")
+    mode.add_argument("--shard", help="Test one zero-based k/n shard and write its report to --output")
+    mode.add_argument("--merge", type=Path, help="Reconcile the downloaded mutation parts in this directory")
+    mode.add_argument("--diff", metavar="BASE", help="Locally test mutants on lines changed against BASE")
+    parser.add_argument("--parts", type=int, help="Number of parts expected by --merge")
+    parser.add_argument("--scope", default="full", help="full or comma-separated workspace package names")
+    args = parser.parse_args(argv)
+    if args.diff is not None and in_ci():
+        parser.error("--diff is only available outside CI")
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    if args.jobs > LOCAL_JOBS and os.environ.get("CI") != "true":
+        parser.error(f"--jobs is capped at {LOCAL_JOBS} outside CI to limit memory use")
+    if (args.merge is not None) != (args.parts is not None) or (args.parts is not None and args.parts < 1):
+        parser.error("--merge requires a positive --parts, and --parts requires --merge")
+    if args.scope == "full":
+        args.scope = ()
+    else:
+        args.scope = tuple(args.scope.split(","))
+        if (args.diff is not None or args.self_test or args.check_proofs or len(args.scope) != len(set(args.scope))
+                or any(name.lower() in {"full", "none"} or not re.fullmatch(r"[a-zA-Z0-9_-]+", name)
+                       for name in args.scope)):
+            parser.error("--scope requires distinct workspace package names and excludes "
+                         "--diff, --self-test and --check-proofs")
+    try:
+        if args.self_test:
+            self_test()
+            return 0
+        if args.check_proofs:
+            return check_proofs()
+        with heavy_check_lock() as lock_fd:
+            return check_mutants(args, lock_fd)
+    except (LocalMutationInterrupted, OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+        print(f"Could not check mutants: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

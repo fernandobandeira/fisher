@@ -13,11 +13,11 @@
 //!
 //! Every expected value comes from python-chess 1.11.2 and the staged
 //! references, never from fisher: plain minimax past the horizon with
-//! `PeSTO`'s evaluation and D119 (`expectations/searchmoves/reference.py`),
+//! `PeSTO`'s evaluation and D119 (`verification/expectations/searchmoves/reference.py`),
 //! the second occurrence after the root of
-//! `expectations/past-the-horizon/second-occurrence.py`, and, for tied
+//! `verification/expectations/past-the-horizon/second-occurrence.py`, and, for tied
 //! places, legal order as `rules` generates it, checked against every
-//! position of `expectations/legal-move-order/moves.tsv`. fisher-2a6.2's
+//! position of `verification/expectations/legal-move-order/moves.tsv`. fisher-2a6.2's
 //! comments record the script, its revision, its output and the failures
 //! on broken copies.
 

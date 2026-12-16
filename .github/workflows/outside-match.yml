@@ -60,10 +60,10 @@ jobs:
             python3 -Im venv "$RUNNER_TEMP/outside-venv"
             python="$RUNNER_TEMP/outside-venv/bin/python"
             echo "Installing the pinned build and replay dependencies"
-            "$python" -Im pip install --only-binary :all: --require-hashes -r strength/series-build-requirements.txt
-            "$python" -Im pip install --no-build-isolation --no-deps --require-hashes -r strength/series-requirements.txt
+            "$python" -Im pip install --only-binary :all: --require-hashes -r strength/tools/series-build-requirements.txt
+            "$python" -Im pip install --no-build-isolation --no-deps --require-hashes -r strength/tools/series-requirements.txt
             echo "Checking the outside match fixtures"
-            "$python" -I scripts/test-outside-match.py
+            "$python" -I strength/tests/test-outside-match.py
           } 2>&1 | tee "$RUNNER_TEMP/outside-match-setup/setup.log"
       - name: Play and summarize both builds
         # Keep time within the job limit for setup and uploading even if play times out.
@@ -74,7 +74,7 @@ jobs:
         run: |
           export RUSTUP_HOME
           RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/outside-rustup.XXXXXX")
-          "$RUNNER_TEMP/outside-venv/bin/python" scripts/outside_match.py -- "$BASE" "$MEASURED" "$RUNNER_TEMP/outside-match"
+          "$RUNNER_TEMP/outside-venv/bin/python" strength/tools/outside_match.py -- "$BASE" "$MEASURED" "$RUNNER_TEMP/outside-match"
           cat "$RUNNER_TEMP/outside-match/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Collect attempt evidence
         id: evidence

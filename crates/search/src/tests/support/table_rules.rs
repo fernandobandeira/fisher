@@ -70,36 +70,42 @@ use super::draw_rules::{fifty_move_rule, third_occurrence};
 /// `TABLE_WIN - ply`.
 pub(super) const TABLE_WIN: i32 = 20_000;
 
-/// The 3 and 4 piece set committed in `test-data/syzygy/` (D131).
+/// The 3 and 4 piece set committed in `verification/fixtures/syzygy/` (D131).
 pub(super) const COMMITTED: &[&str] = &[concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../test-data/syzygy"
+    "/../../verification/fixtures/syzygy"
 )];
 
 /// The committed set and the 5-piece pair of D158 that holds a cursed win
-/// and a blessed loss (`test-data/syzygy/cursed-win/`, `KRBvKR`).
+/// and a blessed loss (`verification/fixtures/syzygy/cursed-win/`, `KRBvKR`).
 pub(super) const WITH_CURSED_WIN: &[&str] = &[
-    concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy"),
     concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../test-data/syzygy/cursed-win"
+        "/../../verification/fixtures/syzygy"
+    ),
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../verification/fixtures/syzygy/cursed-win"
     ),
 ];
 
 /// The committed set and the WDL file of the pair alone
-/// (`test-data/syzygy/cursed-win-wdl/`): a root in `KRBvKR` has no DTZ.
+/// (`verification/fixtures/syzygy/cursed-win-wdl/`): a root in `KRBvKR` has no DTZ.
 pub(super) const WITH_CURSED_WIN_WDL: &[&str] = &[
-    concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy"),
     concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../test-data/syzygy/cursed-win-wdl"
+        "/../../verification/fixtures/syzygy"
+    ),
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../verification/fixtures/syzygy/cursed-win-wdl"
     ),
 ];
 
-/// A directory that holds no table (`test-data/syzygy/empty/`).
+/// A directory that holds no table (`verification/fixtures/syzygy/empty/`).
 pub(super) const EMPTY: &[&str] = &[concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../test-data/syzygy/empty"
+    "/../../verification/fixtures/syzygy/empty"
 )];
 
 /// The options of D155: `SyzygyProbeDepth`, `Syzygy50MoveRule` and

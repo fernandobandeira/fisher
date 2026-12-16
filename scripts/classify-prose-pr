@@ -7,9 +7,9 @@ import sys
 
 
 PROSE_PATHS = {
-    b"docs/guardrails/behaviour-evidence.md",
-    b"docs/guardrails/deferred.md",
-    b"docs/guardrails/research/fuzzing-and-formal-verification.md",
+    b"docs/verification/guardrails/behaviour-evidence.md",
+    b"docs/verification/guardrails/deferred.md",
+    b"docs/verification/guardrails/research/fuzzing-and-formal-verification.md",
 }
 REGULAR_EDIT = re.compile(rb":100644 100644 [0-9a-f]{40} [0-9a-f]{40} M")
 

@@ -117,8 +117,8 @@ fn black(
 
 #[test]
 fn time_for_the_move_uses_the_side_to_move_and_keeps_the_margin() -> Result<(), rules::FenError> {
-    // D49–D51 and the time-for-the-move derivation in expectations/uci-go-clocks/README.md.
-    // The three forecast clocks are derived in expectations/uci-forecast-9/README.md.
+    // D49–D51 and the time-for-the-move derivation in verification/expectations/uci-go-clocks/README.md.
+    // The three forecast clocks are derived in verification/expectations/uci-forecast-9/README.md.
     // UCI represents a negative clock as zero before making the request.
     let cases = [
         white(60_000, None, None, 2000, 1990),
@@ -288,7 +288,7 @@ fn the_other_colors_clock_does_not_limit_white_under_the_tables() {
 // evaluation (`one_reply`): exact at depths 1 and 2; at depths 3 and 4 at
 // least one more node for its one root move and at most every move plain
 // minimax plays. The starting position's bounds in
-// expectations/uci-go-clocks/README.md assume a search that stops at the
+// verification/expectations/uci-go-clocks/README.md assume a search that stops at the
 // horizon (fisher-qd7), and the blocked pawns' depth 2 holds by the material
 // count alone (fisher-b2e.3).
 fn assert_default_depths(entered: u64, reports: &[SearchReport], root: Root) {

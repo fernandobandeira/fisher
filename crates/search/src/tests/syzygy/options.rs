@@ -3,7 +3,7 @@
 //! fisher-a2q.12), staged on 2026-12-03 by an author who implements none of
 //! them: plain minimax with the draws and the tables, probing through
 //! shakmaty-syzygy under `table_rules::Settings` (D159), gives every root
-//! score that `expectations/syzygy/options/` staged from python-chess's
+//! score that `verification/expectations/syzygy/options/` staged from python-chess's
 //! reference, stopping at the horizon and looking past it. Each rule of D159
 //! is seen to fail the check once, broken.
 //!
@@ -37,9 +37,10 @@ mod ranks;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const ROOT_SCORES: &str =
-    include_str!("../../../../../expectations/syzygy/options/root-scores.tsv");
-const PAST_ROOT_SCORES: &str =
-    include_str!("../../../../../expectations/syzygy/options/past-the-horizon/root-scores.tsv");
+    include_str!("../../../../../verification/expectations/syzygy/options/root-scores.tsv");
+const PAST_ROOT_SCORES: &str = include_str!(
+    "../../../../../verification/expectations/syzygy/options/past-the-horizon/root-scores.tsv"
+);
 /// The root moves each file holds: `options.py sessions` writes 655.
 const STAGED_ROWS: usize = 655;
 /// The rows at depths 1 and 2.
@@ -97,8 +98,10 @@ fn staged_depths(text: &'static str) -> Result<Vec<StagedDepth<'static>>, Box<dy
 
 fn directories(path: &str) -> Result<&'static [&'static str], Box<dyn Error>> {
     match path {
-        "test-data/syzygy" => Ok(COMMITTED),
-        "test-data/syzygy:test-data/syzygy/cursed-win" => Ok(WITH_CURSED_WIN),
+        "verification/fixtures/syzygy" => Ok(COMMITTED),
+        "verification/fixtures/syzygy:verification/fixtures/syzygy/cursed-win" => {
+            Ok(WITH_CURSED_WIN)
+        }
         _ => Err(format!("unknown SyzygyPath {path}").into()),
     }
 }
@@ -342,7 +345,7 @@ fn rule_off_draws(tables: &Tables, position: &Chess, ply: u8, remaining: usize) 
 }
 
 /// The broken reference disagrees with the staged score of cp 117, from
-/// `expectations/syzygy/options/root-scores.tsv`.
+/// `verification/expectations/syzygy/options/root-scores.tsv`.
 #[test]
 fn a_reference_that_ignores_the_limit_fails_under_the_tables() {
     assert_eq!(
@@ -352,7 +355,7 @@ fn a_reference_that_ignores_the_limit_fails_under_the_tables() {
 }
 
 /// The broken reference disagrees with the staged score of cp 117, from
-/// `expectations/syzygy/options/root-scores.tsv`.
+/// `verification/expectations/syzygy/options/root-scores.tsv`.
 #[test]
 fn a_reference_that_ignores_the_probe_depth_fails_under_the_tables() {
     assert_eq!(
@@ -362,7 +365,7 @@ fn a_reference_that_ignores_the_probe_depth_fails_under_the_tables() {
 }
 
 /// The broken reference disagrees with the staged score of cp 19999, and the reference's own
-/// score is cp 466, from `expectations/syzygy/options/root-scores.tsv`.
+/// score is cp 466, from `verification/expectations/syzygy/options/root-scores.tsv`.
 #[test]
 fn a_reference_that_applies_the_probe_depth_below_the_limit_fails_under_the_tables() {
     assert_eq!(
@@ -396,7 +399,7 @@ fn the_search_gives_every_staged_score_under_the_options() -> TestResult {
     })
 }
 
-/// `expectations/syzygy/options/past-the-horizon/root-scores.tsv` marks 647
+/// `verification/expectations/syzygy/options/past-the-horizon/root-scores.tsv` marks 647
 /// root moves robust. In probe-depth-2-limit-above, a remembered score can change the cp 387
 /// that f2d1 gets at depth 4.
 #[test]

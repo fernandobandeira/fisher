@@ -26,7 +26,7 @@ const STALEMATE: &str = "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1";
 const ROOK_MATE: &str = "8/8/5R2/k7/8/3K4/8/8 w - - 0 1";
 
 /// `7k/8/8/3p4/8/8/8/7K w`, after Qxd5 cxd5, evaluates to -87
-/// (expectations/piece-square-tables/pesto.py).
+/// (verification/expectations/piece-square-tables/pesto.py).
 #[test]
 fn a_capture_taken_back_past_the_depth_ends_where_the_evaluation_is_the_score() -> Result<(), String>
 {

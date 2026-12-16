@@ -1,0 +1,55 @@
+# Staged on 2026-12-13 for fisher-7vo by an author who implements none of
+# it. See README.md, "With the tablebase".
+# Claim: fisher asks the tables about the eligible root moves alone. A
+# broken table that only root moves that are not eligible would read is
+# never read, so it changes nothing.
+# Sources: the owner's decision on fisher-7vo (2026-11-28): searchmoves
+# restricts the root moves. Stockfish 19 (sf_19, edb0d9d) builds its root
+# moves from the list before it ranks them (src/thread.cpp lines 311 to
+# 323), so root_probe (src/syzygy/tbprobe.cpp lines 1790 to 1863) asks the
+# tables about the eligible root moves only; fisher-wkh.6 ranks as it does
+# (fisher-r6y D128). The score is the root move's table score (D154), which
+# also allows no move beyond the depth in the variation. tbhits counts one
+# hit for each root move ranked (fisher-wkh.6; Stockfish 19,
+# src/search.cpp line 2282), and at depth 1 nothing below the root is
+# probed (D137). The node total is 1: only d5b5 is searched, it is played
+# once, and nothing is played past the horizon after it (D145: Black is
+# not in check, has a legal move and no capture). The result after d5b5 is
+# that of python-chess 1.11.2 and shakmaty-syzygy 0.28.1, which agree, on
+# verification/fixtures/syzygy alone and with the broken copy before it:
+# syzygy-ranks.py, output in syzygy-reference.txt. Stockfish 19 with the
+# same SyzygyPath sends the same score, node total, tbhits and bestmove,
+# and ends at once when no move is listed (syzygy-probes.txt).
+# The broken table: verification/fixtures/syzygy/broken/wdl-bad-magic/ holds a copy of
+# KRvKN.rtbw whose first byte is changed, so that its magic number is wrong
+# (../../verification/fixtures/syzygy/README.md, "The broken copies"; fisher-r6y D135).
+# It comes first in the SyzygyPath, and the first KRvKN.rtbw found is the
+# one read (Stockfish 19, tbprobe.cpp lines 253 to 262). KRvKN lies in both
+# directories and is counted once in the Found line (lines 572 to 595, and
+# Stockfish 19's own line).
+# syzygy-ranks.py derives each record below again and stops if one differs.
+# Run from the repository root, as the other sessions that set SyzygyPath.
+# The value names two directories with a literal colon, so the session is
+# for the systems where the separator is a colon (D129). The paths in this
+# header are relative to verification/expectations/searchmoves/, where the session was
+# staged.
+
+> setoption name SyzygyPath value verification/fixtures/syzygy/broken/wdl-bad-magic:verification/fixtures/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+
+# White to move, king and rook against king and knight. 17 of the 18 root
+# moves keep all four pieces, so the position after each is read from
+# KRvKN.rtbw, the broken table; d5h5, which mates, is one of them. d5b5
+# takes the knight: king and rook against king, a table of verification/fixtures/syzygy
+# alone, and a win. With d5b5 the only eligible root move, nothing reads
+# the broken table: cp 20000, one node, one hit, and the variation is d5b5
+# alone. A search that probes every legal root move reads the broken table,
+# which fisher must report and end on (D130, D135), so it sends neither
+# record below.
+> position fen 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
+> go depth 1 searchmoves d5b5
+< info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits 1 time {time} pv d5b5
+< bestmove d5b5
+
+> quit
+! exit

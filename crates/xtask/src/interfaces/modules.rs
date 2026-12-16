@@ -31,27 +31,16 @@ fn scan_directory(
         let kind = entry.file_type().map_err(io_error)?;
         let path = entry.path();
         if kind.is_dir() {
-            scan_directory(
-                root,
-                &path,
-                in_tests || test_name(path.file_name()),
-                diagnostics,
-            )?;
+            scan_directory(root, &path, in_tests, diagnostics)?;
         } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "rs") {
             let source = fs::read_to_string(&path)
                 .map_err(|error| format!("{}: {error}", path.display()))?;
-            let in_tests = in_tests || test_name(path.file_stem());
             let path = path.strip_prefix(root).unwrap_or(&path);
             let tokens = lex(&source).map_err(|error| format!("{}: {error}", path.display()))?;
             scan_scope(&tokens, in_tests, path, diagnostics);
         }
     }
     Ok(())
-}
-
-fn test_name(name: Option<&std::ffi::OsStr>) -> bool {
-    name.and_then(std::ffi::OsStr::to_str)
-        .is_some_and(|name| name == "tests" || name.ends_with("_tests"))
 }
 
 fn scan_scope<'a>(
@@ -159,7 +148,7 @@ fn imports_parent_glob(tree: &[Token<'_>]) -> bool {
                 groups.pop();
             }
             "," => parent = groups.last().copied().unwrap_or_default(),
-            ":" => {}
+            ":" | "self" => {}
             "*" if parent => return true,
             _ => parent = false,
         }
@@ -191,8 +180,9 @@ fn test_attributes<'a>(mut tokens: &'a [Token<'a>], inner: bool) -> (bool, &'a [
                 Token { text: "cfg", .. },
                 Token { text: "(", .. },
                 Token { text: "test", .. },
+                trailing @ ..,
                 Token { text: ")", .. }
-            ]
+            ] if matches!(trailing, [] | [Token { text: ",", .. }])
         );
         tokens = rest;
     }

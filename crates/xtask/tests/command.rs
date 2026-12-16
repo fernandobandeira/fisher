@@ -132,7 +132,7 @@ fn interfaces_rejects_parent_globs_outside_tests() -> io::Result<()> {
         include_str!("../fixtures/modules/imports.rs"),
     )?;
     let output = workspace.run("interfaces")?;
-    let lines = [2, 3, 6, 7, 8, 11, 14, 16, 18, 20, 21, 23, 26];
+    let lines = [2, 3, 6, 7, 8, 11, 14, 16, 18, 20, 21, 23, 26, 28, 29];
     for line in lines {
         rejects(
             &output,
@@ -147,18 +147,31 @@ fn interfaces_rejects_parent_globs_outside_tests() -> io::Result<()> {
 }
 
 #[test]
+fn interfaces_requires_test_configuration_in_source_files() -> io::Result<()> {
+    let workspace = Workspace::new()?;
+    for path in [
+        "src/legal_tests.rs",
+        "src/legal_tests/order.rs",
+        "src/tests.rs",
+    ] {
+        workspace.write_source(path, "use super::*;")?;
+        rejects(
+            &workspace.run("interfaces")?,
+            &format!("crates/example/{path}:1: import by name"),
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn interfaces_accepts_meaningful_names_and_test_imports() -> io::Result<()> {
     let workspace = Workspace::new()?;
     workspace.write_source(
         "src/search.rs",
         include_str!("../fixtures/modules/near_misses.rs"),
     )?;
-    for path in [
-        "src/search/tests.rs",
-        "src/search/tests/observed.rs",
-        "src/search/retry_tests.rs",
-    ] {
-        workspace.write_source(path, "use super::*; mod support;")?;
+    for path in ["src/search/tests.rs", "src/search/tests/observed.rs"] {
+        workspace.write_source(path, "#![cfg(test)]\nuse super::*; mod support;")?;
     }
     workspace.write_source("src/witness.rs", "#![cfg(test)]\nuse super::*; mod common;")?;
     workspace.write_source("tests/support/mod.rs", "use super::*;")?;

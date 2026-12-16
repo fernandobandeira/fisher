@@ -26,3 +26,5 @@ const PLAIN: &str = "mod misc; use super::*;";
 const RAW: &str = r#"mod common; use super::*;"#;
 macro_rules! discard { (mod helpers; use super::*;) => {}; }
 discard!(mod helpers; use super::*;);
+#[cfg(test, /* tests only */)]
+mod cases { use super::*; }

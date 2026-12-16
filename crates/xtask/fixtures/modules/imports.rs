@@ -1,7 +1,7 @@
 mod search {
     use super::*;
-    use super /* parent */ :
-        :
+    use super /* parent */
+        ::
         *;
     use super::{*};
     use {crate::Position, super::{Position as ParentPosition, {*}}};
@@ -25,4 +25,6 @@ mod search {
     fn negate_expression() -> bool {
         (!{ use super::*; false })
     }
+    pub(super) use super::self::*;
+    pub(super) use super::{self::*, Window};
 }

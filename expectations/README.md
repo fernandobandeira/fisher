@@ -905,8 +905,14 @@ the check reads all three files.
 Review of `2dca92f4` found that some diagnostics disappeared or changed
 order when several failures occurred together. On 2026-12-16 UTC,
 `50c1cbcc` staged [`guard-cancellation-diagnostics.tsv`](guard-cancellation-diagnostics.tsv)
-before the corrections. The check at that commit does not yet read these
-16 records (22 combinations).
+before the corrections. It adds 16 records (22 combinations). At
+`82d2ebd5` the check reads all four files (114 records, 229 combinations).
+
+Review of `82d2ebd5` found that a supervisor could publish a stop while
+the caller kept waiting for a peer or a pipe. On 2026-12-16 UTC, `97224f2a`
+staged [`guard-cancellation-active.tsv`](guard-cancellation-active.tsv)
+before the next fixes. The check at that commit does not yet read these
+six records (17 combinations).
 
 Skip blank lines and lines starting with `#`. Split each remaining line at
 literal tabs into ten fields in this order. The first four are inputs and
@@ -926,10 +932,10 @@ the other six are expected.
     owner exits, or `-` in `inner`.
 
 In an input field `|` separates alternatives, each expanded on its own. `+`
-combines events or required observations. Across the four files the 114 records
-expand to 229 combinations. The comments above each group define its words.
+combines events or required observations. Across the five files the 120 records
+expand to 246 combinations. The comments above each group define its words.
 
-All four files share these limits.
+All five files share these limits.
 
 - Every case is for inert callbacks and simulated processes. Signal 15, the
   statuses, bytes, PIDs and time budgets are test inputs. No case asserts a

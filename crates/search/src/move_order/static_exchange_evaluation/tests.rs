@@ -3,7 +3,7 @@
 use rules::{Color, Move, Position, Square};
 use shakmaty::{Bitboard, CastlingMode, Chess, Position as _, fen::Fen};
 
-use super::{Exchange, ExchangePosition, square_number};
+use super::{BoardSquare, Exchange, ExchangePosition};
 
 const CAPTURES: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -22,7 +22,7 @@ fn first_captures_leave_the_same_occupied_squares_as_rules() {
             .enumerate()
             .filter(|&(_, square)| played.piece_at(square).is_some())
             .fold(0, |occupied, (index, _)| occupied | (1 << index));
-        let target = square_number(movement.to());
+        let target = BoardSquare::named(movement.to());
         assert_eq!(
             ExchangePosition::new(&position).occupied_after_capture(movement, target),
             expected,
@@ -41,10 +41,10 @@ fn attacks_after_first_captures_match_shakmaty() {
             .unwrap()
             .into_position::<Chess>(CastlingMode::Standard)
             .unwrap();
-        let target = square_number(movement.to());
+        let target = BoardSquare::named(movement.to());
         let exchange = ExchangePosition::new(&position);
         let occupied = exchange.occupied_after_capture(movement, target);
-        for (square, named) in shakmaty::Square::ALL.into_iter().enumerate() {
+        for (square, named) in Square::all().zip(shakmaty::Square::ALL) {
             for (color, other_color) in [
                 (Color::White, shakmaty::Color::White),
                 (Color::Black, shakmaty::Color::Black),
@@ -53,9 +53,14 @@ fn attacks_after_first_captures_match_shakmaty() {
                     .board()
                     .attacks_to(named, other_color, independent.board().occupied())
                     .0
-                    & !(1 << target);
+                    & !(1 << target.number());
                 assert_eq!(
-                    Bitboard(exchange.attackers(square, color, occupied, target)),
+                    Bitboard(exchange.attackers(
+                        BoardSquare::named(square),
+                        color,
+                        occupied,
+                        target
+                    )),
                     Bitboard(expected),
                     "{name} {color:?} attacks on {named}"
                 );
@@ -86,7 +91,7 @@ fn a_legal_recapture_is_found_after_a_pinned_attacker_of_equal_value() {
     assert!(replies.next().is_none());
 
     let position = ExchangePosition::new(&position);
-    let target = square_number(to);
+    let target = BoardSquare::named(to);
     let occupied = position.occupied_after_capture(movement, target);
     let candidates = position.attackers(target, color, occupied, target);
     let exchange = Exchange {
@@ -96,7 +101,7 @@ fn a_legal_recapture_is_found_after_a_pinned_attacker_of_equal_value() {
     let (origin, _) = exchange
         .least_valuable(candidates, color, occupied)
         .unwrap();
-    assert_eq!(origin, 1 << square_number(expected));
+    assert_eq!(origin, 1 << BoardSquare::named(expected).number());
 }
 
 fn perft_captures() -> impl Iterator<Item = (&'static str, Position, Move)> {

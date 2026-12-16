@@ -11,7 +11,7 @@ use super::{
     comparison::{move_text, visit_comparison_corpus},
     perft::records,
 };
-use crate::move_order::{MovePriority, capture_priority, piece_taken};
+use crate::move_order::{MovePriority, capture_priority, piece_taken, priority_without_table};
 
 #[derive(Default)]
 struct CaptureCoverage {
@@ -123,6 +123,40 @@ fn queen_promotion_and_en_passant_have_capture_priorities() -> Result<(), Box<dy
     assert!(pawn_takes_pawn > queen_promotion);
     assert!(queen_promotion > quiet_move);
     Ok(())
+}
+
+#[test]
+#[should_panic(expected = "a legal capture has a piece at its origin")]
+fn ordering_a_capture_from_a_vacated_square_fails() {
+    let (position, capture) = queen_capture();
+    let other_move = position
+        .legal_moves()
+        .into_iter()
+        .find(|&movement| move_text(movement) == "d1c1")
+        .unwrap();
+    let after = position.play(other_move).unwrap();
+    assert!(after.play(capture).is_none());
+    let _priority = capture_priority(&after, capture);
+}
+
+#[test]
+#[should_panic(expected = "a legal capture never takes a king")]
+fn valuing_a_capture_in_a_position_with_a_king_at_its_destination_fails() {
+    let (_, capture) = queen_capture();
+    // The pawn on d4 makes this a legal position with the black king on d8.
+    let position = Position::from_fen("3k4/8/8/8/3P4/8/8/K2Q4 w - - 0 1").unwrap();
+    assert!(position.play(capture).is_none());
+    let _priority = priority_without_table(&position, capture, false);
+}
+
+fn queen_capture() -> (Position, rules::Move) {
+    let position = Position::from_fen("3r3k/8/8/8/8/8/8/K2Q4 w - - 0 1").unwrap();
+    let capture = position
+        .legal_moves()
+        .into_iter()
+        .find(|&movement| move_text(movement) == "d1d8")
+        .unwrap();
+    (position, capture)
 }
 
 fn priority(position: &Position, text: &str) -> Result<MovePriority, String> {

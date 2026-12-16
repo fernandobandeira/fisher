@@ -1,4 +1,4 @@
-use std::{ops::BitOr, sync::LazyLock};
+use std::ops::BitOr;
 
 use rules::{Color, Move, PieceKind, Position, Promotion, Square};
 
@@ -6,7 +6,7 @@ mod attacks;
 #[cfg(test)]
 mod tests;
 
-use attacks::Attacks;
+use attacks::BoardSquare;
 
 /// Piece sets for the original position. During one exchange every square
 /// other than the destination either keeps its original piece or is vacated.
@@ -14,12 +14,33 @@ pub(super) struct ExchangePosition {
     occupied: u64,
     white: u64,
     black: u64,
-    kinds: [u64; 6],
+    pieces: Pieces,
     side: Color,
     en_passant: Option<Square>,
 }
 
-static ATTACKS: LazyLock<[Attacks; 64]> = LazyLock::new(|| std::array::from_fn(Attacks::new));
+#[derive(Default)]
+struct Pieces {
+    pawns: u64,
+    knights: u64,
+    bishops: u64,
+    rooks: u64,
+    queens: u64,
+    kings: u64,
+}
+
+impl Pieces {
+    fn insert(&mut self, kind: PieceKind, square: u64) {
+        match kind {
+            PieceKind::Pawn => self.pawns |= square,
+            PieceKind::Knight => self.knights |= square,
+            PieceKind::Bishop => self.bishops |= square,
+            PieceKind::Rook => self.rooks |= square,
+            PieceKind::Queen => self.queens |= square,
+            PieceKind::King => self.kings |= square,
+        }
+    }
+}
 
 impl ExchangePosition {
     pub(super) fn new(position: &Position) -> Self {
@@ -27,7 +48,7 @@ impl ExchangePosition {
             occupied: 0,
             white: 0,
             black: 0,
-            kinds: [0; 6],
+            pieces: Pieces::default(),
             side: position.side_to_move(),
             en_passant: position.en_passant_square(),
         };
@@ -39,9 +60,7 @@ impl ExchangePosition {
                     Color::White => result.white |= bit,
                     Color::Black => result.black |= bit,
                 }
-                if let Some(kind) = result.kinds.get_mut(kind_index(piece.kind())) {
-                    *kind |= bit;
-                }
+                result.pieces.insert(piece.kind(), bit);
             }
         }
         result
@@ -49,22 +68,24 @@ impl ExchangePosition {
 
     /// Value of a legal capture, including the forced first move.
     pub(super) fn value(&self, movement: Move, taking: PieceKind, taken: PieceKind) -> i32 {
-        let (arriving, bonus) = promotion_gain(taking, movement.promotion());
-        let first_gain = material(taken) + bonus;
-        if taking == PieceKind::King {
-            return first_gain;
-        }
-        let target = square_number(movement.to());
+        let Some(taken) = material(taken) else {
+            unreachable!("a legal capture never takes a king");
+        };
+        let Some((arriving, bonus)) = arriving_material(taking, movement.promotion()) else {
+            return taken;
+        };
+        let target = BoardSquare::named(movement.to());
         let exchange = Exchange {
             position: self,
             target,
         };
         let occupied = self.occupied_after_capture(movement, target);
-        first_gain - exchange.recapture(opposite(self.side), occupied, material(arriving))
+        taken + bonus - exchange.recapture(opposite(self.side), occupied, arriving)
     }
 
-    fn occupied_after_capture(&self, movement: Move, target: usize) -> u64 {
-        let origin = square_number(movement.from());
+    fn occupied_after_capture(&self, movement: Move, target: BoardSquare) -> u64 {
+        let origin = BoardSquare::named(movement.from()).number();
+        let target = target.number();
         let occupied = (self.occupied & !(1 << origin)) | (1 << target);
         // An en passant target is empty, so no other legal capture can end there.
         if self.en_passant != Some(movement.to()) {
@@ -78,10 +99,6 @@ impl ExchangePosition {
         occupied & !(1 << pawn)
     }
 
-    fn pieces(&self, kind: PieceKind) -> u64 {
-        self.kinds.get(kind_index(kind)).copied().unwrap_or(0)
-    }
-
     fn color(&self, color: Color) -> u64 {
         match color {
             Color::White => self.white,
@@ -89,25 +106,29 @@ impl ExchangePosition {
         }
     }
 
-    fn attackers(&self, square: usize, color: Color, occupied: u64, target: usize) -> u64 {
-        let Some(attacks) = ATTACKS.get(square) else {
-            unreachable!("exchange square is on the board");
-        };
-        let available = self.color(color) & occupied & !(1 << target);
+    fn attackers(
+        &self,
+        square: BoardSquare,
+        color: Color,
+        occupied: u64,
+        target: BoardSquare,
+    ) -> u64 {
+        let attacks = square.attacks();
+        let available = self.color(color) & occupied & !(1 << target.number());
         let diagonal = attacks.diagonals.first_pieces(occupied);
         let straight = attacks.straights.first_pieces(occupied);
         let attacks_by_kind = [
-            (attacks.pawns(color), PieceKind::Pawn),
-            (attacks.knights, PieceKind::Knight),
-            (attacks.kings, PieceKind::King),
-            (diagonal, PieceKind::Bishop),
-            (straight, PieceKind::Rook),
-            (diagonal, PieceKind::Queen),
-            (straight, PieceKind::Queen),
+            (attacks.pawns(color), self.pieces.pawns),
+            (attacks.knights, self.pieces.knights),
+            (attacks.kings, self.pieces.kings),
+            (diagonal, self.pieces.bishops),
+            (straight, self.pieces.rooks),
+            (diagonal, self.pieces.queens),
+            (straight, self.pieces.queens),
         ];
         let attackers = attacks_by_kind
             .into_iter()
-            .map(|(attacks, kind)| attacks & self.pieces(kind))
+            .map(|(attacks, pieces)| attacks & pieces)
             .fold(0, BitOr::bitor);
         available & attackers
     }
@@ -115,7 +136,7 @@ impl ExchangePosition {
 
 struct Exchange<'a> {
     position: &'a ExchangePosition,
-    target: usize,
+    target: BoardSquare,
 }
 
 impl Exchange<'_> {
@@ -126,11 +147,11 @@ impl Exchange<'_> {
         let Some((from, kind)) = self.least_valuable(candidates, color, occupied) else {
             return 0;
         };
-        if kind == PieceKind::King {
+        let promotion = recapture_promotion(kind, self.target.number(), color);
+        let Some((arriving, bonus)) = arriving_material(kind, promotion) else {
             return taken;
-        }
-        let (arriving, bonus) = promotion_gain(kind, recapture_promotion(kind, self.target, color));
-        let reply = self.recapture(opposite(color), occupied & !from, material(arriving));
+        };
+        let reply = self.recapture(opposite(color), occupied & !from, arriving);
         (taken + bonus - reply).max(0)
     }
 
@@ -143,20 +164,19 @@ impl Exchange<'_> {
         if candidates == 0 {
             return None;
         }
-        let pieces = |kind| self.position.pieces(kind);
-        let king = square_of(pieces(PieceKind::King) & self.position.color(color));
+        let pieces = &self.position.pieces;
+        let king = BoardSquare::king(pieces.kings & self.position.color(color));
         // Only the value of the piece on the destination matters to the
         // next capture. Knights and bishops share one value and one group.
-        let knights_and_bishops = [PieceKind::Knight, PieceKind::Bishop]
+        let knights_and_bishops = [pieces.knights, pieces.bishops]
             .into_iter()
-            .map(pieces)
             .fold(0, BitOr::bitor);
         let groups = [
-            (PieceKind::Pawn, pieces(PieceKind::Pawn)),
+            (PieceKind::Pawn, pieces.pawns),
             (PieceKind::Knight, knights_and_bishops),
-            (PieceKind::Rook, pieces(PieceKind::Rook)),
-            (PieceKind::Queen, pieces(PieceKind::Queen)),
-            (PieceKind::King, pieces(PieceKind::King)),
+            (PieceKind::Rook, pieces.rooks),
+            (PieceKind::Queen, pieces.queens),
+            (PieceKind::King, pieces.kings),
         ];
         for (kind, group) in groups {
             let king = if kind == PieceKind::King {
@@ -174,7 +194,7 @@ impl Exchange<'_> {
     fn legal_origin(
         &self,
         mut candidates: u64,
-        king: usize,
+        king: BoardSquare,
         color: Color,
         occupied: u64,
     ) -> Option<u64> {
@@ -195,40 +215,33 @@ impl Exchange<'_> {
     }
 }
 
-fn recapture_promotion(kind: PieceKind, target: usize, color: Color) -> Option<Promotion> {
+fn recapture_promotion(kind: PieceKind, target: u32, color: Color) -> Option<Promotion> {
     let last_rank = if color == Color::White { 7 } else { 0 };
     (kind == PieceKind::Pawn && target / 8 == last_rank).then_some(Promotion::Queen)
 }
 
-fn promotion_gain(kind: PieceKind, promotion: Option<Promotion>) -> (PieceKind, i32) {
-    let promoted = match promotion {
-        Some(Promotion::Knight) => PieceKind::Knight,
-        Some(Promotion::Bishop) => PieceKind::Bishop,
-        Some(Promotion::Rook) => PieceKind::Rook,
-        Some(Promotion::Queen) => PieceKind::Queen,
-        None => return (kind, 0),
+const PAWN: i32 = 100;
+const KNIGHT_OR_BISHOP: i32 = 300;
+const ROOK: i32 = 500;
+const QUEEN: i32 = 900;
+
+fn arriving_material(kind: PieceKind, promotion: Option<Promotion>) -> Option<(i32, i32)> {
+    let value = match promotion {
+        Some(Promotion::Knight | Promotion::Bishop) => KNIGHT_OR_BISHOP,
+        Some(Promotion::Rook) => ROOK,
+        Some(Promotion::Queen) => QUEEN,
+        None => return material(kind).map(|value| (value, 0)),
     };
-    (promoted, material(promoted) - material(PieceKind::Pawn))
+    Some((value, value - PAWN))
 }
 
-fn material(kind: PieceKind) -> i32 {
+fn material(kind: PieceKind) -> Option<i32> {
     match kind {
-        PieceKind::Pawn => 100,
-        PieceKind::Knight | PieceKind::Bishop => 300,
-        PieceKind::Rook => 500,
-        PieceKind::Queen => 900,
-        PieceKind::King => unreachable!("a legal capture never takes a king"),
-    }
-}
-
-fn kind_index(kind: PieceKind) -> usize {
-    match kind {
-        PieceKind::Pawn => 0,
-        PieceKind::Knight => 1,
-        PieceKind::Bishop => 2,
-        PieceKind::Rook => 3,
-        PieceKind::Queen => 4,
-        PieceKind::King => 5,
+        PieceKind::Pawn => Some(PAWN),
+        PieceKind::Knight | PieceKind::Bishop => Some(KNIGHT_OR_BISHOP),
+        PieceKind::Rook => Some(ROOK),
+        PieceKind::Queen => Some(QUEEN),
+        PieceKind::King => None,
     }
 }
 
@@ -237,14 +250,4 @@ fn opposite(color: Color) -> Color {
         Color::White => Color::Black,
         Color::Black => Color::White,
     }
-}
-
-fn square_number(square: Square) -> usize {
-    Square::all()
-        .position(|named| named == square)
-        .unwrap_or_else(|| unreachable!("all squares"))
-}
-
-fn square_of(bit: u64) -> usize {
-    usize::try_from(bit.trailing_zeros()).unwrap_or_default()
 }

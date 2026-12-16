@@ -18,6 +18,7 @@ mod principal_variation_search;
 mod quiescence;
 mod remembered_move;
 mod several_variations;
+mod static_exchange_evaluation;
 mod syzygy;
 mod table_positions;
 mod transposition_table;

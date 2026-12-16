@@ -26,8 +26,9 @@ enum Class {
     Losing,
 }
 
-fn classes<'a>(case: &Eligible<'a>) -> BTreeMap<&'a str, Class> {
-    case.moves
+fn classes<'a>(case: &Eligible<'a>) -> impl Fn(Move) -> Class + use<'a> {
+    let staged: BTreeMap<_, _> = case
+        .moves
         .iter()
         .map(|movement| {
             let class = match movement.value {
@@ -41,7 +42,13 @@ fn classes<'a>(case: &Eligible<'a>) -> BTreeMap<&'a str, Class> {
             };
             (movement.movement, class)
         })
-        .collect()
+        .collect();
+    move |movement| {
+        staged
+            .get(move_text(movement).as_str())
+            .copied()
+            .unwrap_or(Class::Quiet)
+    }
 }
 
 fn check_order(played: &[Move], class_of: impl Fn(Move) -> Class) {
@@ -69,15 +76,12 @@ fn the_search_inside_the_depth_orders_the_staged_moves_by_class() -> TestResult 
     let case = cases
         .get("inside-the-depth")
         .ok_or("missing inside-the-depth case")?;
+    let (_, position) = game_after(case.site.fen, case.site.path)?;
     let played = observed_moves(case.site)?;
     check_moves(case, &played);
-    let staged = classes(case);
-    check_order(&played, |movement| {
-        staged
-            .get(move_text(movement).as_str())
-            .copied()
-            .unwrap_or(Class::Quiet)
-    });
+    let class_of = classes(case);
+    check_order(&played, &class_of);
+    check_quiet_order(&played, &position.legal_moves(), &[], &class_of);
     Ok(())
 }
 
@@ -101,14 +105,11 @@ fn the_root_orders_winning_and_equal_captures_before_quiet_moves() -> TestResult
         observer::observe(&position, || exported(&[], &position, 1, NonZeroU8::MIN));
     let _finished = result.ok_or("root search did not finish")?;
     let played = moves_from(&record);
-    assert_all_legal(&played, &position.legal_moves());
-    let staged = classes(case);
-    check_order(&played, |movement| {
-        staged
-            .get(move_text(movement).as_str())
-            .copied()
-            .unwrap_or(Class::Quiet)
-    });
+    let legal = position.legal_moves();
+    assert_all_legal(&played, &legal);
+    let class_of = classes(case);
+    check_order(&played, &class_of);
+    check_quiet_order(&played, &legal, &[], &class_of);
     Ok(())
 }
 
@@ -130,6 +131,39 @@ fn inside(
         )
     });
     Ok((score.map_err(|error| format!("{error:?}"))?, record))
+}
+
+#[test]
+fn killer_then_history_precede_the_remaining_quiet_moves_with_a_losing_capture_last() -> TestResult
+{
+    let cases = eligible()?;
+    let case = cases
+        .get("inside-the-depth")
+        .ok_or("missing inside-the-depth case")?;
+    let (earlier, position) = game_after(case.site.fen, case.site.path)?;
+    let ply = u8::try_from(earlier.len())?;
+    let legal = position.legal_moves();
+    let class_of = classes(case);
+    let mut quiet = quiet_moves(&legal, &class_of).rev();
+    let killer = quiet.next().ok_or("missing quiet move for killer")?;
+    let historical = quiet.next().ok_or("missing quiet move for history")?;
+
+    let mut killers = vec![KillerMoves::default(); earlier.len() + 1];
+    killers
+        .last_mut()
+        .ok_or("missing killer moves")?
+        .remember(killer);
+    let mut history = History::default();
+    history.remember(position.side_to_move(), historical, 1);
+    let mut table = TranspositionTable::with_entries(0);
+    let mut progress =
+        SearchProgress::new(&earlier, &position, &mut killers, &mut history, &mut table);
+    let (_, record) = inside(&position, ply, &mut progress, &[])?;
+    let played = moves_from(&record);
+    check_moves(case, &played);
+    check_order(&played, &class_of);
+    check_quiet_order(&played, &legal, &[killer, historical], &class_of);
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -248,6 +282,9 @@ fn a_losing_capture_does_not_get_the_quiet_tie_allowance() -> TestResult {
     let staged_score = centipawns(case.site.score)?;
     let played = moves_from(&record);
     check_moves(case, &played);
+    let class_of = classes(case);
+    check_order(&played, &class_of);
+    check_quiet_order(&played, &position.legal_moves(), &[killer], &class_of);
     let killer_attempt = reply_attempt(&record, killer)?;
     let losing_attempt = reply_attempt(&record, losing)?;
     // The killer alone sets the best score before the losing capture is tried.
@@ -283,6 +320,65 @@ fn reply_attempt(record: &Record, movement: Move) -> TestResult<&Attempt> {
 }
 
 #[test]
+fn table_tie_without_remembered_priority_preserves_quiet_precedence() -> TestResult {
+    check_table_tie(false)
+}
+
+#[test]
+fn table_tie_with_remembered_priority_keeps_the_remembered_move_first() -> TestResult {
+    check_table_tie(true)
+}
+
+fn check_table_tie(remembered: bool) -> TestResult {
+    let cases = eligible()?;
+    let case = cases
+        .get("quiescence-search-in-check")
+        .ok_or("missing in-check case")?;
+    let (earlier, position) = game_after(case.site.fen, case.site.path)?;
+    let ply = u8::try_from(earlier.len())?;
+    assert_eq!(ply, 1, "observe full reply bounds one ply below the root");
+    assert!(position.is_in_check());
+    let losing = staged_losing_capture(case, &position)?;
+    let mut table = TranspositionTable::with_entries(1);
+    table.remember(
+        position.position_hash(),
+        Some(MoveKey::from(&losing)),
+        (ply, 0),
+        position.halfmove_clock(),
+        (0, FULL_BOUNDS),
+    );
+    let previous: Vec<_> = remembered.then_some(losing).into_iter().collect();
+    let mut history = History::default();
+    let mut progress = SearchProgress::new(&earlier, &position, &mut [], &mut history, &mut table);
+    let (_, record) = inside(&position, ply, &mut progress, &previous)?;
+    let played = moves_from(&record);
+    check_moves(case, &played);
+    let [first, next, ..] = played.as_slice() else {
+        return Err("missing the table move or its next reply".into());
+    };
+    assert_eq!(*first, losing, "the losing table move must be played first");
+    assert_eq!(classes(case)(*next), Class::Quiet);
+    let first_attempt = reply_attempt(&record, *first)?;
+    assert_eq!(first_attempt.bounds, FULL_BOUNDS);
+    let Some(Outcome::Score(child_score)) = first_attempt.outcome else {
+        return Err("the full-window table reply did not return a score".into());
+    };
+    assert!(
+        child_score > FULL_BOUNDS.0 && child_score < FULL_BOUNDS.1,
+        "the table reply must return a score inside the full window"
+    );
+    // The table changes which move is tried first. Only the remembered
+    // variation gives the losing capture precedence over a quiet reply in a tie.
+    let next_attempt = reply_attempt(&record, *next)?;
+    assert_eq!(
+        next_attempt.bounds,
+        (-FULL_BOUNDS.1, child_score + i32::from(!remembered)),
+        "next quiet reply bounds with a losing table move, remembered: {remembered}"
+    );
+    Ok(())
+}
+
+#[test]
 fn table_and_remembered_moves_precede_capture_classes_and_the_existing_quiet_order() -> TestResult {
     let cases = eligible()?;
     let case = cases
@@ -291,22 +387,12 @@ fn table_and_remembered_moves_precede_capture_classes_and_the_existing_quiet_ord
     // Search the staged quiescence position again with one ply still left.
     // Its staged capture classes also apply inside the depth.
     let (_, position) = game_after(case.site.fen, case.site.path)?;
-    let staged = classes(case);
-    let class_of = |movement| {
-        staged
-            .get(move_text(movement).as_str())
-            .copied()
-            .unwrap_or(Class::Quiet)
-    };
+    let class_of = classes(case);
     let legal = position.legal_moves();
-    let mut quiet: Vec<_> = legal
-        .iter()
-        .copied()
-        .filter(|&movement| class_of(movement) == Class::Quiet)
-        .collect();
-    let killer = quiet.pop().ok_or("missing quiet move for killer")?;
-    let historical = quiet.pop().ok_or("missing quiet move for history")?;
-    let table_move = quiet.pop().ok_or("missing quiet move for table")?;
+    let mut quiet = quiet_moves(&legal, &class_of).rev();
+    let killer = quiet.next().ok_or("missing quiet move for killer")?;
+    let historical = quiet.next().ok_or("missing quiet move for history")?;
+    let table_move = quiet.next().ok_or("missing quiet move for table")?;
     let remembered = legal
         .iter()
         .copied()
@@ -328,17 +414,19 @@ fn table_and_remembered_moves_precede_capture_classes_and_the_existing_quiet_ord
     let mut progress = SearchProgress::new(&[], &position, &mut killers, &mut history, &mut table);
     let (_, record) = inside(&position, 0, &mut progress, &[remembered])?;
     let played = moves_from(&record);
-    let expected: Vec<_> = std::iter::once(table_move)
-        .chain([killer, historical])
-        .chain(quiet)
-        .collect();
-    check_precedence(&played, &legal, &expected, remembered, class_of)
+    check_precedence(
+        &played,
+        &legal,
+        &[table_move, killer, historical],
+        remembered,
+        &class_of,
+    )
 }
 
 fn check_precedence(
     played: &[Move],
     legal: &[Move],
-    quiet: &[Move],
+    preferred: &[Move],
     remembered: Move,
     class_of: impl Fn(Move) -> Class,
 ) -> TestResult {
@@ -347,7 +435,7 @@ fn check_precedence(
     };
     assert_eq!(
         Some(table_move),
-        quiet.first(),
+        preferred.first(),
         "the table's move goes first"
     );
     assert_eq!(
@@ -355,14 +443,35 @@ fn check_precedence(
         "the remembered move goes next"
     );
     check_order(rest, &class_of);
-    let quiet_played: Vec<_> = played
-        .iter()
-        .copied()
-        .filter(|&movement| class_of(movement) == Class::Quiet)
-        .collect();
-    assert_eq!(quiet_played, quiet, "quiet moves retain their order");
+    check_quiet_order(played, legal, preferred, &class_of);
     assert_all_legal(played, legal);
     Ok(())
+}
+
+fn quiet_moves(
+    moves: &[Move],
+    class_of: impl Fn(Move) -> Class,
+) -> impl DoubleEndedIterator<Item = Move> {
+    moves
+        .iter()
+        .copied()
+        .filter(move |&movement| class_of(movement) == Class::Quiet)
+}
+
+fn check_quiet_order(
+    played: &[Move],
+    legal: &[Move],
+    preferred: &[Move],
+    class_of: impl Fn(Move) -> Class,
+) {
+    let actual: Vec<_> = quiet_moves(played, &class_of).map(move_text).collect();
+    let expected: Vec<_> = preferred
+        .iter()
+        .copied()
+        .chain(quiet_moves(legal, &class_of).filter(|movement| !preferred.contains(movement)))
+        .map(move_text)
+        .collect();
+    assert_eq!(actual, expected, "quiet moves retain their order");
 }
 
 fn assert_all_legal(played: &[Move], legal: &[Move]) {

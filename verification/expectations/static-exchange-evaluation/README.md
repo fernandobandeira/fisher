@@ -219,11 +219,13 @@ reached by the given path. It compares every recorded move there with the
 staged list, including how many times each move was played. The four lists
 contain 25 moves in total.
 
-The other checks are in
+The staged originals are in
 [`crates/search/tests/staged/static_exchange_evaluation/`](../../../crates/search/tests/staged/static_exchange_evaluation/).
-Verify the digests below before activation. Move each selected file
-unchanged into `crates/search/src/tests/static_exchange_evaluation/` and
-declare its module in `static_exchange_evaluation.rs`. Compare the file
+This trial uses active copies of `value.rs` and `inside.rs` under
+`crates/search/src/tests/static_exchange_evaluation/`. The `quiescence.rs`
+check is still staged. Verify the digests below before activation. Copy each
+selected file unchanged to `crates/search/src/tests/static_exchange_evaluation/`
+and declare its module in `static_exchange_evaluation.rs`. Compare the file
 with its staged form byte for byte.
 
 | Module | When to activate | What it reads |

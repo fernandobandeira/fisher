@@ -253,9 +253,9 @@ the best score never falls), so no check requires it to fail.
 ## first-replies.tsv
 
 Staged on 2026-12-16 by fisher-qda.5 for fisher-qda.3, under fisher-r6y D196
-and D197, and not active. The base is
-`bc36d726e0b5775cec0bd70ed5440d8d58f74c2b`. The author implements nothing in
-iteration 16 and wrote no check for it.
+and D197. It was dormant at staging. The fisher-qda.3 trial reads it. The
+base is `bc36d726e0b5775cec0bd70ed5440d8d58f74c2b`. The author implements
+nothing in iteration 16 and wrote no check for it.
 
 `plays.tsv` names first replies by the capture order of its base. The order
 that fisher-qda.3 tries is new: winning captures, equal captures, quiet moves,

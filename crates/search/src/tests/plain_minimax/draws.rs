@@ -24,7 +24,7 @@
 //! at a halfmove clock of 100 or more is scored as the copy scores it: by
 //! the evaluation at the horizon, as a checkmate before it. Stockfish 19's
 //! `Position::is_draw` does the same (revision `edb0d9d`, as
-//! `expectations/draws/README.md` records).
+//! `verification/expectations/draws/README.md` records).
 //!
 //! `plain_minimax_second_occurrence` is the form with D121 as well
 //! (fisher-01c.6): a position at its second occurrence also scores 0 when its

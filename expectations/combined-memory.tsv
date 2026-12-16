@@ -1,7 +1,0 @@
-# 2026-12-15, fisher-vjj6. Largest process on combined excess, per docs/guardrails/mutation.md
-# at 0c920f1b. Limits from HeavyCheckTests.run_fixture("combined") in scripts/test-heavy-checks.
-# Chosen by hand and checked with Python 3.9.6 itertools.combinations and sum, in KiB.
-# Each pair fits (60416, 47104, 58368). Only all three exceed 81920, by 1024.
-# The second process alone is largest. Victim positions count from 1.
-# first_kib	second_kib	third_kib	per_process_limit_kib	combined_limit_kib	total_kib	victim_position	limit
-24576	35840	22528	98304	81920	82944	2	combined

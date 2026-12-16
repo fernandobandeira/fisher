@@ -5,10 +5,10 @@
 //! read through the staged data file, on positions nobody picked and on
 //! examples counted by hand.
 //!
-//! The values are in `expectations/piece-square-tables/`, which says where
+//! The values are in `verification/expectations/piece-square-tables/`, which says where
 //! they come from: `evaluations.tsv` (the 300 positions of
-//! `strength/ordering-sample.tsv` and the 2,000 of
-//! `strength/series-openings.epd`, by the Python evaluation) and
+//! `strength/records/ordering-sample.tsv` and the 2,000 of
+//! `strength/positions/series-openings.epd`, by the Python evaluation) and
 //! `counted.tsv` (counted by hand). Nothing here came from fisher.
 //!
 //! The shakmaty evaluation used in the principal variation replay also
@@ -25,8 +25,9 @@ use super::{
 };
 
 const EVALUATIONS: &str =
-    include_str!("../../../../expectations/piece-square-tables/evaluations.tsv");
-const COUNTED: &str = include_str!("../../../../expectations/piece-square-tables/counted.tsv");
+    include_str!("../../../../verification/expectations/piece-square-tables/evaluations.tsv");
+const COUNTED: &str =
+    include_str!("../../../../verification/expectations/piece-square-tables/counted.tsv");
 
 /// A staged value: where it comes from, the position, and its evaluation
 /// for the side to move.

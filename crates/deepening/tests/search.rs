@@ -48,7 +48,7 @@ fn reports_with_setting(
 fn first_variation_matches_setting_one_when_root_moves_tie() -> Result<(), Box<dyn Error>> {
     // The search crate uses plain minimax to check the D73 properties of
     // these same positions in tied_root_moves.rs.
-    let positions = include_str!("../../../test-data/tied-root-moves.txt");
+    let positions = include_str!("../../../verification/fixtures/tied-root-moves.txt");
     for entry in positions
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -100,7 +100,7 @@ fn first_variation_at_depth_two(
 
 #[test]
 fn reports_terminal_positions_without_searching_a_depth() -> Result<(), Box<dyn Error>> {
-    // Positions and scores from expectations/uci/terminal-positions.uci.
+    // Positions and scores from verification/expectations/uci/sessions/terminal-positions.uci.
     for (fen, score) in [
         (
             "7k/6Q1/5K2/8/8/8/8/8 b - - 0 1",
@@ -177,7 +177,7 @@ fn interrupt_before_the_root_of_a_stalemate() -> Result<(), Box<dyn Error>> {
 }
 
 fn assert_interrupted_terminal_reports(fen: &str, score: Score) -> Result<(), Box<dyn Error>> {
-    // Positions and scores from expectations/uci/terminal-positions.uci.
+    // Positions and scores from verification/expectations/uci/sessions/terminal-positions.uci.
     let request = SearchRequest {
         earlier: Arc::default(),
         eligible_root_moves: Vec::new(),
@@ -284,7 +284,7 @@ type Bounds = [std::ops::RangeInclusive<u64>; 5];
 /// Once the search looks past the horizon (fisher-qd7): depth 2 also tries
 /// Black's replies to the queen's checks, and the reference without cutoffs
 /// plays 1, 32, 52, 990 and 2201 moves at depths 1 to 5
-/// (expectations/past-the-horizon/README.md, as go-nodes.uci's 3276), so the
+/// (verification/expectations/past-the-horizon/README.md, as go-nodes.uci's 3276), so the
 /// totals are at most 1, 33, 85, 1075 and 3276. Depth 1 plays the one legal
 /// move, after which White has no capture and is not in check, so its 1 is
 /// exact either way; depth 2 plays at least that move and White's 21 replies.

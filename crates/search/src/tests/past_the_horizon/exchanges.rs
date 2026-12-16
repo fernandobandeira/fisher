@@ -1,5 +1,5 @@
 #![cfg(test)]
-//! The staged exchanges of `expectations/past-the-horizon/exchanges.tsv`:
+//! The staged exchanges of `verification/expectations/past-the-horizon/exchanges.tsv`:
 //! positions where the search chooses today a capture or promotion that is
 //! taken back past the horizon. The score of each was counted by hand, and
 //! python-chess's reference confirms it (`reference.txt` beside the file).
@@ -19,7 +19,8 @@ use crate::tests::{
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const EXCHANGES: &str = include_str!("../../../../../expectations/past-the-horizon/exchanges.tsv");
+const EXCHANGES: &str =
+    include_str!("../../../../../verification/expectations/past-the-horizon/exchanges.tsv");
 
 /// One staged exchange.
 struct Exchange<'a> {

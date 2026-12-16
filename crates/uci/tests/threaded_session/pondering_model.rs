@@ -7,7 +7,7 @@ use std::{
 
 use super::{A, B, Report, Script, Session, receive, wait_for_interrupt};
 
-const REPLAYS: &str = include_str!("../../../../test-data/pondering-replays.tsv");
+const REPLAYS: &str = include_str!("../../../../verification/fixtures/pondering-replays.tsv");
 const SCHEDULE_COUNT: usize = 24;
 const TERMINAL: &str = "position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1";
 

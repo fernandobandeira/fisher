@@ -1,12 +1,13 @@
 #![cfg(test)]
 //! Reads the published mate-in-two positions by the parsing rules in
-//! `expectations/README.md`. It uses no part of fisher.
+//! `verification/expectations/README.md`. It uses no part of fisher.
 //!
 //! The unit tests of `search` and its integration tests both include it.
 
-const TABLE: &str = include_str!("../../../../../expectations/mate-in-two.tsv");
+const TABLE: &str =
+    include_str!("../../../../../verification/expectations/mate-in-two/mate-in-two.tsv");
 
-/// One data line of `expectations/mate-in-two.tsv`.
+/// One data line of `verification/expectations/mate-in-two/mate-in-two.tsv`.
 pub(super) struct Record {
     /// The case-sensitive Lichess puzzle ID.
     pub(super) id: &'static str,

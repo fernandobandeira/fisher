@@ -17,8 +17,11 @@ use rules::Position;
 use super::{Board, Entry, Handles, Kind, Material};
 use crate::{TEST_TIMEOUT, Tablebase, Wdl, pairs::BLOCK_BUFFER_REQUESTS, tests::TempDirectory};
 
-const TABLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy/");
-const WDL: &[u8] = include_bytes!("../../../../test-data/syzygy/KRvKN.rtbw");
+const TABLES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../verification/fixtures/syzygy/"
+);
+const WDL: &[u8] = include_bytes!("../../../../verification/fixtures/syzygy/KRvKN.rtbw");
 const POSITION: &str = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1";
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;

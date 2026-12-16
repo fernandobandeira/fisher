@@ -49,7 +49,7 @@ fn multipv_requires_one_value_in_the_declared_range() {
 
 #[test]
 fn multipv_with_non_name_word_accepts_value() {
-    // expectations/uci/setoption-name/any-word.uci sets MultiPV to 2 with foo.
+    // verification/expectations/uci/sessions/setoption-name/any-word.uci sets MultiPV to 2 with foo.
     assert_eq!(
         parse_command("setoption foo MultiPV value 2"),
         Input::Handled(Command::SetOption(OptionValue::MultiPv(NonZeroU8::new(2))))
@@ -58,7 +58,7 @@ fn multipv_with_non_name_word_accepts_value() {
 
 #[test]
 fn multipv_with_value_in_name_position_accepts_value() {
-    // expectations/uci/setoption-name/value-in-name-position.uci expects two variations.
+    // verification/expectations/uci/sessions/setoption-name/value-in-name-position.uci expects two variations.
     assert_eq!(
         parse_command("setoption value MultiPV value 2"),
         Input::Handled(Command::SetOption(OptionValue::MultiPv(NonZeroU8::new(2))))
@@ -67,8 +67,8 @@ fn multipv_with_value_in_name_position_accepts_value() {
 
 #[test]
 fn multipv_with_non_name_word_reports_refused_value() -> io::Result<()> {
-    // Use foo from expectations/uci/setoption-name/any-word.uci and the
-    // refused value 0 from expectations/uci/multipv/option-values.uci.
+    // Use foo from verification/expectations/uci/sessions/setoption-name/any-word.uci and the
+    // refused value 0 from verification/expectations/multipv/sessions/option-values.uci.
     let command = "setoption foo MultiPV value 0";
     assert_eq!(
         parse_command(command),

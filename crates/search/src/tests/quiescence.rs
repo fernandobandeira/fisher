@@ -31,7 +31,7 @@ fn an_evasion_past_the_horizon_can_draw_by_second_occurrence() -> Result<(), Box
 }
 
 /// The evaluations of `7k/6p1/4K1Q1/8/8/8/8/8 w` and `7k/5Q2/6K1/8/8/8/8/8 b` are 921 and -1055
-/// (expectations/piece-square-tables/pesto.py); the two in check still score 0.
+/// (verification/expectations/piece-square-tables/pesto.py); the two in check still score 0.
 #[test]
 fn quiescence_scores_check_as_a_draw_and_otherwise_uses_the_evaluation_at_the_maximum_ply()
 -> Result<(), Box<dyn Error>> {

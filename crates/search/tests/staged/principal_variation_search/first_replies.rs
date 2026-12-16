@@ -10,8 +10,9 @@ use shakmaty::{CastlingMode, Chess, Move as ChessMove, Position as _, Role, fen:
 use super::{StagedNode, fields, legal_move, move_text, plays::StagedPlay, staged};
 use crate::{move_order::piece_taken, play_legal_move};
 
-const OVERLAY: &str =
-    include_str!("../../../../../expectations/principal-variation-search/first-replies.tsv");
+const OVERLAY: &str = include_str!(
+    "../../../../../verification/expectations/principal-variation-search/first-replies.tsv"
+);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FirstReply<T> {

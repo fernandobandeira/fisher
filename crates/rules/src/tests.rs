@@ -62,7 +62,7 @@ fn every_move_lookup_agrees_with_the_list() {
 }
 
 fn staged_positions() -> impl Iterator<Item = (&'static str, Position)> {
-    include_str!("../../../expectations/legal-move-order/moves.tsv")
+    include_str!("../../../verification/expectations/legal-move-order/moves.tsv")
         .lines()
         .filter_map(|line| {
             let mut fields = line.strip_prefix("position\t")?.split('\t');
@@ -74,7 +74,7 @@ fn staged_positions() -> impl Iterator<Item = (&'static str, Position)> {
 
 #[test]
 fn refusing_a_move_that_exposes_the_king_builds_no_position() {
-    let staged = include_str!("../../../expectations/legal-move-order/refused.tsv");
+    let staged = include_str!("../../../verification/expectations/legal-move-order/refused.tsv");
     let staged_move = staged
         .lines()
         .find(|line| line.starts_with("pinned-same-squares\t"))

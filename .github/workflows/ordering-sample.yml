@@ -38,7 +38,7 @@ jobs:
         run: |
           ORDERING_RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/ordering-rustup.XXXXXX")
           export ORDERING_RUSTUP_HOME
-          strength/ordering prepare-rust -- "$BASE" "$MEASURED"
+          strength/tools/ordering prepare-rust -- "$BASE" "$MEASURED"
           printf 'ORDERING_RUSTUP_HOME=%s\n' "$ORDERING_RUSTUP_HOME" >> "$GITHUB_ENV"
       - name: Measure the sample
         env:
@@ -52,12 +52,12 @@ jobs:
             if [ -n "$MEASURED" ]; then
               if [ "$CALIBRATE_FIRST" = true ]; then
                 printf '\n## Calibration check\n\n'
-                strength/ordering calibrate -- "$BASE" || exit
+                strength/tools/ordering calibrate -- "$BASE" || exit
               fi
               printf '\n## Measurement\n\n'
-              strength/ordering measure -- "$BASE" "$MEASURED"
+              strength/tools/ordering measure -- "$BASE" "$MEASURED"
             else
               printf '\n## Calibration\n\n'
-              strength/ordering calibrate -- "$BASE"
+              strength/tools/ordering calibrate -- "$BASE"
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"

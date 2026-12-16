@@ -180,7 +180,7 @@ fn white_clock(millis: u64) -> Limits {
     }
 }
 
-// Schedules and expected values from expectations/pondering/schedules.md.
+// Schedules and expected values from verification/expectations/pondering/schedules.md.
 #[test]
 fn ponderhit_keeps_the_clock_from_go_before_expiry() {
     run_schedule(

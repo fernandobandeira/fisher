@@ -12,7 +12,7 @@ use super::draw_rules::{drawn_by_rule, sameness};
 /// root, `game[root]`: an occurrence at the root or before it does not
 /// count (Stockfish's `Position::is_repetition`).
 /// Both suites run `checks_the_staged_second_occurrence` on the replays and
-/// verdicts in `test-data/second-occurrence-fortress.tsv` (D161).
+/// verdicts in `verification/fixtures/second-occurrence-fortress.tsv` (D161).
 pub(super) fn second_occurrence_after_root(game: &[Chess], root: usize) -> bool {
     occurred_at_or_after(game, root.saturating_add(1))
 }

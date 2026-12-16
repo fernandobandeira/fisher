@@ -26,7 +26,7 @@ const A: &str = "position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1";
 const B: &str = "position fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1";
 const PUZZLE: &str = "position fen 5r1k/pp4pp/5p2/1BbQp1r1/7K/7P/1PP3P1/3R3R b - - 3 26";
 /// The fork of `deepening`'s tests (fisher-qd7,
-/// `expectations/past-the-horizon/README.md`): after any Black move White has
+/// `verification/expectations/past-the-horizon/README.md`): after any Black move White has
 /// no capture and is not in check, so depth 1 plays its 15 legal moves
 /// whether the search stops at the horizon or looks past it, and b5a4 alone
 /// is best at cp 300 with the variation b5a4. Past the horizon depth 2
@@ -43,7 +43,7 @@ struct ForkScores {
 }
 
 /// Under `PeSTO`'s tables (fisher-b2e.3): b5a4 alone cp 337; d8d3 alone cp
-/// 103, answered by a4c5 alone (expectations/searchmoves/reference.py
+/// 103, answered by a4c5 alone (verification/expectations/searchmoves/reference.py
 /// `--past-the-horizon --evaluation=tables`).
 const FORK_SCORES_UNDER_THE_TABLES: ForkScores = ForkScores {
     depth_one: 337,

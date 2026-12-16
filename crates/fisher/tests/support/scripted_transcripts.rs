@@ -59,7 +59,7 @@ fn failed_exit_fixtures() -> io::Result<()> {
 }
 
 fn run_fixtures(file: &str) -> io::Result<()> {
-    run_fixtures_in("../../expectations/uci-runner", file)
+    run_fixtures_in("../../verification/expectations/uci-runner", file)
 }
 
 fn run_fixtures_in(directory: &str, file: &str) -> io::Result<()> {

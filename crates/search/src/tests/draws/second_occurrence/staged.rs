@@ -40,7 +40,8 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 #[test]
 fn checks_the_staged_second_occurrence() -> TestResult {
-    let fixture = include_str!("../../../../../../test-data/second-occurrence-fortress.tsv");
+    let fixture =
+        include_str!("../../../../../../verification/fixtures/second-occurrence-fortress.tsv");
     let mut rows = data_lines(fixture).enumerate().peekable();
     if rows.peek().is_none() {
         return Err("second-occurrence-fortress.tsv has no data rows".into());
@@ -389,7 +390,7 @@ fn a_search_that_counts_a_second_occurrence_before_the_root_fails_under_the_tabl
 /// second occurrence.
 ///
 /// At `FORTRESS_UNDER_THE_TABLES` the line draws at ply 5
-/// (`expectations/piece-square-tables/fortress.py`). The test supplies the
+/// (`verification/expectations/piece-square-tables/fortress.py`). The test supplies the
 /// earlier fortress's material count of cp -200 to exercise the rejection.
 #[test]
 fn a_search_that_scores_the_second_occurrence_by_material_fails_the_replay() -> TestResult {
@@ -456,7 +457,7 @@ fn search_at_the_horizon_only(
     reference_under(policy)(earlier, position, depth, requested)
 }
 
-/// `expectations/piece-square-tables/fortress.py --evaluation=tables`, with the second
+/// `verification/expectations/piece-square-tables/fortress.py --evaluation=tables`, with the second
 /// occurrence scored only at the horizon, gives the same errors on `CHOSEN_UNDER_THE_TABLES`.
 #[test]
 fn a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails_under_the_tables() {

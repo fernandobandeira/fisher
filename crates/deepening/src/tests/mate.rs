@@ -4,7 +4,7 @@ use std::cell::Cell;
 
 use super::*;
 
-// The first position in expectations/uci/go-mate/stops-mating.uci.
+// The first position in verification/expectations/go-mate/sessions/stops-mating.uci.
 const MATE_IN_ONE: &str = "7k/8/5KQ1/8/8/8/8/8 w - - 0 1";
 
 #[test]
@@ -85,7 +85,7 @@ fn assert_mate_in_one(reports: &[SearchReport]) {
 
 #[test]
 fn a_positive_mate_limit_lifts_the_default_depth() -> Result<(), rules::FenError> {
-    // The second search in expectations/uci/go-mate/stops-mated.uci.
+    // The second search in verification/expectations/go-mate/sessions/stops-mated.uci.
     let position = Position::from_fen("8/8/8/8/8/2K5/3R4/2k5 b - - 0 1")?;
     for (mate, expected_depth) in [(None, 4), (Some(0), 4), (Some(3), 6)] {
         let (_, reports) = run_with_limits(
@@ -112,7 +112,7 @@ fn a_positive_mate_limit_lifts_the_default_depth() -> Result<(), rules::FenError
 #[test]
 fn only_the_top_variation_can_meet_the_mate_limit() -> Result<(), Box<dyn std::error::Error>> {
     // Depths, scores and moves from python-chess 1.11.2 and the minimax.py
-    // section of expectations/go-mate/reference.txt at 3bae0507, run with
+    // section of verification/expectations/go-mate/reference.txt at 3bae0507, run with
     // --evaluation=tables --past-the-horizon before implementation.
     let position = Position::from_fen("6k1/8/4K3/8/8/8/8/Q7 b - - 0 1")?;
     let legal = position.legal_moves();

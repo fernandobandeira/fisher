@@ -8,7 +8,7 @@ use std::{
 use rules::{Color, Move, PieceKind, Position, Promotion, Square};
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _, fen::Fen, uci::UciMove};
 
-const PERFT: &str = include_str!("../../../expectations/perft.epd");
+const PERFT: &str = include_str!("../../../verification/expectations/perft/perft.epd");
 
 fn perft_positions() -> impl Iterator<Item = (&'static str, &'static str)> {
     PERFT.lines().filter_map(|line| {
@@ -305,7 +305,7 @@ fn insufficient_material_matches_shakmaty() -> io::Result<()> {
 
 #[test]
 fn the_fen_reader_matches_staged_fen_verdicts() -> Result<(), String> {
-    let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
+    let verdicts = include_str!("../../../verification/expectations/fen-verdicts/verdicts.tsv");
     for line in verdicts.lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;

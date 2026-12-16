@@ -1,7 +1,7 @@
 #![cfg(test)]
 //! The reference's own witness for the Syzygy tables (fisher-wkh.4): plain
 //! minimax with the draws and the tables of fisher-r6y D128, probing through
-//! shakmaty-syzygy, gives every root score that `expectations/syzygy/search/`
+//! shakmaty-syzygy, gives every root score that `verification/expectations/syzygy/search/`
 //! staged from python-chess's reference. Each rule of D128 is seen to fail
 //! the check once, broken. The exported search is checked against the same
 //! staged values and its variations are replayed through the witness.
@@ -41,9 +41,12 @@ use tablebase::Tablebase;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const ROOT_SCORES: &str = include_str!("../../../../expectations/syzygy/search/root-scores.tsv");
-const ROOT_MOVES: &str = include_str!("../../../../expectations/syzygy/search/root-moves.tsv");
-const ROOT_RANKS: &str = include_str!("../../../../expectations/syzygy/search/root-ranks.tsv");
+const ROOT_SCORES: &str =
+    include_str!("../../../../verification/expectations/syzygy/search/root-scores.tsv");
+const ROOT_MOVES: &str =
+    include_str!("../../../../verification/expectations/syzygy/search/root-moves.tsv");
+const ROOT_RANKS: &str =
+    include_str!("../../../../verification/expectations/syzygy/search/root-ranks.tsv");
 
 /// One finished depth of a session in `root-scores.tsv`.
 struct StagedDepth<'a> {
@@ -267,8 +270,8 @@ fn every_staged_variation_replays() -> TestResult {
 }
 
 /// With DTZ, c6c5 is followed by e1e2 alone and scores cp 65, from
-/// `expectations/searchmoves/reference.py --past-the-horizon --evaluation=tables` at depth 2
-/// (`expectations/syzygy/search/search.py`'s D137 check expects the same).
+/// `verification/expectations/searchmoves/reference.py --past-the-horizon --evaluation=tables` at depth 2
+/// (`verification/expectations/syzygy/search/search.py`'s D137 check expects the same).
 #[test]
 fn the_replay_follows_d137_below_a_root_in_the_tables_under_the_tables() -> TestResult {
     replay_follows_d137(65, "e1e2")
@@ -429,7 +432,7 @@ fn root_ranks_holds_103_roots() -> TestResult {
     Ok(())
 }
 
-/// The download of `scripts/fetch-syzygy`, from `FISHER_SYZYGY_DOWNLOAD` or
+/// The download of `scripts/maintenance/fetch-syzygy`, from `FISHER_SYZYGY_DOWNLOAD` or
 /// the runner's temporary directory.
 fn syzygy_download() -> Result<std::path::PathBuf, Box<dyn Error>> {
     Ok(std::env::var_os("FISHER_SYZYGY_DOWNLOAD")
@@ -438,7 +441,9 @@ fn syzygy_download() -> Result<std::path::PathBuf, Box<dyn Error>> {
             std::env::var_os("RUNNER_TEMP")
                 .map(|path| std::path::PathBuf::from(path).join("syzygy-download"))
         })
-        .ok_or("set FISHER_SYZYGY_DOWNLOAD to the directory from scripts/fetch-syzygy")?)
+        .ok_or(
+            "set FISHER_SYZYGY_DOWNLOAD to the directory from scripts/maintenance/fetch-syzygy",
+        )?)
 }
 
 fn check_staged_ranks(
@@ -775,7 +780,7 @@ fn with_dtz_a_root_in_the_tables_probes_nothing_below_it() -> TestResult {
 }
 
 /// With DTZ nothing is probed below random-3:320, so c6c5 scores by the evaluation at depth 2,
-/// cp 65 (`expectations/searchmoves/reference.py --past-the-horizon --evaluation=tables`).
+/// cp 65 (`verification/expectations/searchmoves/reference.py --past-the-horizon --evaluation=tables`).
 #[test]
 fn with_dtz_random_3_320_scores_c6c5_by_the_tables() -> TestResult {
     let committed = TableSearch {
@@ -846,7 +851,7 @@ fn at_the_horizon(tables: &Tables, position: &Chess, ply: u8, _: usize) -> Optio
 }
 
 /// The broken reference disagrees with the staged score of cp 373, from
-/// `expectations/syzygy/search/root-scores.tsv`.
+/// `verification/expectations/syzygy/search/root-scores.tsv`.
 #[test]
 fn a_reference_that_probes_at_the_horizon_fails_under_the_tables() {
     assert_eq!(
@@ -888,7 +893,7 @@ fn at_any_clock(tables: &Tables, position: &Chess, ply: u8, remaining: usize) ->
 
 /// The broken reference disagrees with the staged score of e1e2's cp 225 (the first root move
 /// it disagrees on is e1e2, not e1f2), from
-/// `expectations/syzygy/search/root-scores.tsv`.
+/// `verification/expectations/syzygy/search/root-scores.tsv`.
 #[test]
 fn a_reference_that_probes_at_any_halfmove_clock_fails_under_the_tables() {
     assert_eq!(
@@ -912,7 +917,7 @@ fn despite_castling(tables: &Tables, position: &Chess, ply: u8, remaining: usize
 }
 
 /// The broken reference disagrees with the staged score of cp -258, from
-/// `expectations/syzygy/search/root-scores.tsv`.
+/// `verification/expectations/syzygy/search/root-scores.tsv`.
 #[test]
 fn a_reference_that_probes_despite_a_castling_right_fails_under_the_tables() {
     assert_eq!(
@@ -947,7 +952,7 @@ fn ignores_exact_draw(
 }
 
 /// The broken reference disagrees with the staged score of cp 0, and the reference's own score
-/// is cp 117, from `expectations/syzygy/search/root-scores.tsv`.
+/// is cp 117, from `verification/expectations/syzygy/search/root-scores.tsv`.
 #[test]
 fn a_reference_that_ignores_a_drawn_table_fails_under_the_tables() {
     assert_eq!(
@@ -1367,7 +1372,7 @@ fn a_lazily_opened_corrupt_wdl_ends_the_depth_with_its_error() -> TestResult {
         // Rxb3 enters KRvKN by capturing Black's pawn at a halfmove clock of zero.
         const BAD_WDL: &[&str] = &[concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../test-data/syzygy/broken/wdl-bad-magic"
+            "/../../verification/fixtures/syzygy/broken/wdl-bad-magic"
         )];
         let tables = Tablebase::open(BAD_WDL)?;
         let position = Position::from_fen("4k3/8/8/8/8/Rp6/1n6/4K3 w - - 0 1")?;
@@ -1508,13 +1513,13 @@ impl Drop for WdlDirectory {
 
 const CORRUPT_WDL: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../test-data/syzygy/broken/wdl-bad-magic"
+    "/../../verification/fixtures/syzygy/broken/wdl-bad-magic"
 );
 const CORRUPT_DTZ: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../test-data/syzygy/broken/dtz-bad-magic"
+    "/../../verification/fixtures/syzygy/broken/dtz-bad-magic"
 );
-// With Rd5 this reaches the KRvKN position of expectations/syzygy/broken.tsv.
+// With Rd5 this reaches the KRvKN position of verification/expectations/syzygy/broken.tsv.
 const BEFORE_BROKEN_POSITION: &str = "8/8/3R4/1n6/8/5K1k/8/8 w - - 0 1";
 
 #[test]
@@ -1932,7 +1937,7 @@ fn a_corrupt_wdl_needed_after_dtz_fallback_reaches_the_caller() -> TestResult {
     })
 }
 
-/// The position evaluates to 234 for White (expectations/piece-square-tables/pesto.py).
+/// The position evaluates to 234 for White (verification/expectations/piece-square-tables/pesto.py).
 #[test]
 fn depth_zero_neither_ranks_nor_reads_the_tables_under_the_tables() -> TestResult {
     depth_zero_neither_ranks_nor_reads(234)

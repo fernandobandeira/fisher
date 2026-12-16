@@ -1,6 +1,6 @@
 # Domain Docs
 
-Read the root [glossary](../../GLOSSARY.md) and the [ADRs](../adr/) that touch the area you're about to work in.
+Read the root [glossary](../../GLOSSARY.md) and the [ADRs](../decisions/) that touch the area you're about to work in.
 
 ## Use the glossary's vocabulary
 

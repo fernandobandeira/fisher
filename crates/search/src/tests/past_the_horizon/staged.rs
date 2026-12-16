@@ -66,7 +66,7 @@ pub(in crate::tests) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
         }
         Ok(())
     };
-    // The starting position, and perft position 3 of expectations/perft.epd.
+    // The starting position, and perft position 3 of verification/expectations/perft/perft.epd.
     alone(
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
         &[1, 2],

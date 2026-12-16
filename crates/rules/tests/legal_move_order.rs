@@ -1,6 +1,6 @@
 //! The order in which `Position::legal_moves` lists the legal moves, and the
 //! position each leads to, as fisher-8mk.1 staged them in
-//! `expectations/legal-move-order/` from fisher at the revision `moves.tsv`
+//! `verification/expectations/legal-move-order/` from fisher at the revision `moves.tsv`
 //! names, with shakmaty 0.30.3 agreeing on every set of moves, FEN and hash.
 //! D179 keeps that order through iteration 13.
 //!
@@ -15,10 +15,11 @@ use rules::{Move, Position, Promotion, Square};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const MOVES: &str = include_str!("../../../expectations/legal-move-order/moves.tsv");
-const REFUSED: &str = include_str!("../../../expectations/legal-move-order/refused.tsv");
-const PERFT: &str = include_str!("../../../expectations/perft.epd");
-const CHOSEN: &str = include_str!("../../../expectations/legal-move-order/chosen.tsv");
+const MOVES: &str = include_str!("../../../verification/expectations/legal-move-order/moves.tsv");
+const REFUSED: &str =
+    include_str!("../../../verification/expectations/legal-move-order/refused.tsv");
+const PERFT: &str = include_str!("../../../verification/expectations/perft/perft.epd");
+const CHOSEN: &str = include_str!("../../../verification/expectations/legal-move-order/chosen.tsv");
 
 /// A legal move and the position it leads to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,10 +153,10 @@ fn played_positions_list_the_moves_of_their_fen() -> TestResult {
 }
 
 /// `moves.tsv` stages, in this order and under these names, the 300
-/// positions of `strength/ordering-sample.tsv`, then every position of
-/// `expectations/perft.epd` and of `chosen.tsv` with the FEN its source
-/// gives, and nothing else. `scripts/check-source-paths` keeps this test
-/// from reading `strength/`, so `strength/test-ordering.py` checks the FENs
+/// positions of `strength/records/ordering-sample.tsv`, then every position of
+/// `verification/expectations/perft/perft.epd` and of `chosen.tsv` with the FEN its source
+/// gives, and nothing else. `scripts/checks/check-source-paths` keeps this test
+/// from reading `strength/`, so `strength/tests/test-ordering.py` checks the FENs
 /// of the sample positions against the sample, in the same order.
 #[test]
 fn the_staged_positions_are_all_there() -> TestResult {
@@ -164,7 +165,11 @@ fn the_staged_positions_are_all_there() -> TestResult {
         .map(|position| (position.name.to_owned(), position.fen))
         .collect();
     let [sample, perft, chosen] = sources()?;
-    assert_eq!(perft.len(), 6, "positions of expectations/perft.epd");
+    assert_eq!(
+        perft.len(),
+        6,
+        "positions of verification/expectations/perft/perft.epd"
+    );
     assert_eq!(chosen.len(), 74, "positions of chosen.tsv");
     let expected = [sample, perft, chosen].concat();
     if let Some((place, (actual, wanted))) =
@@ -197,7 +202,7 @@ type Source = (String, Option<&'static str>);
 
 /// The name of each position `moves.tsv` stages, from its three sources as
 /// `derive` reads them, with the FEN its source gives except for the
-/// sample, whose FENs `strength/test-ordering.py` checks.
+/// sample, whose FENs `strength/tests/test-ordering.py` checks.
 fn sources() -> Result<[Vec<Source>; 3], Box<dyn Error>> {
     let sample = (1..=300)
         .map(|number| (format!("sample-{number:03}"), None))

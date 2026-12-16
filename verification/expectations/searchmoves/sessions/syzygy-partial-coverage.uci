@@ -1,0 +1,48 @@
+# Staged on 2026-12-13 for fisher-7vo by an author who implements none of
+# it. See README.md, "With the tablebase".
+# Claim: at a root where only some root moves have a table, fisher ranks
+# the root from the eligible root moves alone. A root move that is not
+# eligible and has no table does not keep the root out of the tablebase.
+# Sources: the owner's decision on fisher-7vo (2026-11-28): searchmoves
+# restricts the root moves. Stockfish 19 (sf_19, edb0d9d) builds its root
+# moves from the list before it ranks them (src/thread.cpp lines 311 to
+# 323), so root_probe (src/syzygy/tbprobe.cpp lines 1790 to 1863) asks the
+# tables about the eligible root moves only; fisher-wkh.6 ranks as it does
+# (fisher-r6y D128). The score is the root move's table score (D154), which
+# also allows no move beyond the depth in the variation. tbhits counts one
+# hit for each root move ranked (fisher-wkh.6; Stockfish 19,
+# src/search.cpp line 2282), and at depth 1 nothing below the root is
+# probed (D137). The results after each root move are those of
+# python-chess 1.11.2 and shakmaty-syzygy 0.28.1 on the two directories,
+# which agree, on the root moves with no result too: syzygy-ranks.py,
+# output in syzygy-reference.txt. Stockfish 19 with the same tables reports
+# the same score, tbhits and bestmove (syzygy-probes.txt). The Found line
+# is that of ../uci/syzygy/two-directories.uci (D129).
+# The node total reads {nodes}: a5d8 gives check, so the search plays on
+# past the horizon (D145).
+# syzygy-ranks.py derives each record below again and stops if one differs.
+# Run from the repository root, as the other sessions that set SyzygyPath.
+# The value names two directories with a literal colon, so the session is
+# for the systems where the separator is a colon (D129). The paths in this
+# header are relative to verification/expectations/searchmoves/, where the session was
+# staged.
+
+> setoption name SyzygyPath value verification/fixtures/syzygy:verification/fixtures/syzygy/five pieces
+< info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
+
+# White to move, king and queen against king, rook and bishop: 5 pieces,
+# and the largest table loaded has 5. The only 5-piece table loaded is
+# KPPPvK, so the 26 root moves that keep all five pieces leave pieces with
+# no table: the witnesses have a result for 5 of them, where a capture
+# wins, and none for 21. a5d8 takes the rook: king and queen against king
+# and bishop, a table of verification/fixtures/syzygy, and a win. With a5d8 the only
+# eligible root move the root is in the tablebase: cp 20000, one hit, the
+# variation a5d8 alone. A search that requires a result for every legal
+# root move does not rank the root: its own search gives cp 969, tbhits 0.
+> position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
+> go depth 1 searchmoves a5d8
+< info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits 1 time {time} pv a5d8
+< bestmove a5d8
+
+> quit
+! exit

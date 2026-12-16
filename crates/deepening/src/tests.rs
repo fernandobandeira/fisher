@@ -129,7 +129,7 @@ struct Root {
 /// and the colors swapped (`8/8/3r2p1/8/8/8/5k2/7K w`), gives the same
 /// counts and the same scores.
 ///
-/// The counts and scores come from expectations/searchmoves/reference.py
+/// The counts and scores come from verification/expectations/searchmoves/reference.py
 /// `--past-the-horizon`, run under each `--evaluation` on 2026-12-05: depth
 /// 1 plays 1 move, depth 2 19, depth 3 64 and depth 4 1027, the same under
 /// both. The scores at depths 1 to 4 are cp -600, -600, -600 and mate -2
@@ -140,7 +140,7 @@ struct Root {
 /// of 14 moves holds by the material count alone: every reply scores 0
 /// there, so the first one cuts off. Under the tables the replies score
 /// apart, and the total depends on the order of moves (19 or 23 since the
-/// `go`, as fisher-b2e.3 found for expectations/uci/startpos-depth-2.uci).
+/// `go`, as fisher-b2e.3 found for verification/expectations/uci-depth-and-nodes/sessions/startpos-depth-2.uci).
 fn one_reply(color: Color) -> Root {
     let fen = match color {
         Color::White => "8/8/3r2p1/8/8/8/5k2/7K w - - 0 1",
@@ -168,7 +168,7 @@ const ONE_REPLY_PLAIN_MINIMAX: [u64; 2] = [64, 1027];
 
 /// The starting position at depth 1, where every root move is played and
 /// nothing past the horizon: cp 0 by the material count, and cp 36 (g1f3
-/// alone) under the tables (expectations/searchmoves/reference.py
+/// alone) under the tables (verification/expectations/searchmoves/reference.py
 /// `--past-the-horizon`, each `--evaluation`).
 fn starting() -> Root {
     Root {
@@ -266,7 +266,7 @@ fn reports_totals_from_the_start_of_go_under_the_tables() -> std::io::Result<()>
             "unexpected reports: {reports:?}"
         )));
     };
-    // The frozen schedule in expectations/uci-deepen-until-stop/README.md,
+    // The frozen schedule in verification/expectations/uci-deepen-until-stop/README.md,
     // on the root with one legal move, whose totals hold past the horizon
     // and under either evaluation.
     let [first_total, second_total] = ONE_REPLY_TOTALS;
@@ -295,7 +295,7 @@ fn reports_totals_from_the_start_of_go_under_the_tables() -> std::io::Result<()>
 fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn std::error::Error>> {
     // At perft position 2 the second search can reach fewer plies than
     // the first. Compare each report with search using the same setup.
-    let (fen, _) = include_str!("../../../expectations/perft.epd")
+    let (fen, _) = include_str!("../../../verification/expectations/perft/perft.epd")
         .lines()
         .filter(|line| !line.starts_with('#'))
         .filter_map(|line| line.split_once(';'))
@@ -483,9 +483,9 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
 
 #[test]
 fn node_limit_counts_entries_under_the_tables() {
-    // The boundaries of expectations/uci-depth-and-nodes/README.md, moved
+    // The boundaries of verification/expectations/uci-depth-and-nodes/README.md, moved
     // from the starting position's 20 and 79 to the blocked pawns' 5 and
-    // 19, as go-nodes.uci was (expectations/past-the-horizon/README.md),
+    // 19, as go-nodes.uci was (verification/expectations/past-the-horizon/README.md),
     // then to the root with one legal move's 1 and 20 (fisher-b2e.3). Its
     // depth 1 has one node, so no limit falls inside it here; the puzzle's
     // limit of 14 below does.

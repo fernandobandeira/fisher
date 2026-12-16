@@ -18,10 +18,10 @@
 //! Expected values, none of them from fisher's search:
 //!
 //! - Root scores and their origins at every depth: `minimax.py` of
-//!   `expectations/aspiration-windows` (D35 rules, the `PeSTO` evaluation, D119,
+//!   `verification/expectations/aspiration-windows` (D35 rules, the `PeSTO` evaluation, D119,
 //!   D121, past the horizon), on python-chess 1.11.2. Cross-checked against
-//!   the exhaustive plain minimax of `expectations/searchmoves/reference.py`
-//!   with D121 added as `expectations/past-the-horizon/second-occurrence.py`
+//!   the exhaustive plain minimax of `verification/expectations/searchmoves/reference.py`
+//!   with D121 added as `verification/expectations/past-the-horizon/second-occurrence.py`
 //!   adds it. The origin is the union over every optimal variation of every
 //!   best root move, so it does not depend on which variation the search
 //!   selects.

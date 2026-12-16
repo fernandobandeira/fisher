@@ -32,7 +32,7 @@
 //! order memory carried from depth 1, and the games on a table of 1 MiB and on
 //! a table kept through a game. The reference with cutoffs past the horizon
 //! only did not finish them within the weekly suite's limit.
-//! `../../../../../expectations/past-the-horizon/README.md` holds the timings.
+//! `../../../../../verification/expectations/past-the-horizon/README.md` holds the timings.
 //!
 //! Every check here applies the draws of the search on main: D119 and the
 //! second occurrence after the root (D121, fisher-01c.7), the carried
@@ -80,7 +80,7 @@ const DEEP: Horizon = Horizon::LookPastWithCutoffsInside;
 /// The draws of the search on main for a root given alone: D119 and the
 /// second occurrence after the root (D121, fisher-01c.7). Every check of the
 /// search judges with them, so a staged value takes a second occurrence after
-/// the root as the search does (`expectations/past-the-horizon/README.md`,
+/// the root as the search does (`verification/expectations/past-the-horizon/README.md`,
 /// "The second occurrence in the staged successors").
 const ALONE: Draws = Draws::SecondOccurrence;
 
@@ -655,8 +655,8 @@ fn play_on_kept_tables(game: &[(Position, u8)], mates: &[mate_in_two::Record]) -
 }
 
 /// `tied_root_moves.rs`: the two D73 positions keep their ties past the
-/// horizon. `expectations/past-the-horizon/tied-root-moves.txt` holds them:
-/// past the horizon the first position of `test-data/tied-root-moves.txt`
+/// horizon. `verification/expectations/past-the-horizon/tied-root-moves.txt` holds them:
+/// past the horizon the first position of `verification/fixtures/tied-root-moves.txt`
 /// ties at depth 1 already, so a new one stands for setting 2. At depth
 /// 2 the depth-1 best move still has the best score but no longer comes first
 /// in legal order among the equal best, and at setting 2 the tie crosses the
@@ -690,9 +690,9 @@ fn the_tied_positions_tie_past_the_horizon() -> TestResult {
     Ok(())
 }
 
-/// The settings and positions of `expectations/past-the-horizon/tied-root-moves.txt`.
+/// The settings and positions of `verification/expectations/past-the-horizon/tied-root-moves.txt`.
 fn tied_positions() -> Result<Vec<(NonZeroU8, Position)>, Box<dyn Error>> {
-    include_str!("../../../../../expectations/past-the-horizon/tied-root-moves.txt")
+    include_str!("../../../../../verification/expectations/past-the-horizon/tied-root-moves.txt")
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| {
@@ -811,7 +811,7 @@ fn the_remembered_move_keeps_the_reference_s_result_from_the_position_in_hand() 
 
 /// A move that loses priority under `PeSTO`'s tables (fisher-b2e.3).
 /// Chosen by a seeded search
-/// with expectations/searchmoves/reference.py `--past-the-horizon
+/// with verification/expectations/searchmoves/reference.py `--past-the-horizon
 /// --evaluation=tables`: Black's d7c7 (taking the pawn) is the only best
 /// move at depth 1 (cp 209, b3b2 second at 39); at depth 2 b3b2 overtakes it
 /// alone (cp 257), and d7c8 comes before d7c7 in legal order at their tied
@@ -884,7 +884,7 @@ fn a_previous_best_loses_priority_when_it_is_no_longer_equal_best_past_the_horiz
 
 /// At `draws::second_occurrence`'s `FORTRESS_UNDER_THE_TABLES`: at depth 5 every root move
 /// repeats its position at ply 5 and scores 0, and D119 alone gives h1g1 cp -22, h1g2 cp -19
-/// and h1h2 cp -22 (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
+/// and h1h2 cp -22 (`verification/expectations/piece-square-tables/fortress.py --evaluation=tables`).
 #[test]
 fn the_carried_rankings_take_the_second_occurrence_at_the_fortress_under_the_tables() -> TestResult
 {

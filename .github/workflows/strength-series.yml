@@ -50,8 +50,8 @@ jobs:
         run: &install_python |
           python3 -m venv "$RUNNER_TEMP/series-venv"
           pip="$RUNNER_TEMP/series-venv/bin/pip"
-          "$pip" install --only-binary :all: --require-hashes -r strength/series-build-requirements.txt
-          "$pip" install --no-build-isolation --no-deps --require-hashes -r strength/series-requirements.txt
+          "$pip" install --only-binary :all: --require-hashes -r strength/tools/series-build-requirements.txt
+          "$pip" install --no-build-isolation --no-deps --require-hashes -r strength/tools/series-requirements.txt
           printf '%s\n' "$RUNNER_TEMP/series-venv/bin" >> "$GITHUB_PATH"
       - name: Plan ranges
         id: ranges
@@ -63,7 +63,7 @@ jobs:
           if [[ "$IDENTICAL_GAMES" == true ]]; then
             args+=(--identical-games)
           fi
-          strength/series plan "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" >> "$GITHUB_OUTPUT"
+          strength/tools/series plan "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" >> "$GITHUB_OUTPUT"
 
   play:
     name: Play ${{ matrix.name }}
@@ -82,7 +82,7 @@ jobs:
       - name: Install fastchess
         run: |
           lscpu | sed -n '/^Model name:/p'
-          scripts/install-fastchess "$RUNNER_TEMP/fastchess"
+          strength/tools/install-fastchess "$RUNNER_TEMP/fastchess"
           printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Install the release Rust toolchains
         timeout-minutes: 5
@@ -92,7 +92,7 @@ jobs:
         run: |
           SERIES_RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/series-rustup.XXXXXX")
           export SERIES_RUSTUP_HOME
-          strength/series prepare-rust -- "$MEASURED" "$OPPONENT"
+          strength/tools/series prepare-rust -- "$MEASURED" "$OPPONENT"
           printf 'SERIES_RUSTUP_HOME=%s\n' "$SERIES_RUSTUP_HOME" >> "$GITHUB_ENV"
       - name: Play range
         # Shared by conditions 3 and 4. Sized for 1.7× the D89 conditions-3 projection.
@@ -107,7 +107,7 @@ jobs:
           if [[ "$IDENTICAL_GAMES" != true ]]; then
             args+=(--bench)
           fi
-          strength/series "${args[@]}" --concurrency 4 -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$FIRST" "$COUNT" "$RUNNER_TEMP/series"
+          strength/tools/series "${args[@]}" --concurrency 4 -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$FIRST" "$COUNT" "$RUNNER_TEMP/series"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
@@ -145,7 +145,7 @@ jobs:
           if [[ "$IDENTICAL_GAMES" == true ]]; then
             args+=(--identical-games)
           fi
-          strength/series join "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$DATE" "$PLAY_RESULT" "$RUNNER_TEMP/ranges" "$RUNNER_TEMP/joined"
+          strength/tools/series join "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$DATE" "$PLAY_RESULT" "$RUNNER_TEMP/ranges" "$RUNNER_TEMP/joined"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:

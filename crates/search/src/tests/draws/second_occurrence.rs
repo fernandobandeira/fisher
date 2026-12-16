@@ -276,9 +276,9 @@ const FORTRESS_UNDER_THE_TABLES_BLACK_TO_MOVE: &str =
 
 /// [`CHOSEN`] for [`FORTRESS_UNDER_THE_TABLES`] under `PeSTO`'s tables
 /// (fisher-b2e.3, 2026-12-05), from
-/// `expectations/piece-square-tables/fortress.py --evaluation=tables`:
-/// `expectations/searchmoves/reference.py` past the horizon, without cutoffs,
-/// with `expectations/past-the-horizon/second-occurrence.py`'s D121. Run
+/// `verification/expectations/piece-square-tables/fortress.py --evaluation=tables`:
+/// `verification/expectations/searchmoves/reference.py` past the horizon, without cutoffs,
+/// with `verification/expectations/past-the-horizon/second-occurrence.py`'s D121. Run
 /// with `--evaluation=material` on [`FORTRESS`], the same script gives
 /// [`CHOSEN`] as worked out by hand. The kings move as in [`FORTRESS`], so
 /// every draw falls where it falls there, and every variation has the same
@@ -546,7 +546,7 @@ fn cached_form_agrees_with_the_variations(chosen_roots: &[Chosen]) -> TestResult
 }
 
 /// `WITHOUT_THE_SECOND_OCCURRENCE` for [`CHOSEN_UNDER_THE_TABLES`], from
-/// `expectations/piece-square-tables/fortress.py --evaluation=tables` with
+/// `verification/expectations/piece-square-tables/fortress.py --evaluation=tables` with
 /// D119 alone. Where every root move fails, each move's error is listed:
 /// which comes first depends on fisher's legal order.
 pub(super) const WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES: [&[&str]; CHOSEN.len()] = [
@@ -607,7 +607,7 @@ fn any_second_occurrence(game: &[Chess], _root: usize) -> bool {
 }
 
 /// `COUNTING_BEFORE_THE_ROOT` for [`CHOSEN_UNDER_THE_TABLES`], from
-/// `expectations/piece-square-tables/fortress.py --evaluation=tables` with
+/// `verification/expectations/piece-square-tables/fortress.py --evaluation=tables` with
 /// any second occurrence counted. As above, each root move's error is
 /// listed where the order decides which comes first.
 pub(super) const COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES: [&[&str]; CHOSEN.len()] = [

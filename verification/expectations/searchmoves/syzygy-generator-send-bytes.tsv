@@ -1,0 +1,71 @@
+# The bytes of a send line that syzygy-ranks.py takes, and those on which
+# it must stop before it derives a search.
+#
+# Staged on 2026-12-15 for fisher-7ehf by an author who implements none of
+# it, before the change to syzygy-ranks.py that has to meet it. It adds to
+# syzygy-generator-commands.tsv and syzygy-generator-lists.tsv, which are
+# unchanged. See README.md, "The lists syzygy-ranks.py refuses".
+#
+# These rows decide what the generator accepts as input. They are not an
+# expected record for fisher and say nothing about what fisher does with
+# the bytes: no session, record or decision changes with them.
+#
+# Why. The form of syzygy-generator-commands.tsv is a rule about the text
+# of a go command. The runner sends bytes, and verification/expectations/README.md
+# ("UCI transcripts") says how a session gives them:
+#
+# - "> text" sends the text and LF; ">CR text" sends the text and CR;
+# - in both, \t is TAB, \r is CR, \\ is a backslash and \xNN is one byte;
+# - the runner splits a session with Rust's str::lines: a line ends at LF,
+#   or at CR LF, and a CR alone ends no line.
+#
+# The script read a session with Python's universal newlines, where a CR
+# alone ends a line, and decoded no escape. So the command it checked and
+# derived from could differ from the bytes the session sends.
+#
+# The rule. syzygy-ranks.py takes a session's lines as the runner does: a
+# line ends at LF, and one CR directly before that LF belongs to the line
+# ending. It stops on any other CR. It takes a send record only as "> "
+# followed by bytes 20 to 7e other than the backslash 5c: no >CR record, no
+# escape, no TAB. A go among them must match the form. All 41 send records
+# of the four sessions are such records, and no session holds a CR. The
+# script decodes nothing: a record whose escapes would decode to a command
+# in the form is refused like any other.
+#
+# It makes these checks on every session before it derives a search. Where
+# one fails it stops, and syzygy-reference.txt is left as it was: absent if
+# it was absent, and byte for byte the earlier file if there was one.
+#
+# The cases. Each row replaces one line of syzygy-partial-coverage.uci, the
+# 30 bytes
+#
+#   3e20676f2064657074682031207365617263686d6f76657320613564380a
+#
+# ("> go depth 1 searchmoves a5d8" and LF), with the bytes of the row. The
+# rest of that session and the other three sessions are as committed.
+#
+# - bytes: the replacement, every byte as two hexadecimal digits, with its
+#   line ending. 0a is LF, 0d is CR, 09 is TAB, 5c is a backslash.
+# - generator: "derives" if the script must write syzygy-reference.txt
+#   byte for byte as committed; "refuses" if it must stop before deriving
+#   a search and leave the output as above.
+# - why: what the bytes are to the runner.
+#
+# At b8fffb7e the script met five rows and failed seven (fisher-7ehf). On
+# cr-before-comment and cr-after-comment it derived and wrote the output
+# over an earlier file. On five it stopped, and left the output, only after
+# deriving the 21 searches of the two sessions before this one.
+#
+case	bytes	generator	why
+lf	3e20676f2064657074682031207365617263686d6f76657320613564380a	derives	The session as staged: the line ends at LF.
+crlf	3e20676f2064657074682031207365617263686d6f76657320613564380d0a	derives	CR LF ends the line too, so the record and the bytes sent are those of lf.
+cr-before-comment	3e20676f2064657074682031207365617263686d6f76657320613564380d2320613563370a	refuses	A CR without LF ends no line: one send record whose text holds CR, '#', a space and a5c7. Reading the CR as a line ending leaves a5d8 alone and a comment.
+cr-after-comment	2320613563370d3e20676f2064657074682031207365617263686d6f76657320613564380a	refuses	One comment line: no go is sent. Reading the CR as a line ending finds the staged go.
+cr-record-unsupported-list	3e435220676f2064657074682031207365617263686d6f766573206135643820413543370a	refuses	A >CR record sends its text and CR, no LF. The generator takes '> ' records only; the list is also outside the form.
+cr-record-supported-list	3e435220676f2064657074682031207365617263686d6f76657320613564380a	refuses	As above with a list in the form: the record itself is what the generator does not take.
+tab	3e20676f0964657074682031207365617263686d6f766573206135643820413543370a	refuses	TAB after go, as the byte 09. The form has single spaces.
+tab-after-prefix	3e09676f2064657074682031207365617263686d6f766573206135643820413543370a	refuses	TAB where the space of the '> ' prefix belongs: no record of the format.
+escaped-tab	3e20676f5c7464657074682031207365617263686d6f766573206135643820413543370a	refuses	Backslash and t, the bytes 5c 74, which the runner decodes to TAB and sends as in tab. The generator decodes no escape.
+escaped-hex-g	3e205c7836376f2064657074682031207365617263686d6f766573206135643820413543370a	refuses	\x67 is g: the runner sends go depth 1 searchmoves a5d8 A5C7. Undecoded, the record does not begin with go.
+escaped-hex-in-form	3e20676f2064657074682031207365617263686d6f766573206135645c7833380a	refuses	\x38 is 8: the runner sends the staged command. The generator still refuses, since it decodes no escape.
+escaped-cr	3e20676f2064657074682031207365617263686d6f76657320613564385c720a	refuses	Backslash and r, the bytes 5c 72: the runner sends CR before the LF.

@@ -308,7 +308,7 @@ fn assert_rejected(result: Result<(), impl Display>, reason: &str) -> TestResult
 /// Three checkmates in one tie whatever the evaluation (fisher-b2e.3):
 /// Qa8, Rb8 and Rd8 each mate the king boxed in by its own pawns, the best
 /// three of 36 root moves under either `--evaluation` of
-/// expectations/searchmoves/reference.py at depth 2, where plain minimax
+/// verification/expectations/searchmoves/reference.py at depth 2, where plain minimax
 /// sees a checkmate one ply before the horizon (as for `MATE_IN_ONE`). The starting
 /// position's e4, d4 and c4, which this check used before, tied by the
 /// material count alone: under `PeSTO`'s tables no three of its moves tie.
@@ -327,7 +327,7 @@ fn accepts_three_tied_root_moves_in_either_order() -> TestResult {
 }
 
 /// To depth 2 the best move after the mate is g6g5 alone, cp 1049, by g6g5 h8h7
-/// (expectations/searchmoves/reference.py `--evaluation=tables`, at the horizon as
+/// (verification/expectations/searchmoves/reference.py `--evaluation=tables`, at the horizon as
 /// `plain_minimax`).
 #[test]
 fn accepts_mate_before_centipawns_and_rejects_the_reversed_order_under_the_tables() -> TestResult {
@@ -398,7 +398,7 @@ fn rejects_a_faster_loss_before_a_slower_loss() -> TestResult {
 }
 
 /// `h8g8` scores cp -1022 at depth 1 (reference.py `--evaluation=tables`;
-/// `expectations/uci/go-infinite.uci` gives the same).
+/// `verification/expectations/uci/sessions/go-infinite.uci` gives the same).
 #[test]
 fn rejects_the_wrong_count_for_the_setting_or_root_under_the_tables() -> TestResult {
     wrong_count(-1022)
@@ -524,7 +524,7 @@ fn illegal_and_wrong_length(texts: [&str; 2], [at_one, at_two]: [Score; 2]) -> T
 
 /// `a1a7` b5a7 is best alone at cp -156 to depth 2 (reference.py `--evaluation=tables`),
 /// and the replay's evaluation after a1a7 h8g8, `6k1/R7/8/1n6/8/8/7P/7K w`, is 303
-/// (expectations/piece-square-tables/pesto.py).
+/// (verification/expectations/piece-square-tables/pesto.py).
 #[test]
 fn rejects_an_exact_root_score_that_the_moves_do_not_support_under_the_tables() -> TestResult {
     unsupported_exact_root_score(-156, "ends with evaluation 303, not the score -156")
@@ -566,7 +566,7 @@ fn accepts_a_reply_that_is_legal_in_both_variations_under_the_tables() -> TestRe
 /// At perft position 2, d5d6 is still second to depth 3 (cp 343, e2a6 first at cp 415), but
 /// none of its three-ply variations through a reply that is not best ends at cp 343, so the
 /// replay would reject it before the prefixes. The root is `8/5n2/8/5K2/8/7r/4B3/2k5 w`, found
-/// by a seeded search with expectations/searchmoves/reference.py `--evaluation=tables` at the
+/// by a seeded search with verification/expectations/searchmoves/reference.py `--evaluation=tables` at the
 /// horizon: e2c4 is best alone at cp -436 and f5f6 second alone at cp -438 to depth 3. f5f6
 /// f7g5 f6g6 ends at -438 for White (pesto.py), but after f7g5 White takes the knight with
 /// f6g5, cp -162 to depth 1.
@@ -685,7 +685,7 @@ fn corpus_rejects_a_duplicate_at_setting_three() -> TestResult {
 /// The runner visits `TIED_AT_DEPTH_ONE` first, then the corpus (fisher-b2e.3).
 /// There c1b2, the first legal move, and c1d2 tie to depth 1 under either
 /// evaluation: at cp -200 with every move by the material count, at cp -203
-/// alone under `PeSTO`'s tables (expectations/searchmoves/reference.py at the
+/// alone under `PeSTO`'s tables (verification/expectations/searchmoves/reference.py at the
 /// horizon, as `plain_minimax`, under each `--evaluation`). Swapping the two
 /// keeps every variation's rank, so only the comparison with setting 1
 /// catches it. The starting position, which the corpus visits first, tied

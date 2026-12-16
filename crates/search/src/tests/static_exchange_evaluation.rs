@@ -19,11 +19,11 @@ type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
 const ALONE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../expectations/static-exchange-evaluation/alone.tsv"
+    "/../../verification/expectations/static-exchange-evaluation/alone.tsv"
 ));
 const ELIGIBLE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../expectations/static-exchange-evaluation/eligible.tsv"
+    "/../../verification/expectations/static-exchange-evaluation/eligible.tsv"
 ));
 const FULL_BOUNDS: (i32, i32) = (-i32::MAX, i32::MAX);
 

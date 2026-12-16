@@ -799,7 +799,7 @@ const CLOCK_SET_BACK: &str = "4k3/1p6/8/8/8/8/8/R3K3 w - - 99 80";
 
 /// As `CLOCK_SET_BACK`, with a rook, a bishop and a pawn on each side.
 /// If `b7b6` were played, plain minimax would score 0 with one ply left
-/// (fisher-b2e.3, expectations/searchmoves/reference.py).
+/// (fisher-b2e.3, verification/expectations/searchmoves/reference.py).
 const CLOCK_SET_BACK_LEVEL: &str = "B3k3/1p6/8/3P4/2r5/3b4/8/R3K3 w - - 99 80";
 
 #[test]

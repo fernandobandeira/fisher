@@ -1,5 +1,5 @@
 #![cfg(test)]
-//! The independent cases in expectations/aspiration-windows.
+//! The independent cases in verification/expectations/aspiration-windows.
 
 use std::{collections::BTreeMap, num::NonZeroU8};
 
@@ -12,15 +12,17 @@ use super::{
     variations::{Cases, next_depth},
 };
 
-const ROOTS: &str = include_str!("../../../../../expectations/aspiration-windows/roots.tsv");
-const RUNS: &str = include_str!("../../../../../expectations/aspiration-windows/runs.tsv");
+const ROOTS: &str =
+    include_str!("../../../../../verification/expectations/aspiration-windows/roots.tsv");
+const RUNS: &str =
+    include_str!("../../../../../verification/expectations/aspiration-windows/runs.tsv");
 const VARIATIONS: &str =
-    include_str!("../../../../../expectations/aspiration-windows/variations.tsv");
+    include_str!("../../../../../verification/expectations/aspiration-windows/variations.tsv");
 pub(super) const WORKED: &str =
-    include_str!("../../../../../expectations/aspiration-windows/worked.tsv");
+    include_str!("../../../../../verification/expectations/aspiration-windows/worked.tsv");
 const CURSED_WIN_ONLY: &[&str] = &[concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../test-data/syzygy/cursed-win"
+    "/../../verification/fixtures/syzygy/cursed-win"
 )];
 
 pub(super) struct Root {
@@ -218,7 +220,7 @@ fn runs_with_variations(text: &'static str) -> TestResult<Vec<Run>> {
 
 pub(super) fn supplemental_runs() -> TestResult<Vec<Run>> {
     const SUPPLEMENTAL: &str = include_str!(
-        "../../../../../expectations/aspiration-windows/supplemental/fail-high-seed.tsv"
+        "../../../../../verification/expectations/aspiration-windows/supplemental/fail-high-seed.tsv"
     );
     parse_runs(SUPPLEMENTAL, &mut BTreeMap::new())
 }

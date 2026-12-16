@@ -4,7 +4,7 @@
 //! declares it: `#[path = "staged.rs"] mod staged;` in `ranks.rs`, with
 //! `ranks::search_under` written as its comment says. The search's root
 //! ranking must then give every rank and D154 score of
-//! `expectations/syzygy/options/root-moves.tsv` in all four cases: with the
+//! `verification/expectations/syzygy/options/root-moves.tsv` in all four cases: with the
 //! `KRBvKR` pair and with its WDL file alone, each with `Syzygy50MoveRule` on
 //! and off. A check of the score alone passes a ranking that gives a
 //! rule-off win the full win rank;

@@ -3,7 +3,7 @@
 //! they use. The references look past the horizon and score the second
 //! occurrence after the root (D121). The uninterrupted and interrupted
 //! searches check which bounds, moves and scores a table may keep.
-//! `expectations/past-the-horizon/README.md` records the fixtures.
+//! `verification/expectations/past-the-horizon/README.md` records the fixtures.
 
 mod table_entries;
 mod table_move_cutoff;
@@ -265,7 +265,7 @@ impl Reference {
 /// piece first, so it lowers alpha by one at the root for the rook's capture
 /// to prove the tie. At depth 3 e6e7 alone is best, and the two captures tie
 /// for the second place. This holds under either evaluation
-/// (expectations/searchmoves/reference.py `--past-the-horizon`, each
+/// (verification/expectations/searchmoves/reference.py `--past-the-horizon`, each
 /// `--evaluation`): cp 800 for both captures at depth 1 and cp 1500, then
 /// 800, at depth 3 by the material count; cp 834, then cp 1542 and 858,
 /// under `PeSTO`'s tables. The first variation to three plies is three
@@ -292,7 +292,7 @@ pub(super) const WINDOW_AT_THE_ROOT: [(u8, u8, &str); 2] =
 /// probes `BOUND_AT_ALPHA` directly instead.
 ///
 /// Chosen by fisher-b2e.3 with a seeded search over
-/// expectations/searchmoves/reference.py `--past-the-horizon
+/// verification/expectations/searchmoves/reference.py `--past-the-horizon
 /// --evaluation=tables`, and holding by the material count too: in the
 /// first, after g6g7, one of the best two root moves to depth 3, Black's
 /// quiet e3e4 and e3d3 tie with two plies left; in the second, after b4c3,
@@ -472,7 +472,7 @@ pub(super) struct Interrupted {
 
 /// The reference without
 /// cutoffs does not finish perft position 2's first root move in six
-/// minutes (expectations/past-the-horizon/README.md), and the checks need
+/// minutes (verification/expectations/past-the-horizon/README.md), and the checks need
 /// its score. Found by the check author of fisher-qd7 with a seeded search
 /// over positions of two kings, two queens, two rooks and two bishops for
 /// the property above, with no root move that gives check: 39 legal moves,
@@ -543,7 +543,7 @@ pub(super) struct Transposed {
 /// in general: within one depth, another order can reach a stored position
 /// with plies left, and a stored score of the same remaining depth ends the
 /// search only when its bound settles the window. The scans in
-/// `expectations/past-the-horizon/README.md` found the copy at depth 5 and
+/// `verification/expectations/past-the-horizon/README.md` found the copy at depth 5 and
 /// none at depth 4, which is evidence about those scans only.
 ///
 /// Found by deepening 700 seeded endgames (kings and pawns, some with one
@@ -555,7 +555,7 @@ pub(super) struct Transposed {
 /// order. `MORE_TRANSPOSED_ON_EACH_COMMIT` and `MORE_TRANSPOSED_WEEKLY`
 /// keep six more from the same scans as reference checks.
 ///
-/// The position before, line 110 of `strength/ordering-sample.tsv` at depth
+/// The position before, line 110 of `strength/records/ordering-sample.tsv` at depth
 /// 4, showed the copy only while the search stopped at the horizon; the
 /// scan of 4,300 positions that then found none past the horizon stopped at
 /// depth 4.
@@ -1255,7 +1255,7 @@ fn fullmove(position: Position) -> String {
 /// the result at a setting of 1 at some depth when the table's move loses its
 /// order in a tie. Chosen under `PeSTO`'s tables (fisher-b2e.4) with the
 /// table of 4,096 entries that `MemoryWithTable::default()` builds for these
-/// tests, among 4,293 positions: the 300 of `strength/ordering-sample.tsv`
+/// tests, among 4,293 positions: the 300 of `strength/records/ordering-sample.tsv`
 /// (drawn 2026-11-27) and 3,993 of 4,000 seeded walks from the starting
 /// position (`SplitMix64`, seed 20261206, 6 to 35 plies, each move drawn
 /// uniformly from the legal moves; the 7 walks that end where no legal move
@@ -1349,7 +1349,7 @@ fn the_first_variation_with_the_table_is_the_result_at_setting_one() -> TestResu
 
 /// A tie after the previous variation under `PeSTO`'s tables (fisher-b2e.3).
 /// Found by a
-/// seeded search over small endgames with expectations/searchmoves/
+/// seeded search over small endgames with verification/expectations/searchmoves/
 /// reference.py `--past-the-horizon --evaluation=tables`:
 ///
 /// - D73 keeps h1f2 at depths 3 and 4: h1f2 and h1g3 tie at depth 1 (cp

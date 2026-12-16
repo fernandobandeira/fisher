@@ -1,12 +1,12 @@
 #![cfg(test)]
-//! Reads the published perft counts in `expectations/perft.epd`. It uses no
+//! Reads the published perft counts in `verification/expectations/perft/perft.epd`. It uses no
 //! part of fisher.
 
 use std::error::Error;
 
-const PERFT: &str = include_str!("../../../../../expectations/perft.epd");
+const PERFT: &str = include_str!("../../../../../verification/expectations/perft/perft.epd");
 
-/// One data line of `expectations/perft.epd`.
+/// One data line of `verification/expectations/perft/perft.epd`.
 pub(super) struct Record {
     pub(super) fen: &'static str,
     counts: &'static str,

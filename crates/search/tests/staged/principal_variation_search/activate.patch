@@ -1,5 +1,5 @@
 diff --git a/crates/search/src/tests/principal_variation_search.rs b/crates/search/src/tests/principal_variation_search.rs
-index 5cb70742..c761624f 100644
+index 2e215732..cff66d29 100644
 --- a/crates/search/src/tests/principal_variation_search.rs
 +++ b/crates/search/src/tests/principal_variation_search.rs
 @@ -60,6 +60,7 @@ use crate::{
@@ -11,7 +11,7 @@ index 5cb70742..c761624f 100644
  mod fresh_state;
  mod observed;
 diff --git a/crates/search/src/tests/principal_variation_search/plays.rs b/crates/search/src/tests/principal_variation_search/plays.rs
-index 3833943d..8a1ddb31 100644
+index 25d57691..1e805c93 100644
 --- a/crates/search/src/tests/principal_variation_search/plays.rs
 +++ b/crates/search/src/tests/principal_variation_search/plays.rs
 @@ -12,15 +12,14 @@ use std::error::Error;
@@ -33,7 +33,7 @@ index 3833943d..8a1ddb31 100644
 +use crate::play_legal_move;
 
  const PLAYS: &str =
-     include_str!("../../../../../expectations/principal-variation-search/plays.tsv");
+     include_str!("../../../../../verification/expectations/principal-variation-search/plays.tsv");
 @@ -33,7 +32,7 @@ pub(super) struct StagedPlay {
      pub(super) text: &'static str,
      pub(super) kinds: Vec<&'static str>,

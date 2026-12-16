@@ -199,7 +199,7 @@ fn visit_examples(visit: &mut impl FnMut(&Position, u8) -> TestResult) -> TestRe
 /// The positions where a transcript leaves the score open. The transcript
 /// runner reads the same file and requires a position there for every
 /// `{score}` at depths 1 to 4.
-const OPEN_SCORES: &str = include_str!("../../../../test-data/open-scores.txt");
+const OPEN_SCORES: &str = include_str!("../../../../verification/fixtures/open-scores.txt");
 
 fn visit_open_scores(visit: &mut impl FnMut(&Position, u8) -> TestResult) -> TestResult {
     let mut positions = 0;

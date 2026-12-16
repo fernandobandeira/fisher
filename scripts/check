@@ -19,10 +19,10 @@ if ! python3 -Ic 'import sys; sys.exit(sys.version_info < (3, 9))'; then
     exit 1
 fi
 
-repository_before=$(python3 -I scripts/check-repository-state.py snapshot)
+repository_before=$(python3 -I scripts/checks/check-repository-state.py snapshot)
 repository_finish() {
     check_status=$1
-    if ! printf '%s\n' "$repository_before" | python3 -I scripts/check-repository-state.py verify &&
+    if ! printf '%s\n' "$repository_before" | python3 -I scripts/checks/check-repository-state.py verify &&
         [ "$check_status" -eq 0 ]; then
         check_status=1
     fi
@@ -80,55 +80,55 @@ if [ "$(cargo deny --version 2>/dev/null)" != "cargo-deny $cargo_deny_version" ]
     exit 1
 fi
 
-check 'Repository fixtures' 'scripts/test-check-repository' scripts/test-check-repository
-check 'Git command fixtures' 'scripts/test-check-git-commands' scripts/test-check-git-commands
-check 'Git commands' 'scripts/check-git-commands' scripts/check-git-commands
+check 'Repository fixtures' 'scripts/checks/test-check-repository' scripts/checks/test-check-repository
+check 'Git command fixtures' 'scripts/checks/test-check-git-commands' scripts/checks/test-check-git-commands
+check 'Git commands' 'scripts/checks/check-git-commands' scripts/checks/check-git-commands
 check Format 'cargo fmt --all' cargo fmt --all -- --check
 check Lints 'scripts/check' crates_inherit_lints
-check 'Doctest fixtures' 'scripts/check-doctests --self-test' scripts/check-doctests --self-test
-check 'Doctest settings' 'scripts/check-doctests' scripts/check-doctests
+check 'Doctest fixtures' 'scripts/checks/check-doctests --self-test' scripts/checks/check-doctests --self-test
+check 'Doctest settings' 'scripts/checks/check-doctests' scripts/checks/check-doctests
 check 'Doc examples' 'cargo test --locked --workspace --doc -- --list' no_doc_examples
-check 'Crate boundary fixtures' 'scripts/check-crate-boundaries --self-test' \
-    scripts/check-crate-boundaries --self-test
-check 'Crate source path fixtures' 'scripts/check-source-paths --self-test' \
-    scripts/check-source-paths --self-test
+check 'Crate boundary fixtures' 'scripts/checks/check-crate-boundaries --self-test' \
+    scripts/checks/check-crate-boundaries --self-test
+check 'Crate source path fixtures' 'scripts/checks/check-source-paths --self-test' \
+    scripts/checks/check-source-paths --self-test
 check 'Guard-Change fixtures' 'scripts/check-guard-change --self-test' \
     scripts/check-guard-change --self-test
-check 'Await merge fixtures' 'scripts/test-await-merge' scripts/test-await-merge
-check 'Mutation event isolation' 'scripts/check-mutation-event' scripts/check-mutation-event
-check 'Mutation event isolation fixtures' 'scripts/test-mutation-event' scripts/test-mutation-event
-check 'Mutation reuse fixtures' 'scripts/test-reuse-mutation-verdict' scripts/test-reuse-mutation-verdict
-check 'Mutation timing fixtures' 'scripts/test-mutation-timing' scripts/test-mutation-timing
-check 'Combined memory limit fixture' 'scripts/test-combined-memory-limit' scripts/test-combined-memory-limit
-check 'Heavy check fixtures' 'scripts/test-heavy-checks' scripts/test-heavy-checks
-check 'Guard cancellation fixtures' 'scripts/test-guard-cancellation' scripts/test-guard-cancellation
-check 'Prose CI fixtures' 'scripts/test-check-prose' scripts/test-check-prose
-check 'Close ticket fixtures' 'scripts/test-close-ticket' scripts/test-close-ticket
-check 'Clock match fixtures' 'python3 -I scripts/run-clock-match-fixtures' \
-    python3 -I scripts/run-clock-match-fixtures
-check 'Ponder match fixtures' 'python3 -I scripts/run-ponder-match --fixtures' \
-    python3 -I scripts/run-ponder-match --fixtures
-check 'Ordering fixtures' 'python3 -I strength/test-ordering.py' \
-    python3 -I strength/test-ordering.py
-check 'Parallel ordering fixtures' 'python3 -I strength/test-parallel-ordering.py' \
-    python3 -I strength/test-parallel-ordering.py
-check 'Series fixtures' 'python3 -I strength/test-series.py' \
-    python3 -I strength/test-series.py
-check 'Outside match fixtures' 'python3 -I scripts/test-outside-match.py' \
-    python3 -I scripts/test-outside-match.py
-check 'Session restager refusal' 'python3 -I expectations/past-the-horizon/test-sessions.py' \
-    python3 -I expectations/past-the-horizon/test-sessions.py
-check 'Advisory database fixtures' 'scripts/test-advisory-db' scripts/test-advisory-db
-check 'Clocked SPRT fixtures' 'scripts/test-clocked-sprt' scripts/test-clocked-sprt
-check 'Hosted SPRT fixtures' 'scripts/test-hosted-sprt' scripts/test-hosted-sprt
-check 'Committed SPRT records' 'scripts/hosted-sprt audit strength/sprt-records.tsv' \
-    scripts/hosted-sprt audit strength/sprt-records.tsv
-check 'Crate boundaries' 'scripts/check-crate-boundaries' scripts/check-crate-boundaries
-check 'Crate source paths' 'scripts/check-source-paths' scripts/check-source-paths
+check 'Await merge fixtures' 'scripts/maintenance/test-await-merge' scripts/maintenance/test-await-merge
+check 'Mutation event isolation' 'scripts/ci/check-mutation-event' scripts/ci/check-mutation-event
+check 'Mutation event isolation fixtures' 'scripts/ci/test-mutation-event' scripts/ci/test-mutation-event
+check 'Mutation reuse fixtures' 'scripts/ci/test-reuse-mutation-verdict' scripts/ci/test-reuse-mutation-verdict
+check 'Mutation timing fixtures' 'scripts/ci/test-mutation-timing' scripts/ci/test-mutation-timing
+check 'Combined memory limit fixture' 'scripts/checks/test-combined-memory-limit' scripts/checks/test-combined-memory-limit
+check 'Heavy check fixtures' 'scripts/checks/test-heavy-checks' scripts/checks/test-heavy-checks
+check 'Guard cancellation fixtures' 'scripts/checks/test-guard-cancellation' scripts/checks/test-guard-cancellation
+check 'Prose CI fixtures' 'scripts/checks/test-check-prose' scripts/checks/test-check-prose
+check 'Close ticket fixtures' 'scripts/maintenance/test-close-ticket' scripts/maintenance/test-close-ticket
+check 'Clock match fixtures' 'python3 -I strength/tests/run-clock-match-fixtures' \
+    python3 -I strength/tests/run-clock-match-fixtures
+check 'Ponder match fixtures' 'python3 -I strength/tools/run-ponder-match --fixtures' \
+    python3 -I strength/tools/run-ponder-match --fixtures
+check 'Ordering fixtures' 'python3 -I strength/tests/test-ordering.py' \
+    python3 -I strength/tests/test-ordering.py
+check 'Parallel ordering fixtures' 'python3 -I strength/tests/test-parallel-ordering.py' \
+    python3 -I strength/tests/test-parallel-ordering.py
+check 'Series fixtures' 'python3 -I strength/tests/test-series.py' \
+    python3 -I strength/tests/test-series.py
+check 'Outside match fixtures' 'python3 -I strength/tests/test-outside-match.py' \
+    python3 -I strength/tests/test-outside-match.py
+check 'Session restager refusal' 'python3 -I verification/expectations/past-the-horizon/test-sessions.py' \
+    python3 -I verification/expectations/past-the-horizon/test-sessions.py
+check 'Advisory database fixtures' 'scripts/checks/test-advisory-db' scripts/checks/test-advisory-db
+check 'Clocked SPRT fixtures' 'strength/tests/test-clocked-sprt' strength/tests/test-clocked-sprt
+check 'Hosted SPRT fixtures' 'strength/tests/test-hosted-sprt' strength/tests/test-hosted-sprt
+check 'Committed SPRT records' 'strength/tools/hosted-sprt audit strength/records/sprt-records.tsv' \
+    strength/tools/hosted-sprt audit strength/records/sprt-records.tsv
+check 'Crate boundaries' 'scripts/checks/check-crate-boundaries' scripts/checks/check-crate-boundaries
+check 'Crate source paths' 'scripts/checks/check-source-paths' scripts/checks/check-source-paths
 check Clippy 'cargo clippy --locked --workspace --all-targets --all-features -- -D warnings' \
     cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 check Tests 'cargo test --locked --workspace' cargo test --locked --workspace
-check 'Mutation test names' 'scripts/mutation_order.py --check' scripts/mutation_order.py --check
+check 'Mutation test names' 'scripts/checks/mutation_order.py --check' scripts/checks/mutation_order.py --check
 
 # These checks run once in release so every mutant can run the search
 # witnesses without repeating the reference-only comparisons here.
@@ -174,12 +174,12 @@ if [ "${CI:-}" = true ]; then
     advisory_refresh=${FISHER_ADVISORY_DB_REFRESH_RESULT:-}
 fi
 if [ -z "$advisory_refresh" ]; then
-    if [ "${CARGO_NET_OFFLINE:-false}" != true ] && scripts/check-advisory-db refresh; then
+    if [ "${CARGO_NET_OFFLINE:-false}" != true ] && scripts/checks/check-advisory-db refresh; then
         advisory_refresh=success
     else
         advisory_refresh=failure
     fi
 fi
-scripts/check-advisory-db "$advisory_refresh"
+scripts/checks/check-advisory-db "$advisory_refresh"
 check 'Dependency advisories and sources' 'cargo deny --locked --offline check -D warnings advisories sources' \
     cargo deny --locked --offline check -D warnings advisories sources

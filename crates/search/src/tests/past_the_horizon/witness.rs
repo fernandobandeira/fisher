@@ -3,7 +3,7 @@
 //!
 //! - python-chess's reference, which shares no code with it, gives every
 //!   root move's score, the node count and the deepest ply of
-//!   `expectations/past-the-horizon/root-scores.tsv`.
+//!   `verification/expectations/past-the-horizon/root-scores.tsv`.
 //! - Remembering the positions past the horizon changes no result.
 //! - With the evaluation at the horizon, the walk gives every score, root
 //!   move, node count and variation of the forms that stop at the horizon:
@@ -41,7 +41,7 @@ use crate::tests::{
 type TestResult = Result<(), Box<dyn Error>>;
 
 const ROOT_SCORES: &str =
-    include_str!("../../../../../expectations/past-the-horizon/root-scores.tsv");
+    include_str!("../../../../../verification/expectations/past-the-horizon/root-scores.tsv");
 
 /// The position and depth of every line of `root-scores.tsv` at a depth of
 /// at most `most`: the lines of the default tests, which the mutation job
@@ -266,7 +266,7 @@ fn scored_by_evaluation_at_the_horizon_the_walk_is_the_form_before_with_the_seco
 }
 
 /// Roots outside the tables whose root moves enter positions the committed
-/// 3 and 4 piece tables hold (`expectations/syzygy/search/`).
+/// 3 and 4 piece tables hold (`verification/expectations/syzygy/search/`).
 pub(super) const TABLE_ROOTS: [&str; 2] = [
     "8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1",
     "8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1",
@@ -380,7 +380,7 @@ fn with_no_table_the_tables_form_is_the_form_with_the_draws_on(roots: &[(Positio
 }
 
 /// At `FORTRESS_UNDER_THE_TABLES`: D121 gives 0 at depth 5, and D119 alone cp -19, h1g2's score
-/// (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
+/// (`verification/expectations/piece-square-tables/fortress.py --evaluation=tables`).
 #[test]
 fn the_table_forms_with_the_second_occurrence_score_the_fortress_draw_under_the_tables()
 -> TestResult {

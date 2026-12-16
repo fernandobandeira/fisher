@@ -23,18 +23,18 @@
 //! Expected values, none of them from fisher's search:
 //!
 //! - Root scores and their origins: `minimax.py` of
-//!   `expectations/aspiration-windows` (D35 rules, the `PeSTO` evaluation,
+//!   `verification/expectations/aspiration-windows` (D35 rules, the `PeSTO` evaluation,
 //!   D119, D121, past the horizon) on python-chess 1.11.2, restricted at the
 //!   root where a case says so. The fortress roots are cross-checked by an
-//!   alpha-beta form of `expectations/searchmoves/reference.py` with D121
-//!   added as `expectations/past-the-horizon/second-occurrence.py` adds it.
+//!   alpha-beta form of `verification/expectations/searchmoves/reference.py` with D121
+//!   added as `verification/expectations/past-the-horizon/second-occurrence.py` adds it.
 //! - The fate of every reply below g8h8: python-chess. f1f7 stalemates.
 //!   After any other reply, every Black move reaches a halfmove clock of
 //!   100 without checkmate.
 //! - Which reply takes the tie: fisher's legal order as
-//!   `expectations/aspiration-windows/legal_order.py` writes it from the
+//!   `verification/expectations/aspiration-windows/legal_order.py` writes it from the
 //!   `rules` source (f1e2 first, f1f7 eighteenth), and the tie rule staged
-//!   in `expectations/principal-variation-search` (`tie-after-table-move`):
+//!   in `verification/expectations/principal-variation-search` (`tie-after-table-move`):
 //!   the table's move is tried first, and a later move entitled to the tie,
 //!   one earlier in the order the node has without the table, takes the best
 //!   move. Every reply is quiet, and a fresh go has no killer move and no

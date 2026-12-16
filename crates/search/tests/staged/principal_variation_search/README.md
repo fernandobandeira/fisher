@@ -1,7 +1,7 @@
 # First replies for fisher-qda.3
 
 D197 changes eight first-reply requirements for the D196 move order inside
-the depth. The [expectation README](../../../../../expectations/principal-variation-search/README.md#first-repliestsv)
+the depth. The [expectation README](../../../../../verification/expectations/principal-variation-search/README.md#first-repliestsv)
 records the independent derivation and the approved sites.
 `first_replies.rs` and `activate.patch` are dormant until fisher-qda.3.
 
@@ -19,16 +19,17 @@ and 45 first-reply requirements, 41 by name and four by class.
 
 Start on the retained branch after fisher-qda.1, fisher-qda.2 and
 fisher-qda.5 have landed. Verify all digests under **Digests** in the
-expectation README. From the expectation directory, reproduce the retained
-and successor values with python-chess 1.11.2.
+expectation README. From the repository root, reproduce the retained and
+successor values with python-chess 1.11.2.
 
 ```sh
-python3 -I -B derive.py --check
-python3 -I -B first_replies.py --check
+evidence=verification/expectations/principal-variation-search
+python3 -I -B "$evidence/derive.py" --check
+python3 -I -B "$evidence/first_replies.py" --check
 ```
 
-Check the first two digests below against the reviewed staging revision.
-Then run these commands from the repository root, before changing the
+Compare both staged files against the first two relocated digests below.
+Run the following commands from the repository root before changing the
 search.
 
 ```sh
@@ -43,9 +44,25 @@ shasum -a 256 "$staged/activate.patch" "$staged/first_replies.rs" \
   "$active.rs" "$active/plays.rs" "$active/first_replies.rs"
 ```
 
-Compare the activated bytes with the three destination digests. If either
+Compare the activated bytes with the three relocated destination digests. If either
 patch destination has drifted, raise it with the coordinator before
 altering the staged check.
+
+### Activation after relocation
+
+| Path | SHA-256 |
+|---|---|
+| Staged `activate.patch` | `d82ecd45ac9dc618b12e819265e1e799f0f9e1e8271d92b86b626947b404cb81` |
+| Staged `first_replies.rs` | `2d6a4644be5cbbef0be8eb0dfdbe97e418615f9ec904cd82965947864faa7ce4` |
+| Active `principal_variation_search.rs` | `2d1cd0f5e4ff086fb93793132f305cb900f29474e417ff24ab0a501a64c46e91` |
+| Active `principal_variation_search/plays.rs` | `3cdc75c23620e504d73ab1659e029b1af00009c20e8b4ccbc0c853ddcd0e95f5` |
+| Active `principal_variation_search/first_replies.rs` | `2d6a4644be5cbbef0be8eb0dfdbe97e418615f9ec904cd82965947864faa7ce4` |
+
+### Reviewed activation at `571df96f`
+
+These digests describe the original paths and activation at that revision.
+Reproduce them by running the same patch and copy commands in an export of
+`571df96f`.
 
 | Path | SHA-256 |
 |---|---|

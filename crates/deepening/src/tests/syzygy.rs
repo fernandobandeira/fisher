@@ -33,25 +33,37 @@ fn with_probe_timeout(probe: impl FnOnce() -> TestResult + Send + 'static) -> Te
     }
 }
 
-const DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy");
+const DIRECTORY: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../verification/fixtures/syzygy"
+);
 const COMMITTED_COUNTS: TablebaseCounts = TablebaseCounts {
     wdl_count: 35,
     dtz_count: 35,
     largest_piece_count: 4,
 };
 
-const EMPTY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy/empty");
+const EMPTY: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../verification/fixtures/syzygy/empty"
+);
 const WON_CAPTURE: &str =
-    include_str!("../../../../expectations/uci/syzygy/search/won-capture.uci");
+    include_str!("../../../../verification/expectations/syzygy/sessions/search/won-capture.uci");
 const DRAWN_CAPTURE: &str =
-    include_str!("../../../../expectations/uci/syzygy/search/drawn-capture.uci");
+    include_str!("../../../../verification/expectations/syzygy/sessions/search/drawn-capture.uci");
 const SESSIONS: [&str; 6] = [
     WON_CAPTURE,
-    include_str!("../../../../expectations/uci/syzygy/search/won-capture-mate.uci"),
-    include_str!("../../../../expectations/uci/syzygy/search/won-capture-castling.uci"),
+    include_str!(
+        "../../../../verification/expectations/syzygy/sessions/search/won-capture-mate.uci"
+    ),
+    include_str!(
+        "../../../../verification/expectations/syzygy/sessions/search/won-capture-castling.uci"
+    ),
     DRAWN_CAPTURE,
-    include_str!("../../../../expectations/uci/syzygy/search/lost-capture.uci"),
-    include_str!("../../../../expectations/uci/syzygy/search/castling-right-kept.uci"),
+    include_str!("../../../../verification/expectations/syzygy/sessions/search/lost-capture.uci"),
+    include_str!(
+        "../../../../verification/expectations/syzygy/sessions/search/castling-right-kept.uci"
+    ),
 ];
 
 fn request(fen: &str, depth: u64) -> Result<SearchRequest, rules::FenError> {
@@ -236,7 +248,7 @@ fn catalog_replacement_preserves_the_current_tables_on_error_and_clears_scores_o
 #[test]
 fn an_empty_directory_leaves_the_bench_at_403124_nodes() -> TestResult {
     let mut total = 0;
-    for line in include_str!("../../../../expectations/perft.epd").lines() {
+    for line in include_str!("../../../../verification/expectations/perft/perft.epd").lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -432,7 +444,7 @@ fn a_failed_root_rank_reports_the_table_read_error_before_the_search() -> TestRe
 }
 
 /// At limit 0 the depth-two score is cp 398, as staged in
-/// `expectations/uci/syzygy/options/limit-0.uci` (`expectations/syzygy/options/options.py
+/// `verification/expectations/syzygy/sessions/options/limit-0.uci` (`verification/expectations/syzygy/options/options.py
 /// --evaluation=tables`); limit 7 gives a table win.
 #[test]
 fn a_probe_limit_change_discards_scores_under_the_tables() -> TestResult {
@@ -447,7 +459,7 @@ fn probe_limit_sequence(limits: [(usize, i32); 3]) -> TestResult {
     // Compare the same position after each limit change with a fresh search.
     // At limit 0 the table and its generation are reset. This gives the
     // same starting state as loading the catalog after setting the limit in
-    // expectations/uci/syzygy/options/limit-0.uci:29–36. Its depth-two
+    // verification/expectations/syzygy/sessions/options/limit-0.uci:29–36. Its depth-two
     // score is cp 400 (cp 398 under the tables). The score at limit 7 comes
     // from won-capture.uci.
     for (probe_limit, expected) in limits {

@@ -1,7 +1,7 @@
 #![cfg(test)]
 //! The reference's own witness for the draws by rule (fisher-01c.3): plain
 //! minimax with the draws, given the earlier positions, agrees with what
-//! fisher-01c.1 staged in `expectations/draws/` from python-chess and
+//! fisher-01c.1 staged in `verification/expectations/draws/` from python-chess and
 //! shakmaty. Nothing here runs the search that `search` exports; the
 //! comparison of that search is staged in `comparison::draws`.
 
@@ -25,18 +25,20 @@ use crate::Score;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const ROOT_SCORES: &str = include_str!("../../../../expectations/draws/root-scores.tsv");
+const ROOT_SCORES: &str =
+    include_str!("../../../../verification/expectations/draws/root-scores.tsv");
 /// `ROOT_SCORES` past the horizon (fisher-qd7), in the same fields.
 pub(super) const ROOT_SCORES_PAST_THE_HORIZON: &str =
-    include_str!("../../../../expectations/past-the-horizon/draws-root-scores.tsv");
-const GAMES: &str = include_str!("../../../../expectations/draws/games.tsv");
-const VERDICTS: &str = include_str!("../../../../expectations/draws/verdicts.tsv");
+    include_str!("../../../../verification/expectations/past-the-horizon/draws-root-scores.tsv");
+const GAMES: &str = include_str!("../../../../verification/expectations/draws/games.tsv");
+const VERDICTS: &str = include_str!("../../../../verification/expectations/draws/verdicts.tsv");
 const INSUFFICIENT_MATERIAL: &str =
-    include_str!("../../../../expectations/draws/insufficient-material.tsv");
+    include_str!("../../../../verification/expectations/draws/insufficient-material.tsv");
 /// The roots and depths of the corpus where the draws by rule change a score
 /// under `PeSTO`'s tables (fisher-b2e.3).
-const DRAWS_IN_THE_CORPUS: &str =
-    include_str!("../../../../expectations/piece-square-tables/draws-in-the-corpus.tsv");
+const DRAWS_IN_THE_CORPUS: &str = include_str!(
+    "../../../../verification/expectations/piece-square-tables/draws-in-the-corpus.tsv"
+);
 
 /// The data lines of a staged file, split at tabs.
 pub(super) fn data_lines(text: &str) -> impl Iterator<Item = Vec<&str>> {
@@ -294,7 +296,7 @@ fn the_staged_root_scores_hold_with_the_second_occurrence() -> TestResult {
     Ok(())
 }
 
-/// The staged score of a2b1 in `expectations/draws/root-scores.tsv` is cp
+/// The staged score of a2b1 in `verification/expectations/draws/root-scores.tsv` is cp
 /// 0, and the reference that drops the earlier positions scores it cp 1433.
 #[test]
 fn a_reference_that_ignores_earlier_positions_fails_the_opening_4_value_under_the_tables() {
@@ -333,7 +335,7 @@ fn opening_4_from_its_fen_alone_keeps_the_scores_of_the_revision_before() -> Tes
 /// decision of 2026-12-06). The check above holds only while a draw by rule
 /// and the evaluation it replaces are both 0. This one asserts the exact
 /// roots and depths where they differ, which
-/// `expectations/piece-square-tables/draws-in-the-corpus.py` finds with
+/// `verification/expectations/piece-square-tables/draws-in-the-corpus.py` finds with
 /// python-chess and `pesto.py`: king against king after the queen is taken
 /// in `k7/8/1QK5/8/8/8/8/8 w`, at depths 2 and 3. A change to either rule,
 /// or to the corpus, still shows here.

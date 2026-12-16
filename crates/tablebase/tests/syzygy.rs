@@ -13,16 +13,22 @@ use tablebase::{Tablebase, Wdl};
 
 use support::{TestResult, with_probe_timeout};
 
-const TABLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy");
+const TABLES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../verification/fixtures/syzygy"
+);
 const BROKEN_FEN: &str = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1";
 
-const PUBLISHED_SMALL: &str = include_str!("../../../expectations/syzygy/published-3-4.tsv");
-const RANDOM_THREE: &str = include_str!("../../../expectations/syzygy/random-3.tsv");
-const RANDOM_FOUR: &str = include_str!("../../../expectations/syzygy/random-4.tsv");
-const PUBLISHED_FIVE: &str = include_str!("../../../expectations/syzygy/published-5.tsv");
-const RANDOM_FIVE: &str = include_str!("../../../expectations/syzygy/random-5.tsv");
-const PUBLISHED_LARGE: &str = include_str!("../../../expectations/syzygy/published-6-7.tsv");
-const BROKEN: &str = include_str!("../../../expectations/syzygy/broken.tsv");
+const PUBLISHED_SMALL: &str =
+    include_str!("../../../verification/expectations/syzygy/published-3-4.tsv");
+const RANDOM_THREE: &str = include_str!("../../../verification/expectations/syzygy/random-3.tsv");
+const RANDOM_FOUR: &str = include_str!("../../../verification/expectations/syzygy/random-4.tsv");
+const PUBLISHED_FIVE: &str =
+    include_str!("../../../verification/expectations/syzygy/published-5.tsv");
+const RANDOM_FIVE: &str = include_str!("../../../verification/expectations/syzygy/random-5.tsv");
+const PUBLISHED_LARGE: &str =
+    include_str!("../../../verification/expectations/syzygy/published-6-7.tsv");
+const BROKEN: &str = include_str!("../../../verification/expectations/syzygy/broken.tsv");
 
 struct Fixture<'header, 'data> {
     header: &'header [&'data str],
@@ -125,14 +131,14 @@ fn staged_one_ply_dtz_fallback() -> TestResult {
 }
 
 #[test]
-#[ignore = "requires the tables downloaded by scripts/fetch-syzygy"]
+#[ignore = "requires the tables downloaded by scripts/maintenance/fetch-syzygy"]
 fn staged_five_six_and_seven_piece_results() -> TestResult {
     let download = env::var_os("FISHER_SYZYGY_DOWNLOAD")
         .map(PathBuf::from)
         .or_else(|| {
             env::var_os("RUNNER_TEMP").map(|path| PathBuf::from(path).join("syzygy-download"))
         })
-        .ok_or("set FISHER_SYZYGY_DOWNLOAD to the directory filled by scripts/fetch-syzygy")?;
+        .ok_or("set FISHER_SYZYGY_DOWNLOAD to the directory filled by scripts/maintenance/fetch-syzygy")?;
     let tables = Arc::new(Tablebase::open(&[Path::new(TABLES), &download])?);
     for data in [PUBLISHED_FIVE, RANDOM_FIVE, PUBLISHED_LARGE] {
         for fallback in [false, true] {
@@ -145,7 +151,7 @@ fn staged_five_six_and_seven_piece_results() -> TestResult {
 }
 
 #[test]
-#[ignore = "requires the KNNvKP tables downloaded by scripts/fetch-syzygy"]
+#[ignore = "requires the KNNvKP tables downloaded by scripts/maintenance/fetch-syzygy"]
 fn staged_cursed_wins_and_blessed_losses() -> TestResult {
     with_probe_timeout(|| {
         let download = env::var_os("FISHER_SYZYGY_DOWNLOAD")

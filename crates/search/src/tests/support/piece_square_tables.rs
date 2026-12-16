@@ -1,10 +1,10 @@
 #![cfg(test)]
 //! `PeSTO`'s evaluation on shakmaty, read from the staged data file
-//! `expectations/piece-square-tables/pesto.tsv` (fisher-b2e.2, fisher-r6y
+//! `verification/expectations/piece-square-tables/pesto.tsv` (fisher-b2e.2, fisher-r6y
 //! D162 and D163). It uses no part of fisher, and holds none of the numbers:
 //! they come from the file, read when the tests are built.
 //!
-//! The computation is the one `expectations/piece-square-tables/README.md`
+//! The computation is the one `verification/expectations/piece-square-tables/README.md`
 //! records from `PeSTO`'s code, with the lines it cites:
 //!
 //! 1. each piece adds its piece value and its piece-square table entry to
@@ -27,7 +27,8 @@ use std::sync::OnceLock;
 
 use shakmaty::{Chess, Color, Position as _, Role, Square};
 
-const TABLES: &str = include_str!("../../../../../expectations/piece-square-tables/pesto.tsv");
+const TABLES: &str =
+    include_str!("../../../../../verification/expectations/piece-square-tables/pesto.tsv");
 
 /// The records `pesto.tsv` holds: 12 piece values, 12 tables of 8 ranks, 6
 /// phase weights and the maximum.

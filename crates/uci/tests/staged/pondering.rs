@@ -4,7 +4,7 @@
 //! D108). Nothing declares this module yet. fisher-2ha.5 activates it with
 //! `#[path = "staged/pondering.rs"] mod pondering;` in `threaded_session.rs`
 //! and changes nothing else in it, apart from what the exports of D112
-//! force (see expectations/pondering/README.md, Activation).
+//! force (see verification/expectations/pondering/README.md, Activation).
 //!
 //! Waits for: a session that holds the move after `go ponder` until
 //! `ponderhit` or `stop` (fisher-2ha.5). The tests drive `uci::run_session`

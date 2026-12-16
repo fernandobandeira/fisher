@@ -1,4 +1,4 @@
-# Generated with scripts/mutation_order.py. Only test priorities may be set here.
+# Generated with scripts/checks/mutation_order.py. Only test priorities may be set here.
 
 [[profile.default.overrides]]
 filter = 'binary_id(=bench::signature) & test(=reports_a_write_failure)'

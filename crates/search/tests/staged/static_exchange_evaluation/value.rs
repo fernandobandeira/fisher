@@ -7,11 +7,11 @@ use crate::tests::draws::game_after;
 
 const CHOSEN: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../expectations/static-exchange-evaluation/chosen.tsv"
+    "/../../verification/expectations/static-exchange-evaluation/chosen.tsv"
 ));
 const PUBLISHED: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../expectations/static-exchange-evaluation/published.tsv"
+    "/../../verification/expectations/static-exchange-evaluation/published.tsv"
 ));
 
 fn compare(

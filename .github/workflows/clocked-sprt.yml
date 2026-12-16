@@ -76,13 +76,13 @@ jobs:
           REPLAY_RUN: ${{ inputs.replay_run }}
           OPPONENT_VIEW: ${{ inputs.opponent_view }}
           SYZYGY_ENABLED: ${{ inputs.syzygy }}
-          SYZYGY_DIGEST: ${{ inputs.syzygy && hashFiles('test-data/syzygy/download.tsv', 'test-data/syzygy/SHA256SUMS') || '' }}
+          SYZYGY_DIGEST: ${{ inputs.syzygy && hashFiles('verification/fixtures/syzygy/download.tsv', 'verification/fixtures/syzygy/SHA256SUMS') || '' }}
         run: |
           syzygy=()
           if [[ "$SYZYGY_ENABLED" == true ]]; then
             syzygy=(--syzygy "$SYZYGY_DIGEST")
           fi
-          scripts/hosted-sprt plan "${syzygy[@]}" --qualification "$QUALIFICATION" -- "$MEASURED" "$OPPONENT" "$TEST" "$FIRST" "$PAIRS" \
+          strength/tools/hosted-sprt plan "${syzygy[@]}" --qualification "$QUALIFICATION" -- "$MEASURED" "$OPPONENT" "$TEST" "$FIRST" "$PAIRS" \
             "$PREVIOUS_RUN" "$REPLAY_RUN" "$OPPONENT_VIEW" "$RUNNER_TEMP/earlier/sprt-record" >> "$GITHUB_OUTPUT"
         shell: bash
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -120,16 +120,16 @@ jobs:
         if: steps.syzygy-cache.outputs.cache-hit != 'true'
         timeout-minutes: 30
         run: |
-          mapfile -t tables < <(awk -F '\t' '$4 ~ /^3-4-5-(wdl|dtz)\// {print $1}' test-data/syzygy/download.tsv)
+          mapfile -t tables < <(awk -F '\t' '$4 ~ /^3-4-5-(wdl|dtz)\// {print $1}' verification/fixtures/syzygy/download.tsv)
           test "${#tables[@]}" -eq 220
-          python3 -I scripts/fetch-syzygy "$RUNNER_TEMP/syzygy-5" "${tables[@]}"
+          python3 -I scripts/maintenance/fetch-syzygy "$RUNNER_TEMP/syzygy-5" "${tables[@]}"
         shell: bash
       - &verify-syzygy
         name: Verify the complete Syzygy table set
         if: fromJSON(needs.plan.outputs.plan).syzygy
         run: |
           export LC_ALL=C
-          committed="$GITHUB_WORKSPACE/test-data/syzygy"
+          committed="$GITHUB_WORKSPACE/verification/fixtures/syzygy"
           downloaded="$RUNNER_TEMP/syzygy-5"
 
           check_names() {
@@ -177,11 +177,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SPRT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PLAN: ${{ needs.plan.outputs.plan }}
-        run: scripts/hosted-sprt verify -- "$PLAN"
+        run: strength/tools/hosted-sprt verify -- "$PLAN"
       - name: Install fastchess
         run: |
           lscpu | sed -n '/^Model name:/p'
-          scripts/install-fastchess "$RUNNER_TEMP/fastchess"
+          strength/tools/install-fastchess "$RUNNER_TEMP/fastchess"
           printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Install the release Rust toolchains
         timeout-minutes: 5
@@ -218,9 +218,9 @@ jobs:
         run: |
           syzygy=()
           if [[ -n "$SYZYGY_DIGEST" ]]; then
-            syzygy=(--syzygy-path "$GITHUB_WORKSPACE/test-data/syzygy:$RUNNER_TEMP/syzygy-5")
+            syzygy=(--syzygy-path "$GITHUB_WORKSPACE/verification/fixtures/syzygy:$RUNNER_TEMP/syzygy-5")
           fi
-          scripts/clocked-sprt --concurrency 2 "${syzygy[@]}" -- "$MEASURED" "$OPPONENT" "$TEST" \
+          strength/tools/clocked-sprt --concurrency 2 "${syzygy[@]}" -- "$MEASURED" "$OPPONENT" "$TEST" \
             "$FIRST" "$COUNT" "$RUNNER_TEMP/sprt"
         shell: bash
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -250,7 +250,7 @@ jobs:
           SPRT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PLAN: ${{ needs.plan.outputs.plan }}
         run: |
-          scripts/hosted-sprt record --collect -- "$PLAN" "$RUNNER_TEMP/ranges" \
+          strength/tools/hosted-sprt record --collect -- "$PLAN" "$RUNNER_TEMP/ranges" \
             "$RUNNER_TEMP/joined" | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

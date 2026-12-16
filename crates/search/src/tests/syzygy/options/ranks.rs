@@ -1,6 +1,6 @@
 #![cfg(test)]
 //! The root ranking under `Syzygy50MoveRule` (fisher-a2q.11, fisher-r6y
-//! D154 and D159), against `expectations/syzygy/options/root-moves.tsv`:
+//! D154 and D159), against `verification/expectations/syzygy/options/root-moves.tsv`:
 //! each root move's rank and D154 score in four cases, with the `KRBvKR` pair
 //! and with its WDL file alone, each with the rule on and off. Staged on
 //! 2026-12-03 after the second review of #239, by an author who implements
@@ -32,7 +32,7 @@ mod staged;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const ROOT_MOVES: &str =
-    include_str!("../../../../../../expectations/syzygy/options/root-moves.tsv");
+    include_str!("../../../../../../verification/expectations/syzygy/options/root-moves.tsv");
 
 /// Stockfish's `MAX_DTZ` (`src/syzygy/tbprobe.h`).
 const MAX_DTZ: i32 = 1 << 18;
@@ -86,7 +86,7 @@ struct StagedRoot {
 
 fn staged_roots() -> Result<Vec<StagedRoot>, Box<dyn Error>> {
     let fens: Vec<(String, String)> = data_lines(include_str!(
-        "../../../../../../expectations/syzygy/options/positions.tsv"
+        "../../../../../../verification/expectations/syzygy/options/positions.tsv"
     ))
     .skip(1)
     .filter_map(|fields| Some(((*fields.first()?).to_owned(), (*fields.get(1)?).to_owned())))

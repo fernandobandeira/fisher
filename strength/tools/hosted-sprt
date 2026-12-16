@@ -1,0 +1,793 @@
+#!/usr/bin/env python3
+"""Plan a hosted SPRT dispatch and turn its kept games into a record."""
+
+import argparse
+import csv
+from dataclasses import replace
+from datetime import datetime, timezone
+from pathlib import Path
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+sys.dont_write_bytecode = True
+
+from clocked_sprt import ROOT, TIME_CONTROL, pgn_records, revision
+from sprt_statistic import MAX_PAIRS, SPRT_BOUNDS
+from sprt_history import (
+    RESULTS, RUN_ID, audit, authorize, earlier_recoveries, effective_history, from_plan, from_record,
+    header_line, qualifications, source_entry, tsv_rows,
+)
+
+
+JUDGE = ROOT / "strength/tools/clocked-sprt"
+RECORD = ROOT / "strength/records/sprt-records.tsv"
+QUALIFICATIONS = "verification/expectations/sprt/sprt-qualifications.tsv"
+GH_AUTH = {}
+ENDINGS = ("loss on time", "crash or stall", "illegal move")
+FEN = re.compile(r'^\[FEN "([^"\n]+)"\]$', re.MULTILINE)
+WORKFLOW = ".github/workflows/clocked-sprt.yml"
+MAX_RANGE_PAIRS = 50
+PLAN_STEP = "Plan ranges and check any previous games"
+
+
+def github_json(*args):
+    return json.loads(subprocess.check_output(
+        ["gh", "api", *args], text=True, env={**os.environ, **GH_AUTH},
+    ))
+
+
+def inventory(endpoint, field, description):
+    pages = github_json("--paginate", "--slurp", endpoint)
+    items = [item for page in pages for item in page[field]]
+    totals = {page["total_count"] for page in pages}
+    distinct = len({item["id"] for item in items})
+    if totals != {distinct} or len(items) != distinct:
+        raise ValueError(f"Inconsistent {description}: GitHub reported totals {sorted(totals)}, "
+                         f"found {distinct} distinct IDs across {len(items)} items.")
+    return items
+
+
+def require_source_run(repository, run, default_branch):
+    if not RUN_ID.fullmatch(run):
+        raise ValueError("Use the numeric Actions run ID for kept games.")
+    info = github_json(f"repos/{repository}/actions/runs/{run}")
+    if (
+        str(info["id"]) != run
+        or not is_dispatch(info, repository, default_branch)
+        or subprocess.run(
+            ["git", "merge-base", "--is-ancestor", info["head_sha"], f"origin/{default_branch}"],
+            cwd=ROOT,
+        ).returncode != 0
+    ):
+        raise ValueError(f"Run {run} must be a {WORKFLOW} dispatch from {repository}'s default branch.")
+
+    return info["head_sha"]
+
+
+def is_dispatch(info, repository, default_branch):
+    return (
+        info["repository"]["full_name"] == repository
+        and (info.get("head_repository") or {}).get("full_name") == repository
+        and info["path"].split("@", 1)[0] == WORKFLOW
+        and info["event"] == "workflow_dispatch"
+        and info["head_branch"] == default_branch
+    )
+
+
+def artifact_inventory(repository, run):
+    artifacts = inventory(f"repos/{repository}/actions/runs/{run}/artifacts?per_page=100",
+                          "artifacts", f"artifact inventory for run {run}")
+    if len({artifact["name"] for artifact in artifacts}) != len(artifacts):
+        raise ValueError(f"Inconsistent artifact inventory for run {run}: repeated names.")
+    return {artifact["name"]: artifact.get("expired", False) for artifact in artifacts}
+
+
+def artifact_names(repository, run):
+    return {name for name, expired in artifact_inventory(repository, run).items() if not expired}
+
+
+def record_artifact(attempt):
+    return "sprt-record" if attempt == 1 else f"sprt-record-{attempt}"
+
+
+def record_header():
+    return RECORD.read_text().splitlines()[0].split("\t")
+
+
+def records(contents, repository):
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    entries = {}
+    for row in tsv_rows(contents, record_header()):
+        entry = from_record(row, server, repository)
+        if entry.key in entries:
+            raise ValueError(f"Repeated SPRT record for {entry.label}.")
+        entries[entry.key] = entry
+    return entries
+
+
+def saved_record(repository, run, attempt, directory):
+    name = record_artifact(attempt)
+    download_artifacts(repository, run, [name], directory)
+    try:
+        contents = (directory / name / "record.tsv").read_text()
+    except FileNotFoundError:
+        # The record job uploads its joined directory even if it fails
+        # before writing the row.
+        return None
+    except (OSError, UnicodeError) as error:
+        raise ValueError(f"Unreadable SPRT record for run {run} attempt {attempt}: {error}") from error
+    try:
+        entries = records(header_line(record_header()) + contents, repository)
+        if set(entries) != {(run, attempt)}:
+            raise ValueError("Expected exactly one row for this attempt.")
+    except (ValueError, csv.Error) as error:
+        raise ValueError(f"Invalid SPRT record for run {run} attempt {attempt}: {error}") from error
+    return entries[(run, attempt)]
+
+
+def saved_attempt(repository, run, attempt, listed, directory):
+    if record_artifact(attempt) in listed:
+        entry = saved_record(repository, run, attempt, directory)
+        if entry is not None:
+            return entry
+    plan_name = f"sprt-plan-{attempt}"
+    if plan_name in listed:
+        download_artifacts(repository, run, [plan_name], directory)
+        path = directory / plan_name / "plan.json"
+        return from_plan(json.loads(path.read_text()), run, attempt)
+    return None
+
+
+def missing_history(run, attempt):
+    return ValueError(f"Missing SPRT history for run {run} attempt {attempt}. "
+                      "Consult the retained public record.")
+
+
+def attempt_jobs(repository, run, attempt, latest):
+    endpoint = f"repos/{repository}/actions/runs/{run}/attempts/{attempt}"
+    info = latest if latest["run_attempt"] == attempt else github_json(endpoint)
+    if str(info["id"]) != run or info["run_attempt"] != attempt or info["status"] != "completed":
+        raise missing_history(run, attempt)
+    jobs = inventory(
+        f"{endpoint}/jobs?per_page=100", "jobs", f"job history for run {run} attempt {attempt}",
+    )
+    current, carried = [], []
+    for job in jobs:
+        if attempt == 1 or job["conclusion"] == "skipped":
+            current.append(job)
+            continue
+        # GitHub assigns a new job ID and attempt number to carried jobs,
+        # but preserves when they originally started and finished.
+        start = info.get("run_started_at")
+        started, completed = job.get("started_at"), job.get("completed_at")
+        if not start or not started or not completed or completed < started:
+            raise missing_history(run, attempt)
+        if started >= start:
+            current.append(job)
+        elif completed < start:
+            carried.append(job)
+        else:
+            raise missing_history(run, attempt)
+    return info, current, carried
+
+
+def play_job(job):
+    return job["name"].lower() == "play" or job["name"].startswith("Play ")
+
+
+def cancelled_before_checkout(job):
+    if job["conclusion"] != "cancelled":
+        return False
+    steps = job["steps"]
+    if steps == []:
+        return True
+    return (steps[0]["name"] == "Set up job" and steps[0]["conclusion"] == "cancelled"
+            and all(step["conclusion"] == "skipped" for step in steps[1:]))
+
+
+def failed_plan(current, conclusion, *, source_copied):
+    plan = next((job for job in current if job["name"] == "plan"), None)
+    if not plan or plan["conclusion"] not in ("failure", "cancelled"):
+        return False
+    downstream = [job for job in current if job is not plan]
+    if any(job["conclusion"] != "skipped" for job in downstream):
+        return False
+    if conclusion == "cancelled" and cancelled_before_checkout(plan):
+        jobs = sorted("play" if play_job(job) else job["name"] for job in downstream)
+        return (not source_copied and jobs == ["play", "record", "tables"]
+                and all(step["conclusion"] == "skipped" for job in downstream for step in job["steps"]))
+    steps = plan["steps"]
+    planning = next((step["conclusion"] for step in steps if step["name"] == PLAN_STEP), None)
+    if planning == "failure" and plan["conclusion"] == "failure":
+        return not source_copied
+    if (conclusion != plan["conclusion"] or not any(play_job(job) for job in downstream)
+            or not any(job["name"] == "record" for job in downstream)):
+        return False
+    checkout = next((step["conclusion"] for step in steps
+                     if step["name"].startswith("Run actions/checkout@")), None)
+    if not source_copied:
+        if planning == "skipped" and checkout == conclusion:
+            return True
+        if conclusion == "cancelled" and planning == "cancelled" and checkout == "success":
+            return True
+        if conclusion == "failure" and planning == "skipped" and checkout in (None, "skipped"):
+            return any(step["name"] == "Set up job" and step["conclusion"] == "failure" for step in steps)
+    if conclusion != "failure" or planning != "success":
+        return False
+    upload = "Run actions/upload-artifact@"
+    for index, step in enumerate(steps):
+        if step["name"] != "Save the requested range for recovery":
+            continue
+        copied = any(previous["name"].startswith(upload) and previous["conclusion"] == "success"
+                     for previous in steps[:index])
+        if copied != source_copied:
+            return False
+        uploaded = next((later["conclusion"] for later in steps[index + 1:]
+                         if later["name"].startswith(upload)), None)
+        return (step["conclusion"], uploaded) == ("success", "failure") or (
+            source_copied and (step["conclusion"], uploaded) == ("failure", "skipped")
+        )
+    return False
+
+
+def read_missing_attempt(repository, run, attempt, latest, artifacts, entries):
+    info, current, carried = attempt_jobs(repository, run, attempt, latest)
+    has_ranges = any(re.fullmatch(rf"sprt-{attempt}-[1-9][0-9]*", name) for name in artifacts)
+    has_plan = f"sprt-plan-{attempt}" in artifacts
+    has_source = f"sprt-source-{attempt}" in artifacts
+    record_name = record_artifact(attempt)
+    has_record = record_name in artifacts
+    if not (has_ranges or has_plan or has_record or carried):
+        cancelled_before_jobs = not current and not has_source and info["conclusion"] == "cancelled"
+        if cancelled_before_jobs or failed_plan(current, info["conclusion"], source_copied=has_source):
+            # A separate dispatch may proceed. No void row exists for a rerun.
+            return None
+    # A retained archive reaching this point had no row. It does not replace
+    # a carried plan or establish that this attempt played.
+    record_expired = artifacts.get(record_name, False)
+    if (not (has_plan or has_source or record_expired)
+            and any(job["name"] == "plan" and job["conclusion"] == "success" for job in carried)
+            and not any(job["name"] == "plan" for job in current)):
+        # A partial rerun with new games uses the carried plan and only
+        # its own shards. If verification stopped it before play, the
+        # original attempt is still the one to recover or continue.
+        playing = [(job, next((step["conclusion"] for step in job["steps"]
+                               if step["name"] == "Play range"), None))
+                   for job in current if play_job(job) and job["conclusion"] != "skipped"]
+        if has_ranges or any(step not in (None, "skipped") for _, step in playing):
+            earlier = next((entries[(run, number)] for number in range(attempt - 1, 0, -1)
+                            if (run, number) in entries), None)
+            if earlier is not None:
+                return replace(earlier, attempt=attempt, result=None)
+        elif (not has_record and all(
+                step == "skipped" or cancelled_before_checkout(job)
+                for job, step in playing)
+              and any(job["name"] == "record" and job["conclusion"] in ("failure", "skipped", "cancelled")
+                      for job in current)):
+            return None
+    raise missing_history(run, attempt)
+
+
+def refresh_history(branch):
+    remote = f"refs/remotes/origin/{branch}"
+    subprocess.run(["git", "fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{branch}:{remote}"],
+                   cwd=ROOT, check=True)
+    return remote
+
+
+def read_history(repository, branch, remote, current_run, current_attempt, pair):
+    contents = subprocess.check_output(
+        ["git", "show", f"{remote}:{RECORD.relative_to(ROOT)}"], cwd=ROOT, text=True,
+    )
+    entries = records(contents, repository)
+    committed = effective_history(entries)
+    missing = []
+    runs = inventory(
+        f"repos/{repository}/actions/workflows/{Path(WORKFLOW).name}/runs?per_page=100",
+        "workflow_runs", "SPRT dispatch inventory",
+    )
+    with TemporaryDirectory(prefix="sprt-history-") as scratch:
+        for info in runs:
+            if not is_dispatch(info, repository, branch):
+                continue
+            run = str(info["id"])
+            last = current_attempt - 1 if run == current_run else info["run_attempt"]
+            if run != current_run and info["status"] != "completed":
+                if info["status"] not in ("queued", "requested", "pending", "waiting"):
+                    raise ValueError(f"Earlier SPRT run {run} is still {info['status']}.")
+                last -= 1
+            attempts = range(1, last + 1)
+            voids = [entry for attempt in attempts
+                     if (entry := committed.get((run, attempt))) and entry.result == "void"]
+            unchecked = [attempt for attempt in attempts if (run, attempt) not in committed]
+            if not voids and not unchecked:
+                continue
+            artifacts = artifact_inventory(repository, run)
+            retained = {name for name, expired in artifacts.items() if not expired}
+            directory = Path(scratch) / run
+            for void in voids:
+                if record_artifact(void.attempt) not in retained:
+                    continue
+                # Even a void for another pair can hide a retained result for
+                # this one. Compare only attempts covered by a committed void.
+                entry = saved_record(repository, run, void.attempt, directory)
+                applies = void.pair == pair or run == current_run
+                if entry is None:
+                    if applies and void.key in entries:
+                        raise ValueError(f"The retained archive for {void.label} has no "
+                                         "record.tsv to confirm its committed void.")
+                elif entry != void and (applies or entry.pair == pair):
+                    raise ValueError(f"Retained SPRT record for {entry.label} conflicts with "
+                                     f"its committed void (retained result: {entry.result}).")
+            for attempt in unchecked:
+                entry = saved_attempt(repository, run, attempt, retained, directory)
+                if entry is None:
+                    missing.append((run, attempt, info, artifacts))
+                else:
+                    entries[entry.key] = entry
+
+    # A retained recovery can establish the result even after the original
+    # attempt's own plan and record are gone. Check this before querying jobs.
+    recovered = effective_history(entries)
+    for run, attempt, info, artifacts in missing:
+        if (run, attempt) in recovered:
+            continue
+        entry = read_missing_attempt(repository, run, attempt, info, artifacts, recovered)
+        if entry is not None:
+            entries[entry.key] = recovered[entry.key] = entry
+    return entries
+
+
+def declared_qualifications(commit=None):
+    commit = commit or os.environ.get("GITHUB_SHA", "HEAD")
+    path = QUALIFICATIONS
+    if subprocess.run(
+        ["git", "cat-file", "-e", f"{commit}:{path}"], cwd=ROOT, stderr=subprocess.DEVNULL,
+    ).returncode:
+        path = "expectations/sprt-qualifications.tsv"
+    contents = subprocess.check_output(
+        ["git", "show", f"{commit}:{path}"], cwd=ROOT, text=True,
+    )
+    return qualifications(contents)
+
+
+def history_context(measured, opponent, remote):
+    repository = os.environ["GITHUB_REPOSITORY"]
+    branch = os.environ["SPRT_DEFAULT_BRANCH"]
+    run = os.environ["GITHUB_RUN_ID"]
+    attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+    return repository, branch, run, attempt, read_history(
+        repository, branch, remote, run, attempt, frozenset((measured, opponent)),
+    )
+
+
+def download_artifacts(repository, run, names, directory):
+    if not names:
+        return
+    # gh extracts one explicitly named artifact directly into its destination.
+    target = directory / names[0] if len(names) == 1 else directory
+    options = [option for name in names for option in ("--name", name)]
+    try:
+        subprocess.run(
+            ["gh", "run", "download", run, "--repo", repository, "--dir", target, *options],
+            check=True, env={**os.environ, **GH_AUTH}, stdout=sys.stderr,
+        )
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"Artifact transfer failed for run {run}: {', '.join(names)}.") from error
+    for name in names:
+        path = directory / name
+        if not path.is_dir() or not any(path.iterdir()):
+            raise ValueError(f"GitHub lists artifact {name} for run {run}, but it did not arrive.")
+
+
+def range_artifacts(plan, attempt, listed):
+    return [
+        name for shard in plan["ranges"]
+        if (name := f"sprt-{attempt}-{shard['first']}") in listed
+    ]
+
+
+def collect_artifacts(plan, repository, attempt, directory, listed, *, recovering=False):
+    names = range_artifacts(plan, attempt, listed)
+    if not plan["replay"] and attempt != "1" and not names and not recovering:
+        raise ValueError(f"Attempt {attempt} has no playing artifacts. Dispatch a replay of run {plan['run']}.")
+    source_name = f"sprt-source-{plan.get('attempt', attempt)}"
+    if plan["source_run"]:
+        if source_name not in listed:
+            raise ValueError(f"GitHub did not list the required source artifact {source_name}.")
+        names.append(source_name)
+    download_artifacts(repository, plan["run"], names, directory)
+
+
+def fetch_source(repository, run, default_branch, directory, attempt=1, *,
+                 history_entry=None, qualification=None):
+    head = require_source_run(repository, run, default_branch)
+    if qualification:
+        first = history_entry.prior_runs[0] if history_entry.prior_runs else run
+        initial_head = head if first == run else require_source_run(repository, first, default_branch)
+        try:
+            original = declared_qualifications(initial_head).get(qualification["id"])
+        except subprocess.CalledProcessError:
+            original = None
+        if original != qualification:
+            raise ValueError(f"Qualification {qualification['id']} was not declared before run {first} played.")
+    if history_entry is None:
+        listed = artifact_names(repository, run)
+        expired = set()
+    else:
+        artifacts = artifact_inventory(repository, run)
+        expired = {name for name, value in artifacts.items() if value}
+        listed = artifacts.keys() - expired
+    source = directory / "sprt-record"
+    record_name = record_artifact(attempt)
+    if record_name in listed:
+        directory.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix="sprt-archive-", dir=directory) as scratch:
+            archive = Path(scratch)
+            if saved_record(repository, run, attempt, archive) is not None:
+                (archive / record_name).rename(source)
+                return
+
+    # A partial rerun reuses the latest published plan from the same run.
+    published = listed | expired
+    plan_attempt = next((number for number in range(attempt, 0, -1)
+                         if f"sprt-plan-{number}" in published), None)
+    if plan_attempt is None or f"sprt-plan-{plan_attempt}" in expired:
+        raise ValueError(f"The saved plan for run {run} attempt {attempt} is missing or expired. "
+                         "Consult the retained public record.")
+    plan_name = f"sprt-plan-{plan_attempt}"
+    download_artifacts(repository, run, [plan_name], directory)
+    plan_path = directory / plan_name / "plan.json"
+    plan = json.loads(plan_path.read_text())
+    if plan["run"] != run:
+        raise ValueError("The downloaded plan is from a different run.")
+    plan.setdefault("attempt", plan_attempt)
+    source_attempt = plan["attempt"]
+    needed_ranges = {f"sprt-{attempt}-{shard['first']}" for shard in plan["ranges"]}
+    needed = needed_ranges.copy()
+    if plan["source_run"]:
+        needed.add(f"sprt-source-{source_attempt}")
+    if expired.intersection(needed) or (history_entry and not plan["replay"]
+                                        and not listed.intersection(needed_ranges)):
+        raise ValueError(f"Kept games for run {run} attempt {attempt} have expired or are missing. "
+                         "Consult the retained public record in strength/records/sprt-records.tsv.")
+    collect_artifacts(plan, repository, str(attempt), directory, listed,
+                      recovering=history_entry is not None)
+    prior = (directory / f"sprt-source-{source_attempt}/games.pgn").read_bytes() if plan["source_run"] else b""
+    games = prior if plan["replay"] else prior + b"\n\n" + join_ranges(directory, plan["ranges"], str(attempt))
+    source.mkdir(exist_ok=True)
+    (source / "plan.json").write_bytes(plan_path.read_bytes())
+    (source / "games.pgn").write_bytes(games)
+
+
+def ranges(first, count):
+    # At most eight simultaneous runners. Large dispatches use successive
+    # groups of ranges, with at most MAX_RANGE_PAIRS pairs per playing job.
+    shards = max(min(count, 8), (count + MAX_RANGE_PAIRS - 1) // MAX_RANGE_PAIRS)
+    size, extra = divmod(count, shards)
+    for index in range(shards):
+        pairs = size + (index < extra)
+        yield {"first": first, "count": pairs}
+        first += pairs
+
+
+def judge(plan, pgn, first, count, directory, previous=None):
+    command = [JUDGE, "--pgn", pgn]
+    if previous is not None:
+        command.extend(["--previous-pgn", previous])
+    if plan["opponent_view"]:
+        command.append("--opponent-view")
+    return subprocess.run(
+        [*command, "--", plan["measured"], plan["opponent"], plan["test"],
+         str(first), str(count), directory],
+        capture_output=True, text=True,
+    )
+
+
+def prior_runs(plan, source, directory):
+    if not plan["source_run"]:
+        return []
+    previous = json.loads((source / "plan.json").read_text())
+    if previous["run"] != plan["source_run"]:
+        raise ValueError("The downloaded record is from a different run.")
+    for field in ("measured", "opponent"):
+        if previous[field] != plan[field]:
+            raise ValueError("The source record must have the same original engine revisions.")
+    earlier_syzygy = previous.get("syzygy")
+    if plan["replay"]:
+        if plan["first"] != 1 or plan["count"] != previous["first"] + previous["count"] - 1:
+            raise ValueError("Replay must cover the full requested range of the source run from opening 1.")
+        if earlier_syzygy != plan.get("syzygy"):
+            print("::notice::Replay uses the original run's Syzygy setting.", file=sys.stderr)
+            plan.pop("syzygy", None)
+            if earlier_syzygy:
+                plan["syzygy"] = earlier_syzygy
+    else:
+        if earlier_syzygy != plan.get("syzygy"):
+            raise ValueError("Continuation requires the same Syzygy tables as the previous range.")
+        if previous["replay"] or previous["test"] != plan["test"]:
+            raise ValueError("Continue the original playing run with the same test.")
+        if previous["first"] + previous["count"] != plan["first"]:
+            raise ValueError("Continue from the opening immediately after the source run.")
+        report = judge(plan, source / "games.pgn", 1, plan["first"] - 1, directory)
+        print(report.stdout, end="", file=sys.stderr)
+        print(report.stderr, end="", file=sys.stderr)
+        if report.returncode != 0 or "Result: no verdict yet" not in report.stdout.splitlines():
+            raise ValueError("Continuation requires all earlier games and a judge result of no verdict yet.")
+    return list(dict.fromkeys([*previous["prior_runs"], plan["source_run"]]))
+
+
+def plan_run(args, *, hosted=False):
+    if args.syzygy is not None and not re.fullmatch(r"[0-9a-f]{64}", args.syzygy):
+        raise ValueError("Syzygy requires a nonempty SHA-256 manifest digest.")
+    if not 1 <= args.first <= args.first + args.count - 1 <= MAX_PAIRS:
+        raise ValueError(f"The range must be within openings 1 through {MAX_PAIRS}.")
+    if args.replay_run and (args.previous_run or args.first != 1):
+        raise ValueError("Replay starts at opening 1 and takes one source run.")
+    if not args.replay_run and bool(args.previous_run) != (args.first > 1):
+        raise ValueError("A continuation requires a first opening above 1 and a previous run.")
+    if args.opponent_view and not args.replay_run:
+        raise ValueError("Reading from the opponent's side requires a replay run.")
+    source_run = args.replay_run or args.previous_run
+    if source_run and not RUN_ID.fullmatch(source_run):
+        raise ValueError("Use the numeric Actions run ID for kept games.")
+
+    branch = os.environ["SPRT_DEFAULT_BRANCH"] if hosted else "main"
+    remote = refresh_history(branch) if hosted else f"origin/{branch}"
+    measured = revision(args.measured)
+    opponent = revision(args.opponent) if args.opponent else subprocess.check_output(
+        ["git", "merge-base", measured, remote], cwd=ROOT, text=True,
+    ).strip()
+    if not args.opponent and opponent == measured:
+        # A revision already on main has no branch point after its own parent.
+        opponent = revision(f"{measured}^1")
+    plan = {
+        "measured": measured, "opponent": opponent, "test": args.test,
+        "first": args.first, "count": args.count, "opponent_view": args.opponent_view,
+        "source_run": source_run, "replay": bool(args.replay_run),
+        "ranges": [] if args.replay_run else list(ranges(args.first, args.count)),
+        "run": os.environ["GITHUB_RUN_ID"],
+        "date": datetime.now(timezone.utc).date().isoformat(),
+    }
+    if args.syzygy:
+        plan["syzygy"] = args.syzygy
+    if hosted:
+        prepare_plan(plan, args, history_context(measured, opponent, remote))
+    else:
+        plan["prior_runs"] = prior_runs(plan, args.source, args.source.with_name("prefix-check"))
+    print(f"plan={json.dumps(plan, separators=(',', ':'))}")
+    # The play job is skipped for replay. Supply a valid matrix even then.
+    matrix = {"include": plan["ranges"] or [{"first": 1, "count": 0}]}
+    print(f"matrix={json.dumps(matrix, separators=(',', ':'))}")
+
+
+def prepare_plan(plan, args, context):
+    repository, branch, run, attempt, history = context
+    plan["attempt"] = attempt
+    source = source_entry(effective_history(history), plan["source_run"]) if plan["source_run"] else None
+    source_attempt = source.attempt if source else 0
+    plan["prior_runs"] = [*source.prior_runs, source.run] if source else []
+    entry = from_plan(plan, run, attempt)
+    declaration, recovery = authorize(
+        replace(entry, qualification=args.qualification), history, declared_qualifications(), source_attempt,
+    )
+    if declaration:
+        plan["qualification"] = declaration
+    if recovery:
+        plan["recovery_attempt"] = recovery
+        if source.replay:
+            plan["recovery_source_replay"] = True
+        if chain := earlier_recoveries(source):
+            plan["recovery_chain"] = chain
+    if source:
+        plan["source_attempt"] = source_attempt
+        with TemporaryDirectory(prefix="sprt-source-") as scratch:
+            directory = Path(scratch)
+            fetch_source(repository, source.run, branch, directory, source_attempt,
+                         history_entry=source, qualification=declaration)
+            kept = directory / "sprt-record"
+            previous = from_plan(json.loads((kept / "plan.json").read_text()), source.run, source_attempt)
+            if (previous.match, previous.first, previous.count, previous.prior_runs,
+                    previous.replay, previous.syzygy) != (
+                source.match, source.first, source.count, source.prior_runs, source.replay, source.syzygy,
+            ):
+                raise ValueError(f"Kept games disagree with the history of {source.label}.")
+            if prior_runs(plan, kept, directory / "prefix-check") != plan["prior_runs"]:
+                raise ValueError(f"Kept games disagree with the lineage of {source.label}.")
+            args.source.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(kept / "games.pgn", args.source / "games.pgn")
+
+
+def verify_retry(plan):
+    if int(os.environ["GITHUB_RUN_ATTEMPT"]) == 1:
+        return
+    remote = refresh_history(os.environ["SPRT_DEFAULT_BRANCH"])
+    _, _, run, attempt, history = history_context(plan["measured"], plan["opponent"], remote)
+    entry = from_plan(plan, run, attempt)
+    declaration, recovery = authorize(
+        entry, history, declared_qualifications(), plan.get("source_attempt", 0),
+    )
+    source = effective_history(history).get((entry.source_run, recovery))
+    if (declaration != plan.get("qualification") or recovery != entry.recovery_attempt
+            or entry.recovery_source_replay != bool(source and source.replay)
+            or entry.recovery_chain != earlier_recoveries(source)):
+        raise ValueError(f"The qualification or recovery changed for {entry.label}.")
+
+
+def ordered_games(games, openings):
+    raw = games.read_bytes() if games.is_file() else b""
+    if not raw or not openings.is_file():
+        return raw
+    try:
+        order = {fen: index for index, fen in enumerate(openings.read_text().splitlines())}
+        with games.open(encoding="utf-8") as stream:
+            records = list(pgn_records(stream))
+        records.sort(key=lambda record: order[FEN.search(record)[1]])
+    except (OSError, ValueError, KeyError, TypeError):
+        # Keep damaged PGNs for the judge to diagnose.
+        return raw
+    return "\n".join(records).encode()
+
+
+def join_ranges(directory, shards, attempt):
+    blocks = []
+    for shard in shards:
+        artifact = directory / f"sprt-{attempt}-{shard['first']}"
+        blocks.append(ordered_games(artifact / "games.pgn", artifact / "openings.epd"))
+    return b"\n\n".join(blocks)
+
+
+def report_fields(report):
+    result = re.search(r"^Result: (.*)\n?\Z", report.stdout, re.MULTILINE | re.DOTALL)
+    result = result[1].rstrip("\r\n") if result else ""
+    lines = dict(line.split(": ", 1) for line in report.stdout.splitlines() if ": " in line)
+    if report.returncode == 1 and result.startswith("void (") and result.endswith(")"):
+        return [""] * 7 + ["void", " ".join(result[6:-1].split())]
+    if report.returncode != 0:
+        raise ValueError(f"The judge did not report a result (status {report.returncode}).")
+    if result not in RESULTS:
+        raise ValueError("The judge returned an unrecognized result.")
+    endings = [
+        int(lines[f"Games ending by {ending} among all games read"]) for ending in ENDINGS
+    ]
+    return [
+        lines["Pairs counted"],
+        lines["Pair counts (0, 0.5, 1, 1.5, 2 points)"],
+        lines["Elo difference"], lines["Log-likelihood ratio"], *endings, result, "",
+    ]
+
+
+def write_record(plan, fields, output, run_url):
+    low, high = SPRT_BOUNDS[plan["test"]]
+    measured, opponent = plan["measured"], plan["opponent"]
+    if digest := plan.get("syzygy"):
+        detail = f"Syzygy 3–5-piece tables (manifest {digest})"
+        fields = [*fields[:-1], ". ".join(filter(None, (fields[-1], detail)))]
+    row = [
+        plan["date"], measured, opponent, plan["test"], low, high, TIME_CONTROL,
+        f"{measured}:{opponent}", "sha256-seed-colon-position",
+        "opponent" if plan["opponent_view"] else "measured",
+        plan["first"], plan["count"], *fields,
+        " ".join(plan["prior_runs"]), run_url,
+    ]
+    header = RECORD.read_text().splitlines()[0].split("\t")
+    if len(row) != len(header):
+        raise ValueError("The SPRT record fields do not match its header.")
+    with output.open("w", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, delimiter="\t", lineterminator="\n").writerow(row)
+    print(output.read_text(), end="")
+
+
+def record_run(args):
+    plan = json.loads(args.plan)
+    verify_retry(plan)
+    attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+    if getattr(args, "collect", False):
+        repository = os.environ["GITHUB_REPOSITORY"]
+        collect_artifacts(plan, repository, attempt, args.shards, artifact_names(repository, plan["run"]))
+        args.source = args.shards / f"sprt-source-{plan.get('attempt', attempt)}"
+    elif args.source is None:
+        raise ValueError("Supply the source directory or use --collect.")
+    args.output.mkdir()
+    out = args.output
+    (out / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+    prior = args.source / "games.pgn"
+    if plan["replay"]:
+        current = prior.read_bytes()
+    else:
+        current = join_ranges(args.shards, plan["ranges"], attempt)
+    (out / "range.pgn").write_bytes(current)
+    if plan["first"] > 1:
+        previous = prior.read_bytes()
+        (out / "games.pgn").write_bytes(previous + b"\n\n" + current)
+    else:
+        (out / "games.pgn").write_bytes(current)
+
+    report = judge(plan, out / "range.pgn", plan["first"], plan["count"], out / "judge",
+                   prior if plan["first"] > 1 else None)
+    (out / "judge.txt").write_text(report.stdout + report.stderr)
+    print(report.stdout, end="")
+    print(report.stderr, end="", file=sys.stderr)
+    url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{plan['run']}"
+    if attempt != "1":
+        url += f"/attempts/{attempt}"
+    fields = report_fields(report)
+    details = []
+    if plan["replay"]:
+        details.append(f"replay of run {plan['source_run']}")
+    if recovery := plan.get("recovery_attempt"):
+        kind = "replay " if plan.get("recovery_source_replay") else ""
+        details.append(f"recovery of {kind}attempt {recovery}")
+    if chain := plan.get("recovery_chain"):
+        details.append("earlier recoveries " + " ".join(f"{run}:{attempt}:{kind}" for run, attempt, kind in chain))
+    if qualification := plan.get("qualification"):
+        details.append(f"qualification {qualification['id']} ({qualification['decision']})")
+    fields[-1] = ". ".join(filter(None, (*details, fields[-1])))
+    write_record(plan, fields, out / "record.tsv", url)
+
+
+def main():
+    if token := os.environ.pop("GH_TOKEN", None):
+        GH_AUTH["GH_TOKEN"] = token
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    plan = commands.add_parser("plan")
+    plan.add_argument("--qualification", default="")
+    plan.add_argument("--syzygy", help="SHA-256 digest of the table lists")
+    plan.add_argument("measured")
+    plan.add_argument("opponent")
+    plan.add_argument("test", choices=SPRT_BOUNDS)
+    plan.add_argument("first", type=int)
+    plan.add_argument("count", type=int)
+    plan.add_argument("previous_run")
+    plan.add_argument("replay_run")
+    plan.add_argument("opponent_view", choices=("true", "false"))
+    plan.add_argument("source", type=Path)
+    source = commands.add_parser("fetch-source")
+    source.add_argument("run")
+    source.add_argument("default_branch")
+    source.add_argument("directory", type=Path)
+    collect = commands.add_parser("collect")
+    collect.add_argument("plan")
+    collect.add_argument("directory", type=Path)
+    record = commands.add_parser("record")
+    record.add_argument("--collect", action="store_true")
+    record.add_argument("plan")
+    record.add_argument("source", type=Path, nargs="?")
+    record.add_argument("shards", type=Path)
+    record.add_argument("output", type=Path)
+    verify = commands.add_parser("verify")
+    verify.add_argument("plan")
+    audit_command = commands.add_parser("audit")
+    audit_command.add_argument("record", type=Path)
+    args = parser.parse_args()
+    if args.command == "plan":
+        args.opponent_view = args.opponent_view == "true"
+        plan_run(args, hosted=True)
+    elif args.command == "fetch-source":
+        fetch_source(os.environ["GITHUB_REPOSITORY"], args.run, args.default_branch, args.directory)
+    elif args.command == "collect":
+        plan = json.loads(args.plan)
+        repository = os.environ["GITHUB_REPOSITORY"]
+        collect_artifacts(plan, repository, os.environ["GITHUB_RUN_ATTEMPT"], args.directory,
+                          artifact_names(repository, plan["run"]))
+    elif args.command == "verify":
+        verify_retry(json.loads(args.plan))
+    elif args.command == "audit":
+        declarations = qualifications((ROOT / QUALIFICATIONS).read_text())
+        audit(args.record.read_bytes(), record_header(), declarations,
+              "https://github.com", "fernandobandeira/fisher")
+    else:
+        record_run(args)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, csv.Error, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

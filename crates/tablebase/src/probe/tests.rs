@@ -3,7 +3,10 @@
 use super::{Position, Tablebase, Wdl, is_capture, resolve_wdl};
 use crate::tests::TempDirectory;
 
-const TABLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy");
+const TABLES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../verification/fixtures/syzygy"
+);
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 

@@ -24,7 +24,7 @@
 //!
 //! Each test says which copies it catches. The first three hash a position
 //! the same however it was reached, so `moves_and_fens_give_the_same_hash`
-//! cannot catch them, as docs/evidence.md warns; the fourth is the one it
+//! cannot catch them, as docs/verification/evidence.md warns; the fourth is the one it
 //! exists for.
 
 use rules::Position;
@@ -39,7 +39,7 @@ fn position_hash(position: &Position) -> u64 {
     position.position_hash()
 }
 
-/// The Polyglot keys of `expectations/polyglot-keys.tsv`, for the position
+/// The Polyglot keys of `verification/expectations/position-hash/polyglot-keys.tsv`, for the position
 /// read from the published FEN and for the one reached by the published
 /// moves. Catches the always-zero copy and the copy without castling rights.
 /// The copy that counts any pawn beside passes here, because the format and
@@ -86,7 +86,7 @@ fn equals_shakmaty_on_the_seeded_walks() -> TestResult {
     })
 }
 
-/// The invariant of docs/evidence.md: the hash a position carries after the
+/// The invariant of docs/verification/evidence.md: the hash a position carries after the
 /// moves of a walk equals the hash of the same position read from its FEN.
 /// Catches the copy whose update on a move leaves out the en passant file:
 /// the walks reach a legal en passant capture
@@ -105,7 +105,7 @@ fn moves_and_fens_give_the_same_hash() -> TestResult {
     })
 }
 
-/// The pairs of `expectations/position-hash-pairs.tsv`. The copy that counts
+/// The pairs of `verification/expectations/position-hash/position-hash-pairs.tsv`. The copy that counts
 /// any pawn beside fails the pinned pawns, the capture along the rank and
 /// the capture out of check. The copy without castling rights fails the four
 /// castling pairs, and the always-zero copy every pair marked different.

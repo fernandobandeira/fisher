@@ -153,7 +153,7 @@ def shell_comments(source):
 
 
 def main():
-    for directory in ("scripts", "strength"):
+    for directory in ("scripts", "strength", "verification/models/pondering"):
         # Walk raises on missing directories and other I/O failures instead of skipping them.
         for location, _, names in os.walk(directory, onerror=raise_error):
             for name in names:

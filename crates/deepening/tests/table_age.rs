@@ -82,7 +82,7 @@ fn search_nodes(position: &Position, advance: Advance) -> Result<NodeTotals, Box
 /// iterative deepening. D91 keeps move order memory for one go.
 #[test]
 fn advances_table_age_once_per_go() -> Result<(), Box<dyn Error>> {
-    let (fen, _) = include_str!("../../../expectations/perft.epd")
+    let (fen, _) = include_str!("../../../verification/expectations/perft/perft.epd")
         .lines()
         .filter(|line| !line.starts_with('#'))
         .filter_map(|line| line.split_once(';'))

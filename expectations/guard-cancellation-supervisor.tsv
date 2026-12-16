@@ -1,0 +1,57 @@
+# 2026-12-16 UTC. Review of #374 at d878cf17, before the next corrections. Same ten fields and conventions
+# as guard-cancellation.tsv and guard-cancellation-review.tsv. Claims in fisher-t0xu 2c5b44e7 and 9f9fb7d7.
+# Sources are fee3893d, #219, #349, the guard guides and original policies at 86b6e3dd. The two independent
+# reviews supply schedules only. Use the actual guards with simulated children and inert callbacks.
+# Observe the previous HUP, TERM and INT handlers in each supervisor before fixture teardown, even on error
+# (fisher-t0xu 4170f105, https://docs.python.org/3/library/signal.html#signal.signal).
+# case	scope	stop	input	result	status	causes	effect	replay	lock
+#
+# Linux coverage. https://man7.org/linux/man-pages/man2/waitpid.2.html and fisher-lkj6 a4788252.
+# Bench has a valid report above its floor. The first adopted-child reap raises EIO while Cargo runs.
+# Either Cargo remains live until drain or exit 0 becomes available with the error. Later cleanup succeeds.
+# Coverage returns 1 for the supervisor error alone (report_failure at 86b6e3dd). Identify the failed reap,
+# without reporting missing cleanup, a Cargo failure or overall success. No mixed failure priority is implied.
+reap-error	linux-supervisor	-	reap-EIO+live|reap-EIO+exit0	fail	-	supervisor-reap-EIO	drain+confirmed	-	free
+#
+# Search's Linux supervisor accepts a direct stop in sampler setup before launching Cargo, or during restore
+# after Cargo 0. Its result is already available to the owner before the first peer's setup, or after bench
+# succeeds and before xtask setup. No further launch, even of a peer supervisor. Reap search's supervisor.
+# Preserve ordinary overlap and serial precedence. No atomic launch or wait for an unfinished report is required.
+# See fisher-t0xu b5f1964b and fisher-4j8. Replay all available output even if Cargo never ran.
+published	bench|xtask|bench+xtask	before-peer	search-sampler|search-restore0	interrupted	-	-	no-launch+drain	signal	free
+published-between	bench+xtask	between-peers	search-sampler|search-restore0	interrupted	-	-	no-launch+drain	signal	free
+#
+# An ordinary bench failure requests search cleanup. Return bench 67. No external stop or search failure.
+# Pending means the supervisor already has the request before launching search. In the live case and the
+# prior caller-drain, observe the supervisor stop and reap its owned launcher, then the owner reap the supervisor.
+# Here the simulated group stop ends that launcher with -9. Check separately that the caller receives no
+# pre-drain search status (even if bench wins in the output), and that an outside duplicate excludes a waiter
+# until last close. The earlier caller-drain has no duplicate. See the mutation guide and
+# https://docs.python.org/3/library/subprocess.html#subprocess.Popen.returncode and https://man7.org/linux/man-pages/man2/flock.2.html
+request-pending	bench	-	peer67+pending-search-cleanup	fail	peer67	-	no-launch+serial-order	full	free
+request-live	bench	-	peer67+search-drain-9	fail	peer67	-	drain+no-attribution+serial-order	full	held
+# After supervisor exit, an apparent 67 lacks complete confirmation. Withhold the end of an otherwise
+# plausible record, leaving a writer open or closing it. No blocking for another writer. No wire format fixed.
+partial-confirm	linux-crate	-	incomplete67-open|incomplete67-eof	fail	-	unconfirmed	no-attribution+no-block	-	held
+#
+# Coverage entry point. The comparison already found 1 of 100 search regions covered against a test floor
+# of 99 percent. Preserve the shortfall as a failure diagnostic through successful removal and outer restore.
+# The compiler cases have already encountered an unmatched single quote in the peer's rustc command
+# and observed peer exit 67 before restoring the peer handlers. Keep both, in either serial order.
+# See fisher-lkj6 be166b8c and 1281aa3f, check-coverage at 86b6e3dd and https://docs.python.org/3/library/shlex.html#shlex.split
+floor	search	-	exit0+1of100+floor99	fail	-	search-below-floor	keep-report	full	free
+floor-stop	search	removal|outer-restore	exit0+1of100+floor99	interrupted	-	search-below-floor	keep-report+no-verdict	full	free
+compiler	bench|xtask	-	bad-quote+peer67	fail	peer67	compiler-quote	serial-order	full	free
+compiler-stop	bench|xtask	restore	bad-quote+peer67	interrupted	peer67	compiler-quote	keep-report	signal	free
+# Here replay has finished. Keep the peer diagnostic without announcing the return of the ordinary crate result.
+outer-peer	bench|xtask	removal|outer-restore	peer67+remove-ok	interrupted	peer67	-	keep-report+no-verdict	full	free
+#
+# Mutation. The inner watchdog has observed the cargo-mutants exit before accepting the stop in drain.
+# 0, 2 and 3 need report interpretation. None alone is a command failure. Interrupted runs read no final verdict.
+# See https://mutants.rs/exit-codes.html and check-mutants at 86b6e3dd lines 1944–1960.
+watch-result	watchdog	drain	cargo-mutants0|cargo-mutants2|cargo-mutants3	interrupted	-	-	drain+no-verdict	-	free
+watch-failure	watchdog	drain	cargo-mutants67	interrupted	cargo-mutants67	-	drain+no-verdict	-	free
+# The wrapper observes only supervisor exit 1. The supervisor also uses 1 for its own errors
+# (mutation_watchdog.py at 86b6e3dd). Report failure without guessing a cargo-mutants exit.
+ambiguous	mutation-wrapper	-	supervisor1	fail	-	supervisor-failure	no-verdict	-	free
+ambiguous-stop	mutation-wrapper	restore	supervisor1	interrupted	-	supervisor-failure	no-verdict	-	free

@@ -199,6 +199,35 @@ search at the depth given, with all of these:
 Under a cutoff the search may leave moves unplayed, and these rows say
 nothing about that.
 
+## Checks in search
+
+The active tests in
+[`static_exchange_evaluation.rs`](../../crates/search/src/tests/static_exchange_evaluation.rs)
+compare all six root scores with the staged scores and with plain minimax
+that looks past the horizon. The eligible-move check uses a single search
+at the stated depth and verifies the bounds and outcome at the position
+reached by the given path. It compares every recorded move there with the
+staged list, including how many times each move was played.
+
+The other checks are in
+[`crates/search/tests/staged/static_exchange_evaluation/`](../../crates/search/tests/staged/static_exchange_evaluation/).
+Verify the digests below before activation. Move each selected file
+unchanged into `crates/search/src/tests/static_exchange_evaluation/` and
+declare its module in `static_exchange_evaluation.rs`. Compare the file
+with its staged form byte for byte.
+
+| Module | When to activate | What it reads |
+|---|---|---|
+| `value` | With the first caller of the calculation | All 42 chosen rows, all 51 published rows and every capture value in the search cases |
+| `inside` | With the order inside the depth (fisher-qda.3) | The staged capture classes and a losing capture that alone reaches the reference score |
+| `quiescence` | With the order in quiescence search (fisher-qda.4) | The staged capture classes and eligible moves, with and without check |
+
+For `value`, add a test-private `exchange_value(&Position, Move) -> i32`
+adapter in the parent test module that calls the candidate's calculation.
+The two ordering modules use the existing search and observer and can be
+registered independently. Evidence from the candidate, including the
+deliberate failures it must show, belongs on its ticket.
+
 ## What these files do not settle
 
 - **The order of the moves.** No row says which move is tried first. The

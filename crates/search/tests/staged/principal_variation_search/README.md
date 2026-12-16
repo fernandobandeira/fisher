@@ -28,13 +28,19 @@ python3 -I -B "$evidence/derive.py" --check
 python3 -I -B "$evidence/first_replies.py" --check
 ```
 
-Compare both staged files against the first two relocated digests below.
-Run the following commands from the repository root before changing the
-search.
+Compare both staged files against the first two current digests below.
+The staged `first_replies.rs` starts with `#![cfg(test)]` because the coverage
+layout check requires that line for every Rust source under `src/tests/`.
+Verify that stripping the first line recovers the exact bytes verified at
+`8afc2b59`, then copy the staged file byte for byte with the line included.
+Run these commands from the repository root before changing the search.
 
 ```sh
 staged=crates/search/tests/staged/principal_variation_search
 active=crates/search/src/tests/principal_variation_search
+test "$(head -n 1 "$staged/first_replies.rs")" = '#![cfg(test)]'
+test "$(tail -n +2 "$staged/first_replies.rs" | git hash-object --stdin)" = \
+  "$(git rev-parse "8afc2b59:$staged/first_replies.rs")"
 git apply --check "$staged/activate.patch"
 git apply "$staged/activate.patch"
 cp "$staged/first_replies.rs" "$active/first_replies.rs"
@@ -44,11 +50,25 @@ shasum -a 256 "$staged/activate.patch" "$staged/first_replies.rs" \
   "$active.rs" "$active/plays.rs" "$active/first_replies.rs"
 ```
 
-Compare the activated bytes with the three relocated destination digests. If either
-patch destination has drifted, raise it with the coordinator before
+Compare the activated bytes with the three current destination digests. If
+either patch destination has drifted, raise it with the coordinator before
 altering the staged check.
 
-### Activation after relocation
+### Current activation
+
+| Path | SHA-256 |
+|---|---|
+| Staged `activate.patch` | `d82ecd45ac9dc618b12e819265e1e799f0f9e1e8271d92b86b626947b404cb81` |
+| Staged `first_replies.rs` | `3912b81573a37fd60614c7756e2ce1267e1483857d3fbe397f318333b5d516eb` |
+| Active `principal_variation_search.rs` | `2d1cd0f5e4ff086fb93793132f305cb900f29474e417ff24ab0a501a64c46e91` |
+| Active `principal_variation_search/plays.rs` | `3cdc75c23620e504d73ab1659e029b1af00009c20e8b4ccbc0c853ddcd0e95f5` |
+| Active `principal_variation_search/first_replies.rs` | `3912b81573a37fd60614c7756e2ce1267e1483857d3fbe397f318333b5d516eb` |
+
+### Activation after relocation at `8afc2b59`
+
+These digests describe activation before the coverage layout correction.
+Reproduce them by running the patch and copy commands in an export of
+`8afc2b59`.
 
 | Path | SHA-256 |
 |---|---|

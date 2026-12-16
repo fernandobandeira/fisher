@@ -1,3 +1,4 @@
+#![cfg(test)]
 //! The D197 overlay of `plays.tsv` and the D196 rule for first replies.
 //! The staged values come from python-chess. The rule check uses shakmaty's
 //! legal captures and does not call the search's exchange calculation.

@@ -21,7 +21,8 @@ sys.dont_write_bytecode = True
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS / "fixtures"))
 from guard_processes import (
-    BOTH_EXITS, DENIAL_CLUSTER, DIAGNOSTIC_COVERAGE, LIST_CAPTURE, LOG_LINES, LOOKUP_ORDER, OUTER,
+    ACTIVE_DENIED, ACTIVE_OVERLAP, ACTIVE_ROWS, ACTIVE_SEARCH, BOTH_EXITS, DENIAL_CLUSTER,
+    DIAGNOSTIC_COVERAGE, LIST_CAPTURE, LOG_LINES, LOOKUP_ORDER, OUTER,
     OUTPUT, PEER_SETUP, PUBLISHED, QUOTE_PEER, QUOTE_SEARCH, REQUESTS, SUPERVISOR_ERRORS,
     TERM, TERMINATING, WATCH_DIAGNOSTICS,
     FixtureError, Guards, World, guard_budget, watchdog,
@@ -75,7 +76,8 @@ def load_cases():
     return load_file("guard-cancellation.tsv", BLOB, 67, 154) + load_file(
         "guard-cancellation-review.tsv", "5f48e322d08dae59318ab185b1f9baa0b6ac903c", 16, 22) + load_file(
         "guard-cancellation-supervisor.tsv", "8df884db597e518989ae5718009e68e8b33af486", 15, 31) + load_file(
-        "guard-cancellation-diagnostics.tsv", "fb4e3aefaa8335debacf7780379cc161fbcac6dd", 16, 22)
+        "guard-cancellation-diagnostics.tsv", "fb4e3aefaa8335debacf7780379cc161fbcac6dd", 16, 22) + load_file(
+        "guard-cancellation-active.tsv", "db3b246b600d7374864d040f1bcb27f66338dbad", 6, 17)
 
 
 def load_file(name, blob, rows, combinations):
@@ -278,18 +280,18 @@ def coverage(w, stack):
         return ["fixture coverage verdict"], []
 
     stack.enter_context(patch.object(c, "run", run))
-    if w.case.name in {"floor", "floor-stop", "reap-error"}:
+    if w.case.name in ACTIVE_OVERLAP | {"floor", "floor-stop", "reap-error"}:
         root_config = w.root / ".cargo"
         root_config.mkdir()
-        label = "bench" if w.case.name == "reap-error" else "search"
-        (root_config / "coverage-floors.json").write_text(json.dumps({label: 99}))
+        (root_config / "coverage-floors.json").write_text(json.dumps({label: 99 for label in packages}))
         stack.enter_context(patch.object(c, "ROOT", w.root))
         streams = w.coverage_streams
 
         def real_report(child, kwargs):
             streams(child, kwargs)
+            label = child.label
             filename = f"crates/{label}/src/lib.rs"
-            covered = 100 if label == "bench" else 1
+            covered = 1 if w.case.name in {"floor", "floor-stop"} else 100
             report = {"data": [{"files": [{"filename": filename,
                                            "summary": {"regions": {"covered": covered, "count": 100}}}]}]}
             out = kwargs["stdout"]
@@ -333,7 +335,7 @@ def coverage(w, stack):
     stack.enter_context(patch.object(sys, "argv", [str(c.__file__), "--artifacts", str(directory)]))
     if w.case.name in DIAGNOSTIC_COVERAGE:
         watch_diagnostic_boundaries(w)
-    if w.case.name in OUTER:
+    if w.case.name in OUTER | ACTIVE_ROWS:
         w.entry_calls += 1
         return c.entry_point()
     return c.main()
@@ -377,6 +379,11 @@ def watch_diagnostic_boundaries(w):
 
 # Use explicit row dispatch. A new row must choose its guard entry point.
 GROUPS = (
+    ("active-review", {
+        "active-search": "coverage", "active-search-failure": "coverage",
+        "overlap-success": "coverage", "overlap-failure": "coverage",
+        "active-denied": "active-denial", "terminal-denied": "active-denial",
+    }),
     ("diagnostics-review", {
         "both-exits": "coverage", "both-unwind": "coverage", "both-late": "coverage",
         "quote-cleanup": "coverage", "quote-late": "coverage", "quote-search": "coverage",
@@ -436,6 +443,8 @@ OPERATIONS = {
 
 
 def route(case, method):
+    if method == "active-denial":
+        return "capture" if case.scope == "linux-capture" else "coverage"
     if method in {"lifecycle", "darwin"} and case.scope == "mutation-wrapper":
         return "wrapper"
     if method == "linux":
@@ -799,7 +808,7 @@ def observe(w):
             replay = "truncated"
     handlers_restored = all(all(snapshot.values()) for _scope, snapshot in w.handler_scopes)
     statuses, claims = observed_status(w, status_message, w.error)
-    causes = diagnostic_causes(w, message) if w.case.name in DIAGNOSTIC_COVERAGE else issue_names(w, message)
+    causes = diagnostic_causes(w, message) if w.case.name in DIAGNOSTIC_COVERAGE | ACTIVE_DENIED else issue_names(w, message)
     observed = Observed(result, statuses, causes,
                         replay=replay, lock=lock,
                         callback_safe=not (w.signals.raised or w.signals.reentered),
@@ -1104,8 +1113,7 @@ def supervisor_observations(w, observed):
         attempted = w.confirmation_reads or w.forced_unwind == "blocking confirmation read with writer open"
         if w.partial_event is None or w.partial_event[1] != 67 or not attempted:
             raise FixtureError("partial report did not reach the reaped supervisor's confirmation pipe")
-        # Broken blocking readers stop at the boundary before returning bytes.
-        if not w.forced_unwind and not w.confirmation_reads[0][2]:
+        if not w.children[0].reaped:
             diffs["partial-reap"] = [True, False]
     if row in {"compiler", "compiler-stop"} and len(w.quote_errors) != 1:
         raise FixtureError("the real peer parser did not see the malformed quote")
@@ -1225,8 +1233,11 @@ def diagnostic_observations(w, got, message):
         if any(owner == "bench" and operation == "read" and ack
                for owner, operation, ack, _ in w.confirmation_events):
             diffs["false-cleanup-confirmation"] = [False, True]
-    if row == "read-error" and w.diagnostic_read_errors != [("bench", 67, True, "EIO")]:
-        raise FixtureError("confirmation EIO missed the reaped raw 67 boundary")
+    if row == "read-error":
+        if w.diagnostic_read_errors != [("bench", 67, "EIO")]:
+            raise FixtureError("confirmation EIO missed the exited raw 67 supervisor: " + repr(w.diagnostic_read_errors))
+        if not w.children[0].reaped:
+            diffs["read-error-reap"] = [True, False]
     if row == "raw-mismatch":
         if parent.returncode != 1 or ("bench", "read", True, 0) not in w.confirmation_events:
             raise FixtureError("the raw 1/confirmed Cargo 0 schedule did not reach the owner")
@@ -1234,6 +1245,97 @@ def diagnostic_observations(w, got, message):
         value = int(w.case.input.removeprefix("cargo-mutants"))
         if w.delivery_phases.get("drain", {}).get("status") != value:
             raise FixtureError("watchdog did not observe actual cargo-mutants status before drain")
+    return diffs
+
+
+def active_observations(w, observed):
+    row = w.case.name
+    if row not in ACTIVE_ROWS:
+        return {}
+    diffs = {}
+    if w.active_site is None:
+        return {"active-publication": ["inside the staged owner operation", None]}
+    site = w.active_site
+    actual = site["operation"]
+    expected = {"held-stderr": "stderr.readiness", "ready-stderr": "ready stderr", "timed-wait": "timed wait"}
+    expected_site = expected.get(w.case.stop, "timed capture" if w.kind == "capture" else "stderr.readiness")
+    if actual != expected_site:
+        raise FixtureError("wrong publication boundary: " + repr(site))
+    if w.kind == "coverage" and w.entry_calls != 1:
+        raise FixtureError("did not run the real coverage entry point")
+    if w.kind == "capture":
+        if not site["capture_open"]:
+            raise FixtureError("the retained capture pipe was not open")
+    elif actual == "timed wait":
+        if not site["eof_seen"] or site["pipe_open"]:
+            raise FixtureError("timed wait did not follow stderr EOF")
+    elif not site["pipe_open"]:
+        raise FixtureError("stderr was no longer held open at publication")
+    if w.owner_signal_calls:
+        diffs["no-owner-signal"] = [[], w.owner_signal_calls]
+    supervisors = {record["label"]: record for record in w.supervisor_result}
+    published = supervisors.get(site["publisher"])
+    if published is None or len(published["writes"]) != 1:
+        raise FixtureError("the real helper did not publish exactly one record")
+    children = {child.label: child for child in w.children}
+    prefix = w.trace.index("published-active:" + site["publisher"])
+    before_cleanup = w.trace[prefix + 1:]
+    prompt = not (w.forced_unwind or w.blocked)
+    if row in ACTIVE_SEARCH:
+        status = 67 if row == "active-search-failure" else 0
+        if (published["delivered"] != ["restore"] or published["child_statuses"] != [("search", status, True)]
+                or not published["orphan_reaped"]):
+            raise FixtureError("search did not publish from restore after observing its natural exit")
+        peer = supervisors.get(w.active_peer, {})
+        natural = peer.get("child_statuses") == [(w.active_peer, -9, True)]
+        attempts = [(a["action"], a["pid"], a["signal"]) for a in peer.get("actions", []) if a["owned"]]
+        no_cargo_status = (w.active_peer, "read", True, None) in w.confirmation_events
+        stopped = ("group", peer.get("pid"), 9) in attempts and natural and peer.get("orphan_reaped")
+        if (peer.get("owner_request") and (1, "31") in peer["request_reads"] and stopped and no_cargo_status
+                and all(children.get(name) and children[name].reaped for name in ("search", w.active_peer))):
+            observed.effects.add("drain")
+        else:
+            observed.effects.discard("drain")
+            diffs["peer-cleanup"] = ["private request, owned stop and both supervisors reaped", peer]
+        if not children["search"].requested_cleanup and set(children) == {"search", w.active_peer}:
+            pass
+        else:
+            diffs["launched-workloads"] = [["search", w.active_peer], list(children)]
+    elif row in ACTIVE_OVERLAP:
+        status = 68 if row == "overlap-failure" else 0
+        if published["child_statuses"] != [("search", status, True)] or published["delivered"]:
+            raise FixtureError("search did not complete naturally in the ordinary overlap")
+        actual_outcomes = [(label, child.returncode, child.reaped, child.requested_cleanup) for label, child in children.items()]
+        expected_outcomes = [("search", status, True, False), ("bench", 0, True, False), ("xtask", 0, True, False)]
+        if (actual_outcomes == expected_outcomes and w.ordinary_wait_expired
+                and "natural-peer-exit:bench" in before_cleanup
+                and before_cleanup.index("natural-peer-exit:bench") < before_cleanup.index("launch:xtask")
+                and w.code == status and observed.replay == "full"):
+            observed.effects.add("serial-order")
+        else:
+            diffs["normal-peer-progress"] = [expected_outcomes, actual_outcomes]
+    else:
+        wanted_denials = [(pid, 9) for pid in range(1000, 1012)]
+        denied = [(event["pid"], event["signal"]) for event in published["denials"]]
+        group = any(a["owned"] and a["action"] == "group" and a["pid"] == published["pid"] and a["signal"] == 9
+                    for a in published["actions"])
+        stopped = [(label, status) for label, status, _ in published["child_statuses"]] == [(w.active_peer, -9)]
+        if wanted_denials == denied and group and stopped and children[w.active_peer].reaped:
+            observed.effects.add("others")
+        else:
+            diffs["owned-denial-attempts"] = [wanted_denials, denied]
+        if sorted(w.reported_member_ids) != list(range(1000, 1012)):
+            diffs["member-diagnostics"] = [list(range(1000, 1012)), w.reported_member_ids]
+        if children[w.active_peer].requested_cleanup:
+            diffs["owner-asked-dead-helper"] = [False, True]
+        if ("injected-EIO", False, None) not in published["reaps"]:
+            raise FixtureError("first reap EIO missed the live launcher")
+        if row == "active-denied" and published["sites"].get("member", {}).get("pid") != 1000:
+            raise FixtureError("TERM missed the first denied member")
+    if row not in ACTIVE_OVERLAP:
+        observed.effects.discard("prompt")
+        if prompt and not w.owner_signal_calls and all(child.reaped for child in w.children):
+            observed.effects.add("prompt")
     return diffs
 
 
@@ -1247,7 +1349,8 @@ def check_case(case, method):
         verify_overlap_schedule(world)
         verify_review_injection(world)
         observed, _message = observe(world)
-        extra = supervisor_observations(world, observed) | diagnostic_observations(world, observed, _message)
+        extra = (supervisor_observations(world, observed) | diagnostic_observations(world, observed, _message)
+                 | active_observations(world, observed))
         differences = compare(case, observed, path_encountered=41 in world.paths_seen) | extra
         if world.forced_unwind:
             differences["simulated wait"] = ["completed within the fixture schedule", world.forced_unwind]

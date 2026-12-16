@@ -35,11 +35,16 @@ QUOTE_PEER = {"quote-cleanup", "quote-late"}
 QUOTE_SEARCH = {"quote-search", "quote-search-exit"}
 LOOKUP_ORDER = {"lookup-order", "lookup-outer"}
 DENIAL_CLUSTER = {"denials", "denials-stop"}
+ACTIVE_SEARCH = {"active-search", "active-search-failure"}
+ACTIVE_OVERLAP = {"overlap-success", "overlap-failure"}
+ACTIVE_DENIED = {"active-denied", "terminal-denied"}
+ACTIVE_ROWS = ACTIVE_SEARCH | ACTIVE_OVERLAP | ACTIVE_DENIED
+MEMBER_DENIAL = DENIAL_CLUSTER | ACTIVE_DENIED
 SUPERVISOR_ERRORS = DENIAL_CLUSTER | {"final-reap", "read-error", "raw-mismatch"}
 WATCH_DIAGNOSTICS = {"watch-one", "watch-killed"}
 DIAGNOSTIC_COVERAGE = BOTH_EXITS | QUOTE_PEER | QUOTE_SEARCH | LOOKUP_ORDER | SUPERVISOR_ERRORS
 OUTER.update(DIAGNOSTIC_COVERAGE)
-MONITORED_LINUX = PUBLISHED | REQUESTS | DENIAL_CLUSTER | {"reap-error", "final-reap"}
+MONITORED_LINUX = PUBLISHED | REQUESTS | MEMBER_DENIAL | ACTIVE_ROWS | {"reap-error", "final-reap"}
 LIST_CAPTURE = {"command-list", "command-list-stop", "cancelled-list"}
 PEER_SETUP = {"prepare-peer", "between-peers"}
 
@@ -67,7 +72,9 @@ class VirtualClock:
     def sleep(self, seconds):
         self.now += max(0.001, seconds)
         if self.now >= self.HORIZON:
-            self.world.forced_unwind = self.world.forced_unwind or "virtual clock exhausted"
+            if self.world.forced_unwind is None:
+                self.world.forced_unwind = "virtual clock exhausted"
+                self.world.trace.append("budget-exhausted")
             raise SimulationLimit(self.world.forced_unwind)
 
 
@@ -166,6 +173,8 @@ class SignalTable:
         return {number.name: len(self.history[number]) for number in self.default}
 
     def dispatch(self):
+        if self.world.kind != "inner":
+            self.world.owner_signal_calls.append(int(TERM))
         self.in_handler = True
         try:
             self.handlers[TERM](TERM, None)
@@ -289,7 +298,7 @@ class Child:
 
     def poll(self):
         self.world.tick("poll:" + self.label)
-        if self.label in self.world.pending_review_inner and self.world.case.name not in REQUESTS | PUBLISHED:
+        if self.label in self.world.pending_review_inner and self.world.case.name not in REQUESTS | PUBLISHED | ACTIVE_ROWS:
             self.world.run_review_supervisor(self)
         self.world.polling = self.label
         if self.world.case.name == "forward" and self.label == "supervisor" and not self.exited:
@@ -308,6 +317,18 @@ class Child:
     def wait(self, timeout=None):
         w = self.world
         w.tick("wait:" + self.label)
+        if (w.kind != "inner" and self.label in w.pending_review_inner and self.label == w.active_peer
+                and w.case.name in ACTIVE_SEARCH | ACTIVE_OVERLAP):
+            if timeout is None:
+                w.block("untimed wait on an active peer without a cleanup request")
+            if w.case.name in ACTIVE_OVERLAP and w.ordinary_wait_expired:
+                w.run_review_supervisor(self)
+                w.trace.append("natural-peer-exit:" + self.label)
+            else:
+                w.publish_active(self, "timed wait")
+                w.ordinary_wait_expired = w.case.name in ACTIVE_OVERLAP
+                w.clock.sleep(timeout)
+                raise subprocess.TimeoutExpired(self.args, timeout)
         if self.label in w.pending_review_inner:
             if w.case.name in REQUESTS:
                 w.block("owner waited on live search without requesting cleanup")
@@ -350,11 +371,19 @@ class Child:
         if self.returncode is None:
             self.returncode = self.status
         self.reaped = True
+        if timeout is None and self.ack is not None and w.case.name == "peer-lost":
+            w.cleanup_point(self.label)
         return self.returncode
 
     def communicate(self, input=None, timeout=None):
         w = self.world
         w.tick("communicate:" + self.label)
+        if w.case.name in ACTIVE_DENIED and w.kind == "capture":
+            w.publish_active(self, "timed capture")
+            if timeout is None:
+                w.block("untimed capture waiting for the surviving writer")
+            w.clock.sleep(timeout)
+            raise subprocess.TimeoutExpired(self.args, timeout)
         if w.case.stop == "reading" and not self.exited:
             try:
                 w.deliver("reading", phase={"boundary": "communicate", "status_before_stop": self.returncode})
@@ -610,6 +639,13 @@ class HeldStderr(TextIOBase):
         w = self.world
         w.tick("held-stderr-read:" + self.child.label if boundary == "stderr.readline"
                else "held-stderr-readiness:" + self.child.label)
+        if w.case.name in ACTIVE_ROWS:
+            w.publish_active(self.child, boundary)
+            if w.case.name in ACTIVE_OVERLAP:
+                if w.active_samples == 3:
+                    self.content.extend(b"fixture peer resumed\n")
+                    self.finish()
+            return
         search = next(child for child in w.children if child.label == "search")
         w.deliver("reading", self.child.label, phase={
             "boundary": boundary, "writer_open": self.write_fd is not None,
@@ -624,6 +660,12 @@ class HeldStderr(TextIOBase):
             self.world.block("peer stderr still requires a line or EOF")
         data = bytes(self.content[:size])
         del self.content[:size]
+        if size and not data and self.write_fd is None:
+            self.world.stderr_eofs.add(self.child.label)
+        if size and self.world.case.name in ACTIVE_SEARCH and self.world.case.stop == "ready-stderr":
+            self.world.publish_active(self.child, "ready stderr")
+            self.content.extend(b"fixture peer kept writing\n")
+            self.world.clock.sleep(0.1)
         return data
 
     def readline(self, size=-1):
@@ -704,6 +746,15 @@ class World:
         self.handler_scopes = []
         self.partial_event = None
         self.confirmation_reads = []
+        self.active_site = None
+        self.active_samples = 0
+        self.stderr_eofs = set()
+        self.active_peer = ("metadata" if kind == "capture" else case.scope.split("+")[0])
+        if self.active_peer == "linux-supervisor":
+            self.active_peer = "bench"
+        self.ordinary_wait_expired = False
+        self.owner_signal_calls = []
+        self.active_private_cleanup = False
         self.diagnostic_lookups = []
         self.diagnostic_read_errors = []
         self.confirmed_results = []
@@ -731,7 +782,7 @@ class World:
         self.linux = (
             kind in {"inner", "loss"} or case.scope.startswith("linux-")
             or "search-no-confirm-9" in case.events or case.stop == "linux-pipe"
-            or case.name in MONITORED_LINUX | BOTH_EXITS
+            or case.name in MONITORED_LINUX | BOTH_EXITS | ACTIVE_ROWS
         )
 
     def handlers_snapshot(self):
@@ -1028,10 +1079,11 @@ class World:
                 if child is None:
                     raise FixtureError("confirmation pipe has no simulated supervisor")
                 world.tick("confirmation-read")
+                if child.exited and world.case.name == "read-error":
+                    status = child.returncode if child.returncode is not None else child.pending_exit
+                    world.diagnostic_read_errors.append((child.label, status, "EIO"))
+                    raise OSError(errno.EIO, os.strerror(errno.EIO))
                 if child.reaped:
-                    if world.case.name == "read-error":
-                        world.diagnostic_read_errors.append((child.label, child.returncode, child.reaped, "EIO"))
-                        raise OSError(errno.EIO, os.strerror(errno.EIO))
                     world.cleanup_point(child.label)
                 if child.partial_writer is not None and world.blocking_config.get(fd, True):
                     world.block("blocking confirmation read with writer open")
@@ -1213,6 +1265,33 @@ class World:
         self.trace.extend("supervisor/" + entry for entry in inner.trace)
         return proxy.returncode
 
+    def publish_active(self, peer, boundary):
+        self.active_samples += 1
+        if self.active_site is not None:
+            return
+        supervisor = peer if self.case.name in ACTIVE_DENIED else next(
+            child for child in self.children if child.label == "search"
+        )
+        if (peer.label != self.active_peer or peer.exited or supervisor.exited
+                or supervisor.label not in self.pending_review_inner):
+            raise FixtureError("publication missed the live owner operation")
+        stream = peer.stderr
+        self.active_site = {
+            "operation": boundary, "active": peer.label, "publisher": supervisor.label,
+            "pipe_open": isinstance(stream, HeldStderr) and stream.write_fd is not None,
+            "capture_open": self.kind == "capture" and peer.stdout is not None and not peer.stdout.closed,
+            "eof_seen": peer.label in self.stderr_eofs,
+            "launches": [child.label for child in self.children],
+        }
+        self.run_review_supervisor(supervisor)
+        if not supervisor.exited:
+            raise FixtureError("the publishing helper did not make a terminal result available")
+        self.trace.append("published-active:" + supervisor.label)
+        if self.case.name in ACTIVE_SEARCH:
+            self.delivered.append(self.case.stop)
+            self.delivery_phases[self.case.stop] = self.active_site
+            self.accepted_at = len(self.children)
+
     def run_review_supervisor(self, proxy, owner_request=False):
         """Run the fetched Linux helper behind the caller's simulated Popen."""
         self.pending_review_inner.remove(proxy.label)
@@ -1230,7 +1309,9 @@ class World:
             return
         inner_root = self.root / ("linux-inner-" + proxy.label)
         inner_root.mkdir()
-        published = self.case.name in PUBLISHED
+        published = self.case.name in PUBLISHED or (
+            self.case.name in ACTIVE_SEARCH and proxy.label == "search"
+        )
         if published:
             point = "sampler" if self.case.input == "search-sampler" else "restore"
         else:
@@ -1239,6 +1320,7 @@ class World:
         inner = World(self.g, inner_case, "inner", inner_root)
         inner.lock_fd = self.lock_fd
         inner.forward_from = (self, proxy)
+        inner.active_private_cleanup = owner_request and self.case.name in ACTIVE_ROWS
         original_sampler = inner.mock_workload
         monitored = self.case.name in MONITORED_LINUX
         pending = self.case.name == "request-pending"
@@ -1255,7 +1337,7 @@ class World:
                     reaps.append(("injected-final-EIO", child.returncode, child.reaped))
                     raise OSError(errno.EIO, os.strerror(errno.EIO))
                 return None
-            if self.case.name in DENIAL_CLUSTER | {"reap-error"} and len(reaps) == 1:
+            if self.case.name in MEMBER_DENIAL | {"reap-error"} and len(reaps) == 1:
                 if "exit0" in self.case.events:
                     child.offer_exit(0)
                 reaps.append(("injected-EIO", child.exited, child.pending_exit))
@@ -1274,12 +1356,12 @@ class World:
 
         def sampler(adopter_pid=None):
             result = original_sampler(adopter_pid)
-            if owner_request or self.case.name in DENIAL_CLUSTER | {"reap-error"}:
+            if owner_request or self.case.name in MEMBER_DENIAL | {"reap-error"}:
                 def group_alive(pid):
                     return any(child.pid == pid and not child.exited for child in inner.children)
 
                 result.group_alive = group_alive
-            if self.case.name in DENIAL_CLUSTER:
+            if self.case.name in MEMBER_DENIAL:
                 sampler = self.g.pm.WorkloadProcesses(adopter_pid=adopter_pid)
                 pids = [*range(1000, 1012), 42]
                 sampler.platform.pids = lambda: iter(pids)
@@ -1337,7 +1419,7 @@ class World:
                     for key, value in {"P_ALL": 0, "WEXITED": 4, "WNOWAIT": 0x01000000,
                                        "waitid": waitid, "waitpid": waitpid}.items():
                         stack.enter_context(patch.object(self.g.h.os, key, value, create=True))
-                if self.case.name in DENIAL_CLUSTER:
+                if self.case.name in MEMBER_DENIAL:
                     def deny_member(pid, number):
                         inner.tick("member:" + str(pid))
                         owner = inner.current_child()
@@ -1411,7 +1493,7 @@ class World:
         self.tick("launch:" + label)
         self.link_holder(fds)
         real_inner = linux_wrapper and (
-            self.case.name in DENIAL_CLUSTER | {"inner-stop", "inner-restore", "inner-failure", "inner-death",
+            self.case.name in MEMBER_DENIAL | ACTIVE_ROWS | {"inner-stop", "inner-restore", "inner-failure", "inner-death",
                                                  "reap-error", "final-reap"}
             or (self.case.name in PUBLISHED | REQUESTS and label == "search"))
         if real_inner:
@@ -1435,6 +1517,8 @@ class World:
         self.launches.append((role, label, kwargs.get("start_new_session") is True))
         initial = self.initial_exit(label) and not real_inner
         offset = 200 if self.kind == "inner" and self.forward_from else 110 if self.forward_from else 100
+        if self.kind == "inner" and self.forward_from and self.case.name in ACTIVE_ROWS:
+            offset = 500 + self.forward_from[1].pid * 2
         child = Child(self, label, command, offset + len(self.children) * 10, status, initial, kwargs)
         self.children.append(child)
         environment = kwargs.get("env", {})
@@ -1459,7 +1543,8 @@ class World:
                 child.finish_confirmation()
                 if self.case.name == "raw-mismatch":
                     child._returncode = 1
-        if self.case.name == "launcher-permission" or (self.kind == "inner" and self.case.name in REQUESTS | {"reap-error"}):
+        if (self.case.name == "launcher-permission" or self.active_private_cleanup
+                or self.kind == "inner" and self.case.name in REQUESTS | {"reap-error"}):
             self.dead.update((child.pid + 1, child.pid + 2))
         if label in {"search", "bench", "xtask"} and self.kind != "inner":
             self.coverage_streams(child, kwargs)
@@ -1480,8 +1565,13 @@ class World:
         if self.kind == "inner" and (self.case.name == "request-live" or
                                     self.case.name == "reap-error" and "live" in events):
             return -9
-        if self.kind == "inner" and self.case.name in DENIAL_CLUSTER:
+        if self.kind == "inner" and (self.case.name in MEMBER_DENIAL or self.active_private_cleanup):
             return -9
+        if self.kind == "inner" and self.case.name in ACTIVE_SEARCH | ACTIVE_OVERLAP and label == "search":
+            for status in (67, 68):
+                if any(str(status) in event for event in events):
+                    return status
+            return 0
         if self.kind == "inner" and self.case.name == "final-reap":
             return 67 if "exit67" in events else 0
         if self.kind == "inner" and self.case.name == "inner-failure":
@@ -1500,8 +1590,10 @@ class World:
         if self.kind == "inner":
             if self.case.name == "request-pending":
                 return True
-            if self.case.name in DENIAL_CLUSTER | {"request-live", "reap-error"}:
+            if self.case.name in MEMBER_DENIAL | {"request-live", "reap-error"} or self.active_private_cleanup:
                 return False
+            if self.case.name in ACTIVE_SEARCH | ACTIVE_OVERLAP:
+                return True
             if self.case.name in PUBLISHED:
                 return True
         if (self.kind == "watch" or self.case.name == "forward"
@@ -1530,7 +1622,9 @@ class World:
         if child.stderr is not None:
             child.stderr.close()
             child.stderr = HeldStderr(self, child)
-            if self.case.name != "peer-read":
+            if (self.case.name != "peer-read" and
+                    (self.case.name not in ACTIVE_ROWS or self.case.stop == "timed-wait"
+                     or child.label != self.active_peer)):
                 child.stderr.finish()
         else:
             kwargs["stderr"].write("\n".join(LOG_LINES) + "\n")
@@ -1558,7 +1652,7 @@ class World:
     def entry(self, operation, patched):
         self.instrument(patched)
         try:
-            if self.case.name in OUTER:
+            if self.case.name in OUTER or (self.case.name in ACTIVE_ROWS and self.kind == "coverage"):
                 real_lock = self.g.h.heavy_check_lock
 
                 @contextmanager

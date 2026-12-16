@@ -138,7 +138,7 @@ class Lock:
     preserve_inherited_lock: bool = False
     completions: list = field(default_factory=list)
 
-    def check_launch(self, stop):
+    def check_stop(self, stop):
         for completion in self.completions:
             completion.record_stop(stop)
         stop.check()
@@ -351,11 +351,17 @@ def supervise_linux_workload(fd, drained_fd, request_fd, targets, command, *, de
     return observed_status
 
 
+class FinishWorkloadIO(Exception):
+    """Let finalization report a terminal supervisor failure despite a held pipe."""
+
+
 class ActiveWorkload:
-    def __init__(self, child, stop, confirmation):
+    def __init__(self, child, lock, stop, completion):
         self.child = child
+        self.lock = lock
         self.stop = stop
-        self.direct = self.confirmed = confirmation is None
+        self.completion = completion
+        self.direct = self.confirmed = completion is None
         self.requested_result = False
         self.status = None
         self.output = self.error_output = None
@@ -367,31 +373,53 @@ class ActiveWorkload:
     def returncode(self):
         return self.child.returncode if self.direct else self.status
 
+    def check_io(self):
+        self.lock.check_stop(self.stop)
+        completion = self.completion
+        if completion is None:
+            return
+        result = completion.result
+        if result is None and self.child.poll() is not None:
+            # Read again after observing exit in case publication raced the scan.
+            result = completion.record_stop(self.stop)
+            self.stop.check()
+            if result is None:
+                completion.invalid = True
+                raise FinishWorkloadIO
+        if result is not None and not result.confirmed:
+            raise FinishWorkloadIO
+
     def wait(self, timeout=None):
         deadline = monotonic() + timeout if timeout is not None else None
         while True:
+            self.check_io()
             remaining = WAIT_SECONDS if deadline is None else max(0, min(WAIT_SECONDS, deadline - monotonic()))
             try:
                 status = self.child.wait(timeout=remaining)
-                self.requested_result = True
-                if self.direct:
-                    self.status = status
-                return status
             except subprocess.TimeoutExpired:
-                self.stop.check()
                 if deadline is not None and monotonic() >= deadline:
+                    self.check_io()
                     raise
+                continue
+            self.requested_result = True
+            if self.direct:
+                self.status = status
+            self.lock.check_stop(self.stop)
+            return status
 
     def communicate(self):
         while True:
+            self.check_io()
             try:
                 self.output, self.error_output = self.child.communicate(timeout=WAIT_SECONDS)
-                self.requested_result = True
-                if self.direct:
-                    self.status = self.child.returncode
-                return self.output, self.error_output
-            except subprocess.TimeoutExpired:
-                self.stop.check()
+            except subprocess.TimeoutExpired as error:
+                self.output, self.error_output = error.output, error.stderr
+                continue
+            self.requested_result = True
+            if self.direct:
+                self.status = self.child.returncode
+            self.lock.check_stop(self.stop)
+            return self.output, self.error_output
 
     def failure(self):
         if self.direct or self.requested_result or self.stop.signum is not None:
@@ -415,10 +443,10 @@ class ActiveWorkload:
         with selectors.DefaultSelector() as ready:
             ready.register(stream, selectors.EVENT_READ)
             while True:
-                self.stop.check()
+                self.check_io()
                 if not ready.select(WAIT_SECONDS):
                     continue
-                self.stop.check()
+                self.check_io()
                 data = os.read(stream.fileno(), 65536)
                 pending += decoder.decode(data, final=not data)
                 while "\n" in pending:
@@ -551,7 +579,7 @@ def workload(command, *, targets=(), observe=None, **kwargs):
 
     active = None
     with stop_signals(failure=lambda: active.failure() if active else None) as stop, ExitStack() as stack:
-        confirmation = None
+        completion = None
         if sys.platform == "linux" and targets:
             read_fd, write_fd = os.pipe()
             confirmation = stack.enter_context(os.fdopen(read_fd, "rb"))
@@ -565,7 +593,7 @@ def workload(command, *, targets=(), observe=None, **kwargs):
                         sys.executable, "-B", __file__, str(lock.fd), str(write_fd), str(request_fd),
                         str(details.fileno()), str(len(targets)), *(str(target) for target in targets), *command,
                     ]
-                    lock.check_launch(stop)
+                    lock.check_stop(stop)
                     process = subprocess.Popen(
                         wrapper, start_new_session=True,
                         pass_fds=(lock.fd, write_fd, request_fd, details.fileno()), **kwargs,
@@ -575,17 +603,17 @@ def workload(command, *, targets=(), observe=None, **kwargs):
             stack.callback(lock.completions.remove, completion)
         else:
             sampler = WorkloadProcesses()
-            lock.check_launch(stop)
+            lock.check_stop(stop)
             process = subprocess.Popen(command, start_new_session=True, pass_fds=(lock.fd,), **kwargs)
 
-        active = ActiveWorkload(process, stop, confirmation)
+        active = ActiveWorkload(process, lock, stop, completion)
         lock.undrained_workloads += 1
 
         def cleanup():
             preserve_lock = False
             failure = None
             try:
-                if confirmation is None:
+                if completion is None:
                     drain(process, sampler, lambda: targets)
                 else:
                     active.status, preserve_lock, failure = confirm_workload(process, completion, request, stop)
@@ -608,7 +636,11 @@ def workload(command, *, targets=(), observe=None, **kwargs):
             try:
                 with preserve_cleanup(cleanup):
                     stop.check()
-                    yield active
+                    try:
+                        yield active
+                    except FinishWorkloadIO:
+                        # Finalization owns status attribution and cleanup diagnostics.
+                        pass
             except Exception as error:
                 raise combine_errors(error, active.failure()) from None
 

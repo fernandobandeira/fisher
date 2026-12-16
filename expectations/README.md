@@ -917,8 +917,14 @@ before the next fixes. It adds six records (17 combinations). At
 Review of `e30e7401` found that coverage could lose compiler diagnostics
 or a supervisor traceback when cleanup was unconfirmed. On 2026-12-16 UTC,
 `a974af0a` staged [`guard-cancellation-stderr.tsv`](guard-cancellation-stderr.tsv)
-before the correction. The check at that commit does not yet read these
-four records (eight combinations).
+before the correction. It adds four records (eight combinations). At
+`a9c1d8f8` the check reads all six files (124 records, 254 combinations).
+
+Review of `a9c1d8f8` found that a stop just after launch could hide
+compiler diagnostics already waiting in the pipe. On 2026-12-16 UTC,
+`1326333a` staged [`guard-cancellation-postlaunch.tsv`](guard-cancellation-postlaunch.tsv)
+before the next correction. The check at that commit does not yet read
+these four records (seven combinations).
 
 Skip blank lines and lines starting with `#`. Split each remaining line at
 literal tabs into ten fields in this order. The first four are inputs and
@@ -938,10 +944,10 @@ the other six are expected.
     owner exits, or `-` in `inner`.
 
 In an input field `|` separates alternatives, each expanded on its own. `+`
-combines events or required observations. Across the six files the 124 records
-expand to 254 combinations. The comments above each group define its words.
+combines events or required observations. Across the seven files the 128 records
+expand to 261 combinations. The comments above each group define its words.
 
-All six files share these limits.
+All seven files share these limits.
 
 - Every case is for inert callbacks and simulated processes. Signal 15, the
   statuses, bytes, PIDs and time budgets are test inputs. No case asserts a

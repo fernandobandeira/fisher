@@ -1,0 +1,31 @@
+# 2026-12-16 UTC. Review of #374 at e30e7401, before correction. Claims in fisher-t0xu ea3038f8.
+# Same fields and conventions as guard-cancellation.tsv. Linux bench alone, real coverage entry point,
+# simulated children and inert callbacks. Observe the operator's stderr before fixture teardown.
+# Sources are fee3893d, #349, fisher-lkj6 07721846, a4788252 and be166b8c, fisher-uyg7 a699f2ac
+# and coverage_report and replay_diagnostics at 86b6e3dd. Review supplied schedules only.
+# case	scope	stop	input	result	status	causes	effect	replay	lock
+#
+# Reap the supervisor and report unconfirmed cleanup without attributing its exit to Cargo. Keep the
+# original diagnostic once, in order. A separate inherited lock copy excludes a waiter until last close,
+# independent of the stderr writer. Prompt excludes needing future input, EOF from a surviving writer
+# or fixture rescue. Only short, finite samples available by supervisor exit. No deadline or unbounded drain.
+#
+# Missing report. The supervisor dies with -9. Compiler text is "error[E0308]: mismatched types" then
+# "expected u8, found bool" on the next line. In ready both lines end in newline and are waiting unread
+# when the owner sees the exit. In partial the owner has read both while the supervisor was live, with
+# no final newline. The first line has been emitted and the tail is pending when exit becomes observable.
+# Closed means no remaining stderr writer. Open leaves a silent writer even after exit, with no stop
+# or other wakeup to rescue a reader that ignores the missing report. A final newline may be added.
+# https://man7.org/linux/man-pages/man7/pipe.7.html and https://docs.python.org/3/library/io.html#io.IOBase.readline
+stderr-ready	linux-crate	-	no-confirm-9+ready-closed|no-confirm-9+ready-open	fail	-	compiler-error+compiler-detail+unconfirmed	prompt+no-attribution	-	held
+stderr-partial	linux-crate	-	no-confirm-9+partial-closed|no-confirm-9+partial-open	fail	-	compiler-error+compiler-detail+unconfirmed	prompt+no-attribution	-	held
+#
+# The supervisor's sampler raises RuntimeError("sample fault 804") before launch. In sampler only the
+# supervisor accepts TERM just before the exception. It publishes unconfirmed cleanup, then the uncaught
+# exception produces a traceback on stderr before exit 1. No remaining writer. In trace-ready the helper
+# has exited before the owner checks. In trace-later the owner observes the report before the traceback
+# is written, then the helper writes it and exits. Keep the traceback and original exception type and
+# detail once. Do not pin frame paths, line numbers, guard wording or the private transport.
+# https://docs.python.org/3/library/sys.html#sys.excepthook
+stderr-trace	linux-supervisor	-	sampler-error+trace-ready|sampler-error+trace-later	fail	-	sampler-traceback+unconfirmed	prompt+no-launch+no-attribution	-	held
+stderr-trace-stop	linux-supervisor	sampler	sampler-error+trace-ready|sampler-error+trace-later	interrupted	-	sampler-traceback+unconfirmed	prompt+no-launch+no-attribution	-	held

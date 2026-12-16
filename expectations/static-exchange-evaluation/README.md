@@ -7,7 +7,7 @@ fisher. The base is `42546770c34e9bddeb78d8f864170f8377eddfa8`.
 
 | File | What it holds | Where its values come from |
 |---|---|---|
-| [`chosen.tsv`](chosen.tsv) | 38 captures, one or more for each hard case | Counted by hand, and worked out again by `exchange.py` |
+| [`chosen.tsv`](chosen.tsv) | 42 captures, one or more for each hard case | Counted by hand, and worked out again by `exchange.py` |
 | [`published.tsv`](published.tsv) | 51 captures | Leorik's `see.epd`, and worked out again by `exchange.py` |
 | [`alone.tsv`](alone.tsv) | Three positions where a losing capture alone reaches the score | The Python reference of [`../past-the-horizon`](../past-the-horizon/README.md) |
 | [`eligible.tsv`](eligible.tsv) | Three positions with every move the search must try there | python-chess's legal moves and the same reference |
@@ -101,8 +101,9 @@ ends.
 | The king may take, or may not | `king-takes-back`, `king-takes-first`, `king-may-not-take` and the two rows named after it |
 | The king takes last | `king-takes-last` |
 | En passant, winning and equal | `en-passant-wins-a-pawn`, `en-passant-taken-back`, `en-passant-by-black` |
-| En passant reveals a piece | `en-passant-reveals-own-rook`, `en-passant-reveals-own-bishop`, `en-passant-reveals-other-rook` |
-| The four promotions | `promotes-to-a-queen`, `-rook`, `-bishop`, `-knight`, and `promoted-queen-taken-back` |
+| En passant reveals a piece | `en-passant-reveals-own-rook`, `en-passant-reveals-own-bishop`, `en-passant-reveals-other-rook`, `black-en-passant-reveals-rook` |
+| The four promotions | `promotes-to-a-queen`, `-rook`, `-bishop`, `-knight` |
+| The piece promoted to is taken back | `promoted-queen-taken-back`, `promoted-rook-taken-back`, `promoted-bishop-taken-back`, `promoted-knight-taken-back` |
 | A pawn takes back onto the last rank | `pawn-promotes-taking-back`, `pawn-promotes-and-is-taken` |
 | Equal pieces, where the choice changes the value | `equal-bishops-lower-rank-first`, `equal-bishops-same-rank`, `bishop-before-knight`, `knight-before-bishop` |
 
@@ -132,9 +133,10 @@ pinned piece take, and a pawn that would promote takes back after the rooks.
 Its [choice of piece](https://github.com/lithander/Leorik/blob/1768b138531261dc65c378f909085d5c49bc056c/Leorik.Core/Evaluation/StaticExchange.cs#L142-L308)
 also puts knights before bishops and tries the pawn on the higher file first.
 On lines 29 and 30 Leorik takes back with the knight on d7 before the bishop
-on f6. On line 70 it promotes the pawn on e7 before the pawn on c7. Fisher
-chooses the other piece first in all three cases. The values agree, so the
-rows stay. The last field records Fisher's captures.
+on f6. On line 70 it promotes the pawn on e7 before the pawn on c7.
+The rule above chooses the other piece first in all three cases. The
+values agree, so the rows stay. The last field records the captures
+that `exchange.py` derives.
 
 Of the 74 lines, 51 are used and 23 are left out.
 
@@ -211,4 +213,24 @@ nothing about that.
 On 2026-12-16 the rule was broken one part at a time in copies of
 `exchange.py`, which are not committed. Every copy gives at least one row of
 `chosen.tsv` a different value. The copies, the command and the rows are in a
-comment on fisher-qda.1.
+comment on fisher-qda.1. Further copies recorded in review try a knight
+or a bishop first regardless of its square, leave a queen on the square
+after every promotion, or leave the white pawn on e4 when Black takes it
+en passant. Each changes a value in the rows added in review.
+
+## Digests
+
+Run `shasum -a 256 <path>` from this directory to check each file.
+
+| Path | SHA-256 |
+|---|---|
+| `derive.py` | `4aabf7f18b85e9c714348d85f364b494dde009a9443dbc52ad93806b3bd576fe` |
+| `exchange.py` | `3a40b90fd854a90630603f11185f9c28decab82d36f20bc9c9ccb57b717fc996` |
+| `../searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
+| `../piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
+| `../piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |
+| `alone.tsv` | `11c9638cb73377edb36a24aa769ef02ad34c47a2aa9a818384fe13761ecb073f` |
+| `chosen.tsv` | `ecfc45adbd324bbe3f5fc3bed37ef1b9736d0c49be53b64bdb5d40ef3ecc9482` |
+| `eligible.tsv` | `d574f26618cf4983f2a5ec10cb16377dc3d4d37997160b36f33a492c39dfec70` |
+| `published.tsv` | `e0d58765903b72e556e209aac2f81a53d29d6ac5cedb367a6f83c300bac41fa0` |
+| `LICENSE.leorik` | `4c3aab9fb280b27489f1bea958078776bfbc5c4658b5a2601a0c72aa05059b39` |

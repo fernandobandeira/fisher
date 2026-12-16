@@ -62,6 +62,10 @@ CHOSEN = [
     ("equal bishops: c4 comes before e4, and reveals the bishop on b3", "equal-bishops-same-rank", "3q3k/2n5/8/3P4/2B1B3/1b6/8/7K b - - 0 1", "c7d5", 100, "100, then White stops or 300 - 300"),
     ("the bishop on c4 takes before the knight on f4 and reveals the bishop on b3", "bishop-before-knight", "3q3k/2n5/8/3P4/2B2N2/1b6/8/7K b - - 0 1", "c7d5", 100, "100, then White stops or 300 - 300"),
     ("the knight on c3 takes before the bishop on c4, which still blocks b3", "knight-before-bishop", "3q3k/2n5/8/3P4/2B5/1bN5/8/7K b - - 0 1", "c7d5", -200, "100 - 300, then Black stops because taking with the queen loses material"),
+    ("the rook takes back a promoted rook", "promoted-rook-taken-back", "r3r3/1P5k/8/8/8/8/8/7K w - - 0 1", "b7a8r", 400, "500 + 400 - 500"),
+    ("the rook takes back a promoted bishop", "promoted-bishop-taken-back", "r3r3/1P5k/8/8/8/8/8/7K w - - 0 1", "b7a8b", 400, "500 + 200 - 300"),
+    ("the rook takes back a promoted knight", "promoted-knight-taken-back", "r3r3/1P5k/8/8/8/8/8/7K w - - 0 1", "b7a8n", 400, "500 + 200 - 300"),
+    ("Black takes en passant and removing the pawn on e4 reveals the rook on e8", "black-en-passant-reveals-rook", "4r2k/8/8/8/3pP3/8/5P2/7K b - e3 0 1", "d4e3", 100, "100, then White stops or 100 - 100"),
 ]
 
 # Published rows left out. Nothing else of the file is left out.

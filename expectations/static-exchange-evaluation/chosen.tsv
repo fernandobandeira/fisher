@@ -78,3 +78,11 @@ equal-bishops-same-rank	3q3k/2n5/8/3P4/2B1B3/1b6/8/7K b - - 0 1	c7d5	100	winning
 bishop-before-knight	3q3k/2n5/8/3P4/2B2N2/1b6/8/7K b - - 0 1	c7d5	100	winning	c7d5 c4d5 b3d5 f4d5 d8d5
 # The knight on c3 takes before the bishop on c4, which still blocks b3. By hand: 100 - 300, then Black stops because taking with the queen loses material.
 knight-before-bishop	3q3k/2n5/8/3P4/2B5/1bN5/8/7K b - - 0 1	c7d5	-200	losing	c7d5 c3d5 d8d5 c4d5 b3d5
+# The rook takes back a promoted rook. By hand: 500 + 400 - 500.
+promoted-rook-taken-back	r3r3/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8r	400	winning	b7a8r e8a8
+# The rook takes back a promoted bishop. By hand: 500 + 200 - 300.
+promoted-bishop-taken-back	r3r3/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8b	400	winning	b7a8b e8a8
+# The rook takes back a promoted knight. By hand: 500 + 200 - 300.
+promoted-knight-taken-back	r3r3/1P5k/8/8/8/8/8/7K w - - 0 1	b7a8n	400	winning	b7a8n e8a8
+# Black takes en passant and removing the pawn on e4 reveals the rook on e8. By hand: 100, then White stops or 100 - 100.
+black-en-passant-reveals-rook	4r2k/8/8/8/3pP3/8/5P2/7K b - e3 0 1	d4e3	100	winning	d4e3 f2e3 e8e3

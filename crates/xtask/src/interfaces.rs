@@ -1,3 +1,5 @@
+mod modules;
+
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -14,6 +16,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<String>, String> {
         if !entry.path().is_dir() {
             continue;
         }
+        modules::check_crate(root, &entry.path(), &mut diagnostics)?;
         let path = entry.path().join("src/lib.rs");
         let source = match fs::read_to_string(&path) {
             Ok(source) => source,

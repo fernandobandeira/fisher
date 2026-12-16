@@ -29,6 +29,14 @@ impl Workspace {
         fs::write(self.0.join("crates/example/src/lib.rs"), source)
     }
 
+    fn write_source(&self, path: &str, source: &str) -> io::Result<()> {
+        let path = self.0.join("crates/example").join(path);
+        if let Some(directory) = path.parent() {
+            fs::create_dir_all(directory)?;
+        }
+        fs::write(path, source)
+    }
+
     fn run(&self, check: &str) -> io::Result<Output> {
         Command::new(env!("CARGO_BIN_EXE_xtask"))
             .args([check, "--root"])
@@ -76,6 +84,87 @@ fn interfaces_reports_public_modules_and_accepts_re_exports() -> io::Result<()> 
         "crates/example/src/lib.rs:1: use a private module and explicitly re-export its public items at the crate root.",
     );
     workspace.write_root("mod implementation; pub use implementation::Position;")?;
+    accepts(&workspace.run("interfaces")?);
+    Ok(())
+}
+
+#[test]
+fn interfaces_rejects_numbered_and_generic_module_names() -> io::Result<()> {
+    let workspace = Workspace::new()?;
+    workspace.write_source(
+        "src/search/order.rs",
+        include_str!("../fixtures/modules/names.rs"),
+    )?;
+    workspace.write_source("tests/search.rs", "mod search_part_4 {}\nmod helpers {}")?;
+    let output = workspace.run("interfaces")?;
+    for (line, name) in [
+        (2, "search_2"),
+        (3, "search_part3"),
+        (4, "part_2"),
+        (5, "part3"),
+        (6, "helpers"),
+        (7, "utils"),
+        (8, "search_misc"),
+        (9, "common"),
+        (10, "search_support"),
+    ] {
+        rejects(
+            &output,
+            &format!("crates/example/src/search/order.rs:{line}: module {name:?}"),
+        );
+    }
+    rejects(
+        &output,
+        "crates/example/tests/search.rs:1: module \"search_part_4\"",
+    );
+    rejects(
+        &output,
+        "crates/example/tests/search.rs:2: module \"helpers\"",
+    );
+    Ok(())
+}
+
+#[test]
+fn interfaces_rejects_parent_globs_outside_tests() -> io::Result<()> {
+    let workspace = Workspace::new()?;
+    workspace.write_source(
+        "src/search.rs",
+        include_str!("../fixtures/modules/imports.rs"),
+    )?;
+    let output = workspace.run("interfaces")?;
+    let lines = [2, 3, 6, 7, 8, 11, 14, 16, 18, 20, 21, 23, 26];
+    for line in lines {
+        rejects(
+            &output,
+            &format!("crates/example/src/search.rs:{line}: import by name"),
+        );
+    }
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).lines().count(),
+        lines.len(),
+    );
+    Ok(())
+}
+
+#[test]
+fn interfaces_accepts_meaningful_names_and_test_imports() -> io::Result<()> {
+    let workspace = Workspace::new()?;
+    workspace.write_source(
+        "src/search.rs",
+        include_str!("../fixtures/modules/near_misses.rs"),
+    )?;
+    for path in [
+        "src/search/tests.rs",
+        "src/search/tests/observed.rs",
+        "src/search/retry_tests.rs",
+    ] {
+        workspace.write_source(path, "use super::*; mod support;")?;
+    }
+    workspace.write_source("src/witness.rs", "#![cfg(test)]\nuse super::*; mod common;")?;
+    workspace.write_source("tests/support/mod.rs", "use super::*;")?;
+    workspace.write_source("tests/search.rs", "use super::*; mod support; mod common;")?;
+    workspace.write_source("fixtures/unchecked.rs", "mod helpers; use super::*;")?;
+    workspace.write_source("src/notes.txt", "mod helpers; use super::*;")?;
     accepts(&workspace.run("interfaces")?);
     Ok(())
 }
@@ -130,6 +219,14 @@ fn interfaces_skips_binary_crates_but_reports_other_read_errors() -> io::Result<
     accepts(&workspace.run("interfaces")?);
     fs::create_dir(workspace.0.join("crates/example/src/lib.rs"))?;
     rejects(&workspace.run("interfaces")?, "crates/example/src/lib.rs:");
+    Ok(())
+}
+
+#[test]
+fn interfaces_reports_a_source_directory_that_cannot_be_read() -> io::Result<()> {
+    let workspace = Workspace::new()?;
+    workspace.write_source("tests", "This must be a directory.")?;
+    rejects(&workspace.run("interfaces")?, "crates/example/tests:");
     Ok(())
 }
 

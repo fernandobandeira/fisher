@@ -23,6 +23,16 @@ Rustdoc has no stable dep-info output for doc examples. [`scripts/check-doctests
 
 A person reviews macro-generated exports and re-exports. The [crate interface rules](../../CODING_STANDARDS.md#crate-interfaces) explain what to look for.
 
+## Module names and parent imports
+
+`scripts/check` runs `cargo xtask interfaces` over regular `.rs` files under `crates/*/src` and `crates/*/tests`.
+
+- Module declarations with a final underscore-separated number or `part` followed by a number fail. Examples include `search_2`, `search_part3` and `part_2`. Names such as `sha256` and `mate_in_two` pass.
+- The names `helpers`, `utils`, `misc`, `common` and `support` fail, including as underscore suffixes. Tests can declare `common`, `support` and names ending in `_support` for shared fixtures.
+- Globs that import all items from a parent or ancestor fail outside tests, including `use super::*`, `use super::{*}` and `use super::super::*`. Name the items you need, as in `use super::{Position, Order}`. A glob from a named module, such as `use super::position::*`, is outside this rule.
+
+The scan treats integration-test sources, `tests` and `*_tests` files and directories under `src`, and scopes with literal `cfg(test)` attributes as test code. It recognizes `#[cfg(test)]` on a module or import and `#![cfg(test)]` at the start of a module or file. Prefer these conventions for dedicated test sources. The exemption for an out-of-line `mod` declaration covers the declaration itself. Its source file is classified independently. Compound `cfg` conditions receive the ordinary source checks. The scan reads module names from `mod` declarations and skips comments, literals and macro token trees. Review macro-generated items and use the [module review questions](../process.md#reviewing-new-and-split-modules) to judge the boundary.
+
 - **Crate dependencies.** Each capability keeps a clear owner.
 - **Deep modules.** Callers use a small, deliberate interface.
 - **Development-only reference.** The reference can check engine behaviour independently of the engine.

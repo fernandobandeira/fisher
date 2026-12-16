@@ -1,0 +1,28 @@
+# Staged for fisher-qda.1 on 2026-12-16 by an author who implements nothing in iteration 16.
+# Every move the search must try in one position when no cutoff ends it, and no other. The moves are
+# python-chess 1.11.2's, the scores those of ../searchmoves/reference.py --past-the-horizon
+# --evaluation=tables. Written by derive.py. The order of the rows means nothing.
+# name, root FEN, depth, moves to the position, the root's score, move, class or - for no capture,
+# exchange value or -, the root's score with that move alone left out there
+quiescence-search	5b2/2P5/8/1p6/b7/1B6/n7/4KQ1k b - - 0 1	1	h1h2	cp -1298	b3a4	equal	0	cp -1298
+quiescence-search	5b2/2P5/8/1p6/b7/1B6/n7/4KQ1k b - - 0 1	1	h1h2	cp -1298	b3a2	winning	300	cp -1298
+quiescence-search	5b2/2P5/8/1p6/b7/1B6/n7/4KQ1k b - - 0 1	1	h1h2	cp -1298	f1f8	winning	300	cp -1298
+quiescence-search	5b2/2P5/8/1p6/b7/1B6/n7/4KQ1k b - - 0 1	1	h1h2	cp -1298	f1b5	losing	-800	cp -1298
+quiescence-search	5b2/2P5/8/1p6/b7/1B6/n7/4KQ1k b - - 0 1	1	h1h2	cp -1298	c7c8q	-	-	cp -842
+quiescence-search-in-check	8/8/K7/8/k1Q5/8/nP6/7n b - - 0 1	1	a2b4	cp -600	a6b7	-	-	cp -600
+quiescence-search-in-check	8/8/K7/8/k1Q5/8/nP6/7n b - - 0 1	1	a2b4	cp -600	a6a7	-	-	cp -600
+quiescence-search-in-check	8/8/K7/8/k1Q5/8/nP6/7n b - - 0 1	1	a2b4	cp -600	a6b6	-	-	cp -594
+quiescence-search-in-check	8/8/K7/8/k1Q5/8/nP6/7n b - - 0 1	1	a2b4	cp -600	c4b4	losing	-600	cp -600
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	a4a5	-	-	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	a4c4	winning	100	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	a4b4	-	-	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	a4a3	-	-	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	a2a3	-	-	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	a2c2	losing	-200	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	a2b2	-	-	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	a2a1	-	-	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	e1f2	-	-	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	e1e2	-	-	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	e1d2	-	-	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	e1f1	-	-	cp -829
+inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	a6a7	-	-	cp -744

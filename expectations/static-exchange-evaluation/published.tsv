@@ -1,0 +1,59 @@
+# Staged for fisher-qda.1 on 2026-12-16 by an author who implements nothing in iteration 16.
+# Values published in Leorik's see.epd at 1768b138531261dc65c378f909085d5c49bc056c,
+# https://github.com/lithander/Leorik/blob/1768b138531261dc65c378f909085d5c49bc056c/Leorik.Test/see.epd
+# (SHA-256 24ea7758a41ec8cb3feeb6f9a1a4a5cce652f6e9c09ad00090466de81ba96ec6), taken 2026-12-16.
+# Copyright (c) 2023 Thomas Jahn, MIT License: LICENSE.leorik.
+# Position, capture and value are the file's. The class follows from the value. The captures come
+# from exchange.py on python-chess 1.11.2. Written by derive.py. README.md lists the rows left out.
+# name (leorik-<line of see.epd>), FEN, capture, value, class, captures when neither color stops
+leorik-1	6k1/1pp4p/p1pb4/6q1/3P1pRr/2P4P/PP1Br1P1/5RKN w - - 0 1	f1f4	-100	losing	f1f4 d6f4 d2f4
+leorik-2	5rk1/1pp2q1p/p1pb4/8/3P1NP1/2P5/1P1BQ1P1/5RK1 b - - 0 1	d6f4	0	equal	d6f4 d2f4 f7f4 f1f4 f8f4
+leorik-3	4R3/2r3p1/5bk1/1p1r3p/p2PR1P1/P1BK1P2/1P6/8 b - - 0 1	h5g4	0	equal	h5g4 f3g4
+leorik-4	4R3/2r3p1/5bk1/1p1r1p1p/p2PR1P1/P1BK1P2/1P6/8 b - - 0 1	h5g4	0	equal	h5g4 f3g4 f5g4 e4g4
+leorik-5	4r1k1/5pp1/nbp4p/1p2p2q/1P2P1b1/1BP2N1P/1B2QPPK/3R4 b - - 0 1	g4f3	0	equal	g4f3 g2f3 h5f3 e2f3
+leorik-6	2r1r1k1/pp1bppbp/3p1np1/q3P3/2P2P2/1P2B3/P1N1B1PP/2RQ1RK1 b - - 0 1	d6e5	100	winning	d6e5 f4e5 a5e5
+leorik-15	8/4kp2/2npp3/1Nn5/1p2PQP1/7q/1PP1B3/4KR1r b - - 0 1	h1f1	0	equal	h1f1 e2f1 h3f1 f4f1
+leorik-16	8/4kp2/2npp3/1Nn5/1p2P1P1/7q/1PP1B3/4KR1r b - - 0 1	h1f1	0	equal	h1f1 e2f1 h3f1 e1f1
+leorik-17	2r2r1k/6bp/p7/2q2p1Q/3PpP2/1B6/P5PP/2RR3K b - - 0 1	c5c1	100	winning	c5c1 d1c1 c8c1
+leorik-18	r2qk1nr/pp2ppbp/2b3p1/2p1p3/8/2N2N2/PPPP1PPP/R1BQR1K1 w kq - 0 1	f3e5	100	winning	f3e5 g7e5 e1e5
+leorik-20	3q2nk/pb1r1p2/np6/3P2Pp/2p1P3/2R4B/PQ3P1P/3R2K1 w - h6 0 1	g5h6	0	equal	g5h6 g8h6
+leorik-21	3q2nk/pb1r1p2/np6/3P2Pp/2p1P3/2R1B2B/PQ3P1P/3R2K1 w - h6 0 1	g5h6	100	winning	g5h6 g8h6 e3h6
+leorik-22	2r4r/1P4pk/p2p1b1p/7n/BB3p2/2R2p2/P1P2P2/4RK2 w - - 0 1	c3c8	500	winning	c3c8 h8c8 b7c8q
+leorik-23	2r5/1P4pk/p2p1b1p/5b1n/BB3p2/2R2p2/P1P2P2/4RK2 w - - 0 1	c3c8	500	winning	c3c8 f5c8 b7c8q
+leorik-24	2r4k/2r4p/p7/2b2p1b/4pP2/1BR5/P1R3PP/2Q4K w - - 0 1	c3c5	300	winning	c3c5 c7c5 c2c5 c8c5 c1c5
+leorik-25	8/pp6/2pkp3/4bp2/2R3b1/2P5/PP4B1/1K6 w - - 0 1	g2c6	-200	losing	g2c6 b7c6 c4c6 d6c6
+leorik-26	4q3/1p1pr1k1/1B2rp2/6p1/p3PP2/P3R1P1/1P2R1K1/4Q3 b - - 0 1	e6e4	-400	losing	e6e4 e3e4 e7e4 e2e4 e8e4 e1e4
+leorik-27	4q3/1p1pr1kb/1B2rp2/6p1/p3PP2/P3R1P1/1P2R1K1/4Q3 b - - 0 1	h7e4	100	winning	h7e4 e3e4 e6e4 e2e4 e7e4 e1e4 e8e4
+leorik-28	3r3k/3r4/2n1n3/8/3p4/2PR4/1B1Q4/3R3K w - - 0 1	d3d4	-100	losing	d3d4 c6d4 c3d4 e6d4 b2d4 d7d4 d2d4 d8d4 d1d4
+leorik-29	1k1r4/1ppn3p/p4b2/4n3/8/P2N2P1/1PP1R1BP/2K1Q3 w - - 0 1	d3e5	100	winning	d3e5 f6e5 e2e5 d7e5 e1e5
+leorik-30	1k1r3q/1ppn3p/p4b2/4p3/8/P2N2P1/1PP1R1BP/2K1Q3 w - - 0 1	d3e5	-200	losing	d3e5 f6e5 e2e5 d7e5 e1e5 h8e5
+leorik-31	rnb2b1r/ppp2kpp/5n2/4P3/q2P3B/5R2/PPP2PPP/RN1QKB2 w Q - 0 1	h4f6	100	winning	h4f6 g7f6 e5f6
+leorik-32	r2q1rk1/2p1bppp/p2p1n2/1p2P3/4P1b1/1nP1BN2/PP3PPP/RN1QR1K1 b - - 0 1	g4f3	0	equal	g4f3 g2f3
+leorik-33	r1bqkb1r/2pp1ppp/p1n5/1p2p3/3Pn3/1B3N2/PPP2PPP/RNBQ1RK1 b kq - 0 1	c6d4	0	equal	c6d4 f3d4 e5d4 d1d4
+leorik-34	r1bq1r2/pp1ppkbp/4N1p1/n3P1B1/8/2N5/PPP2PPP/R2QK2R w KQ - 0 1	e6g7	0	equal	e6g7 f7g7
+leorik-35	r1bq1r2/pp1ppkbp/4N1pB/n3P3/8/2N5/PPP2PPP/R2QK2R w KQ - 0 1	e6g7	300	winning	e6g7
+leorik-36	rnq1k2r/1b3ppp/p2bpn2/1p1p4/3N4/1BN1P3/PPP2PPP/R1BQR1K1 b kq - 0 1	d6h2	-200	losing	d6h2 g1h2
+leorik-37	rn2k2r/1bq2ppp/p2bpn2/1p1p4/3N4/1BN1P3/PPP2PPP/R1BQR1K1 b kq - 0 1	d6h2	100	winning	d6h2
+leorik-38	r2qkbn1/ppp1pp1p/3p1rp1/3Pn3/4P1b1/2N2N2/PPP2PPP/R1BQKB1R b KQq - 0 1	g4f3	100	winning	g4f3 g2f3 e5f3 d1f3 f6f3
+leorik-39	rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - 0 1	b4c3	0	equal	b4c3 b2c3
+leorik-40	r4rk1/3nppbp/bq1p1np1/2pP4/8/2N2NPP/PP2PPB1/R1BQR1K1 b - - 0 1	b6b2	-800	losing	b6b2 c1b2
+leorik-41	r4rk1/1q1nppbp/b2p1np1/2pP4/8/2N2NPP/PP2PPB1/R1BQR1K1 b - - 0 1	f6d5	-200	losing	f6d5 c3d5 b7d5 d1d5
+leorik-42	1r3r2/5p2/4p2p/2k1n1P1/2PN1nP1/1P3P2/8/2KR1B1R b - - 0 1	b8b3	-400	losing	b8b3 d4b3
+leorik-43	1r3r2/5p2/4p2p/4n1P1/kPPN1nP1/5P2/8/2KR1B1R b - - 0 1	b8b4	100	winning	b8b4
+leorik-44	2r2rk1/5pp1/pp5p/q2p4/P3n3/1Q3NP1/1P2PP1P/2RR2K1 b - - 0 1	c8c1	0	equal	c8c1 d1c1
+leorik-45	5rk1/5pp1/2r4p/5b2/2R5/6Q1/R1P1qPP1/5NK1 b - - 0 1	f5c2	-100	losing	f5c2 a2c2 e2c2 c4c2 c6c2
+leorik-46	1r3r1k/p4pp1/2p1p2p/qpQP3P/2P5/3R4/PP3PP1/1K1R4 b - - 0 1	a5a2	-800	losing	a5a2 b1a2
+leorik-47	1r5k/p4pp1/2p1p2p/qpQP3P/2P2P2/1P1R4/P4rP1/1K1R4 b - - 0 1	a5a2	100	winning	a5a2
+leorik-48	r2q1rk1/1b2bppp/p2p1n2/1ppNp3/3nP3/P2P1N1P/BPP2PP1/R1BQR1K1 w - - 0 1	d5e7	0	equal	d5e7 d8e7
+leorik-49	rnbqrbn1/pp3ppp/3p4/2p2k2/4p3/3B1K2/PPP2PPP/RNB1Q1NR w - - 0 1	d3e4	100	winning	d3e4 e8e4 e1e4
+leorik-61	4kbnr/p1P4p/b1q5/5pP1/4n3/5Q2/PP1PPP1P/RNB1KBNR w KQk f6 0 1	g5f6	0	equal	g5f6 e4f6 f3f6 g8f6
+leorik-62	4kbnr/p1P4p/b1q5/5pP1/4n3/5Q2/PP1PPP1P/RNB1KBNR w KQk f6 0 1	g5f6	0	equal	g5f6 e4f6 f3f6 g8f6
+leorik-63	4kbnr/p1P4p/b1q5/5pP1/4n2Q/8/PP1PPP1P/RNB1KBNR w KQk f6 0 1	g5f6	0	equal	g5f6 e4f6 h4f6 g8f6
+leorik-64	1n2kb1r/p1P4p/2qb4/5pP1/4n2Q/8/PP1PPP1P/RNB1KBNR w KQk - 0 1	c7b8q	200	winning	c7b8q d6b8
+leorik-65	rnbqk2r/pp3ppp/2p1pn2/3p4/3P4/N1P1BN2/PPB1PPPb/R2Q1RK1 w kq - 0 1	g1h2	300	winning	g1h2
+leorik-66	3N4/2K5/2n5/1k6/8/8/8/8 b - - 0 1	c6d8	0	equal	c6d8 c7d8
+leorik-67	3N4/2P5/2n5/1k6/8/8/8/4K3 b - - 0 1	c6d8	-800	losing	c6d8 c7d8q
+leorik-68	3n3r/2P5/8/1k6/8/8/3Q4/4K3 w - - 0 1	d2d8	300	winning	d2d8 h8d8 c7d8q
+leorik-69	3n3r/2P5/8/1k6/8/8/3Q4/4K3 w - - 0 1	c7d8q	700	winning	c7d8q h8d8 d2d8
+leorik-70	r2n3r/2P1P3/4N3/1k6/8/8/8/4K3 w - - 0 1	e6d8	300	winning	e6d8 a8d8 c7d8q h8d8 e7d8q
+leorik-73	8/8/1k6/8/8/2N1N3/4p1K1/3n4 w - - 0 1	c3d1	100	winning	c3d1 e2d1q e3d1

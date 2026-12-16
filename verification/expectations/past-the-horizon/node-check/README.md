@@ -600,7 +600,9 @@ compared with, so a bound one point lower changes no decision here.
 
 ## Reproducing
 
-Run from the repository root. Both need only python-chess 1.11.2:
+Run these commands from the repository root with python-chess 1.11.2.
+The docstrings in the two scripts record their original invocation. The
+scripts retain their staged bytes and SHA-256 digests after the move.
 
     uv run --no-project --with chess==1.11.2 python -I -B verification/expectations/past-the-horizon/node-check/derive.py --check
     uv run --no-project --with chess==1.11.2 python -I -B verification/expectations/past-the-horizon/node-check/cross-check.py

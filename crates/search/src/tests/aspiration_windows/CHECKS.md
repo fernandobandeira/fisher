@@ -171,20 +171,24 @@ Require one `info` line per reported place of each finished depth, with the repo
 
 ## Staging digests
 
-Paths are relative to the repository root. The source files in `crates/search/src/` pin the observation sites and move-order memory on this revision. Follow the activation rules above for permitted changes to those sites and the bindings.
+These are the original staging digests at `fce56f93`. Each path is relative to
+the repository root of that commit. Verify a row with
+`git show fce56f93:<path> | shasum -a 256`. The source entries pin the
+observation sites and move-order memory before activation. The activation
+records below give the permitted changes.
 
-| File | SHA-256 |
+| Original repository-root path | SHA-256 |
 |---|---|
-| `verification/expectations/aspiration-windows/README.md` | `fea7cea77a399c56bd171bef0bc6f03c560a0add8e105462c96293e046e88954` |
-| `verification/expectations/aspiration-windows/derive.py` | `babcaf2f30cd2bfeccf55beef4414c44b964e16e1c5f58f36a4fc0be8d10735f` |
-| `verification/expectations/aspiration-windows/legal_order.py` | `6df39c0fabc5ac83e33719e9aab58dbb550a5c6a70f059c218bd90daf37732bb` |
-| `verification/expectations/aspiration-windows/minimax.py` | `e15dc90496e5476b1189d8be3be71ed4b501c89f7615ace03c76deae137f206a` |
-| `verification/expectations/aspiration-windows/origins.py` | `63bf21133249a276d0b47bb1eb31ac1fd9f3ebb96800a8b6e61a2db08b2cebb6` |
-| `verification/expectations/aspiration-windows/roots.tsv` | `9524bd1567dcd70f4370fea627d7d1e3dcfa10238c6f3075c64a2ad6b18ed094` |
-| `verification/expectations/aspiration-windows/rule.py` | `c4a18f21911f29efcd8c29d951ad4fb1d0dce6f0e1933e279ebf6689dc7a63a5` |
-| `verification/expectations/aspiration-windows/runs.tsv` | `e84197b1aafd688406c6f889dfc24aeb975e09a3d10e4a988df0676556e90ac2` |
-| `verification/expectations/aspiration-windows/variations.tsv` | `6767a3716b3dfd8b00b00e0db84b38390f501df6e033c41449fb343fb0ce9620` |
-| `verification/expectations/aspiration-windows/worked.tsv` | `76a5c417f560b83dc73e0d9cdc7ac8eacf1b9c2fbe2242ae4a034430697c47a4` |
+| `expectations/aspiration-windows/README.md` | `fea7cea77a399c56bd171bef0bc6f03c560a0add8e105462c96293e046e88954` |
+| `expectations/aspiration-windows/derive.py` | `babcaf2f30cd2bfeccf55beef4414c44b964e16e1c5f58f36a4fc0be8d10735f` |
+| `expectations/aspiration-windows/legal_order.py` | `6df39c0fabc5ac83e33719e9aab58dbb550a5c6a70f059c218bd90daf37732bb` |
+| `expectations/aspiration-windows/minimax.py` | `e15dc90496e5476b1189d8be3be71ed4b501c89f7615ace03c76deae137f206a` |
+| `expectations/aspiration-windows/origins.py` | `63bf21133249a276d0b47bb1eb31ac1fd9f3ebb96800a8b6e61a2db08b2cebb6` |
+| `expectations/aspiration-windows/roots.tsv` | `9524bd1567dcd70f4370fea627d7d1e3dcfa10238c6f3075c64a2ad6b18ed094` |
+| `expectations/aspiration-windows/rule.py` | `c4a18f21911f29efcd8c29d951ad4fb1d0dce6f0e1933e279ebf6689dc7a63a5` |
+| `expectations/aspiration-windows/runs.tsv` | `e84197b1aafd688406c6f889dfc24aeb975e09a3d10e4a988df0676556e90ac2` |
+| `expectations/aspiration-windows/variations.tsv` | `6767a3716b3dfd8b00b00e0db84b38390f501df6e033c41449fb343fb0ce9620` |
+| `expectations/aspiration-windows/worked.tsv` | `76a5c417f560b83dc73e0d9cdc7ac8eacf1b9c2fbe2242ae4a034430697c47a4` |
 | `crates/search/src/tests/aspiration_windows/adapter.rs` | `7e48b53aedd525350363091448390b5434e5399ab545721e90aeb25503054262` |
 | `crates/search/src/tests/aspiration_windows/candidate.rs` | `98c55ca216e01812e1f429322a43ff9922b6afe5f338cc2c42e62134532cc85d` |
 | `crates/search/src/tests/aspiration_windows/candidate_registration.rs` | `68e52bb949f7f6db8e42a89e8dbd17a5bfca779ead3c1919f04c0ec859624c92` |
@@ -205,17 +209,36 @@ Paths are relative to the repository root. The source files in `crates/search/sr
 | `crates/search/src/tests/aspiration_windows/tree.rs` | `ecf262d7cf2c82bf269794680112a75c20bd83513fcd89a7945995c50f4215de` |
 | `crates/search/src/history.rs` | `cde711e209842b4d3f82faf7ccf56c75ae8dd7543c8d3feaa7fa59b623649452` |
 | `crates/search/src/syzygy.rs` | `5bc4ce1bb6bfa4ed1c637c1c358c0acd8df2f31f29c04ea1664205652a1ad7fc` |
-| `verification/expectations/syzygy/search/root-ranks.tsv` | `c27d42b62cd4848fedadc435ffca91dddbbc543176e96c1ea37b0966848793fd` |
-| `verification/expectations/syzygy/search/root-moves.tsv` | `113ee87f89959dbb16fd612e2a58b038227a251d41e7949fcdfda64628cba41e` |
+| `expectations/syzygy/search/root-ranks.tsv` | `c27d42b62cd4848fedadc435ffca91dddbbc543176e96c1ea37b0966848793fd` |
+| `expectations/syzygy/search/root-moves.tsv` | `113ee87f89959dbb16fd612e2a58b038227a251d41e7949fcdfda64628cba41e` |
 | `crates/search/src/move_order.rs` | `91775bea46eaa47309b0590928fea6e2a0731e8b0d2609c602d2565f208cea09` |
 | `crates/search/src/tests/support/table_rules.rs` | `92ac151dc198d171b8099b171d003dbf5a8fe3b9af310b9545a929d3a5f671a1` |
 | `crates/search/src/tests/support/draw_policy.rs` | `a9bedc4d6d31dd2ad149d3e99e3aec83eb578216aef994137cd4471ef05e7a93` |
 | `crates/search/src/tests/aspiration_windows/supplemental.rs` | `14681589fd6668b27b81640ba2f587c0dbcd7df165be3e70bd77f4f9a3e8d069` |
-| `verification/expectations/aspiration-windows/supplemental/NOTE.md` | `d7233e1f8723e9bf500e78e5f83d3dee3f008799f70289371a50f9a97adc661b` |
-| `verification/expectations/aspiration-windows/supplemental/fail-high-seed.tsv` | `1b40e7132b3e7d9ca8cdcaa47af61d02ba80a8d261224f84259d3569adc0d165` |
-| `verification/expectations/aspiration-windows/supplemental/seed.py` | `5299e9571cffe5ccff40c8a39902cd4140a523771f67fb4af539a519f0a4b319` |
+| `expectations/aspiration-windows/supplemental/NOTE.md` | `d7233e1f8723e9bf500e78e5f83d3dee3f008799f70289371a50f9a97adc661b` |
+| `expectations/aspiration-windows/supplemental/fail-high-seed.tsv` | `1b40e7132b3e7d9ca8cdcaa47af61d02ba80a8d261224f84259d3569adc0d165` |
+| `expectations/aspiration-windows/supplemental/seed.py` | `5299e9571cffe5ccff40c8a39902cd4140a523771f67fb4af539a519f0a4b319` |
 
-### Candidate activation before implementation
+### Digests after relocation
+
+This table lists the files whose bytes changed in the layout migration.
+Staged-to-activated changes from before the migration remain in their
+activation records below.
+
+| Repository-root path | SHA-256 after relocation |
+|---|---|
+| `verification/expectations/aspiration-windows/README.md` | `f0bbac5925d1ef4f6d61bf37c9ca96a5f1b9fa5e20a038e1bd59d470cb48120c` |
+| `verification/expectations/aspiration-windows/derive.py` | `0fe20f2cddcf88a3e889b2af97b0f220c1e04607f7d65ebe88adfefde08c1661` |
+| `crates/search/src/tests/aspiration_windows/data.rs` | `1c52916c33dcf0026decc815012ff8ebcb3b6d4f01823cf8980c0fc57bbb83a1` |
+| `crates/search/src/tests/aspiration_windows.rs` | `6a8e41c50c193ee0f92349b114f5b817b8099005014dc28c783f9640cec74d62` |
+| `crates/search/src/tests/plain_minimax/draws.rs` | `f7edf891cdc4668e40439ef7edad1291c497ad9cf2cb57465a115ee902f3c61a` |
+| `crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs` | `168856b83e9151eb8b3ea7cb2d64e31bc7ec6143f4eac6014959b24a633e0ea0` |
+| `crates/search/src/tests/syzygy.rs` | `4452e36ee6bc5d5604c21d2fb4a58df632373d81403414ff945f627b97eaf5bd` |
+| `crates/search/src/tests/support/table_rules.rs` | `d9a849d7f7af5bebaa06b049b385937936d3029deeddd41631f47b2e3ed88c8c` |
+| `crates/search/src/tests/support/draw_policy.rs` | `752cab804bfacfa83453cbac8c455f8e631761d215241c6eeb9522911b0e9e51` |
+| `verification/expectations/aspiration-windows/supplemental/NOTE.md` | `9fc5d11e3b01b4f3f47497936bc5d979a75369e8911a607f53b4eb2a856711b3` |
+
+## Candidate activation before implementation
 
 The base is `fce56f93e109fe461489a14bb37e9f5d2626d103` (#340). Push Check 49345895876 and push Guard-Change 49345895874 passed. The prerequisite fisher-2a6.3 closed with `26260bd9`. Before editing the search, compare each of the 39 pinned working files with its Git blob at the base and hash its bytes with SHA-256. All 39 match.
 

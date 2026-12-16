@@ -10,9 +10,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from clocked_sprt import ROOT
-
-
+ROOT = Path(__file__).resolve().parents[2]
 HEADER = (ROOT / "strength/records/sprt-records.tsv").read_text().splitlines()[0] + "\n"
 DECLARATIONS = "id\tdecision\tmeasured\topponent\ttest\tview\treads\texpected\n"
 REPOSITORY = "owner/fisher"

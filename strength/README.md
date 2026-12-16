@@ -25,16 +25,16 @@ Independent expected answers for the tools live under [expectations](../verifica
 | Path | What it holds |
 |---|---|
 | `records/records.tsv` | One line per recorded series or match played by hand. |
-| `measure` | Plays a clocked match by hand under conditions 2. |
+| `tools/measure` | Plays a clocked match by hand under conditions 2. |
 | `tools/summarise.py` | Counts results and queen-ahead games in a PGN. |
 | `positions/openings.epd` | The 200 positions for conditions 1, 2 and 6. |
 | `records/sprt-records.tsv` | One row per recorded clocked SPRT dispatch. |
-| `series` | Plays and validates ranges, checks for identical games, measures speed, and joins the games for a record. |
+| `tools/series` | Plays and validates ranges, checks for identical games, measures speed, and joins the games for a record. |
 | `positions/series-openings.epd` | The 2,000 positions in draw order. Conditions 3, 4 and 5 use the first 2,000, 500 and 50 respectively. |
 | `records/ordering-sample.tsv` | 300 positions from real play and the finished depths used to judge move order under D64. |
-| `ordering` | Draws the sample, compares two revisions, and calibrates the time threshold. |
+| `tools/ordering` | Draws the sample, compares two revisions, and calibrates the time threshold. |
 | `records/ordering-threshold.tsv` | The time threshold and its runner, CPU model, date and run link. A header alone means calibration is pending. |
-| `puzzles` | Counts the tactical puzzles of D139 a revision solves at `go depth 4`. |
+| `tools/puzzles` | Counts the tactical puzzles of D139 a revision solves at `go depth 4`. |
 | `records/puzzle-records.tsv` | One row per measured revision: commit, count, date and the puzzle file's SHA-256. |
 
 ## Measuring move order (D64)
@@ -354,6 +354,9 @@ git show 9e7dad8a:strength/ordering-sample.tsv | \
 ```
 
 ## Tactical puzzles (D139)
+
+The generated file retains the original `Made by` path in its header.
+The SHA-256 in the strength record covers every byte, including that header.
 
 [`verification/expectations/tactical-puzzles/tactical-puzzles.tsv`](../verification/expectations/tactical-puzzles/tactical-puzzles.tsv)
 holds 1,000 published Lichess puzzles with no mate theme. Run
@@ -738,7 +741,7 @@ methods on one hosted Ubuntu 26.04 runner with an AMD EPYC 9V74 processor.
 Each method warmed up both builds once, then took five samples per build,
 alternating which build went first.
 
-The run first called `measure_speed` from `strength/tools/series` at `f3c86967`
+The run first called `measure_speed` from `strength/series` at `f3c86967`
 once, the same timing a series job performs for one range. A complete
 series record takes the median of the 20 range ratios, excluding the repeat.
 
@@ -836,7 +839,8 @@ stays off. The plan keeps the digest of the two table lists, and the record
 row includes it in `detail`.
 
 To reproduce the digest in the [recorded runs](records/sprt-records.tsv), use
-the files in `verification/fixtures/syzygy/` at the workflow revision. Compute SHA-256
+the files at the workflow revision. The files live in `test-data/syzygy/` before
+the repository layout change and in `verification/fixtures/syzygy/` afterward. Compute SHA-256
 over the full bytes of each file separately. Concatenate the raw 32-byte
 digest of `download.tsv` followed by the raw 32-byte digest of `SHA256SUMS`.
 Hash those 64 bytes with SHA-256 and write the result in lowercase hex.

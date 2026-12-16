@@ -314,27 +314,44 @@ candidate").
 
 ## Digests
 
-SHA-256 of the inputs and outputs of the values, and of the dormant
-checks, at this revision (`shasum -a 256 <file>` from this directory):
+These are the original SHA-256 digests at `bfdd2a96`. Verify a row from
+the repository root with `git show bfdd2a96:<path> | shasum -a 256`.
+
+| Original repository-root path | SHA-256 |
+|---|---|
+| `expectations/principal-variation-search/derive.py` | `008ce68431e01f80308d16b07f163224190a3c1a4538877f4f646bde074d68f2` |
+| `expectations/searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
+| `expectations/piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
+| `expectations/piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |
+| `expectations/principal-variation-search/narrow-windows.tsv` | `6c36272785d45d4743fc5e5605461840be98d884ed7bcf84345f53a23fdb85bd` |
+| `expectations/principal-variation-search/nodes.tsv` | `366dfb5daa3715f02528640f7b2396fb15fc17794399ce895409239886da183a` |
+| `expectations/principal-variation-search/plays.tsv` | `e34016d40edd859387b9f3e9730378a7f2a7533270563840e9bc7c01a3fdccc5` |
+| `expectations/principal-variation-search/tablebase.py` | `6c890c7ffdee62e8e494fc5f635dcb300809a73355e1d6028b9ca2de2995fe1c` |
+| `test-data/syzygy/KRvK.rtbw` | `386fbde73308e49a4207836922c68b30b664e83c5a37f7fa37305a15cd16f2f1` (as in that folder's `SHA256SUMS`) |
+| `test-data/syzygy/KRvK.rtbz` | `cab59f42e75c2a25da3939231850a79fa838593fff5c28d7772da92062ed965a` (the same) |
+| `expectations/principal-variation-search/tablebase-bound.tsv` | `813f873fe1ed2a58903326914b295181e5086f11bf278c6a03c5df8dc572f46f` |
+| `expectations/principal-variation-search/budgets.tsv` | `62d2b0956d85973e4853e7d8356e6f4a0557a10fdd4f7365ddd53f4ff9eb9ae6` |
+| `expectations/principal-variation-search/observed.rs` | `3a50f592ceccb656a11b950347ee49a16e162b16303f40659624def00e60dd4d` |
+
+### Digests after relocation
+
+The files below changed when paths were updated. Other rows retain their
+original digests at the relocated paths.
+
+| Repository-root path | SHA-256 after relocation |
+|---|---|
+| `verification/expectations/searchmoves/reference.py` | `938850980faaf1ce9d75d8710fe00afaa5d53d6aeedb838a8c9cc936e00376b8` |
+| `verification/expectations/piece-square-tables/pesto.py` | `d2e5d475df26bf245acef4f36d750c8ee472a81ec12f757bed049e54a683a50a` |
+| `verification/expectations/principal-variation-search/tablebase.py` | `0d37139e4f87e5ecb496df13912ecf6f766cb341bc44da87611a4d9d9fd50cb4` |
+| `verification/expectations/principal-variation-search/tablebase-bound.tsv` | `5d1783e99850b07c06352fd8fe58ff8867225207c3616f47c19d5190498076e7` |
+| `verification/expectations/principal-variation-search/observed.rs` | `2c949df6b6b19d5eed832b8ca7fe7a1366ab8250161ffc54abe9ab6193ca0961` |
 
 | File | SHA-256 |
 |---|---|
-| `derive.py` | `008ce68431e01f80308d16b07f163224190a3c1a4538877f4f646bde074d68f2` |
-| `../searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
-| `../piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
-| `../piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |
-| `narrow-windows.tsv` | `6c36272785d45d4743fc5e5605461840be98d884ed7bcf84345f53a23fdb85bd` |
-| `nodes.tsv` | `366dfb5daa3715f02528640f7b2396fb15fc17794399ce895409239886da183a` |
-| `plays.tsv` | `e34016d40edd859387b9f3e9730378a7f2a7533270563840e9bc7c01a3fdccc5` |
-| `tablebase.py` | `6c890c7ffdee62e8e494fc5f635dcb300809a73355e1d6028b9ca2de2995fe1c` |
-| `../../fixtures/syzygy/KRvK.rtbw` | `386fbde73308e49a4207836922c68b30b664e83c5a37f7fa37305a15cd16f2f1` (as in that folder's `SHA256SUMS`) |
-| `../../fixtures/syzygy/KRvK.rtbz` | `cab59f42e75c2a25da3939231850a79fa838593fff5c28d7772da92062ed965a` (the same) |
-| `tablebase-bound.tsv` | `813f873fe1ed2a58903326914b295181e5086f11bf278c6a03c5df8dc572f46f` |
-| `budgets.tsv` | `62d2b0956d85973e4853e7d8356e6f4a0557a10fdd4f7365ddd53f4ff9eb9ae6` |
-| `observed.rs` | `3a50f592ceccb656a11b950347ee49a16e162b16303f40659624def00e60dd4d` |
 
-The activated copy of `observed.rs` must give the same digest and compare
-equal byte for byte ("Activation").
+The activation record above uses the original digest of `observed.rs`. For
+activation from the relocated tree, compare the copy with the relocated
+`observed.rs` byte for byte.
 
 ## The record
 

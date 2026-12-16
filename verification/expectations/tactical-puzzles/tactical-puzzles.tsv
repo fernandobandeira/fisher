@@ -5,7 +5,7 @@
 # Export SHA-256: 7b0d235fa40cfd7fdb7df1fec56a96b3b6ee1496b32ed2eb05be90d0ebf94253
 # Selection (D139): the first 1,000 puzzles in file order whose Themes include none of
 # mate, mateIn1, mateIn2, mateIn3, mateIn4 and mateIn5. There is no other filter.
-# Made by: verification/expectations/tactical-puzzles/tactical-puzzles.py with python-chess 1.11.2
+# Made by: expectations/tactical-puzzles.py with python-chess 1.11.2
 # The FEN is the position after the first published move, which the opponent plays.
 # Fields: puzzle ID, six-field FEN, published second move as a UCI move, separated by tabs
 00008	r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2b1/PqP3PP/7K w - - 0 25	e6e7

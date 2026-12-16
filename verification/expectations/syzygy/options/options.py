@@ -1221,7 +1221,8 @@ def active_search_session(name, content, past, restaged):
     account = options + ("past-the-horizon/" if past else "")
     for old, new in (
         (f"{staged}../search/", "../../../syzygy/search/"),
-        (f"{staged}../../uci/", "../../"),
+        (f"{staged}../../uci/draws/fifty-moves.uci", "../../../draws/sessions/fifty-moves.uci"),
+        (f"{staged}../../uci/go-infinite.uci", "../../../uci/sessions/go-infinite.uci"),
         (f"{staged}README.md", f"{options}README.md"),
         (f"{staged}root-moves.tsv", f"{options}root-moves.tsv"),
         (f"{staged}reference.txt", f"{account}reference.txt"),
@@ -1252,6 +1253,7 @@ def active_defaults_session(session):
     header = header.replace(
         "file over its namesake in verification/expectations/syzygy/sessions/search/. The search then",
         "file over its namesake in verification/expectations/syzygy/sessions/options/defaults/. The search then", 1)
+    header = header.replace(" ../found-files.uci", " ../../found-files.uci")
     for link in ("../../../uci/syzygy/found-files.uci", "../../uci/found-files.uci"):
         header = header.replace(link, "../../found-files.uci")
     header = header.replace("(../../../syzygy/search/README.md, Remembered scores)",

@@ -899,26 +899,44 @@ minimax fault win-a-ply-short: refused at selected-origin depth 3: b2b7 referenc
 
 ## Digests
 
-SHA-256 at this revision (`shasum -a 256 <file>` from this directory):
+These are the original SHA-256 digests at `fce56f93`. Verify a row from
+the repository root with `git show fce56f93:<path> | shasum -a 256`.
+
+| Original repository-root path | SHA-256 |
+|---|---|
+| `expectations/aspiration-windows/rule.py` | `c4a18f21911f29efcd8c29d951ad4fb1d0dce6f0e1933e279ebf6689dc7a63a5` |
+| `expectations/aspiration-windows/minimax.py` | `e15dc90496e5476b1189d8be3be71ed4b501c89f7615ace03c76deae137f206a` |
+| `expectations/aspiration-windows/legal_order.py` | `6df39c0fabc5ac83e33719e9aab58dbb550a5c6a70f059c218bd90daf37732bb` |
+| `expectations/aspiration-windows/origins.py` | `63bf21133249a276d0b47bb1eb31ac1fd9f3ebb96800a8b6e61a2db08b2cebb6` |
+| `expectations/aspiration-windows/derive.py` | `babcaf2f30cd2bfeccf55beef4414c44b964e16e1c5f58f36a4fc0be8d10735f` |
+| `expectations/aspiration-windows/roots.tsv` | `9524bd1567dcd70f4370fea627d7d1e3dcfa10238c6f3075c64a2ad6b18ed094` |
+| `expectations/aspiration-windows/runs.tsv` | `e84197b1aafd688406c6f889dfc24aeb975e09a3d10e4a988df0676556e90ac2` |
+| `expectations/aspiration-windows/variations.tsv` | `6767a3716b3dfd8b00b00e0db84b38390f501df6e033c41449fb343fb0ce9620` |
+| `expectations/aspiration-windows/worked.tsv` | `76a5c417f560b83dc73e0d9cdc7ac8eacf1b9c2fbe2242ae4a034430697c47a4` |
+| `expectations/searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
+| `expectations/syzygy/search/reference.py` | `a05cec8f4032b6a3cf3386dd5c0a6438fea16bff2efb0db6299ec2caea7c0676` |
+| `expectations/past-the-horizon/second-occurrence.py` | `da339c8f06f64b0959df40df0527b1c8df8f823cc77b4648a58bf88a6ba0f4e6` |
+| `expectations/piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
+| `expectations/piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |
+| `expectations/legal-move-order/moves.tsv` | `2346d21969e8a9a21303744f64dd29f337e5e64dd39408144beb2c6ba9169373` |
+| `expectations/principal-variation-search/derive.py` | `008ce68431e01f80308d16b07f163224190a3c1a4538877f4f646bde074d68f2` |
+
+### Digests after relocation
+
+The files below changed when paths were updated. Other rows retain their
+original digests at the relocated paths.
+
+| Repository-root path | SHA-256 after relocation |
+|---|---|
+| `verification/expectations/aspiration-windows/derive.py` | `0fe20f2cddcf88a3e889b2af97b0f220c1e04607f7d65ebe88adfefde08c1661` |
+| `verification/expectations/searchmoves/reference.py` | `938850980faaf1ce9d75d8710fe00afaa5d53d6aeedb838a8c9cc936e00376b8` |
+| `verification/expectations/syzygy/search/reference.py` | `fe330ad7471a21d9b613fadf031cf51fd0293c2bcc691bef8374d21e6d558570` |
+| `verification/expectations/past-the-horizon/second-occurrence.py` | `fc588da2c8b95c26bae9d2d93d56b2edeec7714e57f6b0fa658c8ac113069d69` |
+| `verification/expectations/piece-square-tables/pesto.py` | `d2e5d475df26bf245acef4f36d750c8ee472a81ec12f757bed049e54a683a50a` |
+| `verification/expectations/legal-move-order/moves.tsv` | `ec1fe1e683f6664861df231129c627e7a7d48b7f2d29557860071a1e4a92165c` |
 
 | File | SHA-256 |
 |---|---|
-| `rule.py` | `c4a18f21911f29efcd8c29d951ad4fb1d0dce6f0e1933e279ebf6689dc7a63a5` |
-| `minimax.py` | `e15dc90496e5476b1189d8be3be71ed4b501c89f7615ace03c76deae137f206a` |
-| `legal_order.py` | `6df39c0fabc5ac83e33719e9aab58dbb550a5c6a70f059c218bd90daf37732bb` |
-| `origins.py` | `63bf21133249a276d0b47bb1eb31ac1fd9f3ebb96800a8b6e61a2db08b2cebb6` |
-| `derive.py` | `babcaf2f30cd2bfeccf55beef4414c44b964e16e1c5f58f36a4fc0be8d10735f` |
-| `roots.tsv` | `9524bd1567dcd70f4370fea627d7d1e3dcfa10238c6f3075c64a2ad6b18ed094` |
-| `runs.tsv` | `e84197b1aafd688406c6f889dfc24aeb975e09a3d10e4a988df0676556e90ac2` |
-| `variations.tsv` | `6767a3716b3dfd8b00b00e0db84b38390f501df6e033c41449fb343fb0ce9620` |
-| `worked.tsv` | `76a5c417f560b83dc73e0d9cdc7ac8eacf1b9c2fbe2242ae4a034430697c47a4` |
-| `../searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
-| `../syzygy/search/reference.py` | `a05cec8f4032b6a3cf3386dd5c0a6438fea16bff2efb0db6299ec2caea7c0676` |
-| `../past-the-horizon/second-occurrence.py` | `da339c8f06f64b0959df40df0527b1c8df8f823cc77b4648a58bf88a6ba0f4e6` |
-| `../piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
-| `../piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |
-| `../legal-move-order/moves.tsv` | `2346d21969e8a9a21303744f64dd29f337e5e64dd39408144beb2c6ba9169373` |
-| `../principal-variation-search/derive.py` | `008ce68431e01f80308d16b07f163224190a3c1a4538877f4f646bde074d68f2` |
 
 The tables in `../../fixtures/syzygy/` and its `cursed-win/` folder are
 those of each folder's `SHA256SUMS`. The README does not digest itself.

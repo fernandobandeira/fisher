@@ -77,6 +77,7 @@ def main():
         finally:
             process.kill()
 
+    # Keep the original generator path in the bytes hashed by the strength record.
     lines = [
         "# Source: https://database.lichess.org/#puzzles (CC0)",
         f"# Export: {EXPORT}",
@@ -85,7 +86,7 @@ def main():
         f"# Export SHA-256: {export_digest}",
         f"# Selection (D139): the first {PUZZLES:,} puzzles in file order whose Themes include none of",
         "# mate, mateIn1, mateIn2, mateIn3, mateIn4 and mateIn5. There is no other filter.",
-        f"# Made by: verification/expectations/tactical-puzzles/tactical-puzzles.py with python-chess {CHESS_VERSION}",
+        f"# Made by: expectations/tactical-puzzles.py with python-chess {CHESS_VERSION}",
         "# The FEN is the position after the first published move, which the opponent plays.",
         "# Fields: puzzle ID, six-field FEN, published second move as a UCI move, separated by tabs",
     ]

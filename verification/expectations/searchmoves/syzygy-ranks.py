@@ -130,8 +130,8 @@ Usage, from this directory:
 
 PROBE is the shakmaty-syzygy probe of ../syzygy/shakmaty-probe. It writes
 syzygy-reference.txt, and writes nothing when a check fails or a record of
-a session differs. It reads each session beside itself, or in
-../uci/searchmoves/ once fisher-7vo has moved it there. The tables are
+a session differs. It reads each session beside itself when staged,
+or in sessions/ when active. The tables are
 those the session's SyzygyPath names, under the repository root.
 
 The eligible root moves are printed in python-chess's order of the legal
@@ -169,7 +169,7 @@ TABLES = "verification/fixtures/syzygy"
 TAKEN = "2026-12-13"
 # What each SyzygyPath value of the sessions loads: its directories under the
 # repository root, and the line fisher sends for them. The second line is
-# that of ../uci/syzygy/two-directories.uci (D129), and Stockfish 19's.
+# that of ../syzygy/sessions/two-directories.uci (D129), and Stockfish 19's.
 PATHS = {
     TABLES: (
         [TABLES],

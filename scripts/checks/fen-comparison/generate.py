@@ -12,7 +12,7 @@ EXPECTATIONS = Path(__file__).resolve().parents[3] / "verification/expectations"
 
 def load_roots():
     roots = [chess.STARTING_FEN]
-    for line in (EXPECTATIONS / "perft.epd").read_text(encoding="utf-8").splitlines():
+    for line in (EXPECTATIONS / "perft/perft.epd").read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
             roots.append(" ".join(line.split(";")[0].split()[:6]))

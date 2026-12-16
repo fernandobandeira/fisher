@@ -397,7 +397,7 @@ From this directory, with the tables of
 ```sh
 python3 -m venv /tmp/syzygy-venv && /tmp/syzygy-venv/bin/pip install chess==1.11.2
 cargo build --release --manifest-path shakmaty-probe/Cargo.toml --target-dir /tmp/syzygy-probe
-python3 -I ../../scripts/maintenance/fetch-syzygy /tmp/syzygy-download
+python3 -I ../../../scripts/maintenance/fetch-syzygy /tmp/syzygy-download
 curl -sSfLo /tmp/endgame.epd https://raw.githubusercontent.com/niklasf/python-chess/v1.11.2/data/endgame.epd
 curl -sSfL https://static.crates.io/crates/shakmaty-syzygy/shakmaty-syzygy-0.28.1.crate | tar -xzO shakmaty-syzygy-0.28.1/tests/chess.csv > /tmp/chess.csv
 P=/tmp/syzygy-probe/release/shakmaty-probe

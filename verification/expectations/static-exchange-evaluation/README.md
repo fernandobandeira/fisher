@@ -220,17 +220,31 @@ en passant. Each changes a value in the rows added in review.
 
 ## Digests
 
-Run `shasum -a 256 <path>` from this directory to check each file.
+These are the original SHA-256 digests at `bc36d726`. Verify a row from
+the repository root with `git show bc36d726:<path> | shasum -a 256`.
+
+| Original repository-root path | SHA-256 |
+|---|---|
+| `expectations/static-exchange-evaluation/derive.py` | `4aabf7f18b85e9c714348d85f364b494dde009a9443dbc52ad93806b3bd576fe` |
+| `expectations/static-exchange-evaluation/exchange.py` | `3a40b90fd854a90630603f11185f9c28decab82d36f20bc9c9ccb57b717fc996` |
+| `expectations/searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
+| `expectations/piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
+| `expectations/piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |
+| `expectations/static-exchange-evaluation/alone.tsv` | `11c9638cb73377edb36a24aa769ef02ad34c47a2aa9a818384fe13761ecb073f` |
+| `expectations/static-exchange-evaluation/chosen.tsv` | `ecfc45adbd324bbe3f5fc3bed37ef1b9736d0c49be53b64bdb5d40ef3ecc9482` |
+| `expectations/static-exchange-evaluation/eligible.tsv` | `d574f26618cf4983f2a5ec10cb16377dc3d4d37997160b36f33a492c39dfec70` |
+| `expectations/static-exchange-evaluation/published.tsv` | `e0d58765903b72e556e209aac2f81a53d29d6ac5cedb367a6f83c300bac41fa0` |
+| `expectations/static-exchange-evaluation/LICENSE.leorik` | `4c3aab9fb280b27489f1bea958078776bfbc5c4658b5a2601a0c72aa05059b39` |
+
+### Digests after relocation
+
+The files below changed when paths were updated. Other rows retain their
+original digests at the relocated paths.
+
+| Repository-root path | SHA-256 after relocation |
+|---|---|
+| `verification/expectations/searchmoves/reference.py` | `938850980faaf1ce9d75d8710fe00afaa5d53d6aeedb838a8c9cc936e00376b8` |
+| `verification/expectations/piece-square-tables/pesto.py` | `d2e5d475df26bf245acef4f36d750c8ee472a81ec12f757bed049e54a683a50a` |
 
 | Path | SHA-256 |
 |---|---|
-| `derive.py` | `4aabf7f18b85e9c714348d85f364b494dde009a9443dbc52ad93806b3bd576fe` |
-| `exchange.py` | `3a40b90fd854a90630603f11185f9c28decab82d36f20bc9c9ccb57b717fc996` |
-| `../searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
-| `../piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
-| `../piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |
-| `alone.tsv` | `11c9638cb73377edb36a24aa769ef02ad34c47a2aa9a818384fe13761ecb073f` |
-| `chosen.tsv` | `ecfc45adbd324bbe3f5fc3bed37ef1b9736d0c49be53b64bdb5d40ef3ecc9482` |
-| `eligible.tsv` | `d574f26618cf4983f2a5ec10cb16377dc3d4d37997160b36f33a492c39dfec70` |
-| `published.tsv` | `e0d58765903b72e556e209aac2f81a53d29d6ac5cedb367a6f83c300bac41fa0` |
-| `LICENSE.leorik` | `4c3aab9fb280b27489f1bea958078776bfbc5c4658b5a2601a0c72aa05059b39` |

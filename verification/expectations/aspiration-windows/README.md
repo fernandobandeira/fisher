@@ -10,7 +10,7 @@ Fisher's own search gave no value here. The base is
 The first staging is `c925dbdac99d3f3891d01bb8094a96acae2a4410`. A second
 commit by the same stager extends it, still before any check was
 committed. Its proposals came from an independent review of these
-verification/expectations, which found no numeric error but found gaps in what the
+expectations, which found no numeric error but found gaps in what the
 evidence tells apart, and from the coordinator's readings of 2026-12-14 at
 13:18 UTC (Beads comment `3f90c89e`). It changes no value that was staged
 and adds, all within this folder:
@@ -685,7 +685,7 @@ The variation the search reports for depth `d - 1` must equal one staged
 is not enough, even when every variation that extends it has the same start,
 and a reported variation longer than the staged one is not a match. Depth `d` must then
 follow the `branch` lines of that variation's source. A variation that matches
-no staged variation contradicts these verification/expectations.
+no staged variation contradicts these expectations.
 
 **The staged case.** `ambiguous-draw-restricted`, depth 4, kept move g6g7,
 score 0:
@@ -934,9 +934,6 @@ original digests at the relocated paths.
 | `verification/expectations/past-the-horizon/second-occurrence.py` | `fc588da2c8b95c26bae9d2d93d56b2edeec7714e57f6b0fa658c8ac113069d69` |
 | `verification/expectations/piece-square-tables/pesto.py` | `d2e5d475df26bf245acef4f36d750c8ee472a81ec12f757bed049e54a683a50a` |
 | `verification/expectations/legal-move-order/moves.tsv` | `ec1fe1e683f6664861df231129c627e7a7d48b7f2d29557860071a1e4a92165c` |
-
-| File | SHA-256 |
-|---|---|
 
 The tables in `../../fixtures/syzygy/` and its `cursed-win/` folder are
 those of each folder's `SHA256SUMS`. The README does not digest itself.

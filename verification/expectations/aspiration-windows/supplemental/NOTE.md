@@ -8,7 +8,7 @@ separate commit, after the proof under "Activation". Nothing outside this
 folder changed, and no file of the parent folder changed, the README
 included.
 
-Staged on 2026-12-14 for fisher-2a6.3 by its verification/expectations stager, who
+Staged on 2026-12-14 for fisher-2a6.3 by its expectations stager, who
 implements neither the checks of fisher-2a6.3 nor fisher-2a6.4. No value
 comes from fisher's search, a draft or a candidate.
 
@@ -138,8 +138,5 @@ original digests at the relocated paths.
 | Repository-root path | SHA-256 after relocation |
 |---|---|
 | `verification/expectations/aspiration-windows/derive.py` | `0fe20f2cddcf88a3e889b2af97b0f220c1e04607f7d65ebe88adfefde08c1661` |
-
-| File | SHA-256 |
-|---|---|
 
 The note does not digest itself.

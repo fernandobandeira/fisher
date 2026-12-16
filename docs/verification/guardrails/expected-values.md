@@ -19,9 +19,9 @@ the regression test may follow the code under review if that code already
 handles the case correctly and the conditions in the evidence guide are met.
 
 For staged UCI transcripts, a separate ticket puts them in their own
-directory. The implementing commit takes the staged transcripts
-as written into `verification/expectations/uci/sessions/`, updates the verification/expectations README and
-carries a `Guard-Change:` line. The implementer does not choose or change
+directory. The implementing commit moves them unchanged into the feature’s
+`sessions/` directory, updates the [expectations guide](../../../verification/expectations/README.md)
+and carries a `Guard-Change:` line. The implementer does not choose or change
 the values.
 
 The implementer can read the values. Code can pass every listed case and
@@ -30,10 +30,10 @@ positions nobody picked by hand.
 
 Exact UCI transcripts need edits whenever the output they check is
 redesigned. At `f709017`, 24 of the 49 commits on `main` touched
-`verification/expectations/`, including moves of staged transcripts and edits to the
+`expectations/`, including moves of staged transcripts and edits to the
 README. The published `perft.epd` and `mate-in-two.tsv` each have one commit
 and have never changed. Individual transcripts have up to five commits,
-and `verification/expectations/README.md` has 20.
+and `expectations/README.md` has 20.
 
 Python-chess supplies the exact scores in `position-moves.uci`. The
 transcript still checks depths, literal principal variations and best

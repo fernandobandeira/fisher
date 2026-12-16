@@ -9,7 +9,7 @@
 # alone is best at depths 1 and 2 (cp 36, cp 0), and g1f3 and d2d4 tie at
 # depths 3 and 4 (cp 35, cp 0). The comparison of the two runs still meets a
 # tie at the last depth.
-# Iterative deepening verification/expectations from fisher-5sg.13, 2026-11-24.
+# Iterative deepening expectations from fisher-5sg.13, 2026-11-24.
 # Scores and per-ply counts independently enumerated with python-chess 1.11.2
 # (https://pypi.org/project/chess/1.11.2/) using fisher-2aj rules 1 to 7.
 # Decision 10 sums the per-ply counts within each search, then adds the

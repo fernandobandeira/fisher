@@ -138,7 +138,7 @@ Focus the owner’s review on claims, interfaces and guards.
 | Guardrail | What it stops | Where enforced | When |
 |---|---|---|---|
 | Review and tiers | Merging behaviour or commitments without the required review | [Process tiers](../../process.md#tiers) and [review](../../process.md#what-the-human-reads-in-order) | Prose only |
-| Ticketed TODO | Deferred work with no owner-visible record | [Deferred work rules](../../../CODING_STANDARDS.md#deferred-work) | Prose only |
+| Ticketed TODO | Deferred work with no owner-visible record | [Deferred work rules](../../../CODING_STANDARDS.md#deferred-work-tickets) | Prose only |
 
 See [review](review.md) for how review tiers and ticketed work help the owner.
 

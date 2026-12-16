@@ -346,9 +346,6 @@ original digests at the relocated paths.
 | `verification/expectations/principal-variation-search/tablebase-bound.tsv` | `5d1783e99850b07c06352fd8fe58ff8867225207c3616f47c19d5190498076e7` |
 | `verification/expectations/principal-variation-search/observed.rs` | `2c949df6b6b19d5eed832b8ca7fe7a1366ab8250161ffc54abe9ab6193ca0961` |
 
-| File | SHA-256 |
-|---|---|
-
 The activation record above uses the original digest of `observed.rs`. For
 activation from the relocated tree, compare the copy with the relocated
 `observed.rs` byte for byte.

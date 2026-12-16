@@ -245,6 +245,3 @@ original digests at the relocated paths.
 |---|---|
 | `verification/expectations/searchmoves/reference.py` | `938850980faaf1ce9d75d8710fe00afaa5d53d6aeedb838a8c9cc936e00376b8` |
 | `verification/expectations/piece-square-tables/pesto.py` | `d2e5d475df26bf245acef4f36d750c8ee472a81ec12f757bed049e54a683a50a` |
-
-| Path | SHA-256 |
-|---|---|

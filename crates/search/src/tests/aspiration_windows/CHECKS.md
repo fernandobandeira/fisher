@@ -227,7 +227,7 @@ activation records below.
 
 | Repository-root path | SHA-256 after relocation |
 |---|---|
-| `verification/expectations/aspiration-windows/README.md` | `f0bbac5925d1ef4f6d61bf37c9ca96a5f1b9fa5e20a038e1bd59d470cb48120c` |
+| `verification/expectations/aspiration-windows/README.md` | `4ca8baae050a970a73911e9b9e2c9b205432603260f0bc388fbb0074437198f5` |
 | `verification/expectations/aspiration-windows/derive.py` | `0fe20f2cddcf88a3e889b2af97b0f220c1e04607f7d65ebe88adfefde08c1661` |
 | `crates/search/src/tests/aspiration_windows/data.rs` | `1c52916c33dcf0026decc815012ff8ebcb3b6d4f01823cf8980c0fc57bbb83a1` |
 | `crates/search/src/tests/aspiration_windows.rs` | `6a8e41c50c193ee0f92349b114f5b817b8099005014dc28c783f9640cec74d62` |
@@ -236,7 +236,7 @@ activation records below.
 | `crates/search/src/tests/syzygy.rs` | `4452e36ee6bc5d5604c21d2fb4a58df632373d81403414ff945f627b97eaf5bd` |
 | `crates/search/src/tests/support/table_rules.rs` | `d9a849d7f7af5bebaa06b049b385937936d3029deeddd41631f47b2e3ed88c8c` |
 | `crates/search/src/tests/support/draw_policy.rs` | `752cab804bfacfa83453cbac8c455f8e631761d215241c6eeb9522911b0e9e51` |
-| `verification/expectations/aspiration-windows/supplemental/NOTE.md` | `9fc5d11e3b01b4f3f47497936bc5d979a75369e8911a607f53b4eb2a856711b3` |
+| `verification/expectations/aspiration-windows/supplemental/NOTE.md` | `11fe6afa78cc8fa43e88c144320ffa63d39609460c8ef68f66b08e90fb9c1fd8` |
 
 ## Candidate activation before implementation
 

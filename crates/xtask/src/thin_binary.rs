@@ -4,8 +4,9 @@ use std::{
     process::Command,
 };
 
-use ra_ap_rustc_lexer::{FrontmatterAllowed, TokenKind, strip_shebang, tokenize};
 use serde::Deserialize;
+
+use crate::rust_tokens::{Token, lex};
 
 const MANIFEST: &str = "crates/fisher/Cargo.toml";
 const SOURCE_DIRECTORY: &str = "crates/fisher/src";
@@ -111,47 +112,13 @@ fn scan_directory(
     Ok(())
 }
 
-struct Token<'a> {
-    text: &'a str,
-    kind: TokenKind,
-    line: usize,
-}
-
-fn lex(source: &str) -> Result<Vec<Token<'_>>, &'static str> {
-    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let mut remaining = source
-        .get(strip_shebang(source).unwrap_or_default()..)
-        .ok_or("invalid Rust shebang boundary")?;
-    let mut line = 1;
-    let mut tokens = Vec::new();
-    for token in tokenize(remaining, FrontmatterAllowed::Yes) {
-        let (text, rest) = usize::try_from(token.len)
-            .ok()
-            .and_then(|len| remaining.split_at_checked(len))
-            .ok_or("invalid Rust token boundary")?;
-        remaining = rest;
-        if !matches!(
-            token.kind,
-            TokenKind::Whitespace | TokenKind::LineComment { .. } | TokenKind::BlockComment { .. }
-        ) {
-            tokens.push(Token {
-                text,
-                kind: token.kind,
-                line,
-            });
-        }
-        line += text.matches('\n').count();
-    }
-    Ok(tokens)
-}
-
 fn source_diagnostics(mut tokens: &[Token<'_>]) -> Vec<String> {
     let mut diagnostics = Vec::new();
     let mut main_seen = false;
     while let [token, rest @ ..] = tokens {
         tokens = rest;
         let reason = match (token.text, rest) {
-            ("fn", [name, ..]) if matches!(name.kind, TokenKind::Ident | TokenKind::RawIdent) => {
+            ("fn", [name, ..]) if name.is_identifier() => {
                 if name.text.trim_start_matches("r#") == "main" && !main_seen {
                     main_seen = true;
                     continue;

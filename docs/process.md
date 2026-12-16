@@ -305,6 +305,18 @@ does not require this check on every pull request.
 
 The human stops reading: implementation lines of a local change, formatter output, mechanical renames, generated code, and repeated review commentary.
 
+## Reviewing new and split modules
+
+For each new module or split, ask three questions.
+
+- What responsibility does the module own?
+- What information does its interface hide from callers?
+- What change can stay inside the module?
+
+Reconsider a split that exposes most of the former internals or depends heavily on private details of the parent. Keep a long file together when it still does one cohesive job.
+
+The [search crate's evaluation module](../crates/search/src/evaluation.rs) takes a position and returns its evaluation from the side to move's view. Callers can use that result without knowing the piece-square tables, how squares map to those tables, or how the game phase mixes the opening and endgame totals. Tuning the tables can stay in the evaluation module and its private `pesto` module.
+
 ## When review stops
 
 One independent pass. It names concrete failure scenarios, not preferences.

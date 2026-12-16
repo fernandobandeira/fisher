@@ -23,13 +23,14 @@ A deep module gives callers a small interface for a complete job. In Fisher, `Po
 - Use `src/lib.rs` as the single public entry point for each library crate. Declare implementation modules with `mod` and explicitly re-export the operations and types callers need. Other crates import those names from the crate root.
 - Start types, fields and helpers private. Use the narrowest visibility that reaches the caller. When proposing an export, name the external caller and the job it needs to do, or the agreed ticket that will need it. Revisit an export when its last caller disappears.
 - Keep each capability with its owner. Before adding a crate dependency, identify the operation the caller needs. Keep shared work behind that operation so callers can use it without assembling the same internal steps themselves.
+- Name modules for the responsibility they own. Import the specific items you use from a parent module. A cohesive module can stay in one file as it grows. Splitting it should give callers a smaller interface and keep related changes together.
 - Exercise public behavior through the same interface the application uses. An integration test alone is insufficient reason to export an implementation detail. Private tests can live beside the code. Keep tests of a public library interface in the crate that owns it. Tests that exercise the wired binary through UCI stay in `fisher`.
 
 Write executable examples as unit or integration tests. Every `[lib]` target sets `doctest = false`. `scripts/check` verifies that setting using Cargo metadata and rejects any doctest listed by Cargo, including ignored examples. Use `text` fences for illustrative snippets.
 
 `scripts/checks/check-crate-boundaries` checks declared workspace dependencies, including build, test, optional and target-specific ones. Its dependency table is the one list of permitted directions. The independent reference, `shakmaty`, is a development dependency only. The same dependency table applies to integration tests. When proposing a new direction, change the dependency table and its `--self-test` fixtures in the same script.
 
-`cargo xtask interfaces` checks library roots for public module declarations. Rust also checks unnecessarily public items inside private modules with `unreachable_pub`. Review macro-generated exports and re-exports for exposed implementation modules. A reviewer checks that each public item has a caller.
+`cargo xtask interfaces` checks library roots for public module declarations and checks [module names and parent imports](docs/verification/guardrails/crate-boundaries.md#module-names-and-parent-imports) in `src` and `tests`. Rust also checks unnecessarily public items inside private modules with `unreachable_pub`. Review macro-generated exports and re-exports for exposed implementation modules. A reviewer checks that each public item has a caller.
 
 ### The binary
 

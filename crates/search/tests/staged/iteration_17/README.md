@@ -1,0 +1,158 @@
+# Iteration 17 verifier
+
+This package is dormant on the retained engine. Activate it with
+fisher-d4k.1.5. D192 separates the three evidence authors, this verifier and
+the production implementation.
+
+| Input | Revision |
+|---|---|
+| Retained search used for the order of actual plays | `9451cc000d6624521a4839b251dd3fcc3e5ae15a` |
+| D190 variations and excluded paths, #382 | `96ec4460e1263baa9097410e90a6bd6bdeb977ee` |
+| Eligible moves, omissions and scores, #384 | `3276a68c18d85a9c3e8848094c13056b89055d22` |
+| Literals and supplemental aspiration tie, #383 | `22a6ddf256010b583c322ae79f59417e979735ec` |
+| Verifier preimage tree | `d9bb639f919357936bcb3cec92b0b9d6640ba960` |
+
+The 22 positions use the staged root, depth, restriction and path, an empty
+history, zero table entries, MultiPV 1 and no tablebase. The move lists in
+[retained-order.tsv](retained-order.tsv) are unmodified, unsorted plays. The
+verifier removes exactly the staged omissions. It compares each remaining
+sequence with the recorded search and checks its set against all 129 staged
+moves. The independent observation for the additional sole capture `a8b7`
+is on fisher-d4k.1.4. The original 22 positions and their evidence stay intact.
+
+The Rust D196 calculation follows the legal recaptures on the destination square
+on a shakmaty board. It chooses by the material value of the moving piece and
+then the origin square, computes promotion and en passant gains, and lets each
+player stop at each recapture. The 93 published and chosen rows and the 12
+capture observations from the search cases test the calculation. The replay
+helpers use the same calculation in their respective crates. Inside the
+depth, the plain minimax ordering uses the original Capture group.
+
+## Reproduce the retained order
+
+Run from the repository root. The archive has the unchanged engine and the
+retained test observer. Copy the 22 staged inputs and attach only the
+observation test.
+
+```sh
+stage=crates/search/tests/staged/iteration_17
+order=$(mktemp -d)
+git archive 9451cc000d6624521a4839b251dd3fcc3e5ae15a | tar -xf - -C "$order"
+cp -R verification/expectations/losing-captures "$order/verification/expectations/"
+cp "$stage/retained_order_observer.rs" \
+  "$order/crates/search/src/tests/static_exchange_evaluation/retained_order_observer.rs"
+printf '\nmod retained_order_observer;\n' >> "$order/crates/search/src/tests/static_exchange_evaluation.rs"
+(cd "$order" && cargo test --locked -p search --lib record_retained_order -- --nocapture) \
+  > "$order/order.log"
+awk -F '\t' '$1 == "ORDER" {print $2 "\t" $4}' "$order/order.log" > "$order/order.tsv"
+sed '/^#/d' "$stage/retained-order.tsv" > "$order/staged-order.tsv"
+cmp "$order/order.tsv" "$order/staged-order.tsv"
+```
+
+For `b5h5 h4g4` the observer has the real full-bound attempt at ply 1 and
+no second attempt. The first position is in check, and `h4g4` is its only
+legal evasion. There is no standing pat or earlier evasion to raise the
+lower bound. Negating and exchanging the parent bounds passes full bounds to
+the recursive call. The test checks the actual path, all direct children and
+a parent score strictly between its bounds.
+
+## Activate the verifier
+
+Use a clean worktree with this dormant package and the preimage files at the
+revision above. The independent manifests refer to those original files.
+Run these steps before changing any preimage file for the candidate.
+
+```sh
+stage=crates/search/tests/staged/iteration_17
+literal=verification/expectations/past-the-horizon/iteration-17
+node=verification/expectations/past-the-horizon/node-check
+work=$(mktemp -d)
+
+(cd "$stage" && shasum -a 256 -c SHA256SUMS)
+python3 -I -B "$stage/assemble.py" "$work/literals"
+(cd "$node" && shasum -a 256 -c SHA256SUMS)
+(cd "$node/iteration-17" && shasum -a 256 -c SHA256SUMS)
+uv run --no-project --with chess==1.11.2 python -I -B "$node/iteration-17/derive.py" --check
+python3 -I -B "$node/iteration-17/cross-check.py"
+uv run --no-project --with chess==1.11.2 python -I -B "$node/iteration-17/reference-count.py"
+
+git apply --index --check "$stage/activate.patch"
+git apply --index "$stage/activate.patch"
+mkdir "$stage/data"
+cp "$work/literals/verification/expectations/past-the-horizon/root-scores.tsv" "$stage/data/root-scores.tsv"
+cp "$work/literals/verification/expectations/aspiration-windows/roots.tsv" "$stage/data/aspiration-roots.tsv"
+cp "$work/literals/verification/expectations/aspiration-windows/runs.tsv" "$stage/data/aspiration-runs.tsv"
+(cd "$stage/data" && shasum -a 256 -c ../data.sha256)
+git add "$stage/data"
+shasum -a 256 -c "$stage/activated.sha256"
+git diff --exit-code 22a6ddf256010b583c322ae79f59417e979735ec -- verification/expectations
+```
+
+The assembler verifies the original source bytes and the three sparse literal
+tables before applying the independent replacements in a temporary directory.
+It verifies all eight entries of the evidence authors' successor manifest
+before test wiring. `activate.patch` applies those literal changes to the
+tests with the new wiring. The three complete successor TSVs go into a new
+directory. Exact consumer bytes after wiring are in `activated.sha256`.
+The two new D190 variation files and nine retained files are included from
+their original locations, and the five trace and counter inputs stay active.
+
+Check the inverse before proceeding with the candidate. In the same worktree
+on the pristine activation, verify `activated.sha256` and `data.sha256`, run
+`git apply --index --check -R "$stage/activate.patch"` followed by
+`git apply --index -R "$stage/activate.patch"`. After verifying the three generated files against `data.sha256`, remove just
+those copies with `git rm -f -- "$stage/data/root-scores.tsv" "$stage/data/aspiration-roots.tsv" "$stage/data/aspiration-runs.tsv"`.
+Verify `shasum -a 256 -c "$literal/sources.sha256"` from the repository
+root. The index tree and worktree should match their state immediately before
+activation. Apply the same sequence again to obtain the same bytes.
+
+## What to verify on the candidate
+
+Run `scripts/check` and the review and mutation proof requirements of
+fisher-d4k.1.5 on the actual production changes. A disposable search check
+cannot give a verdict about that revision. Repeat both directions of the
+horizon comparison, the play controls, exact diagnostic arrays, the actual
+`c1b1 a3b2` probe, all registered transcripts and D181's mating return before
+callback 49. Repeat the 19/20-node and FORK controls. The historical Hash
+handshake is separately compared with its active successor, whose full
+transcript is replayed with the current option declarations.
+
+In `cutoffs_inside.rs` the broken comparisons generate both legal lists and
+use independent walk state to score corresponding moves until the original
+comparator finds a mismatch. If it finds none, the full pin still checks
+score, nodes and replay. The 14 release registrations and healthy
+comparisons remain complete. The unshortened control can be reproduced in a
+disposable activation by removing the broken-only preliminary comparison
+in `pin` and running its original exact release test name. The comparator
+control exercises a later wrong score, a shorter list and swapped root
+moves against the full answers.
+
+Keep D197's eight first replies and all proof dependencies. The
+`static_exchange_evaluation/quiescence.rs` experiment from #381 stays
+dormant. The production candidate owns the bench signature and the
+playing-strength decision.
+
+## Replay the disposable controls
+
+In a disposable activation, run `python3 -I -B "$stage/controls.py"` with the
+reviewer's test engine or the real candidate. It runs the check on one altered
+test observation, expected reply or session literal at a time, requires the
+intended failure, and restores the original bytes. The existing Rust controls
+also exercise wrong counters, unearned retries and a coherently charged but
+ineligible capture. Repeat the intact checks after the faults.
+
+To cross the root-score inventories, build the retained and activated
+release library tests with `cargo test --locked --release -p search --lib --no-run`.
+Use their two executable paths for `$retained_test` and `$activated_test`.
+From the retained worktree, after running the assembler above:
+
+```sh
+root_scores=verification/expectations/past-the-horizon/root-scores.tsv
+python3 -I -B "$stage/compare-root-scores.py" \
+  "$retained_test" "$root_scores" "$work/literals/$root_scores" retained
+python3 -I -B "$stage/compare-root-scores.py" \
+  "$activated_test" "$root_scores" "$work/literals/$root_scores" activated
+```
+
+Each executable matches all 42 rows on its own horizon. When crossed, both
+directions differ at 23 node counts, seven deepest plies and five move scores.

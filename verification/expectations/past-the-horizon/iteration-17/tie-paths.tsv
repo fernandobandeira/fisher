@@ -1,0 +1,13 @@
+4	b2b1	rule	b2b1 a3a2 c1b2 a2b1q b2b1
+4	b2b1	rule	b2b1 a3a2 c1b2 a2b1r b2b1
+4	b2b1	rule	b2b1 a3a2 c1b2 a2b1b b2b1
+4	b2b1	rule	b2b1 a3a2 c1b2 a2b1n b2b1
+4	c1b1	tb-exact	c1b1 a3b2
+5	b2b1	tb-exact	b2b1 a3a2 c1b2 a2b1q
+5	b2b1	tb-exact	b2b1 a3a2 c1b2 a2b1r
+5	b2b1	tb-exact	b2b1 a3a2 c1b2 a2b1b
+5	b2b1	tb-exact	b2b1 a3a2 c1b2 a2b1n
+5	b2b1	tb-exact	b2b1 a3a2 b1b8 a8b8
+5	b2b1	rule	b2b1 a3a2 b1b8 a8a7 c1b2 a7b8 b2a2
+5	b2b1	rule	b2b1 a3a2 b1b8 a8a7 c1b2 a2a1q b2a1 a7b8
+5	c1b1	tb-exact	c1b1 a3b2

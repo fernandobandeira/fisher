@@ -1,0 +1,16 @@
+run	selected-origin-tie	selected-origin-tie	1	b2b1,c1b1	none	1-5	settled	D73 keeps b2b1 ahead of c1b1. A draw by rule starts depth 5 narrow despite the table draw on the other move
+attempt	selected-origin-tie	1	1	-2147483647	2147483647	exact	94	full: depth below 5; no finished depth d-1 in this go
+finish	selected-origin-tie	1	94	b2b1	none
+rank	selected-origin-tie	1	1	b2b1	94	eval	the only best
+attempt	selected-origin-tie	2	1	-2147483647	2147483647	exact	8	full: depth below 5
+finish	selected-origin-tie	2	8	b2b1	none
+rank	selected-origin-tie	2	1	b2b1	8	eval	the only best
+attempt	selected-origin-tie	3	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	selected-origin-tie	3	0	b2b1,c1b1	none
+rank	selected-origin-tie	3	1	b2b1	0	rule	kept from the last finished depth (D73)
+attempt	selected-origin-tie	4	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	selected-origin-tie	4	0	b2b1,c1b1	none
+rank	selected-origin-tie	4	1	b2b1	0	rule	kept from the last finished depth (D73)
+attempt	selected-origin-tie	5	1	-32	32	exact	0	narrow start
+finish	selected-origin-tie	5	0	b2b1,c1b1	none
+rank	selected-origin-tie	5	1	b2b1	0	rule+tb-exact	kept from the last finished depth (D73)

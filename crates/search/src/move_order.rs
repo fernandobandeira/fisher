@@ -85,11 +85,12 @@ pub(super) fn ordered_moves<'a>(
     table_move: Option<MoveKey>,
     phase: MoveOrder<'_>,
 ) -> impl Iterator<Item = (usize, Move, MovePriority, Option<&'a [Move]>)> + use<'a> {
-    let (history, mut captures) = match phase {
-        MoveOrder::Root(history) => (history, CaptureOrder::ByExchange(None)),
-        MoveOrder::Inside(history) => (Some(history), CaptureOrder::ByExchange(None)),
-        MoveOrder::Quiescence => (None, CaptureOrder::Retained),
+    let history = match phase {
+        MoveOrder::Root(history) => history,
+        MoveOrder::Inside(history) => Some(history),
+        MoveOrder::Quiescence => None,
     };
+    let mut captures = CaptureOrder::ByExchange(None);
     let color = position.side_to_move();
     let mut origin = None;
     let mut destinations = &[][..];
@@ -132,7 +133,11 @@ pub(super) fn ordered_moves<'a>(
             (Reverse(priority), index, movement, follows_previous)
         })
         .collect();
-    order.sort_unstable_by_key(|&(priority, index, _, _)| (priority, index));
+    // Even losing captures precede quiet evasions in quiescence search.
+    let quiescence = matches!(phase, MoveOrder::Quiescence);
+    order.sort_unstable_by_key(|&(priority, index, _, _)| {
+        (quiescence && priority.0.is_quiet(), priority, index)
+    });
     order.into_iter().map(
         move |(Reverse(priority), index, movement, follows_previous)| {
             let replies = follows_previous.then(|| previous.get(1..).unwrap_or_default());

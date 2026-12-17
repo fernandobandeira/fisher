@@ -355,4 +355,5 @@ fn check_standing_pat(site: Site<'_>, in_check: bool) -> TestResult {
 }
 
 mod inside;
+mod quiescence;
 mod value;

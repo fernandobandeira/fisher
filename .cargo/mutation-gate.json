@@ -25,7 +25,7 @@
         {
           "file": "crates/search/src/move_order.rs",
           "function": "ordered_moves",
-          "function_sha256": "d6898f3221b147cb68a2904f11a5b3699ee4278361127ae82393aaae714a627b"
+          "function_sha256": "a7aa8dd5c9c0d0062e98ae3295da510ab1f56276f266ed273e2af560553aaa95"
         },
         {
           "file": "crates/search/src/lib.rs",

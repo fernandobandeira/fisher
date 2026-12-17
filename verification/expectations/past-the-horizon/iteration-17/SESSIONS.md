@@ -136,9 +136,11 @@ subtree. Each count is for one depth unless marked cumulative.
   interruption behavior directly.
 * In `principal-variation-search` run `derive.py --check`,
   `first_replies.py --check` and `tablebase.py --check`. The 170 narrow
-  windows, 261 nodes and 1,949 plays reproduce. D197 still changes
-  just its eight first replies in the separate ordering exercise. Keep
-  it dormant. Preserve the table bound and measured `budgets.tsv`.
+  windows, 261 nodes and 1,949 plays reproduce. Keep all eight D197
+  first-reply replacements active and unchanged. At `9451cc00`,
+  `principal_variation_search/plays.rs` calls `first_replies::apply`
+  and checks 97 searches, 41 named first replies and four quiet ones.
+  Preserve the table bound and measured `budgets.tsv`.
   Exercise the real null windows, retries, interruption inside a second
   search and node budgets directly. Leave bench measurements to
   production and independent review.

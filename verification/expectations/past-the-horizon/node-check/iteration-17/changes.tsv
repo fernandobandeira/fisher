@@ -1,0 +1,46 @@
+# Staged on 2026-12-17 for fisher-d4k.1.2 (fisher-r6y D190, D196 and D198) by an
+# author who writes no search code and no check. Written by derive.py on
+# python-chess 1.11.2. Nothing here came from fisher.
+# Every variation whose row in variations/ differs from the retained row in the
+# directory above. One per line: the case, the variation, what was played below
+# it, and what is now (`left-out` when the variation is gone). No variation is new.
+promotion-depth-2	b7b8q c8g8	moves	every-capture-loses
+promotion-depth-2	b7b8q c8g8 b8g8	moves	left-out
+promotion-depth-2	b7b8q c8g8 b8g8 h8g8	insufficient-material	left-out
+last-pawn-depth-3	a1a2 h8g8 a2b3 b2b1q c1b2	moves	every-capture-loses
+last-pawn-depth-3	a1a2 h8g8 a2b3 b2b1q c1b2 b1b2	moves	left-out
+last-pawn-depth-3	a1a2 h8g8 a2b3 b2b1q c1b2 b1b2 b3a4	only-quiet-moves	left-out
+last-pawn-depth-3	a1a2 h8g8 a2b3 b2b1q c1b2 b1b2 b3b2	insufficient-material	left-out
+last-pawn-depth-3	a1a2 h8g8 a2b3 b2b1q c1b2 b1b2 b3c4	only-quiet-moves	left-out
+last-pawn-depth-3	a1a2 h8h7 a2b3 b2b1q c1b2	moves	every-capture-loses
+last-pawn-depth-3	a1a2 h8h7 a2b3 b2b1q c1b2 b1b2	moves	left-out
+last-pawn-depth-3	a1a2 h8h7 a2b3 b2b1q c1b2 b1b2 b3a4	only-quiet-moves	left-out
+last-pawn-depth-3	a1a2 h8h7 a2b3 b2b1q c1b2 b1b2 b3b2	insufficient-material	left-out
+last-pawn-depth-3	a1a2 h8h7 a2b3 b2b1q c1b2 b1b2 b3c4	only-quiet-moves	left-out
+last-pawn-depth-3	a1b1 h8g7 b1c2 b2b1q c2d1	moves	every-capture-loses
+last-pawn-depth-3	a1b1 h8g7 b1c2 b2b1q c2d1 b1c1	moves	left-out
+last-pawn-depth-3	a1b1 h8g7 b1c2 b2b1q c2d1 b1c1 d1c1	insufficient-material	left-out
+last-pawn-depth-3	a1b1 h8g7 b1c2 b2b1q c2d1 b1c1 d1e2	only-quiet-moves	left-out
+last-pawn-depth-3	a1b1 h8g7 b1c2 b2b1q c2d2	moves	every-capture-loses
+last-pawn-depth-3	a1b1 h8g7 b1c2 b2b1q c2d2 b1c1	moves	left-out
+last-pawn-depth-3	a1b1 h8g7 b1c2 b2b1q c2d2 b1c1 d2c1	insufficient-material	left-out
+last-pawn-depth-3	a1b1 h8g7 b1c2 b2b1q c2d2 b1c1 d2d3	only-quiet-moves	left-out
+last-pawn-depth-3	a1b1 h8g7 b1c2 b2b1q c2d2 b1c1 d2e2	only-quiet-moves	left-out
+last-pawn-depth-3	a1b1 h8g8 b1c2 b2b1q c2d1	moves	every-capture-loses
+last-pawn-depth-3	a1b1 h8g8 b1c2 b2b1q c2d1 b1c1	moves	left-out
+last-pawn-depth-3	a1b1 h8g8 b1c2 b2b1q c2d1 b1c1 d1c1	insufficient-material	left-out
+last-pawn-depth-3	a1b1 h8g8 b1c2 b2b1q c2d1 b1c1 d1e2	only-quiet-moves	left-out
+last-pawn-depth-3	a1b1 h8g8 b1c2 b2b1q c2d2	moves	every-capture-loses
+last-pawn-depth-3	a1b1 h8g8 b1c2 b2b1q c2d2 b1c1	moves	left-out
+last-pawn-depth-3	a1b1 h8g8 b1c2 b2b1q c2d2 b1c1 d2c1	insufficient-material	left-out
+last-pawn-depth-3	a1b1 h8g8 b1c2 b2b1q c2d2 b1c1 d2d3	only-quiet-moves	left-out
+last-pawn-depth-3	a1b1 h8g8 b1c2 b2b1q c2d2 b1c1 d2e2	only-quiet-moves	left-out
+last-pawn-depth-3	a1b1 h8h7 b1c2 b2b1q c2d1	moves	every-capture-loses
+last-pawn-depth-3	a1b1 h8h7 b1c2 b2b1q c2d1 b1c1	moves	left-out
+last-pawn-depth-3	a1b1 h8h7 b1c2 b2b1q c2d1 b1c1 d1c1	insufficient-material	left-out
+last-pawn-depth-3	a1b1 h8h7 b1c2 b2b1q c2d1 b1c1 d1e2	only-quiet-moves	left-out
+last-pawn-depth-3	a1b1 h8h7 b1c2 b2b1q c2d2	moves	every-capture-loses
+last-pawn-depth-3	a1b1 h8h7 b1c2 b2b1q c2d2 b1c1	moves	left-out
+last-pawn-depth-3	a1b1 h8h7 b1c2 b2b1q c2d2 b1c1 d2c1	insufficient-material	left-out
+last-pawn-depth-3	a1b1 h8h7 b1c2 b2b1q c2d2 b1c1 d2d3	only-quiet-moves	left-out
+last-pawn-depth-3	a1b1 h8h7 b1c2 b2b1q c2d2 b1c1 d2e2	only-quiet-moves	left-out

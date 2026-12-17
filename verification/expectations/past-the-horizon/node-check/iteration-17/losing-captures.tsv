@@ -1,0 +1,37 @@
+# Staged on 2026-12-17 for fisher-d4k.1.2 (fisher-r6y D190, D196 and D198) by an
+# author who writes no search code and no check. Written by derive.py on
+# python-chess 1.11.2. Nothing here came from fisher.
+# Nine groups of three variations, one for each losing capture the corpus meets at
+# the horizon or past it with the side to move not in check. One variation per
+# line: the group, the case, `left-out` or `played`, the variation, the static
+# exchange value of its last move in centipawns (- when that move takes nothing),
+# why it is left out or played, and what is played below it (- when left out).
+# The first two of a group leave one position: a capture that loses, and a quiet
+# move. The third is played. README.md says what each group tells apart.
+queen-takes-a-defended-rook	promotion-depth-2	left-out	b7b8q c8g8 b8g8	-400	a-losing-capture-past-the-horizon	-
+queen-takes-a-defended-rook	promotion-depth-2	left-out	b7b8q c8g8 b8b7	-	a-quiet-move-past-the-horizon	-
+queen-takes-a-defended-rook	promotion-depth-2	played	b7b8r c8g8 b8g8	0	an-equal-capture	moves
+queen-takes-the-bishop-on-b2-king-on-g8	last-pawn-depth-3	left-out	a1a2 h8g8 a2b3 b2b1q c1b2 b1b2	-600	a-losing-capture-past-the-horizon	-
+queen-takes-the-bishop-on-b2-king-on-g8	last-pawn-depth-3	left-out	a1a2 h8g8 a2b3 b2b1q c1b2 b1a1	-	a-quiet-move-past-the-horizon	-
+queen-takes-the-bishop-on-b2-king-on-g8	last-pawn-depth-3	played	a1a2 h8g7 a2b3 b2b1q c1b2 b1b2	-600	every-legal-move-in-check	moves
+queen-takes-the-bishop-on-b2-king-on-h7	last-pawn-depth-3	left-out	a1a2 h8h7 a2b3 b2b1q c1b2 b1b2	-600	a-losing-capture-past-the-horizon	-
+queen-takes-the-bishop-on-b2-king-on-h7	last-pawn-depth-3	left-out	a1a2 h8h7 a2b3 b2b1q c1b2 b1a1	-	a-quiet-move-past-the-horizon	-
+queen-takes-the-bishop-on-b2-king-on-h7	last-pawn-depth-3	played	a1a2 h8g7 a2b3 b2b1q c1b2 b1b2	-600	every-legal-move-in-check	moves
+queen-takes-the-bishop-on-c1-kings-on-d1-and-g7	last-pawn-depth-3	left-out	a1b1 h8g7 b1c2 b2b1q c2d1 b1c1	-600	a-losing-capture-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d1-and-g7	last-pawn-depth-3	left-out	a1b1 h8g7 b1c2 b2b1q c2d1 b1a1	-	a-quiet-move-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d1-and-g7	last-pawn-depth-3	played	a1b1 h8g7 b1c2 b2b1q c2c3 b1c1	300	a-winning-capture	moves
+queen-takes-the-bishop-on-c1-kings-on-d1-and-g8	last-pawn-depth-3	left-out	a1b1 h8g8 b1c2 b2b1q c2d1 b1c1	-600	a-losing-capture-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d1-and-g8	last-pawn-depth-3	left-out	a1b1 h8g8 b1c2 b2b1q c2d1 b1a1	-	a-quiet-move-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d1-and-g8	last-pawn-depth-3	played	a1b1 h8g8 b1c2 b2b1q c2c3 b1c1	300	a-winning-capture	moves
+queen-takes-the-bishop-on-c1-kings-on-d1-and-h7	last-pawn-depth-3	left-out	a1b1 h8h7 b1c2 b2b1q c2d1 b1c1	-600	a-losing-capture-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d1-and-h7	last-pawn-depth-3	left-out	a1b1 h8h7 b1c2 b2b1q c2d1 b1a1	-	a-quiet-move-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d1-and-h7	last-pawn-depth-3	played	a1b1 h8h7 b1c2 b2b1q c2c3 b1c1	300	a-winning-capture	moves
+queen-takes-the-bishop-on-c1-kings-on-d2-and-g7	last-pawn-depth-3	left-out	a1b1 h8g7 b1c2 b2b1q c2d2 b1c1	-600	a-losing-capture-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d2-and-g7	last-pawn-depth-3	left-out	a1b1 h8g7 b1c2 b2b1q c2d2 b1a1	-	a-quiet-move-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d2-and-g7	last-pawn-depth-3	played	a1b1 h8g7 b1c2 b2b1q c2c3 b1c1	300	a-winning-capture	moves
+queen-takes-the-bishop-on-c1-kings-on-d2-and-g8	last-pawn-depth-3	left-out	a1b1 h8g8 b1c2 b2b1q c2d2 b1c1	-600	a-losing-capture-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d2-and-g8	last-pawn-depth-3	left-out	a1b1 h8g8 b1c2 b2b1q c2d2 b1a1	-	a-quiet-move-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d2-and-g8	last-pawn-depth-3	played	a1b1 h8g8 b1c2 b2b1q c2c3 b1c1	300	a-winning-capture	moves
+queen-takes-the-bishop-on-c1-kings-on-d2-and-h7	last-pawn-depth-3	left-out	a1b1 h8h7 b1c2 b2b1q c2d2 b1c1	-600	a-losing-capture-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d2-and-h7	last-pawn-depth-3	left-out	a1b1 h8h7 b1c2 b2b1q c2d2 b1a1	-	a-quiet-move-past-the-horizon	-
+queen-takes-the-bishop-on-c1-kings-on-d2-and-h7	last-pawn-depth-3	played	a1b1 h8h7 b1c2 b2b1q c2c3 b1c1	300	a-winning-capture	moves

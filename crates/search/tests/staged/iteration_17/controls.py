@@ -128,6 +128,36 @@ def additional_controls():
               "every_staged_aspiration_root_record_is_present", "(26, 124, 5,")
 
 
+def stored_origin_controls():
+    after_search = "let (result, hits) = result?;\n        Ok(ObservedDepth {"
+    before_observation = "let (result, hits) = result?;"
+    cases = [
+        (4, "self.order.previous_depth.as_mut().ok_or(\"missing stored depth\")?.origin = crate::ScoreOrigin::Evaluation;",
+         "selected-origin-tie depth 4: stored depth 4 origin eval, replayed rule"),
+        (5, """let finished = result.as_ref().ok_or("missing selected result")?;
+            let chosen = &finished.variations.first().ok_or("missing selected path")?.1;
+            let source = self.replayed_origin(depth, chosen)?;
+            self.order.previous_depth.as_mut().ok_or("missing stored depth")?.origin =
+                if source == "rule" { crate::ScoreOrigin::Tablebase } else { crate::ScoreOrigin::DrawByRule };""",
+         "selected-origin-tie depth 5: stored depth 5 origin"),
+        (5, "self.order.previous_depth = None;",
+         "selected-origin-tie depth 5: no stored depth for replayed"),
+        (5, "self.order.previous_depth.as_mut().ok_or(\"missing stored depth\")?.depth = 4;",
+         "selected-origin-tie depth 5: stored depth 4 origin"),
+    ]
+    for depth, mutation, diagnostic in cases:
+        replacement = (
+            f"{before_observation}\n"
+            f'        if (self.run.name, depth) == ("selected-origin-tie", {depth}) {{\n'
+            f"            {mutation}\n"
+            "        }\n"
+            "        Ok(ObservedDepth {"
+        )
+        check(diagnostic, ASPIRATION, after_search, replacement, SEARCH,
+              "every_finished_depth_matches_plain_minimax_and_replays_every_place", diagnostic)
+
+
 if __name__ == "__main__":
     main()
     additional_controls()
+    stored_origin_controls()

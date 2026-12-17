@@ -117,15 +117,42 @@ callback 49. Repeat the 19/20-node and FORK controls. The historical Hash
 handshake is separately compared with its active successor, whose full
 transcript is replayed with the current option declarations.
 
-In `cutoffs_inside.rs` the broken comparisons generate both legal lists and
-use independent walk state to score corresponding moves until the original
-comparator finds a mismatch. If it finds none, the full pin still checks
-score, nodes and replay. The 14 release registrations and healthy
-comparisons remain complete. The unshortened control can be reproduced in a
-disposable activation by removing the broken-only preliminary comparison
-in `pin` and running its original exact release test name. The comparator
-control exercises a later wrong score, a shorter list and swapped root
-moves against the full answers.
+Every cutoff comparison finishes the two real reference root lists before
+checking their lengths, moves and scores, in that order. When both forms
+have cutoffs past the horizon and the third form is broken, the quiescence
+walk avoids translating quiet moves that cannot be captures or queen
+promotions. A legal capture either has an occupied destination or uses the
+en passant square. Queen promotions remain eligible for the independent
+D198 check, and in-check moves bypass that filter. The walk computes the
+original move-priority key once per move and sorts stably. Healthy
+comparisons and the small-corpus pin against the exhaustive form still use
+the ordinary walk. The root lists, draws, bounds, counted plays and replay
+all come from the existing walks.
+
+Run the root producer regressions on a disposable activation. Each fault
+modifies the real list after the walk has scored its root moves. The
+regression observes both complete answers supplied to the real pin and
+compares them with the unoptimized full walks, including nodes, selective
+depth, scores and variations. An omission takes precedence over an earlier
+score difference in either list. The starting position controls also cover
+an extra move, swapped moves, and altered scores on the first and third
+moves against both slower forms. The comparison position covers the intact diagnostic and a missing
+move on either side of its 48-move comparison.
+
+```sh
+python3 -I -B "$stage/cutoff-controls.py" starting_position
+python3 -I -B "$stage/cutoff-controls.py" comparison_corpus_position
+```
+
+Use `--previous-pin` on a scratch activation of draft head `30643c02` to
+reproduce the escapes. The script restores all three sources on exit.
+To time the unoptimized comparison on the same activation, replace the
+`answer` closure in `pin` with calls to `reference` for both forms. Run
+the exact ignored `every_broken_cutoff_fails_against_each_slower_form` test in
+release. The unoptimized D198 walk took 273.40 seconds in the original
+disposable run. The corrected full pin with the cheaper quiescence move
+preparation took 189.02 seconds. Neither version changes the corpus or
+the hosted job limit.
 
 Keep D197's eight first replies and all proof dependencies. The
 `static_exchange_evaluation/quiescence.rs` experiment from #381 stays
@@ -139,7 +166,11 @@ reviewer's test engine or the real candidate. It runs the check on one altered
 test observation, expected reply or session literal at a time, requires the
 intended failure, and restores the original bytes. The existing Rust controls
 also exercise wrong counters, unearned retries and a coherently charged but
-ineligible capture. Repeat the intact checks after the faults.
+ineligible capture. At the supplemental tie the observed stored depth and
+origin must agree with the independently replayed and staged selected path.
+The stored-source controls change only that memory after the real search
+returns. The reported PV, scores, probes and root attempts remain the
+ones the search produced. Repeat the intact checks after the faults.
 
 To cross the root-score inventories, build the retained and activated
 release library tests with `cargo test --locked --release -p search --lib --no-run`.

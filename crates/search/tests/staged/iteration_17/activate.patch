@@ -207,7 +207,7 @@ index a3aa8df6c7beae1b02feadb0757633e064e7fd7c..2aa3110ee0a2eb9ce4ef32c86f43df12
  mod mate_in_two;
  #[path = "tests/support/node_budget.rs"]
 diff --git a/crates/search/src/tests/aspiration_windows.rs b/crates/search/src/tests/aspiration_windows.rs
-index 5762ae092c299a00726d70db38164f3618811916..be0da446cfe8f2ac4a6d8ff6669f24c5788fc038 100644
+index 5762ae092c299a00726d70db38164f3618811916..70accd964d8a1999d21143c74bac057f0293b124 100644
 --- a/crates/search/src/tests/aspiration_windows.rs
 +++ b/crates/search/src/tests/aspiration_windows.rs
 @@ -8,7 +8,7 @@ use std::{
@@ -251,7 +251,7 @@ index 5762ae092c299a00726d70db38164f3618811916..be0da446cfe8f2ac4a6d8ff6669f24c5
          }
          let origin = match (self.run.name, depth) {
              ("unrelated-probes", 4) => "eval",
-@@ -828,28 +833,57 @@ impl<'a> Go<'a> {
+@@ -828,28 +833,87 @@ impl<'a> Go<'a> {
          }
      }
 
@@ -269,11 +269,41 @@ index 5762ae092c299a00726d70db38164f3618811916..be0da446cfe8f2ac4a6d8ff6669f24c5
 +            }),
 +            "selected-origin-tie depth {depth}: no staged {source} path for {chosen:?}"
 +        );
++        self.check_stored_tie_origin(depth, source)?;
 +        if depth == 4 {
 +            assert_eq!(source, "rule");
 +            self.check_tied_table_alternative(depth, observed)?;
 +        }
 +        Ok(())
++    }
++
++    fn check_stored_tie_origin(&self, depth: u8, source: &str) -> TestResult {
++        use crate::ScoreOrigin;
++
++        let stored = self.order.previous_depth.ok_or_else(|| {
++            format!("selected-origin-tie depth {depth}: no stored depth for replayed {source}")
++        })?;
++        let actual = match stored.origin {
++            ScoreOrigin::DrawByRule => "rule",
++            ScoreOrigin::Tablebase => "tablebase",
++            ScoreOrigin::Evaluation => "eval",
++            ScoreOrigin::SecondOccurrence => "second-occurrence",
++            ScoreOrigin::Terminal => "terminal",
++            ScoreOrigin::Unresolved => "unresolved",
++        };
++        let expected = if source == "tb-exact" {
++            "tablebase"
++        } else {
++            source
++        };
++        if (stored.depth, actual) == (depth, expected) {
++            Ok(())
++        } else {
++            Err(format!(
++                "selected-origin-tie depth {depth}: stored depth {} origin {actual}, replayed {source}",
++                stored.depth
++            ).into())
++        }
 +    }
 +
 +    fn check_tied_table_alternative(&self, depth: u8, observed: &ObservedDepth) -> TestResult {
@@ -316,7 +346,7 @@ index 5762ae092c299a00726d70db38164f3618811916..be0da446cfe8f2ac4a6d8ff6669f24c5
      }
 
      fn check_ranking_plays(&self, depth: u8, observed: &ObservedDepth) -> TestResult<u64> {
-@@ -996,13 +1030,16 @@ fn check_path(
+@@ -996,13 +1060,16 @@ fn check_path(
      for (ply, movement) in path.into_iter().enumerate() {
          let position = game.last().ok_or("no root for replay")?;
          let movement = shakmaty_move(position, &move_text(movement))?;
@@ -340,7 +370,7 @@ index 5762ae092c299a00726d70db38164f3618811916..be0da446cfe8f2ac4a6d8ff6669f24c5
          assert!(
              ply == 0 || !drawn_by_rule_or_second_occurrence(&game, 0),
              "play {index}: continued after a draw"
-@@ -1305,3 +1342,50 @@ fn the_d181_refusal_follows_the_mating_root_move() -> TestResult {
+@@ -1305,3 +1372,50 @@ fn the_d181_refusal_follows_the_mating_root_move() -> TestResult {
      assert!(mating, "D181 did not score h7c7 as mate before refusing");
      Ok(())
  }
@@ -492,169 +522,46 @@ index dc7b084e4df555dd12c6409a72a10f654fd3bc34..658660b69100909ef3557935cfc3c39b
 +    );
 +}
 diff --git a/crates/search/src/tests/past_the_horizon/cutoffs_inside.rs b/crates/search/src/tests/past_the_horizon/cutoffs_inside.rs
-index 2d998ed95a1e872ac13fe43f0818d8067372f3f6..ca0b43ddda2465b5dfde5ba400135940e1852183 100644
+index 2d998ed95a1e872ac13fe43f0818d8067372f3f6..cf75ec06be4a82b0902e2c10e9c1a9b44f283ada 100644
 --- a/crates/search/src/tests/past_the_horizon/cutoffs_inside.rs
 +++ b/crates/search/src/tests/past_the_horizon/cutoffs_inside.rs
-@@ -37,16 +37,19 @@
-
- use std::error::Error;
-
--use rules::Position;
-+use rules::{Move, Position};
- use shakmaty::Chess;
-
- use super::{Draws, reference, staged::small_corpus};
-+use crate::Score;
- use crate::tests::plain_minimax::PastTheHorizon;
- use crate::tests::{
+@@ -46,7 +46,10 @@ use crate::tests::{
      comparison::{move_text, score_value, visit_comparison_corpus},
      draws::uci_score,
      perft::records,
 -    plain_minimax::{CutoffBreakage, Horizon, Rules, chess_position, past_the_horizon_answer},
 +    plain_minimax::{
-+        CutoffBreakage, Horizon, Rules, chess_position, past_the_horizon_answer, root_move_scorer,
++        CutoffBreakage, Horizon, Rules, chess_position, cutoff_control_answer,
++        past_the_horizon_answer,
 +    },
      principal_variation,
      table_rules::COMMITTED,
  };
-@@ -71,6 +74,31 @@ pub(super) fn pin(
+@@ -71,8 +74,21 @@ pub(super) fn pin(
          position.to_fen(),
          earlier.len()
      );
-+    if matches!(third, Horizon::BrokenCutoffs(_))
-+        && let Some(remaining) = depth.checked_sub(1)
-+    {
-+        let legality = || position.legal_moves();
-+        let fast = root_move_scorer(
-+            draws.rules(earlier.len()),
-+            third,
-+            earlier,
-+            position,
-+            remaining,
-+        );
-+        let slow = root_move_scorer(
-+            draws.rules(earlier.len()),
-+            slower,
-+            earlier,
-+            position,
-+            remaining,
-+        );
-+        pin_root_moves(
-+            &case,
-+            slower,
-+            ScoredMoves::new(legality(), fast),
-+            ScoredMoves::new(legality(), slow),
-+        )?;
-+    }
-     let fast = reference(draws, third, earlier, position, depth);
-     let slow = reference(draws, slower, earlier, position, depth);
+-    let fast = reference(draws, third, earlier, position, depth);
+-    let slow = reference(draws, slower, earlier, position, depth);
++    let answer = |horizon| {
++        if slower == Horizon::LookPastWithCutoffs && matches!(third, Horizon::BrokenCutoffs(_)) {
++            cutoff_control_answer(
++                draws.rules(earlier.len()),
++                horizon,
++                earlier,
++                position,
++                depth,
++            )
++        } else {
++            reference(draws, horizon, earlier, position, depth)
++        }
++    };
++    let fast = answer(third);
++    let slow = answer(slower);
      pin_answers(&case, slower, &fast, &slow, draws, earlier, position, depth)
-@@ -91,32 +119,12 @@ fn pin_answers(
-     position: &Position,
-     depth: u8,
- ) -> Result<(), String> {
--    if fast.minimax.root_moves.len() != slow.minimax.root_moves.len() {
--        return Err(format!(
--            "{case}: {} root moves, {slower:?} has {}",
--            fast.minimax.root_moves.len(),
--            slow.minimax.root_moves.len()
--        ));
--    }
--    for (&(movement, score), &(expected_move, expected)) in
--        fast.minimax.root_moves.iter().zip(&slow.minimax.root_moves)
--    {
--        if movement != expected_move {
--            return Err(format!(
--                "{case}: root move {} where {slower:?} has {}",
--                move_text(movement),
--                move_text(expected_move)
--            ));
--        }
--        if score != expected {
--            return Err(format!(
--                "{case}: {} scores {}, {slower:?} {}",
--                move_text(movement),
--                uci_score(score),
--                uci_score(expected)
--            ));
--        }
--    }
-+    pin_root_moves(
-+        case,
-+        slower,
-+        scores_from_answer(fast),
-+        scores_from_answer(slow),
-+    )?;
-     if fast.minimax.score != slow.minimax.score {
-         return Err(format!(
-             "{case}: the root scores {}, {slower:?} {}",
-@@ -164,6 +172,65 @@ fn pin_answers(
-     Ok(())
  }
 
-+struct ScoredMoves<F> {
-+    legal: Vec<Move>,
-+    score: F,
-+}
-+
-+impl<F: FnMut(Move) -> Score> ScoredMoves<F> {
-+    const fn new(legal: Vec<Move>, score: F) -> Self {
-+        Self { legal, score }
-+    }
-+}
-+
-+fn scores_from_answer(answer: &PastTheHorizon) -> ScoredMoves<impl FnMut(Move) -> Score + '_> {
-+    let moves = &answer.minimax.root_moves;
-+    let mut scores = moves.iter().map(|&(_, score)| score);
-+    ScoredMoves::new(
-+        moves.iter().map(|&(movement, _)| movement).collect(),
-+        move |_| {
-+            scores
-+                .next()
-+                .unwrap_or_else(|| unreachable!("one score per listed root move"))
-+        },
-+    )
-+}
-+
-+fn pin_root_moves(
-+    case: &str,
-+    slower: Horizon,
-+    mut fast: ScoredMoves<impl FnMut(Move) -> Score>,
-+    mut slow: ScoredMoves<impl FnMut(Move) -> Score>,
-+) -> Result<(), String> {
-+    if fast.legal.len() != slow.legal.len() {
-+        return Err(format!(
-+            "{case}: {} root moves, {slower:?} has {}",
-+            fast.legal.len(),
-+            slow.legal.len()
-+        ));
-+    }
-+    for (movement, expected_move) in fast.legal.into_iter().zip(slow.legal) {
-+        if movement != expected_move {
-+            return Err(format!(
-+                "{case}: root move {} where {slower:?} has {}",
-+                move_text(movement),
-+                move_text(expected_move)
-+            ));
-+        }
-+        let score = (fast.score)(movement);
-+        let expected = (slow.score)(expected_move);
-+        if score != expected {
-+            return Err(format!(
-+                "{case}: {} scores {}, {slower:?} {}",
-+                move_text(movement),
-+                uci_score(score),
-+                uci_score(expected)
-+            ));
-+        }
-+    }
-+    Ok(())
-+}
-+
- /// `third` against `slower` on the small corpus: the first difference, or
- /// `None`.
- fn first_difference_on_the_small_corpus(
-@@ -381,8 +448,65 @@ const BROKEN: [&str; 4] = [
+@@ -381,8 +397,8 @@ const BROKEN: [&str; 4] = [
       depth 2: g1h3 scores cp -6, LookPast cp -33",
      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
       depth 2: g1h3 scores cp -6, LookPastWithCutoffs cp -33",
@@ -667,63 +574,6 @@ index 2d998ed95a1e872ac13fe43f0818d8067372f3f6..ca0b43ddda2465b5dfde5ba400135940
 +    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 after 0 \
 +     earlier positions at depth 1: a1b1 scores cp -410, LookPastWithCutoffs cp -302",
  ];
-+
-+#[test]
-+fn paired_root_scores_find_the_same_first_difference_as_full_answers() -> TestResult {
-+    let root = Position::starting();
-+    let slow = reference(Draws::ByRule, Horizon::LookPast, &[], &root, 2);
-+    let fast = reference(
-+        Draws::ByRule,
-+        Horizon::LookPastWithCutoffsInside,
-+        &[],
-+        &root,
-+        2,
-+    );
-+    let paired = |fast: &PastTheHorizon| {
-+        pin_root_moves(
-+            "case",
-+            Horizon::LookPast,
-+            scores_from_answer(fast),
-+            scores_from_answer(&slow),
-+        )
-+    };
-+    let full = |fast: &PastTheHorizon| {
-+        pin_answers(
-+            "case",
-+            Horizon::LookPast,
-+            fast,
-+            &slow,
-+            Draws::ByRule,
-+            &[],
-+            &root,
-+            2,
-+        )
-+    };
-+    assert_eq!(paired(&fast), Ok(()));
-+    assert_eq!(full(&fast), Ok(()));
-+    let mut later = fast.clone();
-+    later
-+        .minimax
-+        .root_moves
-+        .get_mut(2)
-+        .ok_or("missing later root move")?
-+        .1 = Score::Centipawns(i32::MAX);
-+    let mut absent = later.clone();
-+    absent.minimax.root_moves.pop();
-+    let mut swapped = later.clone();
-+    swapped.minimax.root_moves.swap(0, 1);
-+    for (fault, reason) in [
-+        (&later, "scores"),
-+        (&absent, "root moves"),
-+        (&swapped, "root move"),
-+    ] {
-+        let expected = full(fault).expect_err("full walk accepted a broken root list");
-+        let actual = paired(fault).expect_err("paired walk accepted a broken root list");
-+        assert_eq!(actual, expected);
-+        assert!(actual.contains(reason), "{actual}");
-+    }
-+    Ok(())
-+}
 diff --git a/crates/search/src/tests/past_the_horizon/exchanges.rs b/crates/search/src/tests/past_the_horizon/exchanges.rs
 index 54ccfcfd17254b2ffe6b8828c43636c08bfce26d..971988a33a7a32173611e9c1cab997bdc1187a4f 100644
 --- a/crates/search/src/tests/past_the_horizon/exchanges.rs
@@ -1220,36 +1070,45 @@ index 25d6b6c2a1a03ffb5b91d7f56d51adebb44f077e..37d531e4df15e5fd566e05d92930ea5c
  /// The position and depth of every line of `root-scores.tsv` at a depth of
  /// at most `most`: the lines of the default tests, which the mutation job
 diff --git a/crates/search/src/tests/plain_minimax.rs b/crates/search/src/tests/plain_minimax.rs
-index 60ebf042e95d80272a5d21b43ca4c070e56986ba..bf3ff633d8d12fdb7f3f367fbbd58f2b4c58ca6d 100644
+index 60ebf042e95d80272a5d21b43ca4c070e56986ba..7ba34504b7c2acd37d6b4f5737ec03d6aae53114 100644
 --- a/crates/search/src/tests/plain_minimax.rs
 +++ b/crates/search/src/tests/plain_minimax.rs
-@@ -43,8 +43,8 @@ pub(super) use draws::{
-     chess_position, drawn_by_rule_or_second_occurrence_below_the_root, past_the_horizon_after,
-     past_the_horizon_answer, past_the_horizon_remembering_nothing, past_the_horizon_with_tables,
-     plain_minimax_after, plain_minimax_second_occurrence, plain_minimax_second_occurrence_inside,
+@@ -40,11 +40,12 @@ mod draws;
+
+ pub(super) use draws::{
+     Breakage, CutoffBreakage, DrawPolicy, DrawRule, Horizon, PastTheHorizon, Rules, TableSearch,
+-    chess_position, drawn_by_rule_or_second_occurrence_below_the_root, past_the_horizon_after,
+-    past_the_horizon_answer, past_the_horizon_remembering_nothing, past_the_horizon_with_tables,
+-    plain_minimax_after, plain_minimax_second_occurrence, plain_minimax_second_occurrence_inside,
 -    plain_minimax_with_tables, score_prefix, scored_variations_after, scored_variations_under,
 -    scored_variations_under_policy, scored_variations_with_tables,
-+    plain_minimax_with_tables, root_move_scorer, score_prefix, scored_variations_after,
-+    scored_variations_under, scored_variations_under_policy, scored_variations_with_tables,
++    chess_position, cutoff_control_answer, drawn_by_rule_or_second_occurrence_below_the_root,
++    past_the_horizon_after, past_the_horizon_answer, past_the_horizon_remembering_nothing,
++    past_the_horizon_with_tables, plain_minimax_after, plain_minimax_second_occurrence,
++    plain_minimax_second_occurrence_inside, plain_minimax_with_tables, score_prefix,
++    scored_variations_after, scored_variations_under, scored_variations_under_policy,
++    scored_variations_with_tables,
  };
 
  const CHECKMATE: i32 = 100_000;
 diff --git a/crates/search/src/tests/plain_minimax/draws.rs b/crates/search/src/tests/plain_minimax/draws.rs
-index 960a2af45c92a229bac55a1ef4e63394db92b690..d880777b9959fbde9165522cd99630b443931017 100644
+index 960a2af45c92a229bac55a1ef4e63394db92b690..ab14a8717ea39a32d8d269b081a8c0b5d60d6f5a 100644
 --- a/crates/search/src/tests/plain_minimax/draws.rs
 +++ b/crates/search/src/tests/plain_minimax/draws.rs
-@@ -65,7 +65,8 @@ mod past_the_horizon;
+@@ -64,8 +64,9 @@ mod past_the_horizon;
+
  pub(in crate::tests) use past_the_horizon::{
      Breakage, CutoffBreakage, Horizon, PastTheHorizon, Rules, answer as past_the_horizon_answer,
-     drawn_by_rule_or_second_occurrence_below_the_root, past_the_horizon_after,
+-    drawn_by_rule_or_second_occurrence_below_the_root, past_the_horizon_after,
 -    past_the_horizon_remembering_nothing, past_the_horizon_with_tables, score_prefix,
-+    past_the_horizon_remembering_nothing, past_the_horizon_with_tables, root_move_scorer,
++    cutoff_control_answer, drawn_by_rule_or_second_occurrence_below_the_root,
++    past_the_horizon_after, past_the_horizon_remembering_nothing, past_the_horizon_with_tables,
 +    score_prefix,
  };
 
  use super::{CHECKMATE, PlainMinimax, mate_within_depth_or_centipawns, minimax, order};
 diff --git a/crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs b/crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs
-index b0c720a721d274b036dd5942a0d777eb8105e1f4..a8cb4889681fa184dbec1e9f043e0b2522a34371 100644
+index b0c720a721d274b036dd5942a0d777eb8105e1f4..85786d46da27a14bbe8d4a7932676cf00b95e718 100644
 --- a/crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs
 +++ b/crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs
 @@ -11,15 +11,11 @@
@@ -1278,20 +1137,19 @@ index b0c720a721d274b036dd5942a0d777eb8105e1f4..a8cb4889681fa184dbec1e9f043e0b25
          table_rules::{Probe, Settings, d128, probes_inside, tables, tables_with, wdl_tables},
      },
  };
-@@ -356,6 +353,34 @@ pub(in crate::tests) fn answer(
+@@ -356,6 +353,33 @@ pub(in crate::tests) fn answer(
          .clone()
  }
 
-+/// Walk one root move at a time for the broken-cutoff control. The caller
-+/// checks the complete legal lists before comparing scores and falls back to
-+/// the full pin if this finds no score difference.
-+pub(in crate::tests) fn root_move_scorer<'a>(
++/// The full root answer for a cutoff control, with a cheaper way to
++/// identify quiet moves and the same stable order in quiescence.
++pub(in crate::tests) fn cutoff_control_answer(
 +    rules: Rules,
 +    horizon: Horizon,
 +    earlier: &[Position],
-+    position: &'a Position,
-+    remaining: u8,
-+) -> impl FnMut(Move) -> Score + 'a {
++    position: &Position,
++    depth: u8,
++) -> PastTheHorizon {
 +    let (rule, root): (&Decide<'_>, usize) = match rules {
 +        Rules::ByRule => (&by_rule, earlier.len()),
 +        Rules::SecondOccurrenceAfter(root) => (&drawn_by_rule_or_second_occurrence, root),
@@ -1306,70 +1164,55 @@ index b0c720a721d274b036dd5942a0d777eb8105e1f4..a8cb4889681fa184dbec1e9f043e0b25
 +        }
 +    };
 +    let mut walk = Walk::new(rule, root, None, horizon, earlier, position);
-+    let mut lower = -CHECKMATE;
-+    move |movement| walk.root_move(position, movement, remaining, &mut lower).0
++    walk.precheck_quiescence_moves = true;
++    walk.root_moves(position, depth)
 +}
 +
  /// The rules, the horizon, the FEN of every earlier position and of the
  /// root, and the depth.
  #[derive(Eq, Hash, PartialEq)]
-@@ -504,17 +529,8 @@ impl<'a> Walk<'a> {
-             // raises the lower bound to the best root score so far.
-             let mut lower = -CHECKMATE;
-             for movement in position.legal_moves() {
--                let (score, replies) = self.play(position, movement, 1, |walk, after| {
--                    if walk.cuts_off_inside() {
--                        walk.search_within(after, 1, remaining, -CHECKMATE, -lower)
--                    } else {
--                        walk.search(after, 1, remaining)
--                    }
--                });
--                if self.horizon == Horizon::BrokenCutoffs(CutoffBreakage::RootMovesBounded) {
--                    lower = lower.max(-score);
--                }
--                root_moves.push((movement, score_from_root(-score)));
-+                let (score, replies) = self.root_move(position, movement, remaining, &mut lower);
-+                root_moves.push((movement, score));
-                 variations.push([movement].into_iter().chain(replies).collect());
-             }
-         }
-@@ -543,6 +559,26 @@ impl<'a> Walk<'a> {
+@@ -394,6 +418,7 @@ struct Walk<'a> {
+     tables: Option<&'a TableSearch>,
+     horizon: Horizon,
+     remembered: Option<HashMap<Since, Scored>>,
++    precheck_quiescence_moves: bool,
+     cutoff_moves: Vec<[Option<Squares>; 2]>,
+ }
+
+@@ -483,6 +508,7 @@ impl<'a> Walk<'a> {
+             tables,
+             horizon,
+             remembered: Some(HashMap::new()),
++            precheck_quiescence_moves: false,
+             cutoff_moves: Vec::new(),
          }
      }
-
-+    fn root_move(
-+        &mut self,
-+        position: &Position,
-+        movement: Move,
-+        remaining: u8,
-+        lower: &mut i32,
-+    ) -> (Score, Vec<Move>) {
-+        let (score, replies) = self.play(position, movement, 1, |walk, after| {
-+            if walk.cuts_off_inside() {
-+                walk.search_within(after, 1, remaining, -CHECKMATE, -*lower)
-+            } else {
-+                walk.search(after, 1, remaining)
-+            }
-+        });
-+        if self.horizon == Horizon::BrokenCutoffs(CutoffBreakage::RootMovesBounded) {
-+            *lower = (*lower).max(-score);
-+        }
-+        (score_from_root(-score), replies)
-+    }
-+
-     /// Plays `movement` from the newest position, a node at `ply`, and scores
-     /// the position reached for its side to move: 0 at a draw by rule, which
-     /// ends the variation, and `below` otherwise.
-@@ -763,7 +799,7 @@ impl<'a> Walk<'a> {
+@@ -763,7 +789,10 @@ impl<'a> Walk<'a> {
          } else {
              let captures: Vec<_> = legal
                  .into_iter()
 -                .filter(|&movement| in_capture_group(newest, movement))
++                .filter(|&movement| {
++                    !self.precheck_quiescence_moves || could_play_at_horizon(position, movement)
++                })
 +                .filter(|&movement| eligible_outside_check(newest, chess_move(newest, movement)))
                  .collect();
              let standing_pat = evaluate(position);
              let dropped = self.horizon
-@@ -877,7 +913,7 @@ impl<'a> Walk<'a> {
+@@ -773,7 +802,11 @@ impl<'a> Walk<'a> {
+             (((!dropped).then_some(standing_pat), Vec::new()), captures)
+         };
+         // The order changes no score, only how many moves are played.
+-        moves.sort_by_key(|&movement| std::cmp::Reverse(promise(newest, movement)));
++        if self.precheck_quiescence_moves {
++            moves.sort_by_cached_key(|&movement| std::cmp::Reverse(promise(newest, movement)));
++        } else {
++            moves.sort_by_key(|&movement| std::cmp::Reverse(promise(newest, movement)));
++        }
+         for movement in moves {
+             let bound = best.0.map_or(alpha, |best| best.max(alpha));
+             if best.0.is_some_and(|best| best >= beta) {
+@@ -877,7 +910,7 @@ impl<'a> Walk<'a> {
          }
          let captures: Vec<_> = legal
              .into_iter()
@@ -1378,6 +1221,21 @@ index b0c720a721d274b036dd5942a0d777eb8105e1f4..a8cb4889681fa184dbec1e9f043e0b25
              .collect();
          if captures.is_empty() {
              return (standing_pat, Vec::new());
+@@ -916,6 +949,14 @@ impl<'a> Walk<'a> {
+     }
+ }
+
++/// Every legal capture has an occupied destination or is en passant.
++/// This avoids translating quiet moves to shakmaty in the cutoff control.
++fn could_play_at_horizon(position: &Position, movement: Move) -> bool {
++    movement.promotion() == Some(Promotion::Queen)
++        || position.piece_at(movement.to()).is_some()
++        || position.en_passant_square() == Some(movement.to())
++}
++
+ /// How promising a move looks for the order of `look_past_within`: the
+ /// value it takes, then the least valuable piece taking it.
+ fn promise(position: &Chess, movement: Move) -> (i32, i32) {
 diff --git a/crates/search/src/tests/static_exchange_evaluation.rs b/crates/search/src/tests/static_exchange_evaluation.rs
 index e6c47ec8489a0c4eefde0048ced310338cd292a9..f1ddd21cf8c3c04b92ae0695ea8717193c3ecf52 100644
 --- a/crates/search/src/tests/static_exchange_evaluation.rs

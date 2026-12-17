@@ -153,7 +153,8 @@ uv run --no-project --with chess==1.11.2 python -I -B \
   --assemble <new directory>
 ```
 
-It compares every digest before it writes. To activate:
+It checks the digest of each file just before it writes that file, so a
+failure can leave part of the corpus there. To activate:
 
 1. Run the three commands under [Reproducing](#reproducing) and
    `shasum -a 256 -c SHA256SUMS`, here and in the directory above.

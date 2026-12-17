@@ -373,8 +373,8 @@ def group_faults(group, lines, fen, depth, found):
 
 
 def check_groups(successor, found, left_out):
-    """losing-captures.tsv: each group whole, and one for each capture the
-    walk left out."""
+    """losing-captures.tsv: each group whole, one for each capture the walk
+    left out, and one for each position where every capture loses."""
     starts = {case: (fen, int(depth)) for case, fen, _, depth, *_ in rows(PARENT / "cases.tsv")}
     groups = {}
     for line in rows(successor / "losing-captures.tsv"):
@@ -385,6 +385,10 @@ def check_groups(successor, found, left_out):
                      if line[5] == LOSES)
     if covered != sorted((case, variation) for case in left_out for variation in left_out[case]):
         wrong.append("losing-captures.tsv: not one group for each capture the walk leaves out")
+    if sorted((case, variation.rsplit(" ", 1)[0]) for case, variation in covered) != sorted(
+            (case, variation) for case, below in found.items()
+            for variation, value in below.items() if value == "every-capture-loses"):
+        wrong.append("losing-captures.tsv: not one group for each position where every capture loses")
     return wrong
 
 

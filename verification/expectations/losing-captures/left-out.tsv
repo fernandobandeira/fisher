@@ -1,0 +1,19 @@
+# Staged for fisher-d4k.1.1 on 2026-12-17 by an author who implements nothing in iteration 17.
+# Every capture the search must not play in one position. Sources as in sites.tsv. Written by derive.py.
+# name, root FEN, root move searched or - for all, depth, moves to the position or -, the root's score, losing
+# capture, its exchange value, the root's score if that capture alone were tried there as well
+alone-quiescence-search	3q4/8/3p4/4p3/8/2Pk4/1K6/3QR3 b - - 0 1	-	1	d3c4	cp -395	e1e5	-400	cp -494
+alone-quiescence-search	3q4/8/3p4/4p3/8/2Pk4/1K6/3QR3 b - - 0 1	-	1	d3c4	cp -395	d1d6	-800	cp -395
+eligible-quiescence-search	5b2/2P5/8/1p6/b7/1B6/n7/4KQ1k b - - 0 1	-	1	h1h2	cp -1298	f1b5	-800	cp -1298
+equal-alone	8/8/2Q1p3/3p4/3k1K2/2B5/3n4/8 b - - 0 1	-	1	d4d3	cp -905	c6d5	-800	cp -905
+equal-winning-losing	8/4N3/8/p7/1n2R1p1/1K6/4r3/5k1Q b - - 0 1	-	1	f1f2	cp -689	e4b4	-100	cp -689
+losing-check	7R/8/8/4p3/5Q2/6K1/3b4/Q1r4k b - - 0 1	-	1	h1g1	cp -1649	a1c1	-100	mate -2
+checkmate-by-capture	7k/4N1p1/5P2/8/5b2/6Q1/8/1K5R b - - 0 1	-	1	f4h6	mate -1	h1h6	-200	mate -1
+pinned-defender	8/8/5R2/2QK1p2/8/7Q/8/5rk1 b - - 0 1	-	1	f1f2	cp -1976	c5f2	-400	cp -1976
+revealed-defender	2k5/K7/8/8/8/7B/p1Q1r3/8 b - - 0 1	-	1	c8d8	cp -508	c2a2	-800	cp -508
+defended-and-winning	4k3/3R3p/3K1N2/1R6/8/3b4/8/8 b - - 0 1	-	1	e8f8	cp -977	d7h7	-100	cp -977
+equal-en-passant	K7/1p6/2k1p3/2P1Q3/B7/8/8/8 b - - 0 1	-	1	b7b5	cp -1219	a4b5	-200	cp -1219
+only-losing-captures	6kN/5p2/6p1/8/8/8/3q4/K7 b - - 0 1	d2c2	1	d2c2	cp 1012	h8f7	-200	cp 821
+only-losing-captures	6kN/5p2/6p1/8/8/8/3q4/K7 b - - 0 1	d2c2	1	d2c2	cp 1012	h8g6	-200	cp 1012
+losing-capture-that-draws	8/8/8/8/1K6/2N5/p7/k7 b - - 0 1	-	1	a1b2	cp 5	c3a2	-200	cp 0
+two-plies-past-the-horizon	2k5/8/8/qr6/7K/5rP1/8/4R3 b - - 0 1	b5h5	1	b5h5 h4g4	cp 1366	f3g3	-400	cp 1456

@@ -23,10 +23,11 @@ is on fisher-d4k.1.4. The original 22 positions and their evidence stay intact.
 The Rust D196 calculation follows the legal recaptures on the destination square
 on a shakmaty board. It chooses by the material value of the moving piece and
 then the origin square, computes promotion and en passant gains, and lets each
-player stop at each recapture. The 93 published and chosen rows and the 12
-capture observations from the search cases test the calculation. The replay
-helpers use the same calculation in their respective crates. Inside the
-depth, the plain minimax ordering uses the original Capture group.
+player stop at each recapture. Both crates check their own calculation against
+the same 93 published and chosen values and 12 capture observations from the
+search cases. Fisher's transcript tests also check D198 membership directly
+for the staged losing, equal and winning captures at `equal-winning-losing`.
+Inside the depth, the plain minimax ordering uses the original Capture group.
 
 ## Reproduce the retained order
 
@@ -65,10 +66,13 @@ Run these steps before changing any preimage file for the candidate.
 ```sh
 stage=crates/search/tests/staged/iteration_17
 literal=verification/expectations/past-the-horizon/iteration-17
+active="$literal/active"
 node=verification/expectations/past-the-horizon/node-check
 work=$(mktemp -d)
+before=$(git write-tree)
 
 (cd "$stage" && shasum -a 256 -c SHA256SUMS)
+python3 -I -B "$stage/assemble.py" --check-active absent
 python3 -I -B "$stage/assemble.py" "$work/literals"
 (cd "$node" && shasum -a 256 -c SHA256SUMS)
 (cd "$node/iteration-17" && shasum -a 256 -c SHA256SUMS)
@@ -78,33 +82,50 @@ uv run --no-project --with chess==1.11.2 python -I -B "$node/iteration-17/refere
 
 git apply --index --check "$stage/activate.patch"
 git apply --index "$stage/activate.patch"
-mkdir "$stage/data"
-cp "$work/literals/verification/expectations/past-the-horizon/root-scores.tsv" "$stage/data/root-scores.tsv"
-cp "$work/literals/verification/expectations/aspiration-windows/roots.tsv" "$stage/data/aspiration-roots.tsv"
-cp "$work/literals/verification/expectations/aspiration-windows/runs.tsv" "$stage/data/aspiration-runs.tsv"
-(cd "$stage/data" && shasum -a 256 -c ../data.sha256)
-git add "$stage/data"
+mkdir "$active"
+for file in root-scores.tsv aspiration-roots.tsv aspiration-runs.tsv retained-order.tsv; do
+    cp "$work/literals/$active/$file" "$active/$file"
+    git add -- "$active/$file"
+done
+python3 -I -B "$stage/assemble.py" --check-active present
 shasum -a 256 -c "$stage/activated.sha256"
-git diff --exit-code 22a6ddf256010b583c322ae79f59417e979735ec -- verification/expectations
+activated=$(git write-tree)
 ```
 
 The assembler verifies the original source bytes and the three sparse literal
 tables before applying the independent replacements in a temporary directory.
 It verifies all eight entries of the evidence authors' successor manifest
 before test wiring. `activate.patch` applies those literal changes to the
-tests with the new wiring. The three complete successor TSVs go into a new
-directory. Exact consumer bytes after wiring are in `activated.sha256`.
+tests with the new wiring and updates the path cited for the fourteen
+release checks. The three complete successor TSVs and an exact copy of
+`retained-order.tsv` go into the new `active` directory. The four Rust test
+inputs match `data.sha256` and each path matches `.githooks/protected-paths`.
+The inventory check requires exactly those four additions and checks that
+every pre-existing expectation path and its bytes match the pinned base.
+Exact consumer bytes after wiring are in `activated.sha256`.
 The two new D190 variation files and nine retained files are included from
 their original locations, and the five trace and counter inputs stay active.
+Use a standalone `Guard-Change: Activate the independently staged iteration 17 expectations and checks`
+line in the activation commit body.
 
 Check the inverse before proceeding with the candidate. In the same worktree
-on the pristine activation, verify `activated.sha256` and `data.sha256`, run
-`git apply --index --check -R "$stage/activate.patch"` followed by
-`git apply --index -R "$stage/activate.patch"`. After verifying the three generated files against `data.sha256`, remove just
-those copies with `git rm -f -- "$stage/data/root-scores.tsv" "$stage/data/aspiration-roots.tsv" "$stage/data/aspiration-runs.tsv"`.
-Verify `shasum -a 256 -c "$literal/sources.sha256"` from the repository
-root. The index tree and worktree should match their state immediately before
-activation. Apply the same sequence again to obtain the same bytes.
+on the pristine activation, stop on the first failure.
+
+```sh
+shasum -a 256 -c "$stage/activated.sha256" &&
+python3 -I -B "$stage/assemble.py" --check-active present &&
+git apply --index --check -R "$stage/activate.patch" &&
+git apply --index -R "$stage/activate.patch" &&
+git rm -f -- "$active/root-scores.tsv" "$active/aspiration-roots.tsv" \
+    "$active/aspiration-runs.tsv" "$active/retained-order.tsv" &&
+python3 -I -B "$stage/assemble.py" --check-active absent &&
+shasum -a 256 -c "$literal/sources.sha256" &&
+test "$(git write-tree)" = "$before" &&
+test -z "$(git status --porcelain --untracked-files=all)"
+```
+
+Apply the same sequence again and compare `git write-tree` with the saved
+activation tree to verify reproducibility.
 
 ## What to verify on the candidate
 
@@ -142,10 +163,15 @@ move on either side of its 48-move comparison.
 ```sh
 python3 -I -B "$stage/cutoff-controls.py" starting_position
 python3 -I -B "$stage/cutoff-controls.py" comparison_corpus_position
+python3 -I -B "$stage/cutoff-controls.py" --self-test
 ```
 
 Use `--previous-pin` on a scratch activation of draft head `30643c02` to
 reproduce the escapes. The script restores all three sources on exit.
+Each invocation selects the named tests exactly and requires one, three,
+or four explicit passes depending on the corpus. The runner's self-test
+checks that partial, empty, ignored and substituted results fail even when
+libtest exits successfully.
 To time the unoptimized comparison on the same activation, replace the
 `answer` closure in `pin` with calls to `reference` for both forms. Run
 the exact ignored `every_broken_cutoff_fails_against_each_slower_form` test in
@@ -171,6 +197,8 @@ origin must agree with the independently replayed and staged selected path.
 The stored-source controls change only that memory after the real search
 returns. The reported PV, scores, probes and root attempts remain the
 ones the search produced. Repeat the intact checks after the faults.
+Fisher's exchange controls alter stopping, attacker material order, the
+origin-square tie rule and the eligibility threshold one at a time.
 
 To cross the root-score inventories, build the retained and activated
 release library tests with `cargo test --locked --release -p search --lib --no-run`.
@@ -180,9 +208,9 @@ From the retained worktree, after running the assembler above:
 ```sh
 root_scores=verification/expectations/past-the-horizon/root-scores.tsv
 python3 -I -B "$stage/compare-root-scores.py" \
-  "$retained_test" "$root_scores" "$work/literals/$root_scores" retained
+  "$retained_test" "$root_scores" "$work/literals/$active/root-scores.tsv" retained
 python3 -I -B "$stage/compare-root-scores.py" \
-  "$activated_test" "$root_scores" "$work/literals/$root_scores" activated
+  "$activated_test" "$root_scores" "$work/literals/$active/root-scores.tsv" activated
 ```
 
 Each executable matches all 42 rows on its own horizon. When crossed, both

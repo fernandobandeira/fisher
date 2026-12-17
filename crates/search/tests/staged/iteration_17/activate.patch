@@ -23,10 +23,10 @@ index 4051b25dec652a0d9190f40c35cac428abbd6902..c3482ebb43be6cc2b5695856499de003
      };
 diff --git a/crates/fisher/tests/support/horizon_eligibility.rs b/crates/fisher/tests/support/horizon_eligibility.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4bbf2cd01c5d76f2aedea60c3333cb0213140c7e
+index 0000000000000000000000000000000000000000..75a15a1d25088ec901c886c99f3b4042e2e4e17a
 --- /dev/null
 +++ b/crates/fisher/tests/support/horizon_eligibility.rs
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,180 @@
 +//! Independent D196 exchange value and D198 move membership.
 +use shakmaty::{Chess, Move, Position as _, Role, Square};
 +
@@ -79,6 +79,133 @@ index 0000000000000000000000000000000000000000..4bbf2cd01c5d76f2aedea60c3333cb02
 +    } else {
 +        movement.promotion() == Some(Role::Queen)
 +    }
++}
++
++#[test]
++fn independently_calculated_exchanges_equal_the_published_and_chosen_values()
++-> Result<(), Box<dyn std::error::Error>> {
++    use shakmaty::{CastlingMode, fen::Fen, uci::UciMove};
++    const PUBLISHED: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/published.tsv"
++    ));
++    const CHOSEN: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/chosen.tsv"
++    ));
++    let mut checked = 0;
++    for line in PUBLISHED
++        .lines()
++        .chain(CHOSEN.lines())
++        .filter(|line| !line.is_empty() && !line.starts_with('#'))
++    {
++        let columns: Vec<_> = line.split('\t').collect();
++        let [name, fen, movement, value, _, _] = columns.as_slice() else {
++            return Err(format!("bad exchange fields: {line}").into());
++        };
++        let position: Chess = fen.parse::<Fen>()?.into_position(CastlingMode::Standard)?;
++        let capture = movement.parse::<UciMove>()?.to_move(&position)?;
++        assert_eq!(
++            exchange(&position, capture),
++            value.parse::<i32>()?,
++            "{name} {movement}"
++        );
++        checked += 1;
++    }
++    assert_eq!(checked, 93);
++    let alone = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/alone.tsv"
++    ));
++    let eligible = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/eligible.tsv"
++    ));
++    for (source, columns) in [(alone, (4, 5)), (eligible, (5, 7))] {
++        for fields in source
++            .lines()
++            .filter(|line| !line.is_empty() && !line.starts_with('#'))
++        {
++            let fields: Vec<_> = fields.split('\t').collect();
++            let [name, fen, _, path, ..] = fields.as_slice() else {
++                return Err(format!("bad search exchange fields: {fields:?}").into());
++            };
++            let value = fields.get(columns.1).ok_or("missing exchange value")?;
++            if *value == "-" {
++                continue;
++            }
++            let mut position: Chess = fen.parse::<Fen>()?.into_position(CastlingMode::Standard)?;
++            for movement in path.split_whitespace().filter(|&movement| movement != "-") {
++                let legal = movement.parse::<UciMove>()?.to_move(&position)?;
++                position.play_unchecked(legal);
++            }
++            let capture = fields
++                .get(columns.0)
++                .ok_or("missing capture")?
++                .parse::<UciMove>()?
++                .to_move(&position)?;
++            assert_eq!(
++                exchange(&position, capture),
++                value.parse::<i32>()?,
++                "{name} {capture:?}"
++            );
++            checked += 1;
++        }
++    }
++    assert_eq!(checked, 105);
++    Ok(())
++}
++
++#[test]
++fn outside_check_the_staged_losing_capture_is_ineligible_and_zero_and_winning_are_eligible()
++-> Result<(), Box<dyn std::error::Error>> {
++    use shakmaty::{CastlingMode, fen::Fen, uci::UciMove};
++    const KEPT: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/losing-captures/kept.tsv"
++    ));
++    const OMITTED: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/losing-captures/left-out.tsv"
++    ));
++
++    let mut values = Vec::new();
++    for (source, eligible, value_index) in [(KEPT, true, 8), (OMITTED, false, 7)] {
++        for line in source
++            .lines()
++            .filter(|line| line.starts_with("equal-winning-losing\t"))
++        {
++            let fields: Vec<_> = line.split('\t').collect();
++            let [name, fen, _, _, path, _, movement, ..] = fields.as_slice() else {
++                return Err(format!("bad eligibility fields: {line}").into());
++            };
++            let mut position: Chess = fen.parse::<Fen>()?.into_position(CastlingMode::Standard)?;
++            for play in path.split_whitespace() {
++                let legal = play.parse::<UciMove>()?.to_move(&position)?;
++                position.play_unchecked(legal);
++            }
++            assert!(!position.is_check(), "{name}");
++            let capture = movement.parse::<UciMove>()?.to_move(&position)?;
++            let staged_value: i32 = fields
++                .get(value_index)
++                .ok_or("missing exchange value")?
++                .parse()?;
++            assert_eq!(
++                exchange(&position, capture),
++                staged_value,
++                "{name} {movement}"
++            );
++            assert_eq!(
++                eligible_outside_check(&position, capture),
++                eligible,
++                "{name} {movement} at exchange value {staged_value}"
++            );
++            values.push(staged_value);
++        }
++    }
++    values.sort_unstable();
++    assert_eq!(values, [-100, 0, 100]);
++    Ok(())
 +}
 diff --git a/crates/fisher/tests/support/principal_variation.rs b/crates/fisher/tests/support/principal_variation.rs
 index d520d782b49a792cf73296812683b31f5b2a356b..90974baf65b713c3b7b59f045de44de652b6902b 100644
@@ -422,10 +549,10 @@ index 5762ae092c299a00726d70db38164f3618811916..70accd964d8a1999d21143c74bac057f
 +        .collect()
 +}
 diff --git a/crates/search/src/tests/aspiration_windows/data.rs b/crates/search/src/tests/aspiration_windows/data.rs
-index dc7b084e4df555dd12c6409a72a10f654fd3bc34..658660b69100909ef3557935cfc3c39b86f00c90 100644
+index dc7b084e4df555dd12c6409a72a10f654fd3bc34..5ae2f4e3bddba05720c18a265fdd20c2ab69f527 100644
 --- a/crates/search/src/tests/aspiration_windows/data.rs
 +++ b/crates/search/src/tests/aspiration_windows/data.rs
-@@ -12,10 +12,8 @@ use super::{
+@@ -12,10 +12,12 @@ use super::{
      variations::{Cases, next_depth},
  };
 
@@ -433,12 +560,16 @@ index dc7b084e4df555dd12c6409a72a10f654fd3bc34..658660b69100909ef3557935cfc3c39b
 -    include_str!("../../../../../verification/expectations/aspiration-windows/roots.tsv");
 -const RUNS: &str =
 -    include_str!("../../../../../verification/expectations/aspiration-windows/runs.tsv");
-+const ROOTS: &str = include_str!("../../../tests/staged/iteration_17/data/aspiration-roots.tsv");
-+const RUNS: &str = include_str!("../../../tests/staged/iteration_17/data/aspiration-runs.tsv");
++const ROOTS: &str = include_str!(
++    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/aspiration-roots.tsv"
++);
++const RUNS: &str = include_str!(
++    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/aspiration-runs.tsv"
++);
  const VARIATIONS: &str =
      include_str!("../../../../../verification/expectations/aspiration-windows/variations.tsv");
  pub(super) const WORKED: &str =
-@@ -359,3 +357,82 @@ fn run(
+@@ -359,3 +361,82 @@ fn run(
          selected_variations: Cases::default(),
      })
  }
@@ -1056,16 +1187,18 @@ index c1ae7530cbdbfdc1c2f03938124e65686f74892e..6412d0fbb78ae2788658a072f24cf12b
       the search scores a1b1 cp -499, the reference cp -935",
      "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 1: \
 diff --git a/crates/search/src/tests/past_the_horizon/witness.rs b/crates/search/src/tests/past_the_horizon/witness.rs
-index 25d6b6c2a1a03ffb5b91d7f56d51adebb44f077e..37d531e4df15e5fd566e05d92930ea5cc62bf49c 100644
+index 25d6b6c2a1a03ffb5b91d7f56d51adebb44f077e..9e0c2930d7fb86247cf84c4cb361b7f54fc23b8b 100644
 --- a/crates/search/src/tests/past_the_horizon/witness.rs
 +++ b/crates/search/src/tests/past_the_horizon/witness.rs
-@@ -40,8 +40,7 @@ use crate::tests::{
+@@ -40,8 +40,9 @@ use crate::tests::{
 
  type TestResult = Result<(), Box<dyn Error>>;
 
 -const ROOT_SCORES: &str =
 -    include_str!("../../../../../verification/expectations/past-the-horizon/root-scores.tsv");
-+const ROOT_SCORES: &str = include_str!("../../../tests/staged/iteration_17/data/root-scores.tsv");
++const ROOT_SCORES: &str = include_str!(
++    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/root-scores.tsv"
++);
 
  /// The position and depth of every line of `root-scores.tsv` at a depth of
  /// at most `most`: the lines of the default tests, which the mutation job
@@ -1304,10 +1437,10 @@ index e6c47ec8489a0c4eefde0048ced310338cd292a9..f1ddd21cf8c3c04b92ae0695ea871719
  mod value;
 diff --git a/crates/search/src/tests/static_exchange_evaluation/horizon_sites.rs b/crates/search/src/tests/static_exchange_evaluation/horizon_sites.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..820fb8d7ecef2049396d31e8097553cb02f7036f
+index 0000000000000000000000000000000000000000..9bf12970840804b6d06601b7b3ce62363b5dcf55
 --- /dev/null
 +++ b/crates/search/src/tests/static_exchange_evaluation/horizon_sites.rs
-@@ -0,0 +1,349 @@
+@@ -0,0 +1,351 @@
 +use std::{collections::BTreeMap, num::NonZeroU8};
 +
 +use shakmaty::{Position as _, uci::UciMove};
@@ -1337,7 +1470,9 @@ index 0000000000000000000000000000000000000000..820fb8d7ecef2049396d31e8097553cb
 +const SITES: &str = expectation!("losing-captures/sites.tsv");
 +const KEPT: &str = expectation!("losing-captures/kept.tsv");
 +const OMITTED: &str = expectation!("losing-captures/left-out.tsv");
-+const RETAINED_ORDER: &str = include_str!("../../../tests/staged/iteration_17/retained-order.tsv");
++const RETAINED_ORDER: &str = include_str!(
++    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/retained-order.tsv"
++);
 +
 +struct Witness<'a> {
 +    site: Site<'a>,
@@ -1879,3 +2014,16 @@ index 19f1d2df89da98f2bce9957c544b1649dccfefa3..93fb9dcea9d8c794dbaa927ca1c9acad
      let variation = rest
          .split_once(" pv ")
          .map(|(_, variation)| variation.trim_end())
+diff --git a/docs/verification/evidence.md b/docs/verification/evidence.md
+index 00023dd6cff4e9ec7d90d4da4d68f50998bab618..cd8d9391836e555c967102e2ac1b03a61eb9a99e 100644
+--- a/docs/verification/evidence.md
++++ b/docs/verification/evidence.md
+@@ -92,7 +92,7 @@ Below the table, list anything still undecided: a claim nobody could test, a fin
+
+ ## What is worth its cost here
+
+-- **Always:** perft against published counts, comparison with a reference engine on random positions, invariants as property tests. `scripts/check` also runs, once in release, fourteen ignored checks against or of the plain minimax that looks past the horizon, which are too slow to run once per mutant: every form of it on every line of `verification/expectations/past-the-horizon/root-scores.tsv`, its forms with and without cutoffs on its small corpus, agreement with the plain minimax before it on the whole comparison corpus when the walk uses the evaluation at the horizon, the comparison on its small corpus with it standing in for the search, as it is and broken, its form with cutoffs inside the depth against the two slower forms on the small corpus, that form's two broken copies failing against each, and that form on two cases of the checks of `table_positions` and `draws`: the tie that follows the previous variation and the staged root scores of the two openings. It checks that the staged draw scores hold with the second occurrence and compares the published perft roots with Syzygy enabled against that third form. It also runs the reference-only MultiPV corpus and empty-table Syzygy comparisons, and checks every row of `verification/expectations/syzygy/options/past-the-horizon/root-scores.tsv` against the reference with the Syzygy options. The default tests check the rows to depth 2.
++- **Always:** perft against published counts, comparison with a reference engine on random positions, invariants as property tests. `scripts/check` also runs, once in release, fourteen ignored checks against or of the plain minimax that looks past the horizon, which are too slow to run once per mutant: every form of it on every line of `verification/expectations/past-the-horizon/iteration-17/active/root-scores.tsv`, its forms with and without cutoffs on its small corpus, agreement with the plain minimax before it on the whole comparison corpus when the walk uses the evaluation at the horizon, the comparison on its small corpus with it standing in for the search, as it is and broken, its form with cutoffs inside the depth against the two slower forms on the small corpus, that form's two broken copies failing against each, and that form on two cases of the checks of `table_positions` and `draws`: the tie that follows the previous variation and the staged root scores of the two openings. It checks that the staged draw scores hold with the second occurrence and compares the published perft roots with Syzygy enabled against that third form. It also runs the reference-only MultiPV corpus and empty-table Syzygy comparisons, and checks every row of `verification/expectations/syzygy/options/past-the-horizon/root-scores.tsv` against the reference with the Syzygy options. The default tests check the rows to depth 2.
+ - **For every change to search, evaluation or time management:** the [bench signature](../process.md#recording-the-bench-signature), and an SPRT result when the claim is strength.
+ - **Pull requests:** Run the [mutation proof check](guardrails/mutation.md) on every ready pull request's test merge commit, including prose-only changes. Require per-crate region coverage at or above the [reviewed floors](../../.cargo/coverage-floors.json).
+ - **Main pushes:** Run the mutation proof check on each pushed commit.

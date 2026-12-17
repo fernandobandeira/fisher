@@ -1,15 +1,24 @@
 """Inject faults into the actual root result of disposable reference walks."""
 
 import argparse
+from collections import Counter
 import os
 from pathlib import Path
+import re
 import subprocess
+from tempfile import TemporaryDirectory
 
 
 WALK = Path("crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs")
 MODULE = Path("crates/search/src/tests/past_the_horizon.rs")
 CUTOFFS = MODULE.with_suffix("") / "cutoffs_inside.rs"
 NAME = "tests::past_the_horizon::cutoffs_inside::root_result_faults::"
+COSTLY = tuple(f"comparison_corpus_position_{case}" for case in ("broken", "slower", "intact"))
+SELECTIONS = {
+    "starting_position": ("starting_position",),
+    "comparison_corpus_position": COSTLY,
+    "all": ("starting_position", *COSTLY),
+}
 
 REGRESSION = r"""
 pub(in crate::tests) mod root_result_faults {
@@ -220,15 +229,94 @@ def inject_walk(text):
     )
 
 
+def selections(corpus):
+    return tuple(NAME + name for name in SELECTIONS[corpus])
+
+
+def require_passes(output, names):
+    expected = Counter((name, "ok") for name in names)
+    observed = Counter(
+        re.findall(r"^test (\S+) \.\.\. (.+)$", output, re.MULTILINE)
+    )
+    running = re.findall(r"^running (\d+) tests?$", output, re.MULTILINE)
+    summaries = re.findall(r"^test result: (.+)$", output, re.MULTILINE)
+    summary = rf"ok\. {len(names)} passed; 0 failed; 0 ignored; 0 measured; \d+ filtered out; finished in \S+"
+    if (observed != expected or running != [str(len(names))]
+            or len(summaries) != 1 or not re.fullmatch(summary, summaries[0])):
+        raise ValueError(
+            f"expected {len(names)} exact passing tests {names}, found {dict(observed)}, "
+            f"running {running}, summaries {summaries}"
+        )
+
+
+def self_test():
+    def rejects(action, label):
+        try:
+            action()
+        except ValueError as error:
+            print(f"{label}: {error}")
+        else:
+            raise AssertionError(f"{label}: accepted invalid control")
+
+    def log(names):
+        count = len(names)
+        results = "\n".join(f"test {name} ... ok" for name in names)
+        return (f"running {count} tests\n{results}\n"
+                f"test result: ok. {count} passed; 0 failed; 0 ignored; 0 measured; "
+                "0 filtered out; finished in 0.00s\n")
+
+    for corpus, count in [("starting_position", 1), ("comparison_corpus_position", 3), ("all", 4)]:
+        names = selections(corpus)
+        assert len(set(names)) == count
+        require_passes(log(names), names)
+    names = selections("all")
+    intact = log(names)
+    for label, corrupt in [
+        ("empty log", ""),
+        ("duplicate name replacing a required name", log((*names[:-1], names[0]))),
+        ("unrelated name replacing a required name", log((*names[:-1], "unrelated"))),
+        ("ignored name", intact.replace(f"{names[0]} ... ok", f"{names[0]} ... ignored")),
+        ("mismatched running count", intact.replace("running 4 tests", "running 3 tests")),
+        ("mismatched passed count", intact.replace("4 passed", "3 passed")),
+        ("multiple summaries", intact + intact.splitlines()[-1] + "\n"),
+    ]:
+        rejects(lambda: require_passes(corrupt, names), label)
+    for source in ("", "before before"):
+        rejects(lambda: substitute(source, "before", "after"), f"duplicate or missing substitution in {source!r}")
+
+    # libtest exits successfully when the filter accidentally selects no tests.
+    with TemporaryDirectory() as scratch:
+        source = Path(scratch) / "selectors.rs"
+        binary = Path(scratch) / "selectors"
+        source.write_text("#[test] fn first() {}\n#[test] fn second() {}\n#[test] #[ignore] fn skipped() {}\n")
+        subprocess.run(["rustc", "--test", source, "-o", binary], check=True)
+        for label, filters, required in [
+            ("exact selection", ("first", "second"), ("first", "second")),
+            ("zero matches", ("absent",), ("first", "second")),
+            ("partial matches", ("first", "absent"), ("first", "second")),
+            ("test ignored by libtest", ("skipped",), ("skipped",)),
+        ]:
+            result = subprocess.run([binary, "--exact", *filters], text=True, capture_output=True, check=True)
+            if label == "exact selection":
+                require_passes(result.stdout, required)
+            else:
+                rejects(lambda: require_passes(result.stdout, required), label)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("corpus", choices=("all", "starting_position", "comparison_corpus_position"))
+    options = parser.add_mutually_exclusive_group(required=True)
+    options.add_argument("corpus", nargs="?", choices=SELECTIONS)
+    options.add_argument("--self-test", action="store_true", help="check the runner and its failure cases")
     parser.add_argument("--previous-pin", action="store_true", help="reproduce escapes in the superseded pin")
     args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return
     originals = {path: path.read_bytes() for path in (WALK, MODULE, CUTOFFS)}
     updated = {
         WALK: inject_walk(originals[WALK].decode()),
-        MODULE: substitute(originals[MODULE].decode(), "mod cutoffs_inside;", "pub(super) mod cutoffs_inside;"),
+        MODULE: substitute(originals[MODULE].decode(), "\nmod cutoffs_inside;\n", "\npub(super) mod cutoffs_inside;\n"),
         CUTOFFS: substitute(
             originals[CUTOFFS].decode(),
             "    pin_answers(&case, slower, &fast, &slow, draws, earlier, position, depth)",
@@ -243,10 +331,15 @@ def main():
         env.pop("FISHER_PREVIOUS_CUTOFF_PIN", None)
         if args.previous_pin:
             env["FISHER_PREVIOUS_CUTOFF_PIN"] = "1"
-        subprocess.run(
+        names = selections(args.corpus)
+        result = subprocess.run(
             ["cargo", "test", "--locked", "--release", "-p", "search", "--lib", "--",
-             "--nocapture", NAME + ("" if args.corpus == "all" else args.corpus)], env=env, check=True,
+             "--exact", "--show-output", *names], env=env, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
+        print(result.stdout, end="")
+        result.check_returncode()
+        require_passes(result.stdout, names)
     finally:
         for path, original in originals.items():
             path.write_bytes(original)

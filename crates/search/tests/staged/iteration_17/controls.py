@@ -11,6 +11,7 @@ SITES = "crates/search/src/tests/static_exchange_evaluation/horizon_sites.rs"
 ASPIRATION = "crates/search/src/tests/aspiration_windows.rs"
 RULE = "crates/search/src/tests/support/principal_variation.rs"
 FISHER_RULE = "crates/fisher/tests/support/principal_variation.rs"
+FISHER_EXCHANGE = "crates/fisher/tests/support/horizon_eligibility.rs"
 
 def check(name, path, before, after, target, test, diagnostic):
     path = Path(path)
@@ -91,7 +92,7 @@ def main():
 def additional_controls():
     session = "verification/expectations/go-mate/sessions/interrupted-depth.uci"
     nodes = "verification/expectations/uci-depth-and-nodes/sessions/go-nodes.uci"
-    data = Path("crates/search/tests/staged/iteration_17/data/aspiration-roots.tsv")
+    data = Path("verification/expectations/past-the-horizon/iteration-17/active/aspiration-roots.tsv")
 
     check("published interruption score", session, "score cp 1306 nodes {nodes}", "score cp 1307 nodes {nodes}",
           TRANSCRIPTS, "go_mate_interrupted_depth", "score cp 1307")
@@ -157,7 +158,28 @@ def stored_origin_controls():
               "every_finished_depth_matches_plain_minimax_and_replays_every_place", diagnostic)
 
 
+def fisher_exchange_controls():
+    exchange_test = "independently_calculated_exchanges_equal_the_published_and_chosen_values"
+    attacker_key = "(material(movement.role()), movement.from())"
+    for name, before, after, diagnostic in [
+        ("cannot stop recapturing", "from_forced_capture(position, reply).max(0)",
+         "from_forced_capture(position, reply)", "leorik-2 d6f4\n  left: -100\n right: 0"),
+        ("reversed origin-square order", attacker_key,
+         "(material(movement.role()), std::cmp::Reverse(movement.from()))",
+         "leorik-45 f5c2\n  left: 100\n right: -100"),
+        ("most valuable attacker first", attacker_key,
+         "(std::cmp::Reverse(material(movement.role())), movement.from())",
+         "leorik-4 h5g4\n  left: 100\n right: 0"),
+    ]:
+        check(name, FISHER_EXCHANGE, before, after, TRANSCRIPTS, exchange_test, diagnostic)
+    check("admits a mild losing capture", FISHER_EXCHANGE,
+          "exchange(position, movement) >= 0", "exchange(position, movement) >= -200",
+          TRANSCRIPTS, "outside_check_the_staged_losing_capture_is_ineligible_and_zero_and_winning_are_eligible",
+          "equal-winning-losing e4b4 at exchange value -100\n  left: true\n right: false")
+
+
 if __name__ == "__main__":
     main()
     additional_controls()
     stored_origin_controls()
+    fisher_exchange_controls()

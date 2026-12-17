@@ -212,20 +212,23 @@ def drawn(line, root):
 
 
 def walk(line, root, depth):
-    """Every variation of the case and what is played below it."""
-    found, places, waiting = {}, set(), [(line, "")]
+    """Every variation of the case and what is played below it, the number of
+    positions reached, and each variation that ends in a capture left out."""
+    found, places, left_out, waiting = {}, set(), [], [(line, "")]
     while waiting:
         line, prefix = waiting.pop()
         stop = drawn(line, root) if prefix else None
         moves = []
         if stop is None:
             moves, stop = in_the_tree(line[-1], len(line) - 1 - root < depth)
+            left_out += [f"{prefix} {uci(move)}"[1:] for move in line[-1].legal()
+                         if line[-1].takes(move) and move not in moves]
         if prefix:
             assert prefix[1:] not in found
             found[prefix[1:]] = "moves" if moves else stop
             places.add(line[-1].same())
         waiting += [(line + [line[-1].after(move)], f"{prefix} {uci(move)}") for move in moves]
-    return found, len(places)
+    return found, len(places), left_out
 
 
 def rows(path):
@@ -276,37 +279,112 @@ def check_sites():
     print(f"same\t{len(sites)} positions with a losing capture and other moves")
 
 
-def check_groups(successor, found):
-    """losing-captures.tsv, each field worked out again."""
+LOSES, QUIET = "a-losing-capture-past-the-horizon", "a-quiet-move-past-the-horizon"
+EQUAL, IN_CHECK, WINS = "an-equal-capture", "every-legal-move-in-check", "a-winning-capture"
+
+# The families of README.md: how the name of a group begins, and why the
+# capture it keeps is played.
+FAMILIES = {"queen-takes-a-defended-rook": EQUAL, "queen-takes-the-bishop-on-b2-": IN_CHECK,
+            "queen-takes-the-bishop-on-c1-": WINS}
+
+
+def last_move(fen, depth, variation):
+    """The position before the last move of the variation, that move, the
+    letter of the piece it takes, its exchange value, and why it is played or
+    left out there."""
+    *before, last = variation.split()
+    position = played(Position.read(fen), before)
+    move = next((move for move in position.legal() if uci(move) == last), None)
+    assert move, f"{variation}: {last} is not legal"
+    takes = position.takes(move)
+    worth = exchange(position, move) if takes else None
+    if len(before) < depth:
+        why = "inside-the-depth"
+    elif position.check():
+        why = IN_CHECK
+    elif takes:
+        why = LOSES if worth < 0 else WINS if worth else EQUAL
+    else:
+        why = "a-queen-promotion" if move[2] == "q" else QUIET
+    return position, move, takes, worth, why
+
+
+def king(position, white):
+    return next(at for at, piece in position.pieces.items() if piece == ("K" if white else "k"))
+
+
+def family(position, move, why):
+    """The name of the group of a losing capture whose kept capture is played
+    for this reason, and the one square the two positions may differ in: that
+    of the piece that takes, of the king of the color that takes, or of the
+    other king."""
+    to, white = name(move[1]), position.white
+    ours, theirs = king(position, white), king(position, not white)
+    return {
+        EQUAL: ("queen-takes-a-defended-rook", move[0], None),
+        IN_CHECK: (f"queen-takes-the-bishop-on-{to}-king-on-{name(ours)}", ours, white),
+        WINS: (f"queen-takes-the-bishop-on-{to}-kings-on-{name(theirs)}-and-{name(ours)}",
+               theirs, not white),
+    }.get(why, (None, None, None))
+
+
+def group_faults(group, lines, fen, depth, found):
+    """What is wrong with one group: its three lines, then what ties them."""
+    if [(line[2], line[5]) for line in lines] != [
+            ("left-out", LOSES), ("left-out", QUIET),
+            ("played", next((why for start, why in FAMILIES.items() if group.startswith(start)), None))]:
+        return ["not one losing capture, one quiet move and the played capture of its family"]
+    faults, judged = [], []
+    for _, _, verdict, variation, value, why, below in lines:
+        try:
+            judged.append(last_move(fen, depth, variation))
+        except AssertionError as error:
+            return [str(error)]
+        worth, reason = judged[-1][3:]
+        stated = "-" if worth is None else str(worth), reason, found.get(variation, "-")
+        if stated != (value, why, below) or (verdict == "played") != (variation in found):
+            faults.append(f"{variation}: worked out {', '.join(stated)}")
+    losing, quiet, kept = [line[3].split() for line in lines]
+    (position, move, takes, worth, _), _, (other, again, same, kept_worth, why) = judged
+    if losing[:-1] != quiet[:-1] or found.get(" ".join(losing[:-1])) != "every-capture-loses":
+        faults.append("the two variations left out do not leave one position where every capture loses")
+
+    # The same capture, after one other move before it.
+    if (len(losing) != len(kept) or sum(a != b for a, b in zip(losing, kept)) != 1
+            or (again, same) != (move, takes)):
+        faults.append("the played capture is not the losing one after one other move")
+    # That move changes one thing: what the family says.
+    stated_name, square_here, whose_king = family(position, move, why)
+    square_there = square_here if whose_king is None else king(other, whose_king)
+    here, there = dict(position.pieces), dict(other.pieces)
+    piece, instead = here.pop(square_here, ""), there.pop(square_there, "")
+    if why == EQUAL:
+        related = (piece.lower(), instead.lower(), takes, kept_worth) == ("q", "r", "r", 0)
+    else:
+        related = (square_here != square_there and piece == instead and takes == "b"
+                   and position.pieces[move[0]].lower() == "q"
+                   # In check the loss is the same. Otherwise nothing takes back.
+                   and kept_worth == (worth if why == IN_CHECK else WORTH[takes]))
+    if not related or here != there or position.white != other.white:
+        faults.append("the two captures differ in more or other than their family says")
+    if group != stated_name:
+        faults.append(f"its variations are those of {stated_name}")
+    return faults
+
+
+def check_groups(successor, found, left_out):
+    """losing-captures.tsv: each group whole, and one for each capture the
+    walk left out."""
     starts = {case: (fen, int(depth)) for case, fen, _, depth, *_ in rows(PARENT / "cases.tsv")}
-    wrong = []
-    groups = rows(successor / "losing-captures.tsv")
-    for group, case, verdict, variation, value, why, below in groups:
-        fen, depth = starts[case]
-        *before, last = variation.split()
-        position = played(Position.read(fen), before)
-        move = next((move for move in position.legal() if uci(move) == last), None)
-        takes = move and position.takes(move)
-        worth = exchange(position, move) if takes else None
-        if len(before) < depth:
-            reason = "inside-the-depth"
-        elif position.check():
-            reason = "every-legal-move-in-check"
-        elif not takes:
-            reason = "a-queen-promotion" if move and move[2] == "q" else "a-quiet-move-past-the-horizon"
-        else:
-            reason = ("a-losing-capture-past-the-horizon" if worth < 0
-                      else "a-winning-capture" if worth else "an-equal-capture")
-        left_out = reason in ("a-losing-capture-past-the-horizon", "a-quiet-move-past-the-horizon")
-        expected = ("left-out" if left_out else "played", "-" if worth is None else str(worth),
-                    reason, "-" if left_out else found[case].get(variation))
-        if not move or expected != (verdict, value, why, below) or left_out == (variation in found[case]):
-            wrong.append(f"losing-captures.tsv {group}: {variation}")
-    places = {(case, variation.rsplit(" ", 1)[0]) for _, case, _, variation, _, why, _ in groups
-              if why == "a-losing-capture-past-the-horizon"}
-    if places != {(case, variation) for case, below in found.items()
-                  for variation, value in below.items() if value == "every-capture-loses"}:
-        wrong.append("losing-captures.tsv: not one group for each position where every capture loses")
+    groups = {}
+    for line in rows(successor / "losing-captures.tsv"):
+        groups.setdefault((line[0], line[1]), []).append(line)
+    wrong = [f"losing-captures.tsv {group}: {fault}" for (group, case), lines in groups.items()
+             for fault in group_faults(group, lines, *starts[case], found[case])]
+    covered = sorted((line[1], line[3]) for lines in groups.values() for line in lines
+                     if line[5] == LOSES)
+    if covered != sorted((case, variation) for case in left_out for variation in left_out[case]):
+        wrong.append("losing-captures.tsv: not one group for each capture the walk leaves out")
     return wrong
 
 
@@ -316,13 +394,13 @@ def main():
     check_sites()
     places = {path: where for path, where, _ in rows(successor / "files.tsv")}
     counts = {row[0]: row for row in rows(successor / "cases.tsv")}
-    wrong, found = [], {}
+    wrong, found, left_out = [], {}, {}
     for case, fen, earlier, depth, *_ in rows(PARENT / "cases.tsv"):
         assert fen.split()[2] == "-", fen
         line = [Position.read(fen)]
         for move in [] if earlier == "-" else earlier.split():
             line.append(played(line[-1], [move]))
-        found[case], different = walk(line, len(line) - 1, int(depth))
+        found[case], different, left_out[case] = walk(line, len(line) - 1, int(depth))
         path = f"variations/{case}.tsv"
         staged = dict(rows((PARENT if places[path] == "retained" else successor) / path))
         faults = sorted(v for v in set(staged) | set(found[case])
@@ -342,10 +420,10 @@ def main():
             wrong.append(f"{case}: cases.tsv differs")
         print(f"{'same' if agreed and not faults else 'DIFFERS'}\t{case}\t{len(lengths)} variations,"
               f" deepest ply {max(lengths)}, {places[path]}")
-    wrong += check_groups(successor, found)
+    wrong += check_groups(successor, found, left_out)
     if wrong:
         raise SystemExit("\n".join(wrong))
-    print("same\tlosing-captures.tsv")
+    print(f"same\t{sum(map(len, left_out.values()))} groups of losing-captures.tsv")
 
 
 if __name__ == "__main__":

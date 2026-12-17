@@ -37,9 +37,11 @@ minimax plays:
   is 0 or more, and
 - every promotion to a queen that takes nothing.
 
-A capture below 0 is left out, also when it promotes, gives check or mates.
-In check every legal move is played, and inside the depth too. Draws by rule,
-the second occurrence, checkmate and stalemate end a variation as before.
+A capture below 0 is left out, also when it gives check. No exception is
+needed for one that promotes or mates, as neither can be below 0
+([why](#what-these-cases-cannot-show)). In check every legal move is played,
+and inside the depth too. Draws by rule, the second occurrence, checkmate and
+stalemate end a variation as before.
 
 ## When nothing is played
 
@@ -52,8 +54,9 @@ the second occurrence, checkmate and stalemate end a variation as before.
 | `checkmate`, `stalemate` | Nothing is played, as no move is legal. |
 
 The first two positions have a legal move, so each scores by standing pat and
-neither is a stalemate. A check that has one value for both would accept a
-reference that never looked at the capture.
+neither is a stalemate. All nine positions with `every-capture-loses` have
+quiet legal moves. No case here reaches a stalemate. A check that has one
+value for both would accept a reference that never looked at the capture.
 
 ## What changes
 
@@ -100,8 +103,10 @@ why, and what is played below it (`-` when left out).
 The first two lines of a group leave the same position, which has the value
 `every-capture-loses`. One is a capture that loses, and one a quiet move. Both
 are outside the corpus, each for its own reason. `outside.tsv` above has quiet
-moves only, so it cannot show that a capture was left out. The third line is a
-variation that stays:
+moves past the horizon, moves that are not legal, and moves below a draw by
+rule or a second occurrence. It has no capture left out for its exchange
+value. The third line is a variation that stays, with the same capture after
+one other move before it:
 
 | Groups | The third line | What the group tells apart |
 |---|---|---|
@@ -110,7 +115,16 @@ variation that stays:
 | `queen-takes-the-bishop-on-c1-*` | `... c2c3 b1c1`, 300 | The same capture with White's king on c3, where it cannot take back. It wins and stays. |
 
 There is one group for every losing capture the eleven cases meet past the
-horizon out of check, and the two scripts fail if one is missing.
+horizon out of check. Each of the nine captures gives check, and the king
+takes back.
+
+`cross-check.py` judges each group whole. It has to hold one losing capture,
+one legal quiet move from the same position and one played capture, in that
+order. The played capture takes the same piece on the same squares after
+exactly one other move. The two positions may differ only in what the family
+says: the piece that takes, the king of the color that takes, or the other
+king. The name has to fit the position, and every capture its own walk leaves
+out needs exactly one group.
 
 ## The files that stay
 
@@ -190,6 +204,12 @@ The numbers come three ways:
    captures taken out of its group. It compares the number of nodes and the
    deepest ply.
 
+What each compares differs. `derive.py` alone checks digests, `files.tsv`,
+`changes.tsv` and `SHA256SUMS`, and it compares whole files byte for byte.
+`cross-check.py` compares rows. From `files.tsv` it takes only which directory
+to read, and it does not read the digests there or `changes.tsv`.
+`reference-count.py` reads two numbers of each case.
+
 One author wrote all three, so a wrong reading of the rule could be in each.
 
 | Input at `9451cc00`, below `verification/expectations/` | SHA-256 |
@@ -207,13 +227,25 @@ One author wrote all three, so a wrong reading of the rule could be in each.
 - **A losing capture beside a move that stays.** At each of the nine positions
   the losing capture is the only capture. A reference that plays nothing as
   soon as one capture loses passes all eleven.
-- **A losing capture that promotes or is made en passant.** No case has one.
-  En passant never loses.
+- **A stalemate.** No case reaches one.
+
+Three kinds of capture are never below 0 by D196, so no case could have one
+left out:
+
+- **A capture that promotes.** It gains the piece taken and the piece promoted
+  to, less the pawn. The other color can win at most the promoted piece: it
+  has no pawn that promotes on that rank, and the first color may stop after
+  that. So the value is at least the piece taken less 100, and no piece is
+  worth less than 100.
+- **A capture that mates.** Nothing can take back, so the value is the whole
+  gain.
+- **En passant.** The [rule](../../../static-exchange-evaluation/README.md#the-rule)
+  shows that its value is from 0 to 100.
 
 The positions `inside-the-depth` and `quiescence-search` of
 [`eligible.tsv`](../../../static-exchange-evaluation/eligible.tsv) show the
-first two. `cross-check.py` fails on either fault there. A check of iteration
-17 needs those positions, or others like them, beside this corpus.
+first two faults. `cross-check.py` fails on either fault there. A check of
+iteration 17 needs those positions, or others like them, beside this corpus.
 
 Also not here: no score, no total of a real search, no order of moves, and no
 Syzygy table. The scores of iteration 17 are staged by fisher-d4k.1.1.

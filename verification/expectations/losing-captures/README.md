@@ -59,13 +59,26 @@ python3 -I -B witness.py '3q4/8/3p4/4p3/8/2Pk4/1K6/3QR3 b - - 0 1' 1
 - the root's score, worked out by `derive.py`, by
   [`../searchmoves/reference.py`](../searchmoves/reference.py) with its choice
   of moves replaced by the rule, and by `witness.py`
-- the root's score on the base, with `reference.py` as committed
+- the root's score on the base, with `reference.py`. Here too `derive.py`
+  replaces the choice of moves, by its own copy of the base's
 - each score with one move more or one move fewer, with `witness.py`
 
 `witness.py` has its own board, legal moves, evaluation and static exchange
 value. It shares only the numbers of
 [`pesto.tsv`](../piece-square-tables/pesto.tsv) with the others. It does not
 castle and knows nothing of the fifty-move rule. No position here needs either.
+
+**What the agreement does not show.** One author wrote `derive.py` and
+`witness.py`, so both can share a misreading of the rule. `derive.py` scores
+repetition as `reference.py` does, at the third occurrence. `witness.py` does
+so at the second, counting the root. Their agreement says nothing about
+repetition.
+
+Two further runs on 2026-12-17, in scratch scripts, closed what could be
+closed. `reference.py` with nothing replaced gives the same root score on the
+base at all 22 positions. No position occurred twice in any search that
+`derive.py --check` makes, so the two ways of scoring repetition never differ
+here.
 
 ## The fields
 
@@ -164,12 +177,37 @@ quiescence search plays move to `kept.tsv` and `left-out.tsv`.
 
 ### Order
 
-The last field of `sites.tsv` lists the moves in the order of the
-base: the piece taken, highest first, then the piece taking, lowest first, then
-promotions to a queen that take nothing. It is `-` outside `quiescence`, where
-nothing is tried, and where two moves tie. A tie follows fisher's own legal
-order, which this author did not derive. There, compare with the plays of the
-base at the same position, less those of `left-out.tsv`.
+**Every position that tries a move needs a check of its order.** Counting the
+plays, in any order, is not enough. `sites.tsv` gives the order in its last
+field for 9 positions: the piece taken, highest first, then the piece taking,
+lowest first, then promotions to a queen that take nothing.
+
+The other 10 positions that try a move have `-` there:
+
+| Phase | Positions |
+|---|---|
+| `quiescence` | `eligible-quiescence-search`, `losing-check`, `capture-promotions` |
+| `quiescence-in-check` | `eligible-quiescence-search-in-check`, `eligible-two-captures-in-check`, `in-check-losing-alone`, `in-check-only-a-losing-capture` |
+| `inside` | `alone-inside-the-depth`, `eligible-inside-the-depth` |
+| `root` | `alone-at-the-root` |
+
+In the first row two moves tie, and fisher's own legal order decides, which
+this author did not derive. In the others the order also depends on that of the
+quiet moves. **A check has to compare all 10 with the base:**
+
+1. Search the same root on the base, with the same depth, root move and
+   conditions, and record the plays at the same position in the order made.
+2. Take out the moves that `left-out.tsv` names for that position, and nothing
+   else. It names one in `eligible-quiescence-search` and one in
+   `losing-check`. In the other 8 nothing is taken out.
+3. The plays of the new search there must be the same list in the same order.
+
+**A control that has to fail.** Put losing captures last in quiescence search,
+in check too. At `eligible-two-captures-in-check` the search then plays `a6a7`
+`c4b4` `a6b7`. Every move is played once, the score agrees and every order
+given in `sites.tsv` holds. The order of the base is `c4b4` `a6a7` `a6b7`: the
+knight is worth more than the pawn, and the quiet move comes last. A check that
+accepts the first list does not check the order.
 
 ## The positions
 
@@ -318,6 +356,7 @@ the search. Each has to fail for the reason named.
 | Take a queen for any promoted piece taken back | The plays in `capture-promotions`. The score agrees |
 | Score a position with nothing left to try as a draw or a loss | `only-losing-captures` |
 | Change the order of two moves that stay | The order in `equal-winning-losing` |
+| Put losing captures last in check | The order in `eligible-two-captures-in-check`, compared with the base |
 | Break the rule in the Rust minimax and not in the search, then the reverse | The comparison between the two |
 
 Faults inside the static exchange value itself already fail on the rows of
@@ -328,7 +367,8 @@ Faults inside the static exchange value itself already fail on the rows of
 - **Whether the rule plays stronger.** A match judges whether the nodes it saves
   are worth what it misses.
 - **How many nodes a search takes.** No count here is an expectation.
-- **The order of two moves that tie,** as above.
+- **The order of the moves in the 10 positions with `-`.** It comes from the
+  base, as above.
 - **Other expectations.** The node corpus, `past-the-horizon/root-scores.tsv`
   and the UCI sessions have their own authors under fisher-d4k.1.
 - **The glossary.** Its entry for quiescence search says that the side to move

@@ -106,19 +106,65 @@ root's bounds. This holds for one search at the depth given, with all of these:
 
 A check of one position has to show four things:
 
-1. **The position was searched,** with the root's bounds, and no cutoff ended
-   it. Without this, zero plays of a capture prove nothing. In three positions
-   the rule leaves no move to try.
+1. **The position was searched,** with full bounds, and no cutoff ended it.
+   Without this, zero plays of a capture prove nothing. In three positions the
+   rule leaves no move to try.
 2. **Each row of `kept.tsv` was played once** and nothing else was played.
 3. **Each row of `left-out.tsv` was played zero times.**
 4. **The root's score** is the one in `sites.tsv`.
 
-`two-plies-past-the-horizon` is reached at ply 2 of a depth of 1. The present
-[`static_exchange_evaluation.rs`](../../../crates/search/src/tests/static_exchange_evaluation.rs)
-asserts that the remaining depth and the ply add up to the depth. A check of
-this position needs the remaining depth to be 0 instead.
+### The position two plies past the horizon
 
-**Order.** The last field of `sites.tsv` lists the moves in the order of the
+`two-plies-past-the-horizon` needs another way to show point 1. The search
+reaches it from quiescence search, which calls itself. The hook that records
+bounds and outcome for a check stands in `search_move`, which is not called
+there. So the position after `b5h5 h4g4` has no attempt in the record, and
+`moves_at_site` in
+[`static_exchange_evaluation.rs`](../../../crates/search/src/tests/static_exchange_evaluation.rs)
+stops with "expected one attempt". Changing its sum of ply and remaining depth
+does not help.
+
+Its bounds follow from those of the position before it:
+
+1. `b5h5` is the only root move searched, at depth 1 and with full bounds. The
+   position after it has an attempt at ply 1 with remaining depth 0 and full
+   bounds.
+2. White is in check there, so there is no standing pat to raise a bound, and
+   `h4g4` is the only legal move. It is searched before any other score exists,
+   so the bounds pass on as they are, with the colors exchanged.
+3. After `h4g4` Black is not in check. Standing pat raises the lower bound
+   only. No score reaches the upper bound, so no cutoff ends the position.
+
+A check can show all of it from the record:
+
+- one attempt after `b5h5`, with full bounds, remaining depth 0 and a score
+  between the bounds
+- one play from there, `h4g4`
+- the plays from the position that this play led to: `a5e1` once, `f3g3` never
+  and nothing else
+
+The play of `a5e1` shows that the search was there and did not stop at standing
+pat. To see the bounds themselves, record them in `quiescence`.
+
+On 2026-12-17 a disposable copy of the base printed the bounds on entry to
+`quiescence`, with the root restricted to `b5h5`. They were full at ply 1, in
+check with one legal move, and full at ply 2, out of check. The base then
+played `a5e1` and `f3g3` from there, once each. That run shows the way to the
+position. No value here comes from it.
+
+### The earlier rows stay in use
+
+The change that activates the rule must not take `f1b5` out of
+[`eligible.tsv`](../static-exchange-evaluation/eligible.tsv). The active tests
+in [`inside.rs`](../../../crates/search/src/tests/static_exchange_evaluation/inside.rs)
+read the same `quiescence-search` rows to search that position at the root and
+with one ply of depth left. `f1b5` is a legal move there, stays, and has to be
+known as a losing capture for its place in the order. Only the checks of what
+quiescence search plays move to `kept.tsv` and `left-out.tsv`.
+
+### Order
+
+The last field of `sites.tsv` lists the moves in the order of the
 base: the piece taken, highest first, then the piece taking, lowest first, then
 promotions to a queen that take nothing. It is `-` outside `quiescence`, where
 nothing is tried, and where two moves tie. A tie follows fisher's own legal
@@ -185,13 +231,19 @@ They are those of
 
 ## Expectations the rule changes
 
-`derive.py --check` compares the 28 rows of `alone.tsv` and `eligible.tsv` with
-this directory. 26 hold with every field. Two do not:
+`derive.py --check` first requires the SHA-256 digests below for `alone.tsv` and
+`eligible.tsv`. Then it compares their 28 rows with this directory. 26 hold and
+two do not:
 
 | Row | On the base | Under the rule |
 |---|---|---|
 | `alone.tsv`, `quiescence-search`, `e1e5` | Must be played. The root scores `cp -494`, and `cp -395` without it | Must not be played. The root scores `cp -395` |
 | `eligible.tsv`, `quiescence-search`, `f1b5` | Must be played | Must not be played. The score and the other four rows stay |
+
+The digests catch what the rows alone do not. On scratch copies of
+`eligible.tsv`, the script stops when the class of `b3a4` is changed, when the
+row of `b3a2` stands twice and when the value of `f1b5` is -700. Without the
+digests it passed all three.
 
 Both files keep their bytes. They are the record of the base, and their checks
 stay active until the rule is. `../static-exchange-evaluation/derive.py` keeps
@@ -205,7 +257,7 @@ scores, not faults.
 
 `derive.py --broken` breaks one part of the rule at a time in its own minimax
 and prints every position that notices, by the moves tried there or by the
-root's score. Each of the 21 faults is noticed. Recorded on 2026-12-17:
+root's score. Each of the 22 faults is noticed. Recorded on 2026-12-17:
 
 | Fault | Positions that differ by moves | By score | One that notices |
 |---|---|---|---|
@@ -221,7 +273,8 @@ root's score. Each of the 21 faults is noticed. Recorded on 2026-12-17:
 | Values a promotion to a queen that takes nothing | 1 | 1 | `queen-promotion-into-attack` |
 | Leaves out promotions to a queen that take nothing | 3 | 4 | `queen-promotion-into-attack` |
 | Counts no gain for a promotion | 1 | 1 | `capture-promotions` |
-| Counts every capture that promotes as losing the queen | 1 | 1 | `capture-promotions` |
+| Values every capture that promotes at -800 | 1 | 1 | `capture-promotions` |
+| Counts a queen lost whatever the pawn promoted to | 1 | 0 | `capture-promotions` |
 | Takes nothing en passant | 1 | 1 | `equal-en-passant` |
 | Lets a pinned piece take back | 2 | 3 | `checkmate-by-capture` |
 | Misses a revealed piece | 1 | 0 | `revealed-defender` |
@@ -230,6 +283,21 @@ root's score. Each of the 21 faults is noticed. Recorded on 2026-12-17:
 | Keeps losing captures that give check | 6 | 2 | `losing-check` |
 | Keeps losing captures that draw by material | 1 | 1 | `losing-capture-that-draws` |
 | Calls it stalemate when nothing is left to try | 0 | 19 | `only-losing-captures` |
+
+The two faults in promotion are not the same. The first gives all four captures
+on g8 the value -800, whatever they gain. None is tried, and the score changes
+from `cp -688` to `cp -687`. The second counts the right gain and then takes
+900 for the piece taken back:
+
+| Capture | Right value | Counting a queen lost |
+|---|---|---|
+| `h7g8q` | 300 + 800 - 900 = 200 | 300 + 800 - 900 = 200 |
+| `h7g8r` | 300 + 400 - 500 = 200 | 300 + 400 - 900 = -200 |
+| `h7g8b`, `h7g8n` | 300 + 200 - 300 = 200 | 300 + 200 - 900 = -400 |
+
+It leaves out three captures and keeps `h7g8q`, which alone reaches the score.
+The score stays `cp -688`, so only the moves played show this fault. The same
+holds for the revealed piece.
 
 These runs show that the positions can tell the faults apart. They show nothing
 about fisher.
@@ -247,6 +315,7 @@ the search. Each has to fail for the reason named.
 | Leave them out with one ply of depth left, or at the root | `alone-inside-the-depth`, `alone-at-the-root` |
 | Apply the rule at the first ply of quiescence search only | `two-plies-past-the-horizon` |
 | Ask for a value of a promotion that takes nothing, or drop it | `queen-promotion-into-attack` |
+| Take a queen for any promoted piece taken back | The plays in `capture-promotions`. The score agrees |
 | Score a position with nothing left to try as a draw or a loss | `only-losing-captures` |
 | Change the order of two moves that stay | The order in `equal-winning-losing` |
 | Break the rule in the Rust minimax and not in the search, then the reverse | The comparison between the two |
@@ -272,7 +341,7 @@ SHA-256, from the repository root with `shasum -a 256 <path>`.
 
 | Path under `verification/expectations/` | SHA-256 |
 |---|---|
-| `losing-captures/derive.py` | `f3b8e14d1cce7cdbb3a43377467aa952adad775724169e37564d26205699b496` |
+| `losing-captures/derive.py` | `e84acace7d626ddcb1afc2c8d7f9cfb57b5e04001da41adfc2f5e0c829feeb16` |
 | `losing-captures/witness.py` | `ab8d8214acf7dfc582239c08d1f952c7a8d7f105b6fd941af4943e35d66bed0a` |
 | `losing-captures/sites.tsv` | `3dddf44d4a426f862b1dc6056d330523735d1355f4dfeb8fc93932a4415bba06` |
 | `losing-captures/kept.tsv` | `22ed8ba98404fe49bc1169ebe37cec25b014b5e084b748ff4cb6259d73cdae09` |

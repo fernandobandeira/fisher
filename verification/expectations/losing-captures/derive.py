@@ -13,6 +13,7 @@ three times: by `search` below, by ../searchmoves/reference.py with its choice
 of moves replaced by the rule, and by witness.py, which imports none of these.
 """
 
+import hashlib
 from pathlib import Path
 import sys
 
@@ -24,6 +25,11 @@ import exchange  # noqa: E402
 import reference  # noqa: E402
 import witness  # noqa: E402
 
+# The earlier files as they stand at the base. README.md lists the same digests.
+EARLIER_SHA256 = {
+    "alone": "11c9638cb73377edb36a24aa769ef02ad34c47a2aa9a818384fe13761ecb073f",
+    "eligible": "bec3182091aa8e9c49d27090bd7c857a4b5c1c27aa9137115855353e12b9a95c",
+}
 STAGED = "Staged for fisher-d4k.1.1 on 2026-12-17 by an author who implements nothing in iteration 17."
 QUIESCENCE, IN_CHECK, INSIDE, ROOT = "quiescence", "quiescence-in-check", "inside", "root"
 
@@ -286,7 +292,16 @@ def left_out_tsv(sites):
 
 def compare_earlier(sites):
     """Finds the rows of ../static-exchange-evaluation that the rule changes:
-    each row is the same row of kept.tsv or it is one of the two named here."""
+    each row is the same row of kept.tsv or it is one of the two named here.
+    Both files must first have the bytes recorded above. The rows alone would
+    not show a changed class, a row given twice or another value for a row
+    that is expected to differ."""
+    earlier = {}
+    for file, digest in EARLIER_SHA256.items():
+        source = (HERE.parent / "static-exchange-evaluation" / f"{file}.tsv").read_bytes()
+        if hashlib.sha256(source).hexdigest() != digest:
+            raise SystemExit(f"../static-exchange-evaluation/{file}.tsv is not the recorded file")
+        earlier[file] = source.decode()
     rows = {}
     for site in sites:
         score = reference.uci_score(site.score())
@@ -297,7 +312,7 @@ def compare_earlier(sites):
                 reference.uci_score(site.score_with(without=move))]
     changed, count = [], 0
     for file, columns in (("alone", (1, 2, 3, 6, 5, 7)), ("eligible", (1, 2, 3, 4, 7, 8))):
-        for line in (HERE.parent / "static-exchange-evaluation" / f"{file}.tsv").read_text().splitlines():
+        for line in earlier[file].splitlines():
             if line.startswith("#"):
                 continue
             fields = line.split("\t")
@@ -313,12 +328,15 @@ def compare_earlier(sites):
 
 # --broken: one part of the rule wrong at a time.
 
-def another_value(board, first, values=exchange.VALUES, promotion=True, pins=True, revealed=True):
-    """exchange.value with one part wrong. `values` may include the king's."""
+def another_value(board, first, values=exchange.VALUES, promotion=True, pins=True, revealed=True, queen_lost=False):
+    """exchange.value with one part wrong. `values` may include the king's.
+    `queen_lost` counts a queen when the piece `first` promoted to is taken."""
     square, occupied = first.to_square, board.occupied
     def worth(position, move):
         taken = chess.PAWN if position.is_en_passant(move) else position.piece_type_at(move.to_square)
         more = values[move.promotion] - values[chess.PAWN] if move.promotion and promotion else 0
+        if queen_lost and first.promotion and len(gains) == 1:
+            taken = chess.QUEEN
         return values[taken] + more
     def takers(position):
         moves = position.legal_moves if pins else position.pseudo_legal_moves
@@ -419,8 +437,10 @@ def broken(depth):
         "values a queen promotion that takes nothing": (outside(by_value(exchange.value, promotion_value)), {}),
         "leaves out queen promotions that take nothing": (outside(by_value(exchange.value, lambda b, m: False)), {}),
         "counts no gain for a promotion": (outside(by_value(lambda b, m: another_value(b, m, promotion=False))), {}),
-        "counts the pawn promoted as the piece lost, and no gain": (outside(by_value(
+        "values every capture that promotes at -800": (outside(by_value(
             lambda b, m: -800 if m.promotion else exchange.value(b, m))), {}),
+        "counts a queen lost whatever the pawn promoted to": (outside(by_value(
+            lambda b, m: another_value(b, m, queen_lost=True))), {}),
         "takes nothing en passant": (outside(by_value(
             lambda b, m: exchange.value(b, m) - 100 * b.is_en_passant(m))), {}),
         "lets a pinned piece take back": (outside(by_value(lambda b, m: another_value(b, m, pins=False))), {}),

@@ -1,0 +1,474 @@
+# Staged on 2026-12-17 for fisher-d4k.1.2 (fisher-r6y D190, D196 and D198) by an
+# author who writes no search code and no check. Written by derive.py on
+# python-chess 1.11.2. Nothing here came from fisher.
+# Case last-pawn-depth-3: 7k/8/8/8/8/8/1p6/K1B5 w - - 0 1, earlier moves -, depth 3.
+# Every variation from the root that plain minimax plays when it looks past the
+# horizon without cutoffs (D119 and D121) and leaves out a capture that loses
+# there (D198), one per line: its moves in UCI form separated by one space, a tab,
+# and what is played below it (README.md). The lines are sorted as bytes; the
+# order says nothing about a search.
+a1a2	moves
+a1a2 b2b1b	moves
+a1a2 b2b1b a2a1	only-quiet-moves
+a1a2 b2b1b a2a3	only-quiet-moves
+a1a2 b2b1b a2b1	insufficient-material
+a1a2 b2b1b a2b2	only-quiet-moves
+a1a2 b2b1b a2b3	only-quiet-moves
+a1a2 b2b1n	moves
+a1a2 b2b1n a2a1	only-quiet-moves
+a1a2 b2b1n a2b1	insufficient-material
+a1a2 b2b1n a2b2	only-quiet-moves
+a1a2 b2b1n a2b3	only-quiet-moves
+a1a2 b2b1n c1a3	moves
+a1a2 b2b1n c1a3 b1a3	insufficient-material
+a1a2 b2b1n c1b2	moves
+a1a2 b2b1n c1b2 b1c3	moves
+a1a2 b2b1n c1b2 b1c3 a2a1	only-quiet-moves
+a1a2 b2b1n c1b2 b1c3 a2a3	only-quiet-moves
+a1a2 b2b1n c1b2 b1c3 a2b3	only-quiet-moves
+a1a2 b2b1n c1b2 b1c3 b2c3	insufficient-material
+a1a2 b2b1n c1b2 h8g8	moves
+a1a2 b2b1n c1b2 h8g8 a2b1	insufficient-material
+a1a2 b2b1n c1b2 h8h7	moves
+a1a2 b2b1n c1b2 h8h7 a2b1	insufficient-material
+a1a2 b2b1n c1d2	moves
+a1a2 b2b1n c1d2 b1d2	insufficient-material
+a1a2 b2b1n c1e3	only-quiet-moves
+a1a2 b2b1n c1f4	only-quiet-moves
+a1a2 b2b1n c1g5	only-quiet-moves
+a1a2 b2b1n c1h6	only-quiet-moves
+a1a2 b2b1q	moves
+a1a2 b2b1q a2a3	moves
+a1a2 b2b1q a2a3 b1c1	moves
+a1a2 b2b1q a2a3 b1c1 a3a2	only-quiet-moves
+a1a2 b2b1q a2a3 b1c1 a3a4	only-quiet-moves
+a1a2 b2b1q a2a3 b1c1 a3b3	only-quiet-moves
+a1a2 b2b1q a2a3 b1c1 a3b4	only-quiet-moves
+a1a2 b2b1q a2b1	insufficient-material
+a1a2 b2b1r	moves
+a1a2 b2b1r a2a3	moves
+a1a2 b2b1r a2a3 b1c1	only-quiet-moves
+a1a2 b2b1r a2b1	insufficient-material
+a1a2 b2b1r c1a3	only-quiet-moves
+a1a2 b2b1r c1b2	moves
+a1a2 b2b1r c1b2 b1b2	moves
+a1a2 b2b1r c1b2 b1b2 a2a1	only-quiet-moves
+a1a2 b2b1r c1b2 b1b2 a2a3	only-quiet-moves
+a1a2 b2b1r c1b2 b1b2 a2b2	insufficient-material
+a1a2 b2b1r c1b2 h8g8	moves
+a1a2 b2b1r c1b2 h8g8 a2b1	insufficient-material
+a1a2 b2b1r c1b2 h8h7	moves
+a1a2 b2b1r c1b2 h8h7 a2b1	insufficient-material
+a1a2 b2b1r c1d2	only-quiet-moves
+a1a2 b2b1r c1e3	only-quiet-moves
+a1a2 b2b1r c1f4	only-quiet-moves
+a1a2 b2b1r c1g5	only-quiet-moves
+a1a2 b2b1r c1h6	only-quiet-moves
+a1a2 b2c1b	insufficient-material
+a1a2 b2c1n	insufficient-material
+a1a2 b2c1q	moves
+a1a2 b2c1q a2b3	only-quiet-moves
+a1a2 b2c1r	moves
+a1a2 b2c1r a2a3	only-quiet-moves
+a1a2 b2c1r a2b2	only-quiet-moves
+a1a2 b2c1r a2b3	only-quiet-moves
+a1a2 h8g7	moves
+a1a2 h8g7 a2a3	moves
+a1a2 h8g7 a2a3 b2b1q	only-quiet-moves
+a1a2 h8g7 a2a3 b2c1b	insufficient-material
+a1a2 h8g7 a2a3 b2c1n	insufficient-material
+a1a2 h8g7 a2a3 b2c1q	moves
+a1a2 h8g7 a2a3 b2c1q a3a2	only-quiet-moves
+a1a2 h8g7 a2a3 b2c1q a3a4	only-quiet-moves
+a1a2 h8g7 a2a3 b2c1q a3b3	only-quiet-moves
+a1a2 h8g7 a2a3 b2c1q a3b4	only-quiet-moves
+a1a2 h8g7 a2a3 b2c1r	only-quiet-moves
+a1a2 h8g7 a2b1	moves
+a1a2 h8g7 a2b1 b2c1b	insufficient-material
+a1a2 h8g7 a2b1 b2c1n	insufficient-material
+a1a2 h8g7 a2b1 b2c1q	moves
+a1a2 h8g7 a2b1 b2c1q b1a2	only-quiet-moves
+a1a2 h8g7 a2b1 b2c1q b1c1	insufficient-material
+a1a2 h8g7 a2b1 b2c1r	moves
+a1a2 h8g7 a2b1 b2c1r b1a2	only-quiet-moves
+a1a2 h8g7 a2b1 b2c1r b1b2	only-quiet-moves
+a1a2 h8g7 a2b1 b2c1r b1c1	insufficient-material
+a1a2 h8g7 a2b2	insufficient-material
+a1a2 h8g7 a2b3	moves
+a1a2 h8g7 a2b3 b2b1q	moves
+a1a2 h8g7 a2b3 b2b1q b3a3	moves
+a1a2 h8g7 a2b3 b2b1q b3a3 b1c1	moves
+a1a2 h8g7 a2b3 b2b1q b3a3 b1c1 a3a2	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3a3 b1c1 a3a4	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3a3 b1c1 a3b3	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3a3 b1c1 a3b4	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3a4	moves
+a1a2 h8g7 a2b3 b2b1q b3a4 b1c1	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3c3	moves
+a1a2 h8g7 a2b3 b2b1q b3c3 b1c1	moves
+a1a2 h8g7 a2b3 b2b1q b3c3 b1c1 c3b3	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3c3 b1c1 c3b4	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3c3 b1c1 c3d3	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3c3 b1c1 c3d4	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3c4	moves
+a1a2 h8g7 a2b3 b2b1q b3c4 b1c1	moves
+a1a2 h8g7 a2b3 b2b1q b3c4 b1c1 c4b3	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3c4 b1c1 c4b4	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3c4 b1c1 c4b5	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3c4 b1c1 c4d3	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3c4 b1c1 c4d4	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q b3c4 b1c1 c4d5	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q c1b2	moves
+a1a2 h8g7 a2b3 b2b1q c1b2 b1b2	moves
+a1a2 h8g7 a2b3 b2b1q c1b2 b1b2 b3a4	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q c1b2 b1b2 b3b2	insufficient-material
+a1a2 h8g7 a2b3 b2b1q c1b2 b1b2 b3c4	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q c1b2 g7f7	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q c1b2 g7f8	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q c1b2 g7g6	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q c1b2 g7g8	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q c1b2 g7h6	only-quiet-moves
+a1a2 h8g7 a2b3 b2b1q c1b2 g7h7	only-quiet-moves
+a1a2 h8g7 a2b3 b2c1b	insufficient-material
+a1a2 h8g7 a2b3 b2c1n	insufficient-material
+a1a2 h8g7 a2b3 b2c1q	only-quiet-moves
+a1a2 h8g7 a2b3 b2c1r	only-quiet-moves
+a1a2 h8g7 c1b2	insufficient-material
+a1a2 h8g7 c1d2	moves
+a1a2 h8g7 c1d2 b2b1q	moves
+a1a2 h8g7 c1d2 b2b1q a2a3	only-quiet-moves
+a1a2 h8g7 c1d2 b2b1q a2b1	insufficient-material
+a1a2 h8g7 c1e3	moves
+a1a2 h8g7 c1e3 b2b1q	moves
+a1a2 h8g7 c1e3 b2b1q a2a3	only-quiet-moves
+a1a2 h8g7 c1e3 b2b1q a2b1	insufficient-material
+a1a2 h8g7 c1f4	moves
+a1a2 h8g7 c1f4 b2b1q	moves
+a1a2 h8g7 c1f4 b2b1q a2a3	only-quiet-moves
+a1a2 h8g7 c1f4 b2b1q a2b1	insufficient-material
+a1a2 h8g7 c1g5	moves
+a1a2 h8g7 c1g5 b2b1q	moves
+a1a2 h8g7 c1g5 b2b1q a2a3	only-quiet-moves
+a1a2 h8g7 c1g5 b2b1q a2b1	insufficient-material
+a1a2 h8g7 c1h6	moves
+a1a2 h8g7 c1h6 g7f6	moves
+a1a2 h8g7 c1h6 g7f6 a2b2	insufficient-material
+a1a2 h8g7 c1h6 g7f7	moves
+a1a2 h8g7 c1h6 g7f7 a2b2	insufficient-material
+a1a2 h8g7 c1h6 g7g6	moves
+a1a2 h8g7 c1h6 g7g6 a2b2	insufficient-material
+a1a2 h8g7 c1h6 g7g8	moves
+a1a2 h8g7 c1h6 g7g8 a2b2	insufficient-material
+a1a2 h8g7 c1h6 g7h6	moves
+a1a2 h8g7 c1h6 g7h6 a2b2	insufficient-material
+a1a2 h8g7 c1h6 g7h7	moves
+a1a2 h8g7 c1h6 g7h7 a2b2	insufficient-material
+a1a2 h8g7 c1h6 g7h8	moves
+a1a2 h8g7 c1h6 g7h8 a2b2	insufficient-material
+a1a2 h8g8	moves
+a1a2 h8g8 a2a3	moves
+a1a2 h8g8 a2a3 b2b1q	only-quiet-moves
+a1a2 h8g8 a2a3 b2c1b	insufficient-material
+a1a2 h8g8 a2a3 b2c1n	insufficient-material
+a1a2 h8g8 a2a3 b2c1q	moves
+a1a2 h8g8 a2a3 b2c1q a3a2	only-quiet-moves
+a1a2 h8g8 a2a3 b2c1q a3a4	only-quiet-moves
+a1a2 h8g8 a2a3 b2c1q a3b3	only-quiet-moves
+a1a2 h8g8 a2a3 b2c1q a3b4	only-quiet-moves
+a1a2 h8g8 a2a3 b2c1r	only-quiet-moves
+a1a2 h8g8 a2b1	moves
+a1a2 h8g8 a2b1 b2c1b	insufficient-material
+a1a2 h8g8 a2b1 b2c1n	insufficient-material
+a1a2 h8g8 a2b1 b2c1q	moves
+a1a2 h8g8 a2b1 b2c1q b1a2	only-quiet-moves
+a1a2 h8g8 a2b1 b2c1q b1c1	insufficient-material
+a1a2 h8g8 a2b1 b2c1r	moves
+a1a2 h8g8 a2b1 b2c1r b1a2	only-quiet-moves
+a1a2 h8g8 a2b1 b2c1r b1b2	only-quiet-moves
+a1a2 h8g8 a2b1 b2c1r b1c1	insufficient-material
+a1a2 h8g8 a2b2	insufficient-material
+a1a2 h8g8 a2b3	moves
+a1a2 h8g8 a2b3 b2b1q	moves
+a1a2 h8g8 a2b3 b2b1q b3a3	moves
+a1a2 h8g8 a2b3 b2b1q b3a3 b1c1	moves
+a1a2 h8g8 a2b3 b2b1q b3a3 b1c1 a3a2	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3a3 b1c1 a3a4	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3a3 b1c1 a3b3	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3a3 b1c1 a3b4	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3a4	moves
+a1a2 h8g8 a2b3 b2b1q b3a4 b1c1	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3c3	moves
+a1a2 h8g8 a2b3 b2b1q b3c3 b1c1	moves
+a1a2 h8g8 a2b3 b2b1q b3c3 b1c1 c3b3	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3c3 b1c1 c3b4	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3c3 b1c1 c3d3	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3c3 b1c1 c3d4	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3c4	moves
+a1a2 h8g8 a2b3 b2b1q b3c4 b1c1	moves
+a1a2 h8g8 a2b3 b2b1q b3c4 b1c1 c4b3	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3c4 b1c1 c4b4	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3c4 b1c1 c4b5	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3c4 b1c1 c4d3	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3c4 b1c1 c4d4	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q b3c4 b1c1 c4d5	only-quiet-moves
+a1a2 h8g8 a2b3 b2b1q c1b2	every-capture-loses
+a1a2 h8g8 a2b3 b2c1b	insufficient-material
+a1a2 h8g8 a2b3 b2c1n	insufficient-material
+a1a2 h8g8 a2b3 b2c1q	only-quiet-moves
+a1a2 h8g8 a2b3 b2c1r	only-quiet-moves
+a1a2 h8g8 c1b2	insufficient-material
+a1a2 h8g8 c1d2	moves
+a1a2 h8g8 c1d2 b2b1q	moves
+a1a2 h8g8 c1d2 b2b1q a2a3	only-quiet-moves
+a1a2 h8g8 c1d2 b2b1q a2b1	insufficient-material
+a1a2 h8g8 c1e3	moves
+a1a2 h8g8 c1e3 b2b1q	moves
+a1a2 h8g8 c1e3 b2b1q a2a3	only-quiet-moves
+a1a2 h8g8 c1e3 b2b1q a2b1	insufficient-material
+a1a2 h8g8 c1f4	moves
+a1a2 h8g8 c1f4 b2b1q	moves
+a1a2 h8g8 c1f4 b2b1q a2a3	only-quiet-moves
+a1a2 h8g8 c1f4 b2b1q a2b1	insufficient-material
+a1a2 h8g8 c1g5	moves
+a1a2 h8g8 c1g5 b2b1q	moves
+a1a2 h8g8 c1g5 b2b1q a2a3	only-quiet-moves
+a1a2 h8g8 c1g5 b2b1q a2b1	insufficient-material
+a1a2 h8g8 c1h6	moves
+a1a2 h8g8 c1h6 b2b1q	moves
+a1a2 h8g8 c1h6 b2b1q a2a3	only-quiet-moves
+a1a2 h8g8 c1h6 b2b1q a2b1	insufficient-material
+a1a2 h8h7	moves
+a1a2 h8h7 a2a3	moves
+a1a2 h8h7 a2a3 b2b1q	only-quiet-moves
+a1a2 h8h7 a2a3 b2c1b	insufficient-material
+a1a2 h8h7 a2a3 b2c1n	insufficient-material
+a1a2 h8h7 a2a3 b2c1q	moves
+a1a2 h8h7 a2a3 b2c1q a3a2	only-quiet-moves
+a1a2 h8h7 a2a3 b2c1q a3a4	only-quiet-moves
+a1a2 h8h7 a2a3 b2c1q a3b3	only-quiet-moves
+a1a2 h8h7 a2a3 b2c1q a3b4	only-quiet-moves
+a1a2 h8h7 a2a3 b2c1r	only-quiet-moves
+a1a2 h8h7 a2b1	moves
+a1a2 h8h7 a2b1 b2c1b	insufficient-material
+a1a2 h8h7 a2b1 b2c1n	insufficient-material
+a1a2 h8h7 a2b1 b2c1q	moves
+a1a2 h8h7 a2b1 b2c1q b1a2	only-quiet-moves
+a1a2 h8h7 a2b1 b2c1q b1c1	insufficient-material
+a1a2 h8h7 a2b1 b2c1r	moves
+a1a2 h8h7 a2b1 b2c1r b1a2	only-quiet-moves
+a1a2 h8h7 a2b1 b2c1r b1b2	only-quiet-moves
+a1a2 h8h7 a2b1 b2c1r b1c1	insufficient-material
+a1a2 h8h7 a2b2	insufficient-material
+a1a2 h8h7 a2b3	moves
+a1a2 h8h7 a2b3 b2b1q	moves
+a1a2 h8h7 a2b3 b2b1q b3a3	moves
+a1a2 h8h7 a2b3 b2b1q b3a3 b1c1	moves
+a1a2 h8h7 a2b3 b2b1q b3a3 b1c1 a3a2	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3a3 b1c1 a3a4	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3a3 b1c1 a3b3	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3a3 b1c1 a3b4	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3a4	moves
+a1a2 h8h7 a2b3 b2b1q b3a4 b1c1	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3c3	moves
+a1a2 h8h7 a2b3 b2b1q b3c3 b1c1	moves
+a1a2 h8h7 a2b3 b2b1q b3c3 b1c1 c3b3	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3c3 b1c1 c3b4	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3c3 b1c1 c3d3	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3c3 b1c1 c3d4	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3c4	moves
+a1a2 h8h7 a2b3 b2b1q b3c4 b1c1	moves
+a1a2 h8h7 a2b3 b2b1q b3c4 b1c1 c4b3	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3c4 b1c1 c4b4	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3c4 b1c1 c4b5	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3c4 b1c1 c4d3	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3c4 b1c1 c4d4	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q b3c4 b1c1 c4d5	only-quiet-moves
+a1a2 h8h7 a2b3 b2b1q c1b2	every-capture-loses
+a1a2 h8h7 a2b3 b2c1b	insufficient-material
+a1a2 h8h7 a2b3 b2c1n	insufficient-material
+a1a2 h8h7 a2b3 b2c1q	only-quiet-moves
+a1a2 h8h7 a2b3 b2c1r	only-quiet-moves
+a1a2 h8h7 c1b2	insufficient-material
+a1a2 h8h7 c1d2	moves
+a1a2 h8h7 c1d2 b2b1q	moves
+a1a2 h8h7 c1d2 b2b1q a2a3	only-quiet-moves
+a1a2 h8h7 c1d2 b2b1q a2b1	insufficient-material
+a1a2 h8h7 c1e3	moves
+a1a2 h8h7 c1e3 b2b1q	moves
+a1a2 h8h7 c1e3 b2b1q a2a3	only-quiet-moves
+a1a2 h8h7 c1e3 b2b1q a2b1	insufficient-material
+a1a2 h8h7 c1f4	moves
+a1a2 h8h7 c1f4 b2b1q	moves
+a1a2 h8h7 c1f4 b2b1q a2a3	only-quiet-moves
+a1a2 h8h7 c1f4 b2b1q a2b1	insufficient-material
+a1a2 h8h7 c1g5	moves
+a1a2 h8h7 c1g5 b2b1q	moves
+a1a2 h8h7 c1g5 b2b1q a2a3	only-quiet-moves
+a1a2 h8h7 c1g5 b2b1q a2b1	insufficient-material
+a1a2 h8h7 c1h6	moves
+a1a2 h8h7 c1h6 b2b1q	moves
+a1a2 h8h7 c1h6 b2b1q a2a3	moves
+a1a2 h8h7 c1h6 b2b1q a2a3 h7h6	only-quiet-moves
+a1a2 h8h7 c1h6 b2b1q a2b1	insufficient-material
+a1a2 h8h7 c1h6 h7h6	moves
+a1a2 h8h7 c1h6 h7h6 a2b2	insufficient-material
+a1b1	moves
+a1b1 b2c1b	insufficient-material
+a1b1 b2c1n	insufficient-material
+a1b1 b2c1q	moves
+a1b1 b2c1q b1a2	only-quiet-moves
+a1b1 b2c1q b1c1	insufficient-material
+a1b1 b2c1r	moves
+a1b1 b2c1r b1a2	only-quiet-moves
+a1b1 b2c1r b1b2	only-quiet-moves
+a1b1 b2c1r b1c1	insufficient-material
+a1b1 h8g7	moves
+a1b1 h8g7 b1a2	moves
+a1b1 h8g7 b1a2 b2b1q	moves
+a1b1 h8g7 b1a2 b2b1q a2a3	moves
+a1b1 h8g7 b1a2 b2b1q a2a3 b1c1	moves
+a1b1 h8g7 b1a2 b2b1q a2a3 b1c1 a3a2	only-quiet-moves
+a1b1 h8g7 b1a2 b2b1q a2a3 b1c1 a3a4	only-quiet-moves
+a1b1 h8g7 b1a2 b2b1q a2a3 b1c1 a3b3	only-quiet-moves
+a1b1 h8g7 b1a2 b2b1q a2a3 b1c1 a3b4	only-quiet-moves
+a1b1 h8g7 b1a2 b2b1q a2b1	insufficient-material
+a1b1 h8g7 b1a2 b2c1b	insufficient-material
+a1b1 h8g7 b1a2 b2c1n	insufficient-material
+a1b1 h8g7 b1a2 b2c1q	only-quiet-moves
+a1b1 h8g7 b1a2 b2c1r	only-quiet-moves
+a1b1 h8g7 b1b2	insufficient-material
+a1b1 h8g7 b1c2	moves
+a1b1 h8g7 b1c2 b2b1q	moves
+a1b1 h8g7 b1c2 b2b1q c2b1	insufficient-material
+a1b1 h8g7 b1c2 b2b1q c2c3	moves
+a1b1 h8g7 b1c2 b2b1q c2c3 b1c1	moves
+a1b1 h8g7 b1c2 b2b1q c2c3 b1c1 c3b3	only-quiet-moves
+a1b1 h8g7 b1c2 b2b1q c2c3 b1c1 c3b4	only-quiet-moves
+a1b1 h8g7 b1c2 b2b1q c2c3 b1c1 c3d3	only-quiet-moves
+a1b1 h8g7 b1c2 b2b1q c2c3 b1c1 c3d4	only-quiet-moves
+a1b1 h8g7 b1c2 b2b1q c2d1	every-capture-loses
+a1b1 h8g7 b1c2 b2b1q c2d2	every-capture-loses
+a1b1 h8g7 b1c2 b2c1b	insufficient-material
+a1b1 h8g7 b1c2 b2c1n	insufficient-material
+a1b1 h8g7 b1c2 b2c1q	moves
+a1b1 h8g7 b1c2 b2c1q c2b3	only-quiet-moves
+a1b1 h8g7 b1c2 b2c1q c2c1	insufficient-material
+a1b1 h8g7 b1c2 b2c1q c2d3	only-quiet-moves
+a1b1 h8g7 b1c2 b2c1r	moves
+a1b1 h8g7 b1c2 b2c1r c2b2	only-quiet-moves
+a1b1 h8g7 b1c2 b2c1r c2b3	only-quiet-moves
+a1b1 h8g7 b1c2 b2c1r c2c1	insufficient-material
+a1b1 h8g7 b1c2 b2c1r c2d2	only-quiet-moves
+a1b1 h8g7 b1c2 b2c1r c2d3	only-quiet-moves
+a1b1 h8g7 c1b2	insufficient-material
+a1b1 h8g7 c1d2	only-quiet-moves
+a1b1 h8g7 c1e3	only-quiet-moves
+a1b1 h8g7 c1f4	only-quiet-moves
+a1b1 h8g7 c1g5	only-quiet-moves
+a1b1 h8g7 c1h6	moves
+a1b1 h8g7 c1h6 g7f6	moves
+a1b1 h8g7 c1h6 g7f6 b1b2	insufficient-material
+a1b1 h8g7 c1h6 g7f7	moves
+a1b1 h8g7 c1h6 g7f7 b1b2	insufficient-material
+a1b1 h8g7 c1h6 g7g6	moves
+a1b1 h8g7 c1h6 g7g6 b1b2	insufficient-material
+a1b1 h8g7 c1h6 g7g8	moves
+a1b1 h8g7 c1h6 g7g8 b1b2	insufficient-material
+a1b1 h8g7 c1h6 g7h6	moves
+a1b1 h8g7 c1h6 g7h6 b1b2	insufficient-material
+a1b1 h8g7 c1h6 g7h7	moves
+a1b1 h8g7 c1h6 g7h7 b1b2	insufficient-material
+a1b1 h8g7 c1h6 g7h8	moves
+a1b1 h8g7 c1h6 g7h8 b1b2	insufficient-material
+a1b1 h8g8	moves
+a1b1 h8g8 b1a2	moves
+a1b1 h8g8 b1a2 b2b1q	moves
+a1b1 h8g8 b1a2 b2b1q a2a3	moves
+a1b1 h8g8 b1a2 b2b1q a2a3 b1c1	moves
+a1b1 h8g8 b1a2 b2b1q a2a3 b1c1 a3a2	only-quiet-moves
+a1b1 h8g8 b1a2 b2b1q a2a3 b1c1 a3a4	only-quiet-moves
+a1b1 h8g8 b1a2 b2b1q a2a3 b1c1 a3b3	only-quiet-moves
+a1b1 h8g8 b1a2 b2b1q a2a3 b1c1 a3b4	only-quiet-moves
+a1b1 h8g8 b1a2 b2b1q a2b1	insufficient-material
+a1b1 h8g8 b1a2 b2c1b	insufficient-material
+a1b1 h8g8 b1a2 b2c1n	insufficient-material
+a1b1 h8g8 b1a2 b2c1q	only-quiet-moves
+a1b1 h8g8 b1a2 b2c1r	only-quiet-moves
+a1b1 h8g8 b1b2	insufficient-material
+a1b1 h8g8 b1c2	moves
+a1b1 h8g8 b1c2 b2b1q	moves
+a1b1 h8g8 b1c2 b2b1q c2b1	insufficient-material
+a1b1 h8g8 b1c2 b2b1q c2c3	moves
+a1b1 h8g8 b1c2 b2b1q c2c3 b1c1	moves
+a1b1 h8g8 b1c2 b2b1q c2c3 b1c1 c3b3	only-quiet-moves
+a1b1 h8g8 b1c2 b2b1q c2c3 b1c1 c3b4	only-quiet-moves
+a1b1 h8g8 b1c2 b2b1q c2c3 b1c1 c3d3	only-quiet-moves
+a1b1 h8g8 b1c2 b2b1q c2c3 b1c1 c3d4	only-quiet-moves
+a1b1 h8g8 b1c2 b2b1q c2d1	every-capture-loses
+a1b1 h8g8 b1c2 b2b1q c2d2	every-capture-loses
+a1b1 h8g8 b1c2 b2c1b	insufficient-material
+a1b1 h8g8 b1c2 b2c1n	insufficient-material
+a1b1 h8g8 b1c2 b2c1q	moves
+a1b1 h8g8 b1c2 b2c1q c2b3	only-quiet-moves
+a1b1 h8g8 b1c2 b2c1q c2c1	insufficient-material
+a1b1 h8g8 b1c2 b2c1q c2d3	only-quiet-moves
+a1b1 h8g8 b1c2 b2c1r	moves
+a1b1 h8g8 b1c2 b2c1r c2b2	only-quiet-moves
+a1b1 h8g8 b1c2 b2c1r c2b3	only-quiet-moves
+a1b1 h8g8 b1c2 b2c1r c2c1	insufficient-material
+a1b1 h8g8 b1c2 b2c1r c2d2	only-quiet-moves
+a1b1 h8g8 b1c2 b2c1r c2d3	only-quiet-moves
+a1b1 h8g8 c1b2	insufficient-material
+a1b1 h8g8 c1d2	only-quiet-moves
+a1b1 h8g8 c1e3	only-quiet-moves
+a1b1 h8g8 c1f4	only-quiet-moves
+a1b1 h8g8 c1g5	only-quiet-moves
+a1b1 h8g8 c1h6	only-quiet-moves
+a1b1 h8h7	moves
+a1b1 h8h7 b1a2	moves
+a1b1 h8h7 b1a2 b2b1q	moves
+a1b1 h8h7 b1a2 b2b1q a2a3	moves
+a1b1 h8h7 b1a2 b2b1q a2a3 b1c1	moves
+a1b1 h8h7 b1a2 b2b1q a2a3 b1c1 a3a2	only-quiet-moves
+a1b1 h8h7 b1a2 b2b1q a2a3 b1c1 a3a4	only-quiet-moves
+a1b1 h8h7 b1a2 b2b1q a2a3 b1c1 a3b3	only-quiet-moves
+a1b1 h8h7 b1a2 b2b1q a2a3 b1c1 a3b4	only-quiet-moves
+a1b1 h8h7 b1a2 b2b1q a2b1	insufficient-material
+a1b1 h8h7 b1a2 b2c1b	insufficient-material
+a1b1 h8h7 b1a2 b2c1n	insufficient-material
+a1b1 h8h7 b1a2 b2c1q	only-quiet-moves
+a1b1 h8h7 b1a2 b2c1r	only-quiet-moves
+a1b1 h8h7 b1b2	insufficient-material
+a1b1 h8h7 b1c2	moves
+a1b1 h8h7 b1c2 b2b1q	moves
+a1b1 h8h7 b1c2 b2b1q c2b1	insufficient-material
+a1b1 h8h7 b1c2 b2b1q c2c3	moves
+a1b1 h8h7 b1c2 b2b1q c2c3 b1c1	moves
+a1b1 h8h7 b1c2 b2b1q c2c3 b1c1 c3b3	only-quiet-moves
+a1b1 h8h7 b1c2 b2b1q c2c3 b1c1 c3b4	only-quiet-moves
+a1b1 h8h7 b1c2 b2b1q c2c3 b1c1 c3d3	only-quiet-moves
+a1b1 h8h7 b1c2 b2b1q c2c3 b1c1 c3d4	only-quiet-moves
+a1b1 h8h7 b1c2 b2b1q c2d1	every-capture-loses
+a1b1 h8h7 b1c2 b2b1q c2d2	every-capture-loses
+a1b1 h8h7 b1c2 b2c1b	insufficient-material
+a1b1 h8h7 b1c2 b2c1n	insufficient-material
+a1b1 h8h7 b1c2 b2c1q	moves
+a1b1 h8h7 b1c2 b2c1q c2b3	only-quiet-moves
+a1b1 h8h7 b1c2 b2c1q c2c1	insufficient-material
+a1b1 h8h7 b1c2 b2c1q c2d3	only-quiet-moves
+a1b1 h8h7 b1c2 b2c1r	moves
+a1b1 h8h7 b1c2 b2c1r c2b2	only-quiet-moves
+a1b1 h8h7 b1c2 b2c1r c2b3	only-quiet-moves
+a1b1 h8h7 b1c2 b2c1r c2c1	insufficient-material
+a1b1 h8h7 b1c2 b2c1r c2d2	only-quiet-moves
+a1b1 h8h7 b1c2 b2c1r c2d3	only-quiet-moves
+a1b1 h8h7 c1b2	insufficient-material
+a1b1 h8h7 c1d2	only-quiet-moves
+a1b1 h8h7 c1e3	only-quiet-moves
+a1b1 h8h7 c1f4	only-quiet-moves
+a1b1 h8h7 c1g5	only-quiet-moves
+a1b1 h8h7 c1h6	moves
+a1b1 h8h7 c1h6 h7h6	moves
+a1b1 h8h7 c1h6 h7h6 b1b2	insufficient-material
+a1b2	insufficient-material
+c1b2	insufficient-material

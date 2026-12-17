@@ -12,7 +12,8 @@ use super::{
     plain_minimax::{Horizon, Rules, past_the_horizon_answer},
 };
 use crate::{
-    DepthError, FinishedResult, History, SearchProgress, TranspositionTable, evaluate, quiescence,
+    DepthError, FinishedResult, History, SearchProgress, TranspositionTable, evaluate,
+    move_order::exchange_value, quiescence,
 };
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
@@ -352,3 +353,6 @@ fn check_standing_pat(site: Site<'_>, in_check: bool) -> TestResult {
     }
     Ok(())
 }
+
+mod inside;
+mod value;

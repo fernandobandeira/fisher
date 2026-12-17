@@ -28,7 +28,7 @@ test and decide no result.
 | [`narrow-windows.tsv`](narrow-windows.tsv) | 170 nodes, each reached by one move from one of ten roots, with its score from its side to move at a remaining depth of 2 or 3, entered one ply below a root. |
 | [`nodes.tsv`](nodes.tsv) | Seven nodes, with every move's score and the searches the rule makes of their moves, in order, with their bounds. |
 | [`plays.tsv`](plays.tsv) | For each move of the seven nodes, what each of its searches must play one ply below it, every reply's score, and the table entry that answers the first search of one move and not its second. |
-| [`first-replies.tsv`](first-replies.tsv) | The eight first replies of `plays.tsv` that change when losing captures come last. Staged, not active. |
+| [`first-replies.tsv`](first-replies.tsv) | The eight first replies of `plays.tsv` that change when losing captures come last. Used by the active first-reply check. |
 | [`first_replies.py`](first_replies.py) | Writes `first-replies.tsv`. `--check` exits 1 if it differs, or if anything else would change. |
 | [`tablebase-bound.tsv`](tablebase-bound.tsv) | One node whose lower bound a tablebase win raises before its first move, with the searches the rule makes of its moves. |
 | [`tablebase.py`](tablebase.py) | Writes `tablebase-bound.tsv`. `--check` exits 1 if it differs. |
@@ -253,13 +253,13 @@ the best score never falls), so no check requires it to fail.
 ## first-replies.tsv
 
 Staged on 2026-12-16 by fisher-qda.5 for fisher-qda.3, under fisher-r6y D196
-and D197, and not active. The base is
-`bc36d726e0b5775cec0bd70ed5440d8d58f74c2b`. The author implements nothing in
-iteration 16 and wrote no check for it.
+and D197. It was dormant at staging. The active first-reply check reads it.
+The base is `bc36d726e0b5775cec0bd70ed5440d8d58f74c2b`. The author implements
+nothing in iteration 16 and wrote no check for it.
 
-`plays.tsv` names first replies by the capture order of its base. The order
-that fisher-qda.3 tries is new: winning captures, equal captures, quiet moves,
-then losing captures. Eight of the 45 named first replies are losing captures that the new
+`plays.tsv` names first replies by the capture order of its base. Fisher-qda.3
+introduced the order of winning captures, equal captures, quiet moves, then
+losing captures. Eight of the 45 named first replies are losing captures that the new
 order tries later. The owner approved changing those eight and nothing else.
 
 | Move | Lines of `plays.tsv` | First reply there | In the new order | Why |
@@ -773,9 +773,11 @@ with the owner; nothing here touches them.
 
 ## Activation
 
-For fisher-qda.3, follow the [first-reply activation guide](../../../crates/search/tests/staged/principal_variation_search/README.md#activation).
-Only `activate.patch` and `first_replies.rs` are needed. Leave the active
-`observed.rs` in place.
+Fisher-qda.3 activated the check by applying the staged patch and registering
+the copied module following the [first-reply activation guide](../../../crates/search/tests/staged/principal_variation_search/README.md#activation).
+The active reader uses `first-replies.tsv` at the eight approved sites.
+Both TSVs retain the staged bytes. The active `observed.rs` keeps its
+probe timeout wrapper.
 
 ### Original activation for fisher-2a6.2
 

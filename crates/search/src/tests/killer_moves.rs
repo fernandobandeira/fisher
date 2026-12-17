@@ -6,7 +6,7 @@ use rules::{Color, Move, Position};
 
 use crate::history::History;
 
-use crate::move_order::{KillerMoves, MovePriority, capture_priority, ordered_moves};
+use crate::move_order::{KillerMoves, MoveOrder, MovePriority, capture_priority, ordered_moves};
 use crate::tests::comparison::move_text;
 use crate::tests::{MemoryWithTable, search_depth};
 use crate::{BestReply, SearchProgress, search};
@@ -52,9 +52,16 @@ fn remembered_variation_and_captures_take_priority_over_killer_slots() {
     history.remember(Color::White, knight, 1);
 
     let priorities = |previous| {
-        ordered_moves(&position, &moves, previous, killers, None, Some(&history))
-            .map(|(_, movement, priority, _)| (move_text(movement), priority))
-            .collect::<std::collections::BTreeMap<_, _>>()
+        ordered_moves(
+            &position,
+            &moves,
+            previous,
+            killers,
+            None,
+            MoveOrder::Inside(&history),
+        )
+        .map(|(_, movement, priority, _)| (move_text(movement), priority))
+        .collect::<std::collections::BTreeMap<_, _>>()
     };
     let without_previous = priorities(&[]);
     assert!(matches!(
@@ -68,7 +75,15 @@ fn remembered_variation_and_captures_take_priority_over_killer_slots() {
     let previous = [knight];
     assert!(priorities(&previous).get("a7a8n") == Some(&MovePriority::Remembered));
     assert_eq!(
-        ordered_moves(&position, &moves, &previous, killers, None, Some(&history)).count(),
+        ordered_moves(
+            &position,
+            &moves,
+            &previous,
+            killers,
+            None,
+            MoveOrder::Inside(&history)
+        )
+        .count(),
         moves.len()
     );
 }
@@ -163,7 +178,7 @@ fn history_priorities_follow_the_depth_bonus_and_butterfly_key() {
         &[],
         KillerMoves::default(),
         None,
-        Some(&history),
+        MoveOrder::Inside(&history),
     )
     .map(|(_, movement, priority, _)| (move_text(movement), priority))
     .collect();

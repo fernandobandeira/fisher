@@ -3,14 +3,19 @@ use std::{cmp::Reverse, sync::LazyLock};
 use rules::{Color, Move, PieceKind, Position, Promotion, Square};
 
 use crate::history::History;
+mod static_exchange_evaluation;
+
+use static_exchange_evaluation::ExchangePosition;
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum MovePriority {
+    LosingCapture { taken: u8, taking: Reverse<u8> },
     Quiet,
     History(i32),
     OlderKiller,
     LatestKiller,
     QueenPromotion,
+    EqualCapture { taken: u8, taking: Reverse<u8> },
     Capture { taken: u8, taking: Reverse<u8> },
     Remembered,
     Table,
@@ -54,12 +59,22 @@ impl KillerMoves {
 
 impl MovePriority {
     pub(super) fn is_quiet(self) -> bool {
-        self <= Self::LatestKiller
+        matches!(
+            self,
+            Self::Quiet | Self::History(_) | Self::OlderKiller | Self::LatestKiller
+        )
     }
 
     pub(super) fn is_killer(self) -> bool {
         matches!(self, Self::LatestKiller | Self::OlderKiller)
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum MoveOrder<'a> {
+    Root(Option<&'a History>),
+    Inside(&'a History),
+    Quiescence,
 }
 
 pub(super) fn ordered_moves<'a>(
@@ -68,8 +83,13 @@ pub(super) fn ordered_moves<'a>(
     previous: &'a [Move],
     killers: KillerMoves,
     table_move: Option<MoveKey>,
-    history: Option<&History>,
+    phase: MoveOrder<'_>,
 ) -> impl Iterator<Item = (usize, Move, MovePriority, Option<&'a [Move]>)> + use<'a> {
+    let (history, mut captures) = match phase {
+        MoveOrder::Root(history) => (history, CaptureOrder::ByExchange(None)),
+        MoveOrder::Inside(history) => (Some(history), CaptureOrder::ByExchange(None)),
+        MoveOrder::Quiescence => (None, CaptureOrder::Retained),
+    };
     let color = position.side_to_move();
     let mut origin = None;
     let mut destinations = &[][..];
@@ -85,7 +105,7 @@ pub(super) fn ordered_moves<'a>(
             } else if follows_previous {
                 MovePriority::Remembered
             } else {
-                let priority = capture_priority(position, *movement);
+                let priority = captures.priority(position, *movement);
                 if priority == MovePriority::Quiet {
                     let killer = killers.priority(*movement);
                     if let Some(history) = history
@@ -122,21 +142,52 @@ pub(super) fn ordered_moves<'a>(
 }
 
 pub(super) fn capture_priority(position: &Position, movement: Move) -> MovePriority {
-    if let Some(taken) = piece_taken(position, movement) {
-        let taking = position
-            .piece_at(movement.from())
-            .map_or(0, |piece| piece_value(piece.kind()));
-        return MovePriority::Capture {
-            taken: piece_value(taken),
-            taking: Reverse(taking),
-        };
+    CaptureOrder::Retained.priority(position, movement)
+}
+
+pub(super) fn priority_without_table(
+    position: &Position,
+    movement: Move,
+    remembered: bool,
+) -> MovePriority {
+    if remembered {
+        return MovePriority::Remembered;
     }
-    // Stockfish's capture stage gives a queen promotion on an empty square
-    // zero captured-piece value. The other promotions on empty squares are quiet.
-    if movement.promotion() == Some(Promotion::Queen) {
-        MovePriority::QueenPromotion
-    } else {
-        MovePriority::Quiet
+    CaptureOrder::ByExchange(None).priority(position, movement)
+}
+
+enum CaptureOrder {
+    Retained,
+    ByExchange(Option<ExchangePosition>),
+}
+
+impl CaptureOrder {
+    fn priority(&mut self, position: &Position, movement: Move) -> MovePriority {
+        let Some(victim) = piece_taken(position, movement) else {
+            // Stockfish's capture stage gives a queen promotion on an empty square
+            // zero captured-piece value. The other promotions on empty squares are quiet.
+            return if movement.promotion() == Some(Promotion::Queen) {
+                MovePriority::QueenPromotion
+            } else {
+                MovePriority::Quiet
+            };
+        };
+        let Some(attacker) = position.piece_at(movement.from()).map(rules::Piece::kind) else {
+            unreachable!("a legal capture has a piece at its origin");
+        };
+        let taken = piece_value(victim);
+        let taking = Reverse(piece_value(attacker));
+        let Self::ByExchange(exchange) = self else {
+            return MovePriority::Capture { taken, taking };
+        };
+        let value = exchange
+            .get_or_insert_with(|| ExchangePosition::new(position))
+            .value(movement, attacker, victim);
+        match value.cmp(&0) {
+            std::cmp::Ordering::Greater => MovePriority::Capture { taken, taking },
+            std::cmp::Ordering::Equal => MovePriority::EqualCapture { taken, taking },
+            std::cmp::Ordering::Less => MovePriority::LosingCapture { taken, taking },
+        }
     }
 }
 
@@ -201,4 +252,11 @@ fn piece_value(kind: PieceKind) -> u8 {
         PieceKind::Queen => 4,
         PieceKind::King => 5,
     }
+}
+
+#[cfg(test)]
+pub(super) fn exchange_value(position: &Position, movement: Move) -> i32 {
+    let taking = position.piece_at(movement.from()).unwrap().kind();
+    let taken = piece_taken(position, movement).unwrap();
+    ExchangePosition::new(position).value(movement, taking, taken)
 }

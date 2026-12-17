@@ -25,12 +25,12 @@
         {
           "file": "crates/search/src/move_order.rs",
           "function": "ordered_moves",
-          "function_sha256": "e024cf98d926a8005a29e35894221c6abace4521d039b6e8c64219f3bb3e5640"
+          "function_sha256": "d6898f3221b147cb68a2904f11a5b3699ee4278361127ae82393aaae714a627b"
         },
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "a08998d595c86fff1ebc9271d33238d34eb135a0adec52c9720f2189d700040d"
+          "function_sha256": "af6654cc647172df1c6295bde3d2a63990901de3e0b9caaeada0edc782105970"
         },
         {
           "file": "crates/search/src/lib.rs",

@@ -1,0 +1,10 @@
+# line	complete replacement record in runs.tsv
+44	run	selected-origin	selected-origin	1	b2b5,c1b1	none	1-5	settled	c1b1 scores -26 by evaluation at depth 4. Depth 5 starts between -58 and 6 and keeps c1b1 on a tie at 0
+636	attempt	selected-origin	3	1	-2147483647	2147483647	exact	-13	full: depth below 5
+637	finish	selected-origin	3	-13	b2b5	none
+638	rank	selected-origin	3	1	b2b5	-13	eval	the only best
+639	attempt	selected-origin	4	1	-2147483647	2147483647	exact	-26	full: depth below 5
+640	finish	selected-origin	4	-26	c1b1	none
+641	rank	selected-origin	4	1	c1b1	-26	eval	the only best
+642	attempt	selected-origin	5	1	-58	6	exact	0	narrow start
+644	rank	selected-origin	5	1	c1b1	0	rule+tb-exact	kept from the last finished depth (D73)

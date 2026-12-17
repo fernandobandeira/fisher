@@ -1,0 +1,13 @@
+# path	line	retained literal or expression	D198
+crates/search/src/tests/past_the_horizon/exchanges.rs	189	"7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1 after 0 earlier positions at depth 1: the search scores d1d4 cp -113, the reference cp 793"	""
+crates/search/src/tests/past_the_horizon/exchanges.rs	190	"en passant opens a file: the search scores cp 331, not the hand count cp -83"	""
+crates/search/src/tests/past_the_horizon/exchanges.rs	194	"a capture at the second ply taken back: the search scores cp 613, not the hand count cp 718"	"1k1r4/8/7p/3n4/3R4/3R4/8/2B3K1 w - - 0 1 after 0 earlier positions at depth 2: the search scores g1f2 cp 430, the reference cp 411"
+crates/search/src/tests/past_the_horizon/exchanges.rs	195	"k7/8/1p6/1Q6/8/8/8/7K w - - 0 1 after 0 earlier positions at depth 1: the search scores b5c6 cp 0, the reference cp 851"	""
+crates/deepening/src/tests.rs	386	15 + 647	15 + 557
+crates/uci/tests/threaded_session.rs	1067	15 + 647	15 + 557
+crates/search/src/tests/past_the_horizon/staged.rs	172	"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \	"8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 \
+crates/search/src/tests/past_the_horizon/staged.rs	173	depth 2: the search scores b1c3 cp -236, the reference cp -3",	earlier positions at depth 2: the search scores b4a4 cp -226, the reference cp -9",
+crates/search/src/tests/past_the_horizon/cutoffs_inside.rs	384	"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \	"8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 \
+crates/search/src/tests/past_the_horizon/cutoffs_inside.rs	385	depth 2: d2d3 scores cp -278, LookPast cp -23",	earlier positions at depth 2: b4a4 scores cp -226, LookPast cp -9",
+crates/search/src/tests/past_the_horizon/cutoffs_inside.rs	386	"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \	"r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 after 0 \
+crates/search/src/tests/past_the_horizon/cutoffs_inside.rs	387	depth 2: d2d3 scores cp -278, LookPastWithCutoffs cp -23",	earlier positions at depth 1: a1b1 scores cp -410, LookPastWithCutoffs cp -302",

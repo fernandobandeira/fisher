@@ -135,8 +135,9 @@ subtree. Each count is for one depth unless marked cumulative.
   from depth 2 is g5e6. Check actual ponderhit, stop, clock and
   interruption behavior directly.
 * In `principal-variation-search` run `derive.py --check`,
-  `first_replies.py --check` and `tablebase.py --check`. The 170 narrow
-  windows, 261 nodes and 1,949 plays reproduce. Keep all eight D197
+  `first_replies.py --check` and `tablebase.py --check`. The checks reproduce
+  all 170 data rows in `narrow-windows.tsv`, 261 in `nodes.tsv` and
+  1,949 in `plays.tsv`. Keep all eight D197
   first-reply replacements active and unchanged. At `9451cc00`,
   `principal_variation_search/plays.rs` calls `first_replies::apply`
   and checks 97 searches, 41 named first replies and four quiet ones.

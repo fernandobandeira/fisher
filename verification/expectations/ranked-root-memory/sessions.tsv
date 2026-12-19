@@ -1,31 +1,431 @@
-# Written for fisher-18i8.1 on 2026-12-19 by derive.py. Dormant: not a .uci transcript and registered nowhere.
-# One fresh fisher process per form, default Hash, run from the repository root: uci, setoption name MultiPV value <multipv>,
-# then the commands in order, each go waited on until bestmove. After `setoption name SyzygyPath value verification/fixtures/syzygy` fisher sends `info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).`
-# expect: the last go's last finished depth, from root-scores.tsv. At a ranked root the score is D154's and the variation
-# the searched one below it (D137). {tie}: equal scores the rows do not order.
-form	multipv	commands	expect
-forward-retained	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 | go depth 2 searchmoves b4b3 | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2 searchmoves a5b4 c4b3	bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
-forward-cleared	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 | go depth 2 searchmoves b4b3 | ucinewgame | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2 searchmoves a5b4 c4b3	bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
-forward-fresh	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2 searchmoves a5b4 c4b3	bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
-forward-retained-multipv2	2	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 | go depth 2 searchmoves b4b3 | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2 searchmoves a5b4 c4b3	bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3, depth 2 multipv 2 score cp -98 pv a5b4 b3c4 b4c4
-forward-fresh-multipv2	2	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2 searchmoves a5b4 c4b3	bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3, depth 2 multipv 2 score cp -98 pv a5b4 b3c4 b4c4
-forward-all-retained	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 | go depth 2 searchmoves b4b3 | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2	bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
-forward-all-cleared	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 | go depth 2 searchmoves b4b3 | ucinewgame | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2	bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
-control-no-tables-retained	1	ucinewgame | position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 | go depth 2 searchmoves b4b3 | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2 searchmoves a5b4 c4b3	bestmove a5b4; depth 2 multipv 1 score cp -98 pv a5b4 b3c4 b4c4
-control-no-tables-cleared	1	ucinewgame | position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 | go depth 2 searchmoves b4b3 | ucinewgame | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2 searchmoves a5b4 c4b3	bestmove a5b4; depth 2 multipv 1 score cp -98 pv a5b4 b3c4 b4c4
-control-other-move	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 | go depth 2 searchmoves a5b6 | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2 searchmoves a5b4 c4b3	bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
-control-shallow	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 | go depth 1 searchmoves b4b3 | position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1 | go depth 2 searchmoves a5b4 c4b3	bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
-reverse-retained	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1 | go depth 3 searchmoves b1f5 | position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 | go depth 2	bestmove e7e6; depth 2 multipv 1 score cp -20000 pv e7e6 f5g5
-reverse-cleared	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1 | go depth 3 searchmoves b1f5 | ucinewgame | position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 | go depth 2	bestmove e7e6; depth 2 multipv 1 score cp -20000 pv e7e6 f5g5
-reverse-fresh	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 | go depth 2	bestmove e7e6; depth 2 multipv 1 score cp -20000 pv e7e6 f5g5
-reverse-retained-multipv2	2	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1 | go depth 3 searchmoves b1f5 | position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 | go depth 2	bestmove e7e6; depth 2 multipv 1 score cp -20000 pv e7e6 f5g5, depth 2 multipv 2 score cp -20000 pv d6c7 c1c2
-reverse-fresh-multipv2	2	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 | go depth 2	bestmove e7e6; depth 2 multipv 1 score cp -20000 pv e7e6 f5g5, depth 2 multipv 2 score cp -20000 pv d6c7 c1c2
-reverse-no-tables-retained	1	ucinewgame | position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1 | go depth 3 searchmoves b1f5 | position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 | go depth 2	bestmove e7e6; depth 2 multipv 1 score cp -880 pv e7e6 f5g5
-reverse-no-tables-cleared	1	ucinewgame | position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1 | go depth 3 searchmoves b1f5 | ucinewgame | position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 | go depth 2	bestmove e7e6; depth 2 multipv 1 score cp -880 pv e7e6 f5g5
-c2-retained	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1 | go depth 2 searchmoves f2f3 | position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1 | go depth 2	bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3
-c2-cleared	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1 | go depth 2 searchmoves f2f3 | ucinewgame | position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1 | go depth 2	bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3
-c2-fresh	1	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1 | go depth 2	bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3
-c2-retained-multipv2	2	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1 | go depth 2 searchmoves f2f3 | position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1 | go depth 2	bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3, depth 2 multipv 2 score cp -143 pv {pv}
-c2-fresh-multipv2	2	setoption name SyzygyPath value verification/fixtures/syzygy | ucinewgame | position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1 | go depth 2	bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3, depth 2 multipv 2 score cp -143 pv {pv}
-c2-no-tables-retained	1	ucinewgame | position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1 | go depth 2 searchmoves f2f3 | position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1 | go depth 2	bestmove e2e3; depth 2 multipv 1 score cp -143 pv {pv}
-c2-no-tables-cleared	1	ucinewgame | position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1 | go depth 2 searchmoves f2f3 | ucinewgame | position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1 | go depth 2	bestmove e2e3; depth 2 multipv 1 score cp -143 pv {pv}
+# Written for fisher-18i8.1 on 2026-12-19 by derive.py from root-scores.tsv. Dormant: not a .uci transcript, registered nowhere.
+# One fresh fisher process per form, default Hash, from the repository root, after the uci handshake. Every go is waited on
+# until bestmove. record: send (a command) or expect (the next line fisher writes). role: witness for the lines of the last go's
+# last finished depth and its bestmove, context for the others. Slots are the runner's ({seldepth}, {nodes}, {nps}, {time},
+# {pv}; {tbhits} is a positive count) except two that no runner slot expresses: {tie}, a place whose move the rows cannot
+# order (defined below), and {tbhits:open}, a count with no independent support (a go that follows another in the same table).
+# `info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).` follows SyzygyPath and every ucinewgame while it is set (found-files.uci).
+# Scores are literal: plain minimax, or D154's table score at a ranked root. A variation is literal where root-scores.tsv has
+# exactly one for that place, and {pv} where it has more. At a ranked root it is literal only on the reverse second root at
+# depth 2 (root-scores.tsv has every other one). move: the root move at that place, for a check outside the runner, or
+# {tie}: at a ranked root equal tablebase rank AND equal score below the root, elsewhere equal score; D154's reported
+# scores alone being equal is not a tie.
+form	multipv	step	record	text	role	move
+forward-retained	1	1	send	setoption name MultiPV value 1	context	-
+forward-retained	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+forward-retained	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-retained	1	4	send	ucinewgame	context	-
+forward-retained	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-retained	1	6	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+forward-retained	1	7	send	go depth 2 searchmoves b4b3	context	-
+forward-retained	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-retained	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-retained	1	10	expect	bestmove b4b3	context	b4b3
+forward-retained	1	11	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-retained	1	12	send	go depth 2 searchmoves a5b4 c4b3	context	-
+forward-retained	1	13	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5b4 b3c4 b4c4	context	a5b4
+forward-retained	1	14	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4b3	witness	c4b3
+forward-retained	1	15	expect	bestmove c4b3	witness	c4b3
+forward-cleared	1	1	send	setoption name MultiPV value 1	context	-
+forward-cleared	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+forward-cleared	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-cleared	1	4	send	ucinewgame	context	-
+forward-cleared	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-cleared	1	6	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+forward-cleared	1	7	send	go depth 2 searchmoves b4b3	context	-
+forward-cleared	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-cleared	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-cleared	1	10	expect	bestmove b4b3	context	b4b3
+forward-cleared	1	11	send	ucinewgame	context	-
+forward-cleared	1	12	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-cleared	1	13	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-cleared	1	14	send	go depth 2 searchmoves a5b4 c4b3	context	-
+forward-cleared	1	15	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5b4 b3c4 b4c4	context	a5b4
+forward-cleared	1	16	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4b3	witness	c4b3
+forward-cleared	1	17	expect	bestmove c4b3	witness	c4b3
+forward-fresh	1	1	send	setoption name MultiPV value 1	context	-
+forward-fresh	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+forward-fresh	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-fresh	1	4	send	ucinewgame	context	-
+forward-fresh	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-fresh	1	6	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-fresh	1	7	send	go depth 2 searchmoves a5b4 c4b3	context	-
+forward-fresh	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5b4 b3c4 b4c4	context	a5b4
+forward-fresh	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4b3	witness	c4b3
+forward-fresh	1	10	expect	bestmove c4b3	witness	c4b3
+forward-retained-multipv2	2	1	send	setoption name MultiPV value 2	context	-
+forward-retained-multipv2	2	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+forward-retained-multipv2	2	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-retained-multipv2	2	4	send	ucinewgame	context	-
+forward-retained-multipv2	2	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-retained-multipv2	2	6	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+forward-retained-multipv2	2	7	send	go depth 2 searchmoves b4b3	context	-
+forward-retained-multipv2	2	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-retained-multipv2	2	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-retained-multipv2	2	10	expect	bestmove b4b3	context	b4b3
+forward-retained-multipv2	2	11	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-retained-multipv2	2	12	send	go depth 2 searchmoves a5b4 c4b3	context	-
+forward-retained-multipv2	2	13	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5b4 b3c4 b4c4	context	a5b4
+forward-retained-multipv2	2	14	expect	info depth 1 seldepth {seldepth} multipv 2 score cp -139 nodes {nodes} nps {nps} tbhits 0 time {time} pv c4b3 c2b3	context	c4b3
+forward-retained-multipv2	2	15	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4b3	witness	c4b3
+forward-retained-multipv2	2	16	expect	info depth 2 seldepth {seldepth} multipv 2 score cp -98 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv a5b4 b3c4 b4c4	witness	a5b4
+forward-retained-multipv2	2	17	expect	bestmove c4b3	witness	c4b3
+forward-fresh-multipv2	2	1	send	setoption name MultiPV value 2	context	-
+forward-fresh-multipv2	2	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+forward-fresh-multipv2	2	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-fresh-multipv2	2	4	send	ucinewgame	context	-
+forward-fresh-multipv2	2	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-fresh-multipv2	2	6	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-fresh-multipv2	2	7	send	go depth 2 searchmoves a5b4 c4b3	context	-
+forward-fresh-multipv2	2	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5b4 b3c4 b4c4	context	a5b4
+forward-fresh-multipv2	2	9	expect	info depth 1 seldepth {seldepth} multipv 2 score cp -139 nodes {nodes} nps {nps} tbhits 0 time {time} pv c4b3 c2b3	context	c4b3
+forward-fresh-multipv2	2	10	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4b3	witness	c4b3
+forward-fresh-multipv2	2	11	expect	info depth 2 seldepth {seldepth} multipv 2 score cp -98 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5b4 b3c4 b4c4	witness	a5b4
+forward-fresh-multipv2	2	12	expect	bestmove c4b3	witness	c4b3
+forward-all-retained	1	1	send	setoption name MultiPV value 1	context	-
+forward-all-retained	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+forward-all-retained	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-retained	1	4	send	ucinewgame	context	-
+forward-all-retained	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-retained	1	6	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+forward-all-retained	1	7	send	go depth 2 searchmoves b4b3	context	-
+forward-all-retained	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-all-retained	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-all-retained	1	10	expect	bestmove b4b3	context	b4b3
+forward-all-retained	1	11	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-all-retained	1	12	send	go depth 2	context	-
+forward-all-retained	1	13	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -62 nodes {nodes} nps {nps} tbhits 0 time {time} pv c4c3	context	c4c3
+forward-all-retained	1	14	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4b3	witness	c4b3
+forward-all-retained	1	15	expect	bestmove c4b3	witness	c4b3
+forward-all-cleared	1	1	send	setoption name MultiPV value 1	context	-
+forward-all-cleared	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+forward-all-cleared	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-cleared	1	4	send	ucinewgame	context	-
+forward-all-cleared	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-cleared	1	6	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+forward-all-cleared	1	7	send	go depth 2 searchmoves b4b3	context	-
+forward-all-cleared	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-all-cleared	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-all-cleared	1	10	expect	bestmove b4b3	context	b4b3
+forward-all-cleared	1	11	send	ucinewgame	context	-
+forward-all-cleared	1	12	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-cleared	1	13	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-all-cleared	1	14	send	go depth 2	context	-
+forward-all-cleared	1	15	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -62 nodes {nodes} nps {nps} tbhits 0 time {time} pv c4c3	context	c4c3
+forward-all-cleared	1	16	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4b3	witness	c4b3
+forward-all-cleared	1	17	expect	bestmove c4b3	witness	c4b3
+forward-all-fresh	1	1	send	setoption name MultiPV value 1	context	-
+forward-all-fresh	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+forward-all-fresh	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-fresh	1	4	send	ucinewgame	context	-
+forward-all-fresh	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-fresh	1	6	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-all-fresh	1	7	send	go depth 2	context	-
+forward-all-fresh	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -62 nodes {nodes} nps {nps} tbhits 0 time {time} pv c4c3	context	c4c3
+forward-all-fresh	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4b3	witness	c4b3
+forward-all-fresh	1	10	expect	bestmove c4b3	witness	c4b3
+forward-all-retained-multipv2	2	1	send	setoption name MultiPV value 2	context	-
+forward-all-retained-multipv2	2	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+forward-all-retained-multipv2	2	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-retained-multipv2	2	4	send	ucinewgame	context	-
+forward-all-retained-multipv2	2	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-retained-multipv2	2	6	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+forward-all-retained-multipv2	2	7	send	go depth 2 searchmoves b4b3	context	-
+forward-all-retained-multipv2	2	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-all-retained-multipv2	2	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+forward-all-retained-multipv2	2	10	expect	bestmove b4b3	context	b4b3
+forward-all-retained-multipv2	2	11	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-all-retained-multipv2	2	12	send	go depth 2	context	-
+forward-all-retained-multipv2	2	13	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -62 nodes {nodes} nps {nps} tbhits 0 time {time} pv c4c3	context	c4c3
+forward-all-retained-multipv2	2	14	expect	info depth 1 seldepth {seldepth} multipv 2 score cp -98 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5b4 b3c4 b4c4	context	a5b4
+forward-all-retained-multipv2	2	15	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4b3	witness	c4b3
+forward-all-retained-multipv2	2	16	expect	info depth 2 seldepth {seldepth} multipv 2 score cp -87 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4c3 e6f6	witness	c4c3
+forward-all-retained-multipv2	2	17	expect	bestmove c4b3	witness	c4b3
+forward-all-fresh-multipv2	2	1	send	setoption name MultiPV value 2	context	-
+forward-all-fresh-multipv2	2	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+forward-all-fresh-multipv2	2	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-fresh-multipv2	2	4	send	ucinewgame	context	-
+forward-all-fresh-multipv2	2	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+forward-all-fresh-multipv2	2	6	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-all-fresh-multipv2	2	7	send	go depth 2	context	-
+forward-all-fresh-multipv2	2	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -62 nodes {nodes} nps {nps} tbhits 0 time {time} pv c4c3	context	c4c3
+forward-all-fresh-multipv2	2	9	expect	info depth 1 seldepth {seldepth} multipv 2 score cp -98 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5b4 b3c4 b4c4	context	a5b4
+forward-all-fresh-multipv2	2	10	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4b3	witness	c4b3
+forward-all-fresh-multipv2	2	11	expect	info depth 2 seldepth {seldepth} multipv 2 score cp -87 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4c3 e6f6	witness	c4c3
+forward-all-fresh-multipv2	2	12	expect	bestmove c4b3	witness	c4b3
+forward-all-no-tables-retained	1	1	send	setoption name MultiPV value 1	context	-
+forward-all-no-tables-retained	1	2	send	ucinewgame	context	-
+forward-all-no-tables-retained	1	3	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+forward-all-no-tables-retained	1	4	send	go depth 2 searchmoves b4b3	context	-
+forward-all-no-tables-retained	1	5	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -139 nodes {nodes} nps {nps} time {time} pv b4b3 c2b3	context	b4b3
+forward-all-no-tables-retained	1	6	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -139 nodes {nodes} nps {nps} time {time} pv b4b3 c2b3	context	b4b3
+forward-all-no-tables-retained	1	7	expect	bestmove b4b3	context	b4b3
+forward-all-no-tables-retained	1	8	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-all-no-tables-retained	1	9	send	go depth 2	context	-
+forward-all-no-tables-retained	1	10	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -62 nodes {nodes} nps {nps} time {time} pv c4c3	context	c4c3
+forward-all-no-tables-retained	1	11	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -87 nodes {nodes} nps {nps} time {time} pv c4c3 e6f6	witness	c4c3
+forward-all-no-tables-retained	1	12	expect	bestmove c4c3	witness	c4c3
+forward-all-no-tables-cleared	1	1	send	setoption name MultiPV value 1	context	-
+forward-all-no-tables-cleared	1	2	send	ucinewgame	context	-
+forward-all-no-tables-cleared	1	3	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+forward-all-no-tables-cleared	1	4	send	go depth 2 searchmoves b4b3	context	-
+forward-all-no-tables-cleared	1	5	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -139 nodes {nodes} nps {nps} time {time} pv b4b3 c2b3	context	b4b3
+forward-all-no-tables-cleared	1	6	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -139 nodes {nodes} nps {nps} time {time} pv b4b3 c2b3	context	b4b3
+forward-all-no-tables-cleared	1	7	expect	bestmove b4b3	context	b4b3
+forward-all-no-tables-cleared	1	8	send	ucinewgame	context	-
+forward-all-no-tables-cleared	1	9	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+forward-all-no-tables-cleared	1	10	send	go depth 2	context	-
+forward-all-no-tables-cleared	1	11	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -62 nodes {nodes} nps {nps} time {time} pv c4c3	context	c4c3
+forward-all-no-tables-cleared	1	12	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -87 nodes {nodes} nps {nps} time {time} pv c4c3 e6f6	witness	c4c3
+forward-all-no-tables-cleared	1	13	expect	bestmove c4c3	witness	c4c3
+control-no-tables-retained	1	1	send	setoption name MultiPV value 1	context	-
+control-no-tables-retained	1	2	send	ucinewgame	context	-
+control-no-tables-retained	1	3	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+control-no-tables-retained	1	4	send	go depth 2 searchmoves b4b3	context	-
+control-no-tables-retained	1	5	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -139 nodes {nodes} nps {nps} time {time} pv b4b3 c2b3	context	b4b3
+control-no-tables-retained	1	6	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -139 nodes {nodes} nps {nps} time {time} pv b4b3 c2b3	context	b4b3
+control-no-tables-retained	1	7	expect	bestmove b4b3	context	b4b3
+control-no-tables-retained	1	8	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+control-no-tables-retained	1	9	send	go depth 2 searchmoves a5b4 c4b3	context	-
+control-no-tables-retained	1	10	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} time {time} pv a5b4 b3c4 b4c4	context	a5b4
+control-no-tables-retained	1	11	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} time {time} pv a5b4 b3c4 b4c4	witness	a5b4
+control-no-tables-retained	1	12	expect	bestmove a5b4	witness	a5b4
+control-no-tables-cleared	1	1	send	setoption name MultiPV value 1	context	-
+control-no-tables-cleared	1	2	send	ucinewgame	context	-
+control-no-tables-cleared	1	3	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+control-no-tables-cleared	1	4	send	go depth 2 searchmoves b4b3	context	-
+control-no-tables-cleared	1	5	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -139 nodes {nodes} nps {nps} time {time} pv b4b3 c2b3	context	b4b3
+control-no-tables-cleared	1	6	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -139 nodes {nodes} nps {nps} time {time} pv b4b3 c2b3	context	b4b3
+control-no-tables-cleared	1	7	expect	bestmove b4b3	context	b4b3
+control-no-tables-cleared	1	8	send	ucinewgame	context	-
+control-no-tables-cleared	1	9	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+control-no-tables-cleared	1	10	send	go depth 2 searchmoves a5b4 c4b3	context	-
+control-no-tables-cleared	1	11	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} time {time} pv a5b4 b3c4 b4c4	context	a5b4
+control-no-tables-cleared	1	12	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} time {time} pv a5b4 b3c4 b4c4	witness	a5b4
+control-no-tables-cleared	1	13	expect	bestmove a5b4	witness	a5b4
+control-other-move	1	1	send	setoption name MultiPV value 1	context	-
+control-other-move	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+control-other-move	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+control-other-move	1	4	send	ucinewgame	context	-
+control-other-move	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+control-other-move	1	6	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+control-other-move	1	7	send	go depth 2 searchmoves a5b6	context	-
+control-other-move	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	a5b6
+control-other-move	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	a5b6
+control-other-move	1	10	expect	bestmove a5b6	context	a5b6
+control-other-move	1	11	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+control-other-move	1	12	send	go depth 2 searchmoves a5b4 c4b3	context	-
+control-other-move	1	13	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5b4 b3c4 b4c4	context	a5b4
+control-other-move	1	14	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4b3	witness	c4b3
+control-other-move	1	15	expect	bestmove c4b3	witness	c4b3
+control-shallow	1	1	send	setoption name MultiPV value 1	context	-
+control-shallow	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+control-shallow	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+control-shallow	1	4	send	ucinewgame	context	-
+control-shallow	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+control-shallow	1	6	send	position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	context	-
+control-shallow	1	7	send	go depth 1 searchmoves b4b3	context	-
+control-shallow	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	b4b3
+control-shallow	1	9	expect	bestmove b4b3	context	b4b3
+control-shallow	1	10	send	position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	context	-
+control-shallow	1	11	send	go depth 2 searchmoves a5b4 c4b3	context	-
+control-shallow	1	12	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -98 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5b4 b3c4 b4c4	context	a5b4
+control-shallow	1	13	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4b3	witness	c4b3
+control-shallow	1	14	expect	bestmove c4b3	witness	c4b3
+reverse-retained	1	1	send	setoption name MultiPV value 1	context	-
+reverse-retained	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+reverse-retained	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-retained	1	4	send	ucinewgame	context	-
+reverse-retained	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-retained	1	6	send	position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	context	-
+reverse-retained	1	7	send	go depth 3 searchmoves b1f5	context	-
+reverse-retained	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 861 nodes {nodes} nps {nps} tbhits 0 time {time} pv b1f5	context	b1f5
+reverse-retained	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv b1f5	context	b1f5
+reverse-retained	1	10	expect	info depth 3 seldepth {seldepth} multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv b1f5	context	b1f5
+reverse-retained	1	11	expect	bestmove b1f5	context	b1f5
+reverse-retained	1	12	send	position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	context	-
+reverse-retained	1	13	send	go depth 2	context	-
+reverse-retained	1	14	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	d6c6
+reverse-retained	1	15	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e7e6 f5g5	witness	e7e6
+reverse-retained	1	16	expect	bestmove e7e6	witness	e7e6
+reverse-cleared	1	1	send	setoption name MultiPV value 1	context	-
+reverse-cleared	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+reverse-cleared	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-cleared	1	4	send	ucinewgame	context	-
+reverse-cleared	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-cleared	1	6	send	position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	context	-
+reverse-cleared	1	7	send	go depth 3 searchmoves b1f5	context	-
+reverse-cleared	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 861 nodes {nodes} nps {nps} tbhits 0 time {time} pv b1f5	context	b1f5
+reverse-cleared	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv b1f5	context	b1f5
+reverse-cleared	1	10	expect	info depth 3 seldepth {seldepth} multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv b1f5	context	b1f5
+reverse-cleared	1	11	expect	bestmove b1f5	context	b1f5
+reverse-cleared	1	12	send	ucinewgame	context	-
+reverse-cleared	1	13	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-cleared	1	14	send	position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	context	-
+reverse-cleared	1	15	send	go depth 2	context	-
+reverse-cleared	1	16	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	d6c6
+reverse-cleared	1	17	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e7e6 f5g5	witness	e7e6
+reverse-cleared	1	18	expect	bestmove e7e6	witness	e7e6
+reverse-fresh	1	1	send	setoption name MultiPV value 1	context	-
+reverse-fresh	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+reverse-fresh	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-fresh	1	4	send	ucinewgame	context	-
+reverse-fresh	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-fresh	1	6	send	position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	context	-
+reverse-fresh	1	7	send	go depth 2	context	-
+reverse-fresh	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	d6c6
+reverse-fresh	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e7e6 f5g5	witness	e7e6
+reverse-fresh	1	10	expect	bestmove e7e6	witness	e7e6
+reverse-retained-multipv2	2	1	send	setoption name MultiPV value 2	context	-
+reverse-retained-multipv2	2	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+reverse-retained-multipv2	2	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-retained-multipv2	2	4	send	ucinewgame	context	-
+reverse-retained-multipv2	2	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-retained-multipv2	2	6	send	position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	context	-
+reverse-retained-multipv2	2	7	send	go depth 3 searchmoves b1f5	context	-
+reverse-retained-multipv2	2	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 861 nodes {nodes} nps {nps} tbhits 0 time {time} pv b1f5	context	b1f5
+reverse-retained-multipv2	2	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv b1f5	context	b1f5
+reverse-retained-multipv2	2	10	expect	info depth 3 seldepth {seldepth} multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv b1f5	context	b1f5
+reverse-retained-multipv2	2	11	expect	bestmove b1f5	context	b1f5
+reverse-retained-multipv2	2	12	send	position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	context	-
+reverse-retained-multipv2	2	13	send	go depth 2	context	-
+reverse-retained-multipv2	2	14	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	d6c6
+reverse-retained-multipv2	2	15	expect	info depth 1 seldepth {seldepth} multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {tie}	context	{tie}
+reverse-retained-multipv2	2	16	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e7e6 f5g5	witness	e7e6
+reverse-retained-multipv2	2	17	expect	info depth 2 seldepth {seldepth} multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d6c7 c1c2	witness	d6c7
+reverse-retained-multipv2	2	18	expect	bestmove e7e6	witness	e7e6
+reverse-fresh-multipv2	2	1	send	setoption name MultiPV value 2	context	-
+reverse-fresh-multipv2	2	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+reverse-fresh-multipv2	2	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-fresh-multipv2	2	4	send	ucinewgame	context	-
+reverse-fresh-multipv2	2	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+reverse-fresh-multipv2	2	6	send	position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	context	-
+reverse-fresh-multipv2	2	7	send	go depth 2	context	-
+reverse-fresh-multipv2	2	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	d6c6
+reverse-fresh-multipv2	2	9	expect	info depth 1 seldepth {seldepth} multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {tie}	context	{tie}
+reverse-fresh-multipv2	2	10	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e7e6 f5g5	witness	e7e6
+reverse-fresh-multipv2	2	11	expect	info depth 2 seldepth {seldepth} multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d6c7 c1c2	witness	d6c7
+reverse-fresh-multipv2	2	12	expect	bestmove e7e6	witness	e7e6
+reverse-no-tables-retained	1	1	send	setoption name MultiPV value 1	context	-
+reverse-no-tables-retained	1	2	send	ucinewgame	context	-
+reverse-no-tables-retained	1	3	send	position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	context	-
+reverse-no-tables-retained	1	4	send	go depth 3 searchmoves b1f5	context	-
+reverse-no-tables-retained	1	5	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 861 nodes {nodes} nps {nps} time {time} pv b1f5	context	b1f5
+reverse-no-tables-retained	1	6	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 865 nodes {nodes} nps {nps} time {time} pv b1f5 d6c6	context	b1f5
+reverse-no-tables-retained	1	7	expect	info depth 3 seldepth {seldepth} multipv 1 score cp 880 nodes {nodes} nps {nps} time {time} pv b1f5 e7e6 f5g5	context	b1f5
+reverse-no-tables-retained	1	8	expect	bestmove b1f5	context	b1f5
+reverse-no-tables-retained	1	9	send	position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	context	-
+reverse-no-tables-retained	1	10	send	go depth 2	context	-
+reverse-no-tables-retained	1	11	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -865 nodes {nodes} nps {nps} time {time} pv d6c6	context	d6c6
+reverse-no-tables-retained	1	12	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -880 nodes {nodes} nps {nps} time {time} pv e7e6 f5g5	witness	e7e6
+reverse-no-tables-retained	1	13	expect	bestmove e7e6	witness	e7e6
+reverse-no-tables-cleared	1	1	send	setoption name MultiPV value 1	context	-
+reverse-no-tables-cleared	1	2	send	ucinewgame	context	-
+reverse-no-tables-cleared	1	3	send	position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	context	-
+reverse-no-tables-cleared	1	4	send	go depth 3 searchmoves b1f5	context	-
+reverse-no-tables-cleared	1	5	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 861 nodes {nodes} nps {nps} time {time} pv b1f5	context	b1f5
+reverse-no-tables-cleared	1	6	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 865 nodes {nodes} nps {nps} time {time} pv b1f5 d6c6	context	b1f5
+reverse-no-tables-cleared	1	7	expect	info depth 3 seldepth {seldepth} multipv 1 score cp 880 nodes {nodes} nps {nps} time {time} pv b1f5 e7e6 f5g5	context	b1f5
+reverse-no-tables-cleared	1	8	expect	bestmove b1f5	context	b1f5
+reverse-no-tables-cleared	1	9	send	ucinewgame	context	-
+reverse-no-tables-cleared	1	10	send	position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	context	-
+reverse-no-tables-cleared	1	11	send	go depth 2	context	-
+reverse-no-tables-cleared	1	12	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -865 nodes {nodes} nps {nps} time {time} pv d6c6	context	d6c6
+reverse-no-tables-cleared	1	13	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -880 nodes {nodes} nps {nps} time {time} pv e7e6 f5g5	witness	e7e6
+reverse-no-tables-cleared	1	14	expect	bestmove e7e6	witness	e7e6
+c2-retained	1	1	send	setoption name MultiPV value 1	context	-
+c2-retained	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+c2-retained	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-retained	1	4	send	ucinewgame	context	-
+c2-retained	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-retained	1	6	send	position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1	context	-
+c2-retained	1	7	send	go depth 2 searchmoves f2f3	context	-
+c2-retained	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	f2f3
+c2-retained	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	f2f3
+c2-retained	1	10	expect	bestmove f2f3	context	f2f3
+c2-retained	1	11	send	position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	context	-
+c2-retained	1	12	send	go depth 2	context	-
+c2-retained	1	13	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -143 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}	context	e2e3
+c2-retained	1	14	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv e2f3	witness	e2f3
+c2-retained	1	15	expect	bestmove e2f3	witness	e2f3
+c2-cleared	1	1	send	setoption name MultiPV value 1	context	-
+c2-cleared	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+c2-cleared	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-cleared	1	4	send	ucinewgame	context	-
+c2-cleared	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-cleared	1	6	send	position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1	context	-
+c2-cleared	1	7	send	go depth 2 searchmoves f2f3	context	-
+c2-cleared	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	f2f3
+c2-cleared	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	f2f3
+c2-cleared	1	10	expect	bestmove f2f3	context	f2f3
+c2-cleared	1	11	send	ucinewgame	context	-
+c2-cleared	1	12	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-cleared	1	13	send	position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	context	-
+c2-cleared	1	14	send	go depth 2	context	-
+c2-cleared	1	15	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -143 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}	context	e2e3
+c2-cleared	1	16	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e2f3	witness	e2f3
+c2-cleared	1	17	expect	bestmove e2f3	witness	e2f3
+c2-fresh	1	1	send	setoption name MultiPV value 1	context	-
+c2-fresh	1	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+c2-fresh	1	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-fresh	1	4	send	ucinewgame	context	-
+c2-fresh	1	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-fresh	1	6	send	position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	context	-
+c2-fresh	1	7	send	go depth 2	context	-
+c2-fresh	1	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -143 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}	context	e2e3
+c2-fresh	1	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e2f3	witness	e2f3
+c2-fresh	1	10	expect	bestmove e2f3	witness	e2f3
+c2-retained-multipv2	2	1	send	setoption name MultiPV value 2	context	-
+c2-retained-multipv2	2	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+c2-retained-multipv2	2	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-retained-multipv2	2	4	send	ucinewgame	context	-
+c2-retained-multipv2	2	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-retained-multipv2	2	6	send	position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1	context	-
+c2-retained-multipv2	2	7	send	go depth 2 searchmoves f2f3	context	-
+c2-retained-multipv2	2	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	f2f3
+c2-retained-multipv2	2	9	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	context	f2f3
+c2-retained-multipv2	2	10	expect	bestmove f2f3	context	f2f3
+c2-retained-multipv2	2	11	send	position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	context	-
+c2-retained-multipv2	2	12	send	go depth 2	context	-
+c2-retained-multipv2	2	13	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -143 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}	context	e2e3
+c2-retained-multipv2	2	14	expect	info depth 1 seldepth {seldepth} multipv 2 score cp -223 nodes {nodes} nps {nps} tbhits 0 time {time} pv e2f3	context	e2f3
+c2-retained-multipv2	2	15	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv e2f3	witness	e2f3
+c2-retained-multipv2	2	16	expect	info depth 2 seldepth {seldepth} multipv 2 score cp -143 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv {pv}	witness	e2e3
+c2-retained-multipv2	2	17	expect	bestmove e2f3	witness	e2f3
+c2-fresh-multipv2	2	1	send	setoption name MultiPV value 2	context	-
+c2-fresh-multipv2	2	2	send	setoption name SyzygyPath value verification/fixtures/syzygy	context	-
+c2-fresh-multipv2	2	3	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-fresh-multipv2	2	4	send	ucinewgame	context	-
+c2-fresh-multipv2	2	5	expect	info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).	context	-
+c2-fresh-multipv2	2	6	send	position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	context	-
+c2-fresh-multipv2	2	7	send	go depth 2	context	-
+c2-fresh-multipv2	2	8	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -143 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}	context	e2e3
+c2-fresh-multipv2	2	9	expect	info depth 1 seldepth {seldepth} multipv 2 score cp -223 nodes {nodes} nps {nps} tbhits 0 time {time} pv e2f3	context	e2f3
+c2-fresh-multipv2	2	10	expect	info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e2f3	witness	e2f3
+c2-fresh-multipv2	2	11	expect	info depth 2 seldepth {seldepth} multipv 2 score cp -143 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}	witness	e2e3
+c2-fresh-multipv2	2	12	expect	bestmove e2f3	witness	e2f3
+c2-no-tables-retained	1	1	send	setoption name MultiPV value 1	context	-
+c2-no-tables-retained	1	2	send	ucinewgame	context	-
+c2-no-tables-retained	1	3	send	position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1	context	-
+c2-no-tables-retained	1	4	send	go depth 2 searchmoves f2f3	context	-
+c2-no-tables-retained	1	5	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -223 nodes {nodes} nps {nps} time {time} pv f2f3	context	f2f3
+c2-no-tables-retained	1	6	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -219 nodes {nodes} nps {nps} time {time} pv f2f3 c5d3	context	f2f3
+c2-no-tables-retained	1	7	expect	bestmove f2f3	context	f2f3
+c2-no-tables-retained	1	8	send	position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	context	-
+c2-no-tables-retained	1	9	send	go depth 2	context	-
+c2-no-tables-retained	1	10	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -143 nodes {nodes} nps {nps} time {time} pv {pv}	context	e2e3
+c2-no-tables-retained	1	11	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -143 nodes {nodes} nps {nps} time {time} pv {pv}	witness	e2e3
+c2-no-tables-retained	1	12	expect	bestmove e2e3	witness	e2e3
+c2-no-tables-cleared	1	1	send	setoption name MultiPV value 1	context	-
+c2-no-tables-cleared	1	2	send	ucinewgame	context	-
+c2-no-tables-cleared	1	3	send	position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1	context	-
+c2-no-tables-cleared	1	4	send	go depth 2 searchmoves f2f3	context	-
+c2-no-tables-cleared	1	5	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -223 nodes {nodes} nps {nps} time {time} pv f2f3	context	f2f3
+c2-no-tables-cleared	1	6	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -219 nodes {nodes} nps {nps} time {time} pv f2f3 c5d3	context	f2f3
+c2-no-tables-cleared	1	7	expect	bestmove f2f3	context	f2f3
+c2-no-tables-cleared	1	8	send	ucinewgame	context	-
+c2-no-tables-cleared	1	9	send	position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	context	-
+c2-no-tables-cleared	1	10	send	go depth 2	context	-
+c2-no-tables-cleared	1	11	expect	info depth 1 seldepth {seldepth} multipv 1 score cp -143 nodes {nodes} nps {nps} time {time} pv {pv}	context	e2e3
+c2-no-tables-cleared	1	12	expect	info depth 2 seldepth {seldepth} multipv 1 score cp -143 nodes {nodes} nps {nps} time {time} pv {pv}	witness	e2e3
+c2-no-tables-cleared	1	13	expect	bestmove e2e3	witness	e2e3

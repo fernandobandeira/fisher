@@ -17,174 +17,516 @@
 # has a unique best move.
 #
 # Binary: fisher at 2f507150316536277c01e3fe6514d5bb8dd2738b, built with
-# `cargo build --release --locked -p fisher` on macOS (arm64). One process per
-# form of sessions.tsv: `uci`, `setoption name MultiPV value <multipv>`, then
-# the form's commands, each go waited on until bestmove. Shown: the last go,
-# its finished depths and bestmove, with nps and time removed. "expect" is the
-# form's expectation in sessions.tsv.
+# `cargo build --release --locked -p fisher` on macOS (arm64). One process
+# per form of sessions.tsv (30 forms): `uci`, then every send record of the
+# form in order, each go waited on until bestmove. Each line fisher wrote
+# after the handshake was matched against the next expect record, slots
+# included, and the move column against the move at that place. Shown: every
+# record, with nps and time removed. `>` is a command sent, `!!` marks a line
+# that does not match its record, and each form ends with its verdict and,
+# where it differs, the expected and actual lines.
 #
-# Differ from the expectation: forward-retained, forward-all-retained,
-# reverse-retained, reverse-retained-multipv2, c2-retained. Every other form
-# matches.
-== forward-retained (multipv 1)
-   expect: bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
+# Differ from the expectation, each only on witness lines: forward-retained,
+# forward-all-retained, reverse-retained, reverse-retained-multipv2,
+# c2-retained. The other 25 forms match on every record.
+#
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp 0 nodes 2 tbhits 1 pv b4b3
+      info depth 2 seldepth 2 multipv 1 score cp 0 nodes 14 tbhits 1 pv b4b3 c2b3
+      bestmove b4b3 ponder c2b3
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2 searchmoves a5b4 c4b3
-   info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
-   info depth 2 seldepth 5 multipv 1 score cp -98 nodes 35 tbhits 0 pv a5b4 b3c4 b4c4
-   bestmove a5b4 ponder b3c4
-== forward-cleared (multipv 1)
-   expect: bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
+      info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
+   !! info depth 2 seldepth 5 multipv 1 score cp -98 nodes 35 tbhits 0 pv a5b4 b3c4 b4c4
+   !! bestmove a5b4 ponder b3c4
+== forward-retained: differs (witness)
+   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4b3
+   got: info depth 2 seldepth 5 multipv 1 score cp -98 nodes 35 tbhits 0 pv a5b4 b3c4 b4c4
+   expected (witness): bestmove c4b3
+   got: bestmove a5b4 ponder b3c4
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp 0 nodes 2 tbhits 1 pv b4b3
+      info depth 2 seldepth 2 multipv 1 score cp 0 nodes 14 tbhits 1 pv b4b3 c2b3
+      bestmove b4b3 ponder c2b3
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2 searchmoves a5b4 c4b3
-   info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
-   info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
-   bestmove c4b3
-== forward-fresh (multipv 1)
-   expect: bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
+      info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
+      info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
+      bestmove c4b3
+== forward-cleared: matches
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2 searchmoves a5b4 c4b3
-   info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
-   info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
-   bestmove c4b3
-== forward-retained-multipv2 (multipv 2)
-   expect: bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3, depth 2 multipv 2 score cp -98 pv a5b4 b3c4 b4c4
+      info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
+      info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
+      bestmove c4b3
+== forward-fresh: matches
+   > setoption name MultiPV value 2
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp 0 nodes 2 tbhits 1 pv b4b3
+      info depth 2 seldepth 2 multipv 1 score cp 0 nodes 14 tbhits 1 pv b4b3 c2b3
+      bestmove b4b3 ponder c2b3
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2 searchmoves a5b4 c4b3
-   info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
-   info depth 1 seldepth 3 multipv 2 score cp -139 nodes 5 tbhits 0 pv c4b3 c2b3
-   info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
-   info depth 2 seldepth 5 multipv 2 score cp -98 nodes 35 tbhits 1 pv a5b4 b3c4 b4c4
-   bestmove c4b3
-== forward-fresh-multipv2 (multipv 2)
-   expect: bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3, depth 2 multipv 2 score cp -98 pv a5b4 b3c4 b4c4
+      info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
+      info depth 1 seldepth 3 multipv 2 score cp -139 nodes 5 tbhits 0 pv c4b3 c2b3
+      info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
+      info depth 2 seldepth 5 multipv 2 score cp -98 nodes 35 tbhits 1 pv a5b4 b3c4 b4c4
+      bestmove c4b3
+== forward-retained-multipv2: matches
+   > setoption name MultiPV value 2
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2 searchmoves a5b4 c4b3
-   info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
-   info depth 1 seldepth 3 multipv 2 score cp -139 nodes 5 tbhits 0 pv c4b3 c2b3
-   info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
-   info depth 2 seldepth 5 multipv 2 score cp -98 nodes 35 tbhits 1 pv a5b4 b3c4 b4c4
-   bestmove c4b3
-== forward-all-retained (multipv 1)
-   expect: bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
+      info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
+      info depth 1 seldepth 3 multipv 2 score cp -139 nodes 5 tbhits 0 pv c4b3 c2b3
+      info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
+      info depth 2 seldepth 5 multipv 2 score cp -98 nodes 35 tbhits 1 pv a5b4 b3c4 b4c4
+      bestmove c4b3
+== forward-fresh-multipv2: matches
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp 0 nodes 2 tbhits 1 pv b4b3
+      info depth 2 seldepth 2 multipv 1 score cp 0 nodes 14 tbhits 1 pv b4b3 c2b3
+      bestmove b4b3 ponder c2b3
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2
-   info depth 1 seldepth 2 multipv 1 score cp -62 nodes 7 tbhits 0 pv c4c3
-   info depth 2 seldepth 3 multipv 1 score cp -87 nodes 40 tbhits 0 pv c4c3 e6f6
-   bestmove c4c3 ponder e6f6
-== forward-all-cleared (multipv 1)
-   expect: bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
+      info depth 1 seldepth 2 multipv 1 score cp -62 nodes 7 tbhits 0 pv c4c3
+   !! info depth 2 seldepth 3 multipv 1 score cp -87 nodes 40 tbhits 0 pv c4c3 e6f6
+   !! bestmove c4c3 ponder e6f6
+== forward-all-retained: differs (witness)
+   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4b3
+   got: info depth 2 seldepth 3 multipv 1 score cp -87 nodes 40 tbhits 0 pv c4c3 e6f6
+   expected (witness): bestmove c4b3
+   got: bestmove c4c3 ponder e6f6
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp 0 nodes 2 tbhits 1 pv b4b3
+      info depth 2 seldepth 2 multipv 1 score cp 0 nodes 14 tbhits 1 pv b4b3 c2b3
+      bestmove b4b3 ponder c2b3
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2
-   info depth 1 seldepth 2 multipv 1 score cp -62 nodes 7 tbhits 0 pv c4c3
-   info depth 2 seldepth 3 multipv 1 score cp 0 nodes 40 tbhits 1 pv c4b3
-   bestmove c4b3
-== control-no-tables-retained (multipv 1)
-   expect: bestmove a5b4; depth 2 multipv 1 score cp -98 pv a5b4 b3c4 b4c4
+      info depth 1 seldepth 2 multipv 1 score cp -62 nodes 7 tbhits 0 pv c4c3
+      info depth 2 seldepth 3 multipv 1 score cp 0 nodes 40 tbhits 1 pv c4b3
+      bestmove c4b3
+== forward-all-cleared: matches
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
+   > go depth 2
+      info depth 1 seldepth 2 multipv 1 score cp -62 nodes 7 tbhits 0 pv c4c3
+      info depth 2 seldepth 3 multipv 1 score cp 0 nodes 40 tbhits 1 pv c4b3
+      bestmove c4b3
+== forward-all-fresh: matches
+   > setoption name MultiPV value 2
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp 0 nodes 2 tbhits 1 pv b4b3
+      info depth 2 seldepth 2 multipv 1 score cp 0 nodes 14 tbhits 1 pv b4b3 c2b3
+      bestmove b4b3 ponder c2b3
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
+   > go depth 2
+      info depth 1 seldepth 3 multipv 1 score cp -62 nodes 9 tbhits 0 pv c4c3
+      info depth 1 seldepth 3 multipv 2 score cp -98 nodes 9 tbhits 0 pv a5b4 b3c4 b4c4
+      info depth 2 seldepth 3 multipv 1 score cp 0 nodes 42 tbhits 1 pv c4b3
+      info depth 2 seldepth 3 multipv 2 score cp -87 nodes 42 tbhits 1 pv c4c3 e6f6
+      bestmove c4b3
+== forward-all-retained-multipv2: matches
+   > setoption name MultiPV value 2
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
+   > go depth 2
+      info depth 1 seldepth 3 multipv 1 score cp -62 nodes 9 tbhits 0 pv c4c3
+      info depth 1 seldepth 3 multipv 2 score cp -98 nodes 9 tbhits 0 pv a5b4 b3c4 b4c4
+      info depth 2 seldepth 3 multipv 1 score cp 0 nodes 42 tbhits 1 pv c4b3
+      info depth 2 seldepth 3 multipv 2 score cp -87 nodes 42 tbhits 1 pv c4c3 e6f6
+      bestmove c4b3
+== forward-all-fresh-multipv2: matches
+   > setoption name MultiPV value 1
+   > ucinewgame
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp -139 nodes 2 pv b4b3 c2b3
+      info depth 2 seldepth 2 multipv 1 score cp -139 nodes 14 pv b4b3 c2b3
+      bestmove b4b3 ponder c2b3
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
+   > go depth 2
+      info depth 1 seldepth 2 multipv 1 score cp -62 nodes 7 pv c4c3
+      info depth 2 seldepth 3 multipv 1 score cp -87 nodes 40 pv c4c3 e6f6
+      bestmove c4c3 ponder e6f6
+== forward-all-no-tables-retained: matches
+   > setoption name MultiPV value 1
+   > ucinewgame
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp -139 nodes 2 pv b4b3 c2b3
+      info depth 2 seldepth 2 multipv 1 score cp -139 nodes 14 pv b4b3 c2b3
+      bestmove b4b3 ponder c2b3
+   > ucinewgame
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
+   > go depth 2
+      info depth 1 seldepth 2 multipv 1 score cp -62 nodes 7 pv c4c3
+      info depth 2 seldepth 3 multipv 1 score cp -87 nodes 41 pv c4c3 e6f6
+      bestmove c4c3 ponder e6f6
+== forward-all-no-tables-cleared: matches
+   > setoption name MultiPV value 1
+   > ucinewgame
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp -139 nodes 2 pv b4b3 c2b3
+      info depth 2 seldepth 2 multipv 1 score cp -139 nodes 14 pv b4b3 c2b3
+      bestmove b4b3 ponder c2b3
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2 searchmoves a5b4 c4b3
-   info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 pv a5b4 b3c4 b4c4
-   info depth 2 seldepth 5 multipv 1 score cp -98 nodes 35 pv a5b4 b3c4 b4c4
-   bestmove a5b4 ponder b3c4
-== control-no-tables-cleared (multipv 1)
-   expect: bestmove a5b4; depth 2 multipv 1 score cp -98 pv a5b4 b3c4 b4c4
+      info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 pv a5b4 b3c4 b4c4
+      info depth 2 seldepth 5 multipv 1 score cp -98 nodes 35 pv a5b4 b3c4 b4c4
+      bestmove a5b4 ponder b3c4
+== control-no-tables-retained: matches
+   > setoption name MultiPV value 1
+   > ucinewgame
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp -139 nodes 2 pv b4b3 c2b3
+      info depth 2 seldepth 2 multipv 1 score cp -139 nodes 14 pv b4b3 c2b3
+      bestmove b4b3 ponder c2b3
+   > ucinewgame
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2 searchmoves a5b4 c4b3
-   info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 pv a5b4 b3c4 b4c4
-   info depth 2 seldepth 5 multipv 1 score cp -98 nodes 36 pv a5b4 b3c4 b4c4
-   bestmove a5b4 ponder b3c4
-== control-other-move (multipv 1)
-   expect: bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
+      info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 pv a5b4 b3c4 b4c4
+      info depth 2 seldepth 5 multipv 1 score cp -98 nodes 36 pv a5b4 b3c4 b4c4
+      bestmove a5b4 ponder b3c4
+== control-no-tables-cleared: matches
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 2 searchmoves a5b6
+      info depth 1 seldepth 1 multipv 1 score cp 0 nodes 1 tbhits 1 pv a5b6
+      info depth 2 seldepth 3 multipv 1 score cp 0 nodes 14 tbhits 1 pv a5b6 e6f6
+      bestmove a5b6 ponder e6f6
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2 searchmoves a5b4 c4b3
-   info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
-   info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
-   bestmove c4b3
-== control-shallow (multipv 1)
-   expect: bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
+      info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
+      info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
+      bestmove c4b3
+== control-other-move: matches
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1
+   > go depth 1 searchmoves b4b3
+      info depth 1 seldepth 2 multipv 1 score cp 0 nodes 2 tbhits 1 pv b4b3
+      bestmove b4b3
+   > position fen 8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1
    > go depth 2 searchmoves a5b4 c4b3
-   info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
-   info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
-   bestmove c4b3
-== reverse-retained (multipv 1)
-   expect: bestmove e7e6; depth 2 multipv 1 score cp -20000 pv e7e6 f5g5
+      info depth 1 seldepth 3 multipv 1 score cp -98 nodes 5 tbhits 0 pv a5b4 b3c4 b4c4
+      info depth 2 seldepth 5 multipv 1 score cp 0 nodes 35 tbhits 1 pv c4b3
+      bestmove c4b3
+== control-shallow: matches
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1
+   > go depth 3 searchmoves b1f5
+      info depth 1 seldepth 1 multipv 1 score cp 861 nodes 1 tbhits 0 pv b1f5
+      info depth 2 seldepth 2 multipv 1 score cp 19999 nodes 6 tbhits 1 pv b1f5
+      info depth 3 seldepth 6 multipv 1 score cp 19999 nodes 180 tbhits 4 pv b1f5
+      bestmove b1f5
+   > position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1
    > go depth 2
-   info depth 1 seldepth 1 multipv 1 score cp -20000 nodes 4 tbhits 4 pv d6c6
-   info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 128 tbhits 4 pv d6c7 c1c2
-   bestmove d6c7 ponder c1c2
-== reverse-cleared (multipv 1)
-   expect: bestmove e7e6; depth 2 multipv 1 score cp -20000 pv e7e6 f5g5
+      info depth 1 seldepth 1 multipv 1 score cp -20000 nodes 4 tbhits 4 pv d6c6
+   !! info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 128 tbhits 4 pv d6c7 c1c2
+   !! bestmove d6c7 ponder c1c2
+== reverse-retained: differs (witness)
+   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e7e6 f5g5
+   got: info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 128 tbhits 4 pv d6c7 c1c2
+   expected (witness): bestmove e7e6
+   got: bestmove d6c7 ponder c1c2
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1
+   > go depth 3 searchmoves b1f5
+      info depth 1 seldepth 1 multipv 1 score cp 861 nodes 1 tbhits 0 pv b1f5
+      info depth 2 seldepth 2 multipv 1 score cp 19999 nodes 6 tbhits 1 pv b1f5
+      info depth 3 seldepth 6 multipv 1 score cp 19999 nodes 180 tbhits 4 pv b1f5
+      bestmove b1f5
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1
    > go depth 2
-   info depth 1 seldepth 1 multipv 1 score cp -20000 nodes 4 tbhits 4 pv d6c6
-   info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 169 tbhits 4 pv e7e6 f5g5
-   bestmove e7e6 ponder f5g5
-== reverse-fresh (multipv 1)
-   expect: bestmove e7e6; depth 2 multipv 1 score cp -20000 pv e7e6 f5g5
+      info depth 1 seldepth 1 multipv 1 score cp -20000 nodes 4 tbhits 4 pv d6c6
+      info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 169 tbhits 4 pv e7e6 f5g5
+      bestmove e7e6 ponder f5g5
+== reverse-cleared: matches
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1
    > go depth 2
-   info depth 1 seldepth 1 multipv 1 score cp -20000 nodes 4 tbhits 4 pv d6c6
-   info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 169 tbhits 4 pv e7e6 f5g5
-   bestmove e7e6 ponder f5g5
-== reverse-retained-multipv2 (multipv 2)
-   expect: bestmove e7e6; depth 2 multipv 1 score cp -20000 pv e7e6 f5g5, depth 2 multipv 2 score cp -20000 pv d6c7 c1c2
+      info depth 1 seldepth 1 multipv 1 score cp -20000 nodes 4 tbhits 4 pv d6c6
+      info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 169 tbhits 4 pv e7e6 f5g5
+      bestmove e7e6 ponder f5g5
+== reverse-fresh: matches
+   > setoption name MultiPV value 2
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1
+   > go depth 3 searchmoves b1f5
+      info depth 1 seldepth 1 multipv 1 score cp 861 nodes 1 tbhits 0 pv b1f5
+      info depth 2 seldepth 2 multipv 1 score cp 19999 nodes 6 tbhits 1 pv b1f5
+      info depth 3 seldepth 6 multipv 1 score cp 19999 nodes 180 tbhits 4 pv b1f5
+      bestmove b1f5
+   > position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1
    > go depth 2
-   info depth 1 seldepth 1 multipv 1 score cp -20000 nodes 4 tbhits 4 pv d6c6
-   info depth 1 seldepth 1 multipv 2 score cp -20000 nodes 4 tbhits 4 pv d6c7
-   info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 128 tbhits 4 pv d6c7 c1c2
-   info depth 2 seldepth 5 multipv 2 score cp -20000 nodes 128 tbhits 4 pv d6c6 f5e6
-   bestmove d6c7 ponder c1c2
-== reverse-fresh-multipv2 (multipv 2)
-   expect: bestmove e7e6; depth 2 multipv 1 score cp -20000 pv e7e6 f5g5, depth 2 multipv 2 score cp -20000 pv d6c7 c1c2
+      info depth 1 seldepth 1 multipv 1 score cp -20000 nodes 4 tbhits 4 pv d6c6
+      info depth 1 seldepth 1 multipv 2 score cp -20000 nodes 4 tbhits 4 pv d6c7
+   !! info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 128 tbhits 4 pv d6c7 c1c2
+   !! info depth 2 seldepth 5 multipv 2 score cp -20000 nodes 128 tbhits 4 pv d6c6 f5e6
+   !! bestmove d6c7 ponder c1c2
+== reverse-retained-multipv2: differs (witness)
+   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e7e6 f5g5
+   got: info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 128 tbhits 4 pv d6c7 c1c2
+   expected (witness): info depth 2 seldepth {seldepth} multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d6c7 c1c2
+   got: info depth 2 seldepth 5 multipv 2 score cp -20000 nodes 128 tbhits 4 pv d6c6 f5e6
+   expected (witness): bestmove e7e6
+   got: bestmove d6c7 ponder c1c2
+   > setoption name MultiPV value 2
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1
    > go depth 2
-   info depth 1 seldepth 1 multipv 1 score cp -20000 nodes 4 tbhits 4 pv d6c6
-   info depth 1 seldepth 1 multipv 2 score cp -20000 nodes 4 tbhits 4 pv d6c7
-   info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 170 tbhits 4 pv e7e6 f5g5
-   info depth 2 seldepth 5 multipv 2 score cp -20000 nodes 170 tbhits 4 pv d6c7 c1c2
-   bestmove e7e6 ponder f5g5
-== reverse-no-tables-retained (multipv 1)
-   expect: bestmove e7e6; depth 2 multipv 1 score cp -880 pv e7e6 f5g5
+      info depth 1 seldepth 1 multipv 1 score cp -20000 nodes 4 tbhits 4 pv d6c6
+      info depth 1 seldepth 1 multipv 2 score cp -20000 nodes 4 tbhits 4 pv d6c7
+      info depth 2 seldepth 5 multipv 1 score cp -20000 nodes 170 tbhits 4 pv e7e6 f5g5
+      info depth 2 seldepth 5 multipv 2 score cp -20000 nodes 170 tbhits 4 pv d6c7 c1c2
+      bestmove e7e6 ponder f5g5
+== reverse-fresh-multipv2: matches
+   > setoption name MultiPV value 1
+   > ucinewgame
+   > position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1
+   > go depth 3 searchmoves b1f5
+      info depth 1 seldepth 1 multipv 1 score cp 861 nodes 1 pv b1f5
+      info depth 2 seldepth 2 multipv 1 score cp 865 nodes 6 pv b1f5 d6c6
+      info depth 3 seldepth 6 multipv 1 score cp 880 nodes 258 pv b1f5 e7e6 f5g5
+      bestmove b1f5 ponder e7e6
+   > position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1
    > go depth 2
-   info depth 1 seldepth 1 multipv 1 score cp -865 nodes 4 pv d6c6
-   info depth 2 seldepth 5 multipv 1 score cp -880 nodes 165 pv e7e6 f5g5
-   bestmove e7e6 ponder f5g5
-== reverse-no-tables-cleared (multipv 1)
-   expect: bestmove e7e6; depth 2 multipv 1 score cp -880 pv e7e6 f5g5
+      info depth 1 seldepth 1 multipv 1 score cp -865 nodes 4 pv d6c6
+      info depth 2 seldepth 5 multipv 1 score cp -880 nodes 165 pv e7e6 f5g5
+      bestmove e7e6 ponder f5g5
+== reverse-no-tables-retained: matches
+   > setoption name MultiPV value 1
+   > ucinewgame
+   > position fen 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1
+   > go depth 3 searchmoves b1f5
+      info depth 1 seldepth 1 multipv 1 score cp 861 nodes 1 pv b1f5
+      info depth 2 seldepth 2 multipv 1 score cp 865 nodes 6 pv b1f5 d6c6
+      info depth 3 seldepth 6 multipv 1 score cp 880 nodes 258 pv b1f5 e7e6 f5g5
+      bestmove b1f5 ponder e7e6
+   > ucinewgame
+   > position fen 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1
    > go depth 2
-   info depth 1 seldepth 1 multipv 1 score cp -865 nodes 4 pv d6c6
-   info depth 2 seldepth 5 multipv 1 score cp -880 nodes 169 pv e7e6 f5g5
-   bestmove e7e6 ponder f5g5
-== c2-retained (multipv 1)
-   expect: bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3
+      info depth 1 seldepth 1 multipv 1 score cp -865 nodes 4 pv d6c6
+      info depth 2 seldepth 5 multipv 1 score cp -880 nodes 169 pv e7e6 f5g5
+      bestmove e7e6 ponder f5g5
+== reverse-no-tables-cleared: matches
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1
+   > go depth 2 searchmoves f2f3
+      info depth 1 seldepth 2 multipv 1 score cp 0 nodes 2 tbhits 1 pv f2f3
+      info depth 2 seldepth 4 multipv 1 score cp 0 nodes 42 tbhits 1 pv f2f3 c5d3
+      bestmove f2f3 ponder c5d3
+   > position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1
    > go depth 2
-   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
-   info depth 2 seldepth 4 multipv 1 score cp -143 nodes 58 tbhits 1 pv e2e3 f4e3 b6c5
-   bestmove e2e3 ponder f4e3
-== c2-cleared (multipv 1)
-   expect: bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3
+      info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
+   !! info depth 2 seldepth 4 multipv 1 score cp -143 nodes 58 tbhits 1 pv e2e3 f4e3 b6c5
+   !! bestmove e2e3 ponder f4e3
+== c2-retained: differs (witness)
+   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv e2f3
+   got: info depth 2 seldepth 4 multipv 1 score cp -143 nodes 58 tbhits 1 pv e2e3 f4e3 b6c5
+   expected (witness): bestmove e2f3
+   got: bestmove e2e3 ponder f4e3
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1
+   > go depth 2 searchmoves f2f3
+      info depth 1 seldepth 2 multipv 1 score cp 0 nodes 2 tbhits 1 pv f2f3
+      info depth 2 seldepth 4 multipv 1 score cp 0 nodes 42 tbhits 1 pv f2f3 c5d3
+      bestmove f2f3 ponder c5d3
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1
    > go depth 2
-   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
-   info depth 2 seldepth 4 multipv 1 score cp 0 nodes 58 tbhits 2 pv e2f3
-   bestmove e2f3
-== c2-fresh (multipv 1)
-   expect: bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3
+      info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
+      info depth 2 seldepth 4 multipv 1 score cp 0 nodes 58 tbhits 2 pv e2f3
+      bestmove e2f3
+== c2-cleared: matches
+   > setoption name MultiPV value 1
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1
    > go depth 2
-   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
-   info depth 2 seldepth 4 multipv 1 score cp 0 nodes 58 tbhits 2 pv e2f3
-   bestmove e2f3
-== c2-retained-multipv2 (multipv 2)
-   expect: bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3, depth 2 multipv 2 score cp -143 pv {pv}
+      info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
+      info depth 2 seldepth 4 multipv 1 score cp 0 nodes 58 tbhits 2 pv e2f3
+      bestmove e2f3
+== c2-fresh: matches
+   > setoption name MultiPV value 2
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1
+   > go depth 2 searchmoves f2f3
+      info depth 1 seldepth 2 multipv 1 score cp 0 nodes 2 tbhits 1 pv f2f3
+      info depth 2 seldepth 4 multipv 1 score cp 0 nodes 42 tbhits 1 pv f2f3 c5d3
+      bestmove f2f3 ponder c5d3
+   > position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1
    > go depth 2
-   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
-   info depth 1 seldepth 4 multipv 2 score cp -223 nodes 26 tbhits 0 pv e2f3
-   info depth 2 seldepth 4 multipv 1 score cp 0 nodes 67 tbhits 2 pv e2f3
-   info depth 2 seldepth 4 multipv 2 score cp -143 nodes 67 tbhits 2 pv e2e3 f4e3 b6c5
-   bestmove e2f3
-== c2-fresh-multipv2 (multipv 2)
-   expect: bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3, depth 2 multipv 2 score cp -143 pv {pv}
+      info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
+      info depth 1 seldepth 4 multipv 2 score cp -223 nodes 26 tbhits 0 pv e2f3
+      info depth 2 seldepth 4 multipv 1 score cp 0 nodes 67 tbhits 2 pv e2f3
+      info depth 2 seldepth 4 multipv 2 score cp -143 nodes 67 tbhits 2 pv e2e3 f4e3 b6c5
+      bestmove e2f3
+== c2-retained-multipv2: matches
+   > setoption name MultiPV value 2
+   > setoption name SyzygyPath value verification/fixtures/syzygy
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > ucinewgame
+      info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+   > position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1
    > go depth 2
-   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
-   info depth 1 seldepth 4 multipv 2 score cp -223 nodes 26 tbhits 0 pv e2f3
-   info depth 2 seldepth 4 multipv 1 score cp 0 nodes 67 tbhits 2 pv e2f3
-   info depth 2 seldepth 4 multipv 2 score cp -143 nodes 67 tbhits 2 pv e2e3 f4e3 b6c5
-   bestmove e2f3
-== c2-no-tables-retained (multipv 1)
-   expect: bestmove e2e3; depth 2 multipv 1 score cp -143 pv {pv}
+      info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
+      info depth 1 seldepth 4 multipv 2 score cp -223 nodes 26 tbhits 0 pv e2f3
+      info depth 2 seldepth 4 multipv 1 score cp 0 nodes 67 tbhits 2 pv e2f3
+      info depth 2 seldepth 4 multipv 2 score cp -143 nodes 67 tbhits 2 pv e2e3 f4e3 b6c5
+      bestmove e2f3
+== c2-fresh-multipv2: matches
+   > setoption name MultiPV value 1
+   > ucinewgame
+   > position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1
+   > go depth 2 searchmoves f2f3
+      info depth 1 seldepth 2 multipv 1 score cp -223 nodes 2 pv f2f3
+      info depth 2 seldepth 4 multipv 1 score cp -219 nodes 42 pv f2f3 c5d3
+      bestmove f2f3 ponder c5d3
+   > position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1
    > go depth 2
-   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 pv e2e3 f4e3 b6c5
-   info depth 2 seldepth 4 multipv 1 score cp -143 nodes 59 pv e2e3 f4e3 b6c5
-   bestmove e2e3 ponder f4e3
-== c2-no-tables-cleared (multipv 1)
-   expect: bestmove e2e3; depth 2 multipv 1 score cp -143 pv {pv}
+      info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 pv e2e3 f4e3 b6c5
+      info depth 2 seldepth 4 multipv 1 score cp -143 nodes 59 pv e2e3 f4e3 b6c5
+      bestmove e2e3 ponder f4e3
+== c2-no-tables-retained: matches
+   > setoption name MultiPV value 1
+   > ucinewgame
+   > position fen 8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1
+   > go depth 2 searchmoves f2f3
+      info depth 1 seldepth 2 multipv 1 score cp -223 nodes 2 pv f2f3
+      info depth 2 seldepth 4 multipv 1 score cp -219 nodes 42 pv f2f3 c5d3
+      bestmove f2f3 ponder c5d3
+   > ucinewgame
+   > position fen 8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1
    > go depth 2
-   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 pv e2e3 f4e3 b6c5
-   info depth 2 seldepth 4 multipv 1 score cp -143 nodes 80 pv e2e3 f4e3 b6c5
-   bestmove e2e3 ponder f4e3
+      info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 pv e2e3 f4e3 b6c5
+      info depth 2 seldepth 4 multipv 1 score cp -143 nodes 80 pv e2e3 f4e3 b6c5
+      bestmove e2e3 ponder f4e3
+== c2-no-tables-cleared: matches
+forward-retained: differs (witness)
+forward-cleared: matches
+forward-fresh: matches
+forward-retained-multipv2: matches
+forward-fresh-multipv2: matches
+forward-all-retained: differs (witness)
+forward-all-cleared: matches
+forward-all-fresh: matches
+forward-all-retained-multipv2: matches
+forward-all-fresh-multipv2: matches
+forward-all-no-tables-retained: matches
+forward-all-no-tables-cleared: matches
+control-no-tables-retained: matches
+control-no-tables-cleared: matches
+control-other-move: matches
+control-shallow: matches
+reverse-retained: differs (witness)
+reverse-cleared: matches
+reverse-fresh: matches
+reverse-retained-multipv2: differs (witness)
+reverse-fresh-multipv2: matches
+reverse-no-tables-retained: matches
+reverse-no-tables-cleared: matches
+c2-retained: differs (witness)
+c2-cleared: matches
+c2-fresh: matches
+c2-retained-multipv2: matches
+c2-fresh-multipv2: matches
+c2-no-tables-retained: matches
+c2-no-tables-cleared: matches

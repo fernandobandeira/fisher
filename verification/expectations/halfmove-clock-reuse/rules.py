@@ -5,20 +5,23 @@ fisher-3awv, on python-chess 1.11.2. Nothing here came from fisher, and no
 evaluation is used: every statement is about checkmate, the fifty-move rule
 (GLOSSARY: a draw after 100 plies without a pawn move or a capture; a
 checkmate on the hundredth ply stands), insufficient material and the Syzygy
-fixture tables.
+fixture tables pinned.py lists, read from a directory that holds only them.
+The run stops, printing no conclusion, if a probe it relies on fails.
 
     python3 -I rules.py > rules.txt
 
 Every legal move is enumerated at each step named below; nothing is sampled.
 """
 
+import sys
 from functools import lru_cache
 from pathlib import Path
 
 import chess
 import chess.syzygy
 
-SYZYGY = Path(__file__).resolve().parents[2] / "fixtures" / "syzygy"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pinned  # noqa: E402
 
 
 def resets(board, move):
@@ -112,17 +115,28 @@ def branch(b, left):
                     f"neither a capture nor a pawn move, e.g. {quiet[0].uci()}: clock 100 without checkmate, "
                     f"a draw by the fifty-move rule")
     held = []
+    holds = 0
     for m in replies:
         b.push(m)
         mate = forces_mate(b.fen(), left - 1)
         rest = material_of(b, attacker)
         b.pop()
+        holds += not mate
         held.append(f"{m.uci()} (attacker left with {'+'.join(rest)}; its forced checkmate within "
                     f"{left - 1} plies: {mate})")
-    if any(h.endswith("False)") for h in held):
-        return (f"clock {b.halfmove_clock}, {check}no defending reply avoids a capture or pawn move; every "
-                f"reply: {'; '.join(held)}")
-    return "NO DEFENDING REPLY HOLDS (the claim fails)"
+    if not holds:
+        return "NO DEFENDING REPLY HOLDS (the claim fails)"
+    if quiet and b.halfmove_clock + 1 < 100:
+        reach = (f"{len(quiet)} of {len(replies)} defending replies make neither a capture nor a pawn move "
+                 f"({', '.join(m.uci() for m in quiet)}; each to clock {b.halfmove_clock + 1}, short of 100), "
+                 f"so the fifty-move rule does not decide this branch")
+    elif quiet:
+        reach = (f"{len(quiet)} of {len(replies)} defending replies make neither a capture nor a pawn move, "
+                 f"and the first of them, {quiet[0].uci()}, is checkmate, which stands")
+    else:
+        reach = f"0 of {len(replies)} defending replies make neither a capture nor a pawn move"
+    return (f"clock {b.halfmove_clock}, {check}{reach}; {holds} of {len(replies)} replies leave the attacker "
+            f"no forced checkmate within {left - 1} plies; every reply: {'; '.join(held)}")
 
 
 def w1(out, mirrored=False):
@@ -162,9 +176,13 @@ def w1(out, mirrored=False):
             continue
         for r in list(s.legal_moves):
             s.push(r)
-            mates = [m.uci() for m in s.legal_moves if after(s.fen(), m.uci()).is_checkmate()]
-            state = ("clock 100, not checkmate: a draw by the fifty-move rule before any capture"
-                     if s.halfmove_clock >= 100 else f"clock {s.halfmove_clock}; checkmating captures {mates}")
+            kind = first_terminal(s)  # checkmate is tested before the fifty-move rule
+            if kind:
+                # Terminal: no continuation is generated, so none is discarded.
+                state = f"clock {s.halfmove_clock}, {kind}: terminal, no reply is played"
+            else:
+                mates = [m.uci() for m in s.legal_moves if after(s.fen(), m.uci()).is_checkmate()]
+                state = f"clock {s.halfmove_clock}; checkmating replies {mates}"
             s.pop()
             out(f"    {mv('c1b2')} (check, clock {s.halfmove_clock}) {r.uci()}: {state}")
     out("")
@@ -177,8 +195,12 @@ def w1(out, mirrored=False):
         out(f"    {mv('c1b2')}: check {b.is_check()}, clock {b.halfmove_clock}; every legal reply: {sans(b, b.legal_moves)}")
         for r in list(b.legal_moves):
             b.push(r)
-            mates = [m.uci() for m in b.legal_moves if after(b.fen(), m.uci()).is_checkmate()]
-            out(f"        after {r.uci()} (clock {b.halfmove_clock}): checkmating replies {mates}")
+            kind = first_terminal(b)
+            if kind:
+                out(f"        after {r.uci()} (clock {b.halfmove_clock}): {kind}, terminal (THE LINE IS NOT FORCED)")
+            else:
+                mates = [m.uci() for m in b.legal_moves if after(b.fen(), m.uci()).is_checkmate()]
+                out(f"        after {r.uci()} (clock {b.halfmove_clock}): checkmating replies {mates}")
             b.pop()
     out("")
     out(f"### {mv('d8d5')} from root clock 97: every reply of the other color (finite, within {BOUND} plies)")
@@ -286,57 +308,131 @@ def w3(out):
     out("")
 
 
+W4_SEED = "8/5R2/8/8/6r1/3K4/k7/8 b - - 0 1"
+W4_ROOT = "8/5R2/8/8/6r1/B2K4/k7/8 b - - 0 1"
+
+
+def probe_after(base, board, move):
+    """The probe root_probe asks after `move` (WDL after a capture or pawn
+    move, DTZ otherwise), as 'WDL v' or 'DTZ v', or None if a table is
+    missing."""
+    board.push(move)
+    try:
+        if board.halfmove_clock == 0:
+            return f"WDL {base.probe_wdl(board)}"
+        return f"DTZ {base.probe_dtz(board)}"
+    except chess.syzygy.MissingTableError:
+        return None
+    finally:
+        board.pop()
+
+
+def w4_probes(directory):
+    """Every probe witness 4 relies on, from the tables in `directory` alone:
+    after each legal move of the seed root, and WDL and DTZ of the root child
+    after a2a3. Returns (results, failed)."""
+    base = chess.syzygy.open_tablebase(directory)
+    seed_root = chess.Board(W4_SEED)
+    results, failed = {}, []
+    for m in list(seed_root.legal_moves):
+        value = probe_after(base, seed_root, m)
+        results[f"seed {m.uci()}"] = value
+        if value is None:
+            failed.append(f"seed {m.uci()}")
+    child = after(W4_ROOT, "a2a3")
+    for name, probe in (("WDL", base.probe_wdl), ("DTZ", base.probe_dtz)):
+        try:
+            results[f"root child {name}"] = probe(child)
+        except chess.syzygy.MissingTableError:
+            results[f"root child {name}"] = None
+            failed.append(f"root child {name}")
+    base.close()
+    return results, failed
+
+
 def w4(out):
     out("## Witness 4 (tables)")
-    base = chess.syzygy.open_tablebase(str(SYZYGY))
-    largest = max(len(p.stem) - 1 for p in SYZYGY.glob("*.rtbw"))
-    seed_root = chess.Board("8/5R2/8/8/6r1/3K4/k7/8 b - - 0 1")
-    root = chess.Board("8/5R2/8/8/6r1/B2K4/k7/8 b - - 0 1")
-    g1 = after(seed_root.fen(), "a2a3")
-    g2 = after(root.fen(), "a2a3")
-    out(f"Largest table in verification/fixtures/syzygy: {largest} pieces")
+    out(f"Tables read: only {', '.join(pinned.TABLES)}, each checked against sources.sha256 and copied into a "
+        f"directory that holds nothing else (pinned.py). Every probe below fails the run if a table is missing.")
+    out("")
+    out("### Controls: each listed table left out in turn")
+    with pinned.listed() as directory:
+        full, failed = w4_probes(directory)
+    if failed:
+        raise SystemExit(f"witness 4: probes failed with every listed table present: {failed}")
+    for name in pinned.TABLES:
+        with pinned.listed(tuple(t for t in pinned.TABLES if t != name)) as directory:
+            results, failed = w4_probes(directory)
+        changed = [k for k in full if results[k] is not None and results[k] != full[k]]
+        required = name in pinned.REQUIRED
+        out(f"without {name}: {len(failed)} probes fail{': ' + ', '.join(failed) if failed else ''}; "
+            f"{len(changed)} answer differently")
+        if changed:
+            raise SystemExit(f"without {name} a probe answers differently: {changed}")
+        if required and not failed:
+            raise SystemExit(f"{name} is listed as required, but every probe succeeds without it")
+        if not required and failed:
+            raise SystemExit(f"{name} is listed as not required, but probes fail without it: {failed}")
+    out(f"So {' and '.join(pinned.REQUIRED)} are required. Without KRvKR.rtbz every probe gives the same answer: "
+        f"each DTZ asked here is 0 (a draw) or 1 (a win whose zeroing move is a capture), and python-chess "
+        f"answers both from the WDL tables, the capture through KRvK.rtbw.")
+    out("")
+    results = full
+    with pinned.listed() as directory:
+        largest = max(len(p.stem) - 1 for p in Path(directory).glob("*.rtbw"))
+    seed_root = chess.Board(W4_SEED)
+    root = chess.Board(W4_ROOT)
+    g1 = after(W4_SEED, "a2a3")
+    g2 = after(W4_ROOT, "a2a3")
+    out("### The two searches")
+    out(f"Largest listed table: {largest} pieces")
     out(f"Seed child after a2a3: {g1.fen()} (clock {g1.halfmove_clock}, a quiet king move)")
     out(f"Root child after a2a3: {g2.fen()} (clock {g2.halfmove_clock}, a capture)")
-    out(f"Same placement and side to move: {g1.board_fen() == g2.board_fen() and g1.turn == g2.turn}")
-    out(f"WDL {base.probe_wdl(g2)}, DTZ {base.probe_dtz(g2)} for the side to move (0: draw)")
-    # The seed root is in the tables: D137 asks a probe after every root move.
-    probes = []
-    for m in list(seed_root.legal_moves):
-        seed_root.push(m)
-        kind = "WDL" if seed_root.halfmove_clock == 0 else "DTZ"
-        try:
-            value = base.probe_wdl(seed_root) if kind == "WDL" else base.probe_dtz(seed_root)
-            probes.append(f"{m.uci()} {kind} {value}")
-        except chess.syzygy.MissingTableError:
-            probes.append(f"{m.uci()} {kind} missing")
-        seed_root.pop()
-    ok = not any(p.endswith("missing") for p in probes)
-    out(f"Seed root: {len(seed_root.piece_map())} pieces, no castling right: in the tables. Root probes "
-        f"after each of its {len(probes)} moves: {'; '.join(probes)}")
-    out(f"Every root probe succeeds: {ok}. So D137 (rank_root_moves) ranks the seed root by the tables and "
-        f"turns probing below it off: the seed child is searched without the tables, whatever its clock.")
+    same = g1.board_fen() == g2.board_fen() and g1.turn == g2.turn
+    if not same:
+        raise SystemExit("witness 4: the two children differ in placement or side to move")
+    out("Same placement and side to move: True")
+    out(f"Root child: WDL {results['root child WDL']}, DTZ {results['root child DTZ']} for the side to move (0: draw)")
+    seed_in = len(seed_root.piece_map()) <= largest and not seed_root.castling_rights
+    if not seed_in:
+        raise SystemExit("witness 4: the seed root is not in the tables")
+    explored = [(k.split()[1], v) for k, v in results.items() if k.startswith("seed ")]
+    out(f"Seed root: {len(seed_root.piece_map())} pieces, no castling right: in the tables.")
+    out(f"Exploration, not the search: the probe after each of its {len(explored)} legal moves: "
+        f"{'; '.join(f'{m} {v}' for m, v in explored)}. All {len(explored)} succeed. "
+        f"(syzygy/search/reference.py's probes_inside asks all legal moves.)")
+    listed_probe = results["seed a2a3"]
+    out(f"The seed search is go depth 2 searchmoves a2a3. Stockfish 19 ranks only the listed root moves: "
+        f"ThreadPool::start_thinking builds rootMoves from searchmoves and passes them to "
+        f"Tablebases::rank_root_moves (src/thread.cpp lines 311 to 323 at sf_19). Under that reading the one "
+        f"probe that decides D137 is the one after a2a3: {listed_probe}, which succeeds.")
+    out("Under either reading every root probe succeeds, so D137 ranks the seed root by the tables and turns "
+        "probing below it off: the seed child is searched without the tables, whatever its clock.")
     out(f"Root: {len(root.piece_map())} pieces > {largest}: not in the tables, so probing below it stays on "
         f"(D137). Its child after a2a3 has a clock of 0, four pieces and a remaining depth of 1: D128 "
         f"probes it, and the draw scores exactly 0.")
     out("The seed child differs from the root child in two things at once: the probing context (D137 off "
         "against on) and the clock (1 against 0). This case cannot isolate the clock.")
-    g = after(root.fen(), "g4g3")
+    g = after(W4_ROOT, "g4g3")
     zero = [m.uci() for m in g.legal_moves if resets(g, m)]
     out(f"After g4g3: clock {g.halfmove_clock}, {len(g.piece_map())} pieces, check {g.is_check()}; replies that "
         f"reset the clock: {zero or 'none'}. No position inside the depth below g4g3 has a clock of 0, so no "
         f"table is probed there (D128); a capture past the horizon is never probed (D142).")
-    base.close()
     out("")
 
 
 def main():
-    print("# The rules proof for cases.tsv. Produced on 2026-12-19 by rules.py, python-chess 1.11.2.")
-    print("# Nothing here came from fisher.")
-    w1(print)
-    w1(print, mirrored=True)
-    w2(print)
-    w3(print)
-    w4(print)
+    # Everything is held until the end: a run that stops prints nothing.
+    lines = []
+    out = lines.append
+    out("# The rules proof for cases.tsv. Produced on 2026-12-19 by rules.py, python-chess 1.11.2.")
+    out("# Nothing here came from fisher.")
+    w1(out)
+    w1(out, mirrored=True)
+    w2(out)
+    w3(out)
+    w4(out)
+    print("\n".join(lines))
 
 
 if __name__ == "__main__":

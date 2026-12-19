@@ -58,7 +58,10 @@ class Probe:
         try:
             return self.base.probe_wdl(board)
         except chess.syzygy.MissingTableError:
-            return None
+            # Every probe these roots ask is answered by the pinned tables
+            # (pinned.py). A missing one stops the derivation instead of
+            # quietly searching on without it.
+            raise SystemExit(f"no table answers {board.fen()}")
 
 
 def drawn(board):

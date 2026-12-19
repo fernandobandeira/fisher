@@ -4,6 +4,7 @@ Written for fisher-3awv.1 on 2026-12-19 by an author who implements nothing in
 fisher-3awv, on python-chess 1.11.2. Nothing here came from fisher.
 
     python3 -I derive.py > cases.tsv
+    python3 -I derive.py controls     # the derivation depends on the pinned tables, refuses others
 
 Each root is scored at depths 1 and 2 by reference.py (or tables.py for a root
 with tables) and by minimax.py, and the script stops if the two differ
@@ -12,6 +13,8 @@ an earlier `go` left in the transposition table, which exact mode must not let
 change the result. The best move at depth 2 follows D73: the best score, and
 among equal best the depth-1 best if it is still equal best, otherwise legal
 order. Mirrored cases swap the colors with python-chess's Board.mirror.
+A root with tables is scored from a directory that holds only the tables
+pinned.py lists, each checked against sources.sha256.
 """
 
 import sys
@@ -21,10 +24,12 @@ import chess
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import minimax  # noqa: E402
+import pinned  # noqa: E402
 import reference  # noqa: E402
 import tables  # noqa: E402
 
-SYZYGY = str(Path(__file__).resolve().parents[2] / "fixtures" / "syzygy")
+HERE = Path(__file__).resolve().parent
+SYZYGY = None  # set by written() to the directory of the pinned tables
 
 W1_SEED = "q6k/8/4Q1K1/p2r4/8/8/8/2B5 w - - {} 1"
 W1_ROOT = "q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - {} 1"
@@ -94,7 +99,76 @@ def d73(depth1, depth2):
     return equal + [r for r in depth2 if r[0] != top]
 
 
+def written(names=pinned.TABLES):
+    """cases.tsv as derive.py writes it from the tables `names` alone."""
+    import contextlib
+    import io
+    global SYZYGY
+    with pinned.listed(names) as directory, contextlib.redirect_stdout(io.StringIO()) as text:
+        SYZYGY = directory
+        write()
+    return text.getvalue()
+
+
+def controls():
+    """Shows that the derivation depends on the pinned tables and refuses
+    anything else. Each line ends the run if it does not hold."""
+    staged = (HERE / "cases.tsv").read_text()
+    if written() != staged:
+        raise SystemExit("the pinned tables do not give cases.tsv")
+    print("with the three listed tables: cases.tsv, byte for byte")
+    for name in pinned.TABLES:
+        same = written(tuple(t for t in pinned.TABLES if t != name)) == staged
+        print(f"without {name}: cases.tsv {'unchanged' if same else 'CHANGES'}")
+        if same == (name == "KRvKR.rtbw"):
+            raise SystemExit(f"without {name} the result was expected to {'change' if same else 'stay'}")
+    print("    (without KRvKR.rtbw the largest table has three pieces, so D128 probes nothing below the "
+          "root of witness 4 and both walks score a2a3 by evaluation)")
+    for label, names in (("an unlisted table", ("KRvKR.rtbw", "KQvK.rtbw")),):
+        try:
+            with pinned.listed(names):
+                pass
+            raise SystemExit(f"pinned.py accepted {label}")
+        except SystemExit as e:
+            if "accepted" in str(e):
+                raise
+            print(f"pinned.py refuses {label}: {e}")
+    real = pinned.digests
+    pinned.digests = lambda: {k: "0" * 64 for k in real()}
+    try:
+        with pinned.listed():
+            pass
+        raise SystemExit("pinned.py accepted a table whose digest differs")
+    except SystemExit as e:
+        if "accepted" in str(e):
+            raise
+        print(f"pinned.py refuses a table whose digest differs: {e}")
+    finally:
+        pinned.digests = real
+    after = chess.Board("8/5R2/8/8/6r1/3K4/k7/8 b - - 0 1")
+    after.push_uci("g4g7")
+    after.halfmove_clock = 0
+    with pinned.listed(("KRvKR.rtbw", "KRvKR.rtbz")) as directory:
+        try:
+            minimax.Probe(directory).wdl(after)
+            raise SystemExit("minimax.py answered a probe whose capture table is missing")
+        except SystemExit as e:
+            if "answered" in str(e):
+                raise
+            print(f"minimax.py stops when a table is missing: {e}")
+    print("controls hold")
+
+
 def main():
+    if sys.argv[1:] == ["controls"]:
+        controls()
+    elif sys.argv[1:]:
+        raise SystemExit(__doc__)
+    else:
+        sys.stdout.write(written())
+
+
+def write():
     print("# Expected root values for fisher-3awv. Derived on 2026-12-19 by derive.py (python-chess 1.11.2),")
     print("# from reference.py or tables.py and minimax.py, which agree on every root move at depths 1 and 2.")
     print("# Nothing here came from fisher. The seed search runs first in the retained and cleared forms, not in the fresh ones; see README.md.")

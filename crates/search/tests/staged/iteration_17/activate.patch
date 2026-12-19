@@ -1,0 +1,2029 @@
+diff --git a/crates/deepening/src/tests.rs b/crates/deepening/src/tests.rs
+index 4051b25dec652a0d9190f40c35cac428abbd6902..c3482ebb43be6cc2b5695856499de003de151067 100644
+--- a/crates/deepening/src/tests.rs
++++ b/crates/deepening/src/tests.rs
+@@ -192,7 +192,8 @@ fn starting() -> Root {
+ /// Under `PeSTO`'s tables (fisher-b2e.3; reference.py `--past-the-horizon
+ /// --evaluation=tables`, 2026-12-05) the same moves are best and the counts
+ /// are the same: b5a4 alone at cp 337 to depth 1, d8d3 alone at cp 103 to
+-/// depth 2, with a4c5 the one reply that holds White to cp -103.
++/// depth 2, with a4c5 the one reply that holds White to cp -103. Under D198,
++/// the unpruned counts are 15 and 557 with the same scores and variation.
+ fn fork() -> Result<Position, rules::FenError> {
+     Position::from_fen("3r3k/6p1/8/1p4N1/N7/3P4/8/7K b - - 0 1")
+ }
+@@ -383,7 +384,7 @@ fn assert_fork_depth_two(
+     (best_move, ponder_move): (Option<Move>, Option<&Move>),
+ ) -> Result<(), Box<dyn std::error::Error>> {
+     assert_eq!(second.depth, 2);
+-    assert!((15 + 15..=15 + 647).contains(&second.nodes), "{second:?}");
++    assert!((15 + 15..=15 + 557).contains(&second.nodes), "{second:?}");
+     let [(score, moves)] = second.variations.as_slice() else {
+         return Err("expected one variation".into());
+     };
+diff --git a/crates/fisher/tests/support/horizon_eligibility.rs b/crates/fisher/tests/support/horizon_eligibility.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..75a15a1d25088ec901c886c99f3b4042e2e4e17a
+--- /dev/null
++++ b/crates/fisher/tests/support/horizon_eligibility.rs
+@@ -0,0 +1,180 @@
++//! Independent D196 exchange value and D198 move membership.
++use shakmaty::{Chess, Move, Position as _, Role, Square};
++
++const fn material(role: Role) -> i32 {
++    match role {
++        Role::Pawn => 100,
++        Role::Knight | Role::Bishop => 300,
++        Role::Rook => 500,
++        Role::Queen => 900,
++        Role::King => 1_000,
++    }
++}
++
++fn gain(movement: Move) -> i32 {
++    let taken = if movement.is_en_passant() {
++        material(Role::Pawn)
++    } else {
++        movement.capture().map_or(0, material)
++    };
++    taken
++        + movement
++            .promotion()
++            .map_or(0, |role| material(role) - material(Role::Pawn))
++}
++
++fn recapture(position: &Chess, square: Square) -> Option<Move> {
++    position
++        .capture_moves()
++        .into_iter()
++        .filter(|movement| {
++            movement.to() == square && matches!(movement.promotion(), None | Some(Role::Queen))
++        })
++        .min_by_key(|movement| (material(movement.role()), movement.from()))
++}
++
++fn from_forced_capture(mut position: Chess, capture: Move) -> i32 {
++    position.play_unchecked(capture);
++    let reply = recapture(&position, capture.to());
++    gain(capture) - reply.map_or(0, |reply| from_forced_capture(position, reply).max(0))
++}
++
++pub(super) fn exchange(position: &Chess, capture: Move) -> i32 {
++    assert!(capture.is_capture(), "{capture:?}");
++    from_forced_capture(position.clone(), capture)
++}
++
++pub(super) fn eligible_outside_check(position: &Chess, movement: Move) -> bool {
++    if movement.is_capture() {
++        exchange(position, movement) >= 0
++    } else {
++        movement.promotion() == Some(Role::Queen)
++    }
++}
++
++#[test]
++fn independently_calculated_exchanges_equal_the_published_and_chosen_values()
++-> Result<(), Box<dyn std::error::Error>> {
++    use shakmaty::{CastlingMode, fen::Fen, uci::UciMove};
++    const PUBLISHED: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/published.tsv"
++    ));
++    const CHOSEN: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/chosen.tsv"
++    ));
++    let mut checked = 0;
++    for line in PUBLISHED
++        .lines()
++        .chain(CHOSEN.lines())
++        .filter(|line| !line.is_empty() && !line.starts_with('#'))
++    {
++        let columns: Vec<_> = line.split('\t').collect();
++        let [name, fen, movement, value, _, _] = columns.as_slice() else {
++            return Err(format!("bad exchange fields: {line}").into());
++        };
++        let position: Chess = fen.parse::<Fen>()?.into_position(CastlingMode::Standard)?;
++        let capture = movement.parse::<UciMove>()?.to_move(&position)?;
++        assert_eq!(
++            exchange(&position, capture),
++            value.parse::<i32>()?,
++            "{name} {movement}"
++        );
++        checked += 1;
++    }
++    assert_eq!(checked, 93);
++    let alone = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/alone.tsv"
++    ));
++    let eligible = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/eligible.tsv"
++    ));
++    for (source, columns) in [(alone, (4, 5)), (eligible, (5, 7))] {
++        for fields in source
++            .lines()
++            .filter(|line| !line.is_empty() && !line.starts_with('#'))
++        {
++            let fields: Vec<_> = fields.split('\t').collect();
++            let [name, fen, _, path, ..] = fields.as_slice() else {
++                return Err(format!("bad search exchange fields: {fields:?}").into());
++            };
++            let value = fields.get(columns.1).ok_or("missing exchange value")?;
++            if *value == "-" {
++                continue;
++            }
++            let mut position: Chess = fen.parse::<Fen>()?.into_position(CastlingMode::Standard)?;
++            for movement in path.split_whitespace().filter(|&movement| movement != "-") {
++                let legal = movement.parse::<UciMove>()?.to_move(&position)?;
++                position.play_unchecked(legal);
++            }
++            let capture = fields
++                .get(columns.0)
++                .ok_or("missing capture")?
++                .parse::<UciMove>()?
++                .to_move(&position)?;
++            assert_eq!(
++                exchange(&position, capture),
++                value.parse::<i32>()?,
++                "{name} {capture:?}"
++            );
++            checked += 1;
++        }
++    }
++    assert_eq!(checked, 105);
++    Ok(())
++}
++
++#[test]
++fn outside_check_the_staged_losing_capture_is_ineligible_and_zero_and_winning_are_eligible()
++-> Result<(), Box<dyn std::error::Error>> {
++    use shakmaty::{CastlingMode, fen::Fen, uci::UciMove};
++    const KEPT: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/losing-captures/kept.tsv"
++    ));
++    const OMITTED: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/losing-captures/left-out.tsv"
++    ));
++
++    let mut values = Vec::new();
++    for (source, eligible, value_index) in [(KEPT, true, 8), (OMITTED, false, 7)] {
++        for line in source
++            .lines()
++            .filter(|line| line.starts_with("equal-winning-losing\t"))
++        {
++            let fields: Vec<_> = line.split('\t').collect();
++            let [name, fen, _, _, path, _, movement, ..] = fields.as_slice() else {
++                return Err(format!("bad eligibility fields: {line}").into());
++            };
++            let mut position: Chess = fen.parse::<Fen>()?.into_position(CastlingMode::Standard)?;
++            for play in path.split_whitespace() {
++                let legal = play.parse::<UciMove>()?.to_move(&position)?;
++                position.play_unchecked(legal);
++            }
++            assert!(!position.is_check(), "{name}");
++            let capture = movement.parse::<UciMove>()?.to_move(&position)?;
++            let staged_value: i32 = fields
++                .get(value_index)
++                .ok_or("missing exchange value")?
++                .parse()?;
++            assert_eq!(
++                exchange(&position, capture),
++                staged_value,
++                "{name} {movement}"
++            );
++            assert_eq!(
++                eligible_outside_check(&position, capture),
++                eligible,
++                "{name} {movement} at exchange value {staged_value}"
++            );
++            values.push(staged_value);
++        }
++    }
++    values.sort_unstable();
++    assert_eq!(values, [-100, 0, 100]);
++    Ok(())
++}
+diff --git a/crates/fisher/tests/support/principal_variation.rs b/crates/fisher/tests/support/principal_variation.rs
+index d520d782b49a792cf73296812683b31f5b2a356b..90974baf65b713c3b7b59f045de44de652b6902b 100644
+--- a/crates/fisher/tests/support/principal_variation.rs
++++ b/crates/fisher/tests/support/principal_variation.rs
+@@ -21,9 +21,16 @@
+ //! check, as D166 words it). The replay reads `PeSTO`'s tables from the
+ //! staged data file (fisher-b2e.2, D162).
+
++#[path = "horizon_eligibility.rs"]
++mod horizon_eligibility;
++
++use horizon_eligibility::eligible_outside_check;
++
+ use std::{io, num::NonZeroU32, path::Path};
+
+-use shakmaty::{Chess, EnPassantMode, Move, Position as _, Role, Setup, fen::Fen, uci::UciMove};
++use shakmaty::{
++    CastlingMode, Chess, EnPassantMode, Move, Position as _, Setup, fen::Fen, uci::UciMove,
++};
+ use shakmaty_syzygy::{SyzygyError, Tablebase, Wdl};
+
+ use super::reference_move;
+@@ -544,14 +551,15 @@ pub(super) fn verify_under(
+         let legal = reference_move(&position, text).ok_or_else(|| {
+             format!("{fen}: illegal principal variation move {text} after {ply} plies")
+         })?;
++        // Past the horizon a variation may run on; a ply count holds 255.
++        let next_ply = ply
++            .checked_add(1)
++            .ok_or_else(|| format!("{fen}: principal variation runs past {} plies", u8::MAX))?;
+         if ply >= depth {
+             past_the_horizon_move(horizon, &fen, &position, legal, ply, depth)?;
+         }
+         position.play_unchecked(legal);
+-        // Past the horizon a variation may run on; a ply count holds 255.
+-        ply = ply
+-            .checked_add(1)
+-            .ok_or_else(|| format!("{fen}: principal variation runs past {} plies", u8::MAX))?;
++        ply = next_ply;
+         game.push(position.clone());
+         drawn = drawn_by_rule(&game);
+         repeated = second_occurrence_after_root(&game, earlier.len());
+@@ -659,9 +667,13 @@ fn past_the_horizon_move(
+     if horizon == Horizon::Stops {
+         return Err(format!("{fen}: principal variation exceeds depth {depth}"));
+     }
+-    let capture_group = legal.is_capture() || legal.promotion() == Some(Role::Queen);
+-    if capture_group || position.is_check() {
++    if position.is_check() || eligible_outside_check(position, legal) {
+         Ok(())
++    } else if legal.is_capture() {
++        Err(format!(
++            "{fen}: principal variation plays losing capture {} after {ply} plies, past the horizon, out of check",
++            UciMove::from_standard(legal)
++        ))
+     } else {
+         Err(format!(
+             "{fen}: principal variation plays {} after {ply} plies, past the horizon, \
+@@ -1159,3 +1171,24 @@ mod piece_square_tables {
+         Ok(())
+     }
+ }
++
++#[test]
++fn a_score_correct_principal_variation_cannot_use_a_losing_capture_at_the_horizon()
++-> Result<(), String> {
++    // The quiescence row of alone.tsv stages the two scores independently.
++    const FEN: &str = "3q4/8/3p4/4p3/8/2Pk4/1K6/3QR3 b - - 0 1";
++    let root: Chess = FEN
++        .parse::<Fen>()
++        .map_err(|error| error.to_string())?
++        .into_position(CastlingMode::Standard)
++        .map_err(|error| error.to_string())?;
++    assert_eq!(
++        verify_past_the_horizon_after(&[], &root, 1, -494, ["d3c4", "e1e5"]),
++        Err(format!(
++            "{FEN}: principal variation plays losing capture e1e5 after 1 plies, past the horizon, out of check"
++        ))
++    );
++    verify_past_the_horizon_after(&[], &root, 1, -395, ["d3c4"])?;
++    verify_past_the_horizon_after(&[], &root, 2, -494, ["d3c4", "e1e5"])?;
++    Ok(())
++}
+diff --git a/crates/fisher/tests/transcripts.rs b/crates/fisher/tests/transcripts.rs
+index c707eae7d4a28ff4b8074f7de72a76caeec79af3..67c1e7a75bba2eeb466ddd8844fbbdc5bb118ccc 100644
+--- a/crates/fisher/tests/transcripts.rs
++++ b/crates/fisher/tests/transcripts.rs
+@@ -359,6 +359,25 @@ mod transcript_documents {
+         Ok(())
+     }
+
++    #[test]
++    fn the_active_handshake_retains_the_historical_hash_transcript() -> io::Result<()> {
++        let historical = read_transcript("hash/handshake")?;
++        let active = read_transcript("multipv/sessions/handshake")?;
++        let records = |document: &str| {
++            document
++                .lines()
++                .filter(|line| !line.is_empty() && !line.starts_with('#'))
++                .map(str::to_owned)
++                .collect::<Vec<_>>()
++        };
++        let mut active_records = records(&active);
++        active_records.retain(|line| {
++            !line.starts_with("< option name Ponder ") && !line.starts_with("< option name Syzygy")
++        });
++        assert_eq!(active_records, records(&historical));
++        play_transcript("multipv/sessions/handshake")
++    }
++
+     fn registered_transcript_paths() -> BTreeSet<PathBuf> {
+         let mut played = BTreeSet::new();
+         for name in PLAYED_TRANSCRIPTS {
+diff --git a/crates/search/src/tests.rs b/crates/search/src/tests.rs
+index a3aa8df6c7beae1b02feadb0757633e064e7fd7c..2aa3110ee0a2eb9ce4ef32c86f43df12e2026713 100644
+--- a/crates/search/src/tests.rs
++++ b/crates/search/src/tests.rs
+@@ -28,6 +28,8 @@ mod within_class;
+ mod draw_policy;
+ #[path = "tests/support/draw_rules.rs"]
+ mod draw_rules;
++#[path = "tests/support/horizon_eligibility.rs"]
++mod horizon_eligibility;
+ #[path = "tests/support/mate_in_two.rs"]
+ mod mate_in_two;
+ #[path = "tests/support/node_budget.rs"]
+diff --git a/crates/search/src/tests/aspiration_windows.rs b/crates/search/src/tests/aspiration_windows.rs
+index 5762ae092c299a00726d70db38164f3618811916..70accd964d8a1999d21143c74bac057f0293b124 100644
+--- a/crates/search/src/tests/aspiration_windows.rs
++++ b/crates/search/src/tests/aspiration_windows.rs
+@@ -8,7 +8,7 @@ use std::{
+ };
+
+ use rules::{Move, Position};
+-use shakmaty::{Chess, Position as _, Role, uci::UciMove};
++use shakmaty::{Chess, Position as _, uci::UciMove};
+ use tablebase::Tablebase;
+
+ use crate::{
+@@ -19,6 +19,8 @@ use crate::{
+ use super::{
+     comparison::{move_text, score_value},
+     draw_policy::drawn_by_rule_or_second_occurrence,
++    draws::data_lines,
++    horizon_eligibility::eligible_outside_check,
+     node_budget::{measured_budget, with_node_budget},
+     observer::{self, Outcome, Reached, Record, RootEntry, TableBound},
+     plain_minimax::{Horizon, Rules, chess_position, past_the_horizon_answer, score_prefix},
+@@ -40,6 +42,10 @@ use data::{Depth, Finish, ResultKind, Run};
+ type TestError = Box<dyn Error>;
+ type TestResult<T = ()> = Result<T, TestError>;
+
++const TIE_PATHS: &str = include_str!(
++    "../../../../verification/expectations/past-the-horizon/iteration-17/tie-paths.tsv"
++);
++
+ const FULL_BOUNDS: (i32, i32) = (-i32::MAX, i32::MAX);
+
+ struct Go<'a> {
+@@ -718,9 +724,8 @@ impl<'a> Go<'a> {
+     }
+
+     fn check_origin_case(&self, depth: u8, observed: &ObservedDepth) -> TestResult {
+-        if (self.run.name, depth) == ("selected-origin", 4) {
+-            self.check_tied_table_alternative(observed);
+-            return Ok(());
++        if self.run.name == "selected-origin-tie" && matches!(depth, 4 | 5) {
++            return self.check_tied_origin(depth, observed);
+         }
+         let origin = match (self.run.name, depth) {
+             ("unrelated-probes", 4) => "eval",
+@@ -828,28 +833,87 @@ impl<'a> Go<'a> {
+         }
+     }
+
+-    fn check_tied_table_alternative(&self, observed: &ObservedDepth) {
++    fn check_tied_origin(&self, depth: u8, observed: &ObservedDepth) -> TestResult {
++        let source = self.verified_selected_draw_origin(depth, observed)?;
++        let finished = observed.result.as_ref().ok_or("missing finished tie")?;
++        let (_, chosen) = finished.variations.first().ok_or("missing selected tie")?;
++        let depth_text = depth.to_string();
++        assert!(
++            data_lines(TIE_PATHS).any(|fields| {
++                matches!(fields.as_slice(), [staged_depth, "b2b1", staged_source, path]
++                    if *staged_depth == depth_text && *staged_source == source
++                    && chosen.iter().copied().map(move_text).eq(path.split_whitespace()))
++            }),
++            "selected-origin-tie depth {depth}: no staged {source} path for {chosen:?}"
++        );
++        self.check_stored_tie_origin(depth, source)?;
++        if depth == 4 {
++            assert_eq!(source, "rule");
++            self.check_tied_table_alternative(depth, observed)?;
++        }
++        Ok(())
++    }
++
++    fn check_stored_tie_origin(&self, depth: u8, source: &str) -> TestResult {
++        use crate::ScoreOrigin;
++
++        let stored = self.order.previous_depth.ok_or_else(|| {
++            format!("selected-origin-tie depth {depth}: no stored depth for replayed {source}")
++        })?;
++        let actual = match stored.origin {
++            ScoreOrigin::DrawByRule => "rule",
++            ScoreOrigin::Tablebase => "tablebase",
++            ScoreOrigin::Evaluation => "eval",
++            ScoreOrigin::SecondOccurrence => "second-occurrence",
++            ScoreOrigin::Terminal => "terminal",
++            ScoreOrigin::Unresolved => "unresolved",
++        };
++        let expected = if source == "tb-exact" {
++            "tablebase"
++        } else {
++            source
++        };
++        if (stored.depth, actual) == (depth, expected) {
++            Ok(())
++        } else {
++            Err(format!(
++                "selected-origin-tie depth {depth}: stored depth {} origin {actual}, replayed {source}",
++                stored.depth
++            ).into())
++        }
++    }
++
++    fn check_tied_table_alternative(&self, depth: u8, observed: &ObservedDepth) -> TestResult {
+         assert!(
+             self.table.entries.is_empty(),
+             "selected-origin witness uses zero slots"
+         );
++        let scores = self
++            .run
++            .root
++            .scores
++            .get(&depth)
++            .ok_or("missing tie depth")?;
++        let alternative = scores
++            .get("c1b1")
++            .ok_or("missing staged alternative c1b1")?;
++        assert_eq!(alternative.origin, "tb-exact");
+         let record = &observed.record;
+         assert!(
+             record.probes.iter().any(|probe| {
+                 let Reached::By(play) = probe.reached else {
+                     return false;
+                 };
+-                probe.bound == TableBound::Exact
++                probe.ply == 2
++                    && probe.bound == TableBound::Exact
+                     && probe.value == 0
+                     && record
+                         .variation(play)
+-                        .and_then(|moves| moves.first().copied())
+-                        .map(move_text)
+-                        .as_deref()
+-                        == Some("c1b1")
++                        .is_some_and(|moves| moves.into_iter().map(move_text).eq(["c1b1", "a3b2"]))
+             }),
+-            "the alternative at selected-origin depth 4 had no exact table draw"
++            "selected-origin-tie depth 4 had no exact table draw on c1b1 a3b2"
+         );
++        Ok(())
+     }
+
+     fn check_ranking_plays(&self, depth: u8, observed: &ObservedDepth) -> TestResult<u64> {
+@@ -996,13 +1060,16 @@ fn check_path(
+     for (ply, movement) in path.into_iter().enumerate() {
+         let position = game.last().ok_or("no root for replay")?;
+         let movement = shakmaty_move(position, &move_text(movement))?;
+-        assert!(
+-            ply < usize::from(depth)
+-                || position.is_check()
+-                || movement.is_capture()
+-                || movement.promotion() == Some(Role::Queen),
+-            "play {index}: quiet move past the horizon"
+-        );
++        if ply >= usize::from(depth)
++            && !position.is_check()
++            && !eligible_outside_check(position, movement)
++        {
++            return Err(format!(
++                "play {index}: ineligible {} past the horizon",
++                UciMove::from_standard(movement)
++            )
++            .into());
++        }
+         assert!(
+             ply == 0 || !drawn_by_rule_or_second_occurrence(&game, 0),
+             "play {index}: continued after a draw"
+@@ -1305,3 +1372,50 @@ fn the_d181_refusal_follows_the_mating_root_move() -> TestResult {
+     assert!(mating, "D181 did not score h7c7 as mate before refusing");
+     Ok(())
+ }
++
++#[test]
++fn replayed_plays_apply_the_horizon_rule_after_the_root() -> TestResult {
++    let (earlier, reached) =
++        super::draws::game_after("3q4/8/3p4/4p3/8/2Pk4/1K6/3QR3 b - - 0 1", "d3c4 e1e5")?;
++    let line = replay_line(&earlier, &reached)?;
++    let root = chess_position(earlier.first().ok_or("missing root")?);
++    let error = check_path(&root, None, 1, 0, line.clone())
++        .expect_err("admitted the score-correct cp -494 path");
++    assert_eq!(
++        error.to_string(),
++        "play 0: ineligible e1e5 past the horizon"
++    );
++    assert!(!check_path(&root, None, 2, 0, line)?);
++
++    // The two last-pawn paths of the independently staged D190 corpus
++    // differ in check status two plies past the horizon.
++    let fen = "7k/8/8/8/8/8/1p6/K1B5 w - - 0 1";
++    for (path, allowed) in [
++        ("a1a2 h8g7 a2b3 b2b1q c1b2 b1b2", true),
++        ("a1a2 h8g8 a2b3 b2b1q c1b2 b1b2", false),
++    ] {
++        let (earlier, reached) = super::draws::game_after(fen, path)?;
++        let root = chess_position(earlier.first().ok_or("missing root")?);
++        let line = replay_line(&earlier, &reached)?;
++        assert_eq!(
++            check_path(&root, None, 3, 1, line.clone()).is_ok(),
++            allowed,
++            "{path}"
++        );
++        assert!(check_path(&root, None, 6, 1, line).is_ok(), "{path}");
++    }
++    Ok(())
++}
++
++fn replay_line(earlier: &[Position], last: &Position) -> TestResult<Vec<Move>> {
++    earlier
++        .iter()
++        .zip(earlier.iter().skip(1).chain([last]))
++        .map(|(from, to)| {
++            from.legal_moves()
++                .into_iter()
++                .find(|&movement| crate::play_legal_move(from, movement).to_fen() == to.to_fen())
++                .ok_or_else(|| "missing legal replay move".into())
++        })
++        .collect()
++}
+diff --git a/crates/search/src/tests/aspiration_windows/data.rs b/crates/search/src/tests/aspiration_windows/data.rs
+index dc7b084e4df555dd12c6409a72a10f654fd3bc34..5ae2f4e3bddba05720c18a265fdd20c2ab69f527 100644
+--- a/crates/search/src/tests/aspiration_windows/data.rs
++++ b/crates/search/src/tests/aspiration_windows/data.rs
+@@ -12,10 +12,12 @@ use super::{
+     variations::{Cases, next_depth},
+ };
+
+-const ROOTS: &str =
+-    include_str!("../../../../../verification/expectations/aspiration-windows/roots.tsv");
+-const RUNS: &str =
+-    include_str!("../../../../../verification/expectations/aspiration-windows/runs.tsv");
++const ROOTS: &str = include_str!(
++    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/aspiration-roots.tsv"
++);
++const RUNS: &str = include_str!(
++    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/aspiration-runs.tsv"
++);
+ const VARIATIONS: &str =
+     include_str!("../../../../../verification/expectations/aspiration-windows/variations.tsv");
+ pub(super) const WORKED: &str =
+@@ -359,3 +361,82 @@ fn run(
+         selected_variations: Cases::default(),
+     })
+ }
++
++#[test]
++fn every_staged_aspiration_root_record_is_present() -> TestResult {
++    let mut roots = std::collections::BTreeSet::new();
++    let mut scored_depths = 0;
++    let mut terminal_depths = 0;
++    let mut root_scores = 0;
++    for fields in data_lines(ROOTS) {
++        match fields.as_slice() {
++            ["root", name, ..] => assert!(roots.insert(*name), "duplicate root {name}"),
++            ["depth", _, _, _, _, _, "-"] => terminal_depths += 1,
++            ["depth", _, _, _, _, _, scores] => {
++                scored_depths += 1;
++                root_scores += scores.split_ascii_whitespace().count();
++            }
++            _ => return Err(format!("invalid staged root fields {fields:?}").into()),
++        }
++    }
++    assert_eq!(
++        (roots.len(), scored_depths, terminal_depths, root_scores),
++        (26, 125, 5, 930)
++    );
++    Ok(())
++}
++
++#[test]
++fn every_staged_aspiration_run_record_is_present() -> TestResult {
++    let runs = runs()?;
++    assert_eq!(runs.len(), 40);
++    assert!(runs.iter().any(|run| run.name == "selected-origin"));
++    assert!(runs.iter().any(|run| run.name == "selected-origin-tie"));
++    assert_eq!(
++        runs.iter()
++            .map(|run| run.interruptions.len())
++            .sum::<usize>(),
++        12
++    );
++    assert_eq!(supplemental_runs()?.len(), 2);
++    let depths: Vec<_> = runs.iter().flat_map(|run| run.depths.values()).collect();
++    check_attempts(&depths);
++    check_finishes(&depths);
++    Ok(())
++}
++
++fn check_attempts(depths: &[&Depth]) {
++    assert_eq!(
++        depths
++            .iter()
++            .map(|depth| depth.attempts.len())
++            .sum::<usize>(),
++        232
++    );
++    assert_eq!(depths.iter().filter(|depth| depth.terminal).count(), 1);
++    assert_eq!(
++        depths.iter().map(|depth| depth.ranks.len()).sum::<usize>(),
++        198
++    );
++}
++
++fn check_finishes(depths: &[&Depth]) {
++    let finishes: Vec<_> = depths
++        .iter()
++        .filter_map(|depth| depth.finish.as_ref())
++        .collect();
++    assert_eq!(
++        finishes
++            .iter()
++            .filter(|finish| finish.score.is_some())
++            .count(),
++        187
++    );
++    assert_eq!(
++        finishes
++            .iter()
++            .filter(|finish| finish.score.is_none())
++            .count(),
++        12
++    );
++}
+diff --git a/crates/search/src/tests/past_the_horizon/cutoffs_inside.rs b/crates/search/src/tests/past_the_horizon/cutoffs_inside.rs
+index 2d998ed95a1e872ac13fe43f0818d8067372f3f6..cf75ec06be4a82b0902e2c10e9c1a9b44f283ada 100644
+--- a/crates/search/src/tests/past_the_horizon/cutoffs_inside.rs
++++ b/crates/search/src/tests/past_the_horizon/cutoffs_inside.rs
+@@ -46,7 +46,10 @@ use crate::tests::{
+     comparison::{move_text, score_value, visit_comparison_corpus},
+     draws::uci_score,
+     perft::records,
+-    plain_minimax::{CutoffBreakage, Horizon, Rules, chess_position, past_the_horizon_answer},
++    plain_minimax::{
++        CutoffBreakage, Horizon, Rules, chess_position, cutoff_control_answer,
++        past_the_horizon_answer,
++    },
+     principal_variation,
+     table_rules::COMMITTED,
+ };
+@@ -71,8 +74,21 @@ pub(super) fn pin(
+         position.to_fen(),
+         earlier.len()
+     );
+-    let fast = reference(draws, third, earlier, position, depth);
+-    let slow = reference(draws, slower, earlier, position, depth);
++    let answer = |horizon| {
++        if slower == Horizon::LookPastWithCutoffs && matches!(third, Horizon::BrokenCutoffs(_)) {
++            cutoff_control_answer(
++                draws.rules(earlier.len()),
++                horizon,
++                earlier,
++                position,
++                depth,
++            )
++        } else {
++            reference(draws, horizon, earlier, position, depth)
++        }
++    };
++    let fast = answer(third);
++    let slow = answer(slower);
+     pin_answers(&case, slower, &fast, &slow, draws, earlier, position, depth)
+ }
+
+@@ -381,8 +397,8 @@ const BROKEN: [&str; 4] = [
+      depth 2: g1h3 scores cp -6, LookPast cp -33",
+     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
+      depth 2: g1h3 scores cp -6, LookPastWithCutoffs cp -33",
+-    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
+-     depth 2: d2d3 scores cp -278, LookPast cp -23",
+-    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
+-     depth 2: d2d3 scores cp -278, LookPastWithCutoffs cp -23",
++    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 \
++     earlier positions at depth 2: b4a4 scores cp -226, LookPast cp -9",
++    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 after 0 \
++     earlier positions at depth 1: a1b1 scores cp -410, LookPastWithCutoffs cp -302",
+ ];
+diff --git a/crates/search/src/tests/past_the_horizon/exchanges.rs b/crates/search/src/tests/past_the_horizon/exchanges.rs
+index 54ccfcfd17254b2ffe6b8828c43636c08bfce26d..971988a33a7a32173611e9c1cab997bdc1187a4f 100644
+--- a/crates/search/src/tests/past_the_horizon/exchanges.rs
++++ b/crates/search/src/tests/past_the_horizon/exchanges.rs
+@@ -186,13 +186,13 @@ fn broken_references_at_the_exchanges(
+ /// checkmate changes nothing here. The mates in two catch that error.
+ const BROKEN: [[&str; 7]; 4] = [
+     [
+-        "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1 after 0 earlier positions at depth 1: the search scores d1d4 cp -113, the reference cp 793",
+-        "en passant opens a file: the search scores cp 331, not the hand count cp -83",
++        "",
++        "",
+         "",
+         "",
+         "7r/1P6/8/2p5/8/3N4/6K1/k7 w - - 0 1 after 0 earlier positions at depth 1: the search scores d3b4 cp -556, the reference cp -272",
+-        "a capture at the second ply taken back: the search scores cp 613, not the hand count cp 718",
+-        "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1 after 0 earlier positions at depth 1: the search scores b5c6 cp 0, the reference cp 851",
++        "1k1r4/8/7p/3n4/3R4/3R4/8/2B3K1 w - - 0 1 after 0 earlier positions at depth 2: the search scores g1f2 cp 430, the reference cp 411",
++        "",
+     ],
+     [
+         "",
+diff --git a/crates/search/src/tests/past_the_horizon/node_check.rs b/crates/search/src/tests/past_the_horizon/node_check.rs
+index f9f9f60287fc6cce2172ce0695b4c63f0b0534f6..f8cc18cb16b2f53b005bca289bdb679b253f106b 100644
+--- a/crates/search/src/tests/past_the_horizon/node_check.rs
++++ b/crates/search/src/tests/past_the_horizon/node_check.rs
+@@ -4,23 +4,28 @@
+
+ mod attempts;
+ mod cases;
++mod excluded;
+ mod traces;
+
+ use std::{collections::BTreeMap, num::NonZeroU8};
+
+ use rules::Position;
+-use shakmaty::{CastlingMode, Chess, Position as _, Role, uci::UciMove};
++use shakmaty::{CastlingMode, Chess, Position as _, uci::UciMove};
+
+ use super::{
+     Draws, FinishedResult, Search, chess_position,
+     observer::{self, Record},
+ };
+-use crate::tests::draw_rules::{fifty_move_rule, insufficient_material, third_occurrence};
++use crate::tests::{
++    draw_rules::{fifty_move_rule, insufficient_material, third_occurrence},
++    horizon_eligibility::eligible_outside_check,
++};
+
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub(super) enum Below {
+     Moves,
+     OnlyQuietMoves,
++    EveryCaptureLoses,
+     Checkmate,
+     Stalemate,
+     ThirdOccurrence,
+@@ -100,10 +105,11 @@ fn walk(
+         };
+     }
+     let in_depth_or_check = remaining > 0 || position.is_check();
+-    let mut below = Below::OnlyQuietMoves;
+-    for movement in legal.into_iter().filter(|movement| {
+-        in_depth_or_check || movement.is_capture() || movement.promotion() == Some(Role::Queen)
+-    }) {
++    let mut below = quiet_stop(in_depth_or_check, &legal);
++    for movement in legal
++        .into_iter()
++        .filter(|movement| in_depth_or_check || eligible_outside_check(&position, *movement))
++    {
+         below = Below::Moves;
+         let text = UciMove::from_move(movement, CastlingMode::Standard);
+         let variation = if prefix.is_empty() {
+@@ -128,6 +134,14 @@ fn walk(
+     below
+ }
+
++fn quiet_stop(in_depth_or_check: bool, legal: &[shakmaty::Move]) -> Below {
++    if !in_depth_or_check && legal.iter().any(|movement| movement.is_capture()) {
++        Below::EveryCaptureLoses
++    } else {
++        Below::OnlyQuietMoves
++    }
++}
++
+ pub(super) fn observe(
+     search: &Search,
+     game: Game<'_>,
+@@ -169,3 +183,48 @@ fn check(
+         attempts::SEARCH_RULE,
+     )
+ }
++
++#[test]
++fn a_forbidden_capture_with_an_allowed_ask_and_charge_is_still_rejected()
++-> Result<(), Box<dyn std::error::Error>> {
++    use crate::tests::comparison::move_text;
++    // The staged eligible-quiescence-search observation has a legal queen
++    // promotion after the losing f1b5. Replace that one recorded play.
++    let root = Position::from_fen("5b2/2P5/8/1p6/b7/1B6/n7/4KQ1k b - - 0 1")?;
++    let game = Game {
++        draws: Draws::SecondOccurrence,
++        earlier: &[],
++        root: &root,
++    };
++    let requested = NonZeroU8::MIN;
++    let all = variations(game.draws, game.earlier, &root, 1);
++    let (finished, mut record) =
++        observer::observe(&root, || super::exported(&[], &root, 1, requested));
++    let nodes = finished.ok_or("search interrupted")?.nodes;
++    check(&record, nodes, game, 1, requested, &all)?;
++    let index = (0..record.plays.len())
++        .find(|&index| {
++            record
++                .variation(index)
++                .is_some_and(|path| path.into_iter().map(move_text).eq(["h1h2", "c7c8q"]))
++        })
++        .ok_or("retained promotion was never played")?;
++    let (_, position) = crate::tests::draws::game_after(&root.to_fen(), "h1h2")?;
++    let negative = position
++        .legal_moves()
++        .into_iter()
++        .find(|&movement| move_text(movement) == "f1b5")
++        .ok_or("missing legal f1b5")?;
++    let play = record
++        .plays
++        .get_mut(index)
++        .ok_or("missing recorded promotion")?;
++    play.movement = negative;
++    play.hash = crate::play_legal_move(&position, negative).position_hash();
++    observer::check_charges(&record, nodes, nodes)?;
++    assert_eq!(
++        check(&record, nodes, game, 1, requested, &all),
++        Err(format!("play {index}: h1h2 f1b5 outside plain minimax"))
++    );
++    Ok(())
++}
+diff --git a/crates/search/src/tests/past_the_horizon/node_check/cases.rs b/crates/search/src/tests/past_the_horizon/node_check/cases.rs
+index c216d30e7d0002910e41800b869071f4fe6fa622..cca6ca06dd06e22221f70bfa274fec707db200b0 100644
+--- a/crates/search/src/tests/past_the_horizon/node_check/cases.rs
++++ b/crates/search/src/tests/past_the_horizon/node_check/cases.rs
+@@ -7,7 +7,7 @@ use super::{Below, Draws, Game, Variations, variations};
+ use crate::tests::draws::{data_lines, game_after};
+
+ const CASES: &str = include_str!(
+-    "../../../../../../verification/expectations/past-the-horizon/node-check/cases.tsv"
++    "../../../../../../verification/expectations/past-the-horizon/node-check/iteration-17/cases.tsv"
+ );
+ const OUTSIDE: &str = include_str!(
+     "../../../../../../verification/expectations/past-the-horizon/node-check/outside.tsv"
+@@ -51,7 +51,9 @@ fn staged_variations(name: &str) -> Result<Variations, Box<dyn Error>> {
+         "fortress-black-to-move-depth-3" => staged!("fortress-black-to-move-depth-3"),
+         "fortress-black-to-move-depth-5" => staged!("fortress-black-to-move-depth-5"),
+         "promotion-depth-1" => staged!("promotion-depth-1"),
+-        "promotion-depth-2" => staged!("promotion-depth-2"),
++        "promotion-depth-2" => include_str!(
++            "../../../../../../verification/expectations/past-the-horizon/node-check/iteration-17/variations/promotion-depth-2.tsv"
++        ),
+         "checkmate-on-the-hundredth-ply-depth-2" => {
+             staged!("checkmate-on-the-hundredth-ply-depth-2")
+         }
+@@ -59,7 +61,9 @@ fn staged_variations(name: &str) -> Result<Variations, Box<dyn Error>> {
+             staged!("halfmove-clock-of-100-at-the-root-depth-2")
+         }
+         "third-occurrence-at-the-root-depth-1" => staged!("third-occurrence-at-the-root-depth-1"),
+-        "last-pawn-depth-3" => staged!("last-pawn-depth-3"),
++        "last-pawn-depth-3" => include_str!(
++            "../../../../../../verification/expectations/past-the-horizon/node-check/iteration-17/variations/last-pawn-depth-3.tsv"
++        ),
+         _ => return Err(format!("unknown case {name}").into()),
+     };
+     let mut found = Variations::new();
+@@ -70,6 +74,7 @@ fn staged_variations(name: &str) -> Result<Variations, Box<dyn Error>> {
+         let below = match *below {
+             "moves" => Below::Moves,
+             "only-quiet-moves" => Below::OnlyQuietMoves,
++            "every-capture-loses" => Below::EveryCaptureLoses,
+             "checkmate" => Below::Checkmate,
+             "stalemate" => Below::Stalemate,
+             "third-occurrence" => Below::ThirdOccurrence,
+@@ -125,16 +130,14 @@ fn every_staged_variation_and_stop_agrees_with_plain_minimax() -> Result<(), Box
+             &case.root,
+             case.depth,
+         );
+-        for (variation, stop) in &case.expected {
+-            assert_eq!(
+-                actual.get(variation),
+-                Some(stop),
+-                "{}: {variation}",
+-                case.name
+-            );
+-        }
+-        assert_eq!(actual.len(), case.expected.len(), "{}", case.name);
++        same_variations(case.name, "expected", &case.expected, &actual);
++        same_variations(case.name, "observed", &actual, &case.expected);
+     }
++    assert_eq!(cases.len(), 11);
++    assert_eq!(
++        cases.iter().map(|case| case.expected.len()).sum::<usize>(),
++        1790
++    );
+     for fields in data_lines(OUTSIDE) {
+         let [name, variation, reason] = fields.as_slice() else {
+             return Err("invalid variation outside the reference".into());
+@@ -163,6 +166,16 @@ fn every_staged_variation_and_stop_agrees_with_plain_minimax() -> Result<(), Box
+     Ok(())
+ }
+
++fn same_variations(name: &str, what: &str, left: &Variations, right: &Variations) {
++    for (variation, stop) in left {
++        assert_eq!(
++            right.get(variation),
++            Some(stop),
++            "{name}: {what} path {variation}"
++        );
++    }
++}
++
+ #[test]
+ fn the_search_obeys_the_node_check_on_the_staged_cases() -> Result<(), Box<dyn Error>> {
+     for case in cases()? {
+diff --git a/crates/search/src/tests/past_the_horizon/node_check/excluded.rs b/crates/search/src/tests/past_the_horizon/node_check/excluded.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a3855ac583ef5c44239e0fac0370328eb759f89
+--- /dev/null
++++ b/crates/search/src/tests/past_the_horizon/node_check/excluded.rs
+@@ -0,0 +1,214 @@
++use std::{collections::BTreeSet, error::Error};
++
++use shakmaty::{CastlingMode, Chess, Move, Position as _, uci::UciMove};
++
++use super::{
++    Below,
++    cases::{Case, cases},
++};
++use crate::tests::{
++    draws::{data_lines, game_after},
++    horizon_eligibility::{eligible_outside_check, exchange},
++    plain_minimax::chess_position,
++};
++
++type TestResult<T = ()> = Result<T, Box<dyn Error>>;
++
++const EXCLUDED: &str = include_str!(
++    "../../../../../../verification/expectations/past-the-horizon/node-check/iteration-17/losing-captures.tsv"
++);
++
++fn position_before(case: &Case, path: &str) -> TestResult<Chess> {
++    let (_, before) = game_after(&case.root.to_fen(), path)?;
++    Ok(chess_position(&before))
++}
++
++fn last_move(position: &Chess, uci: &str) -> TestResult<Move> {
++    Ok(uci.parse::<UciMove>()?.to_move(position)?)
++}
++
++fn parent(path: &str) -> TestResult<(&str, &str)> {
++    path.rsplit_once(' ')
++        .ok_or_else(|| format!("empty parent for {path}").into())
++}
++
++struct Group<'a> {
++    name: &'a str,
++    case: &'a str,
++    excluded: &'a str,
++    loss: i32,
++    quiet: &'a str,
++    retained: &'a str,
++    value: i32,
++    reason: &'a str,
++}
++
++impl<'a> Group<'a> {
++    fn read(records: &[Vec<&'a str>]) -> TestResult<Self> {
++        let [capture, quiet, retained] = records else {
++            return Err("incomplete excluded group".into());
++        };
++        let [
++            name,
++            case,
++            "left-out",
++            excluded,
++            loss,
++            "a-losing-capture-past-the-horizon",
++            "-",
++        ] = capture.as_slice()
++        else {
++            return Err("invalid excluded capture record".into());
++        };
++        let [
++            quiet_name,
++            quiet_case,
++            "left-out",
++            quiet,
++            "-",
++            "a-quiet-move-past-the-horizon",
++            "-",
++        ] = quiet.as_slice()
++        else {
++            return Err("invalid excluded quiet record".into());
++        };
++        let [
++            retained_name,
++            retained_case,
++            "played",
++            retained,
++            value,
++            reason,
++            "moves",
++        ] = retained.as_slice()
++        else {
++            return Err("invalid retained counterexample".into());
++        };
++        assert_eq!((name, case), (quiet_name, quiet_case));
++        assert_eq!((name, case), (retained_name, retained_case));
++        Ok(Self {
++            name,
++            case,
++            excluded,
++            loss: loss.parse()?,
++            quiet,
++            retained,
++            value: value.parse()?,
++            reason,
++        })
++    }
++
++    fn check_excluded(&self, case: &Case) -> TestResult {
++        let (prefix, capture_text) = parent(self.excluded)?;
++        let (quiet_prefix, quiet_text) = parent(self.quiet)?;
++        assert_eq!(prefix, quiet_prefix, "{}", self.name);
++        let position = position_before(case, prefix)?;
++        let capture = last_move(&position, capture_text)?;
++        let quiet = last_move(&position, quiet_text)?;
++        assert!(!position.is_check());
++        assert!(prefix.split_whitespace().count() >= usize::from(case.depth));
++        assert!(!quiet.is_capture());
++        assert!(!eligible_outside_check(&position, quiet));
++        assert_eq!(exchange(&position, capture), self.loss, "{}", self.name);
++        assert!(!eligible_outside_check(&position, capture));
++        self.check_stop(case, prefix);
++        Ok(())
++    }
++
++    fn check_stop(&self, case: &Case, prefix: &str) {
++        assert_eq!(case.expected.get(prefix), Some(&Below::EveryCaptureLoses));
++        assert_eq!(case.expected.get(self.excluded), None);
++        assert_eq!(case.expected.get(self.quiet), None);
++    }
++
++    fn check_retained(&self, case: &Case) -> TestResult {
++        let (excluded_prefix, excluded_capture) = parent(self.excluded)?;
++        let (prefix, capture_text) = parent(self.retained)?;
++        assert_eq!(capture_text, excluded_capture, "{}", self.name);
++        let played = prefix.split_whitespace();
++        let omitted = excluded_prefix.split_whitespace();
++        assert_eq!(played.clone().count(), omitted.clone().count());
++        assert_eq!(played.zip(omitted).filter(|(a, b)| a != b).count(), 1);
++        let position = position_before(case, prefix)?;
++        let capture = last_move(&position, capture_text)?;
++        assert_eq!(exchange(&position, capture), self.value, "{}", self.name);
++        assert!(position.is_check() || eligible_outside_check(&position, capture));
++        let reason = retained_reason(position.is_check(), self.value);
++        assert_eq!(self.reason, reason, "{}", self.name);
++        assert_eq!(
++            case.expected.get(self.retained),
++            Some(&Below::Moves),
++            "{}",
++            self.name
++        );
++        Ok(())
++    }
++}
++
++fn retained_reason(in_check: bool, value: i32) -> &'static str {
++    if in_check {
++        "every-legal-move-in-check"
++    } else if value == 0 {
++        "an-equal-capture"
++    } else {
++        "a-winning-capture"
++    }
++}
++
++#[test]
++fn the_nine_groups_distinguish_losing_captures_from_quiet_moves_and_plays() -> TestResult {
++    let cases = cases()?;
++    let records: Vec<_> = data_lines(EXCLUDED).collect();
++    let mut excluded = BTreeSet::new();
++    let mut stops = BTreeSet::new();
++    for records in records.chunks(3) {
++        let group = Group::read(records)?;
++        let case = cases
++            .iter()
++            .find(|entry| entry.name == group.case)
++            .ok_or("unknown excluded case")?;
++        group.check_excluded(case)?;
++        group.check_retained(case)?;
++        assert!(
++            excluded.insert((case.name, group.excluded.to_owned())),
++            "duplicate group {}",
++            group.name
++        );
++        stops.insert((case.name, parent(group.excluded)?.0));
++    }
++    assert_eq!(excluded.len(), 9);
++    assert_eq!(excluded, captures_left_out(&cases)?);
++    let all_stops: BTreeSet<_> = cases
++        .iter()
++        .flat_map(|case| {
++            case.expected
++                .iter()
++                .filter(|(_, stop)| **stop == Below::EveryCaptureLoses)
++                .map(|(path, _)| (case.name, path.as_str()))
++        })
++        .collect();
++    assert_eq!(stops, all_stops);
++    Ok(())
++}
++
++fn captures_left_out(cases: &[Case]) -> TestResult<BTreeSet<(&str, String)>> {
++    let mut found = BTreeSet::new();
++    for case in cases {
++        for (prefix, below) in &case.expected {
++            if prefix.split_whitespace().count() < usize::from(case.depth) || below.drawn() {
++                continue;
++            }
++            let position = position_before(case, prefix)?;
++            if position.is_check() {
++                continue;
++            }
++            for capture in position.capture_moves() {
++                if exchange(&position, capture) < 0 {
++                    let text = UciMove::from_move(capture, CastlingMode::Standard);
++                    found.insert((case.name, format!("{prefix} {text}")));
++                }
++            }
++        }
++    }
++    Ok(found)
++}
+diff --git a/crates/search/src/tests/past_the_horizon/replay.rs b/crates/search/src/tests/past_the_horizon/replay.rs
+index dae5664dda1c3edbdc15c3e0015daff53f6cc86a..7c773d52882c244a6c9ba0c7090c7673cd79bfb7 100644
+--- a/crates/search/src/tests/past_the_horizon/replay.rs
++++ b/crates/search/src/tests/past_the_horizon/replay.rs
+@@ -146,3 +146,20 @@ fn a_variation_stops_at_a_draw_by_rule() -> Result<(), String> {
+     );
+     Ok(())
+ }
++
++#[test]
++fn a_score_correct_principal_variation_cannot_use_a_losing_capture_at_the_horizon()
++-> Result<(), String> {
++    // The quiescence row of alone.tsv stages the two scores independently.
++    const FEN: &str = "3q4/8/3p4/4p3/8/2Pk4/1K6/3QR3 b - - 0 1";
++    let root: Chess = chess(FEN)?;
++    assert_eq!(
++        verify_past_the_horizon(&[], &root, 1, -494, ["d3c4", "e1e5"]),
++        Err(format!(
++            "{FEN}: principal variation plays losing capture e1e5 after 1 plies, past the horizon, out of check"
++        ))
++    );
++    verify_past_the_horizon(&[], &root, 1, -395, ["d3c4"])?;
++    verify_past_the_horizon(&[], &root, 2, -494, ["d3c4", "e1e5"])?;
++    Ok(())
++}
+diff --git a/crates/search/src/tests/past_the_horizon/staged.rs b/crates/search/src/tests/past_the_horizon/staged.rs
+index c1ae7530cbdbfdc1c2f03938124e65686f74892e..6412d0fbb78ae2788658a072f24cf12b281291d3 100644
+--- a/crates/search/src/tests/past_the_horizon/staged.rs
++++ b/crates/search/src/tests/past_the_horizon/staged.rs
+@@ -169,8 +169,8 @@ fn broken_references_on_the_small_corpus(expected: &[&str; 4]) -> TestResult {
+
+ /// For each broken reference of `Breakage::ALL`, the first case it fails.
+ const BROKEN: [&str; 4] = [
+-    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
+-     depth 2: the search scores b1c3 cp -236, the reference cp -3",
++    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 \
++     earlier positions at depth 2: the search scores b4a4 cp -226, the reference cp -9",
+     "7k/q7/8/8/8/8/8/R6K w - - 0 1 after 0 earlier positions at depth 2: \
+      the search scores a1b1 cp -499, the reference cp -935",
+     "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 1: \
+diff --git a/crates/search/src/tests/past_the_horizon/witness.rs b/crates/search/src/tests/past_the_horizon/witness.rs
+index 25d6b6c2a1a03ffb5b91d7f56d51adebb44f077e..9e0c2930d7fb86247cf84c4cb361b7f54fc23b8b 100644
+--- a/crates/search/src/tests/past_the_horizon/witness.rs
++++ b/crates/search/src/tests/past_the_horizon/witness.rs
+@@ -40,8 +40,9 @@ use crate::tests::{
+
+ type TestResult = Result<(), Box<dyn Error>>;
+
+-const ROOT_SCORES: &str =
+-    include_str!("../../../../../verification/expectations/past-the-horizon/root-scores.tsv");
++const ROOT_SCORES: &str = include_str!(
++    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/root-scores.tsv"
++);
+
+ /// The position and depth of every line of `root-scores.tsv` at a depth of
+ /// at most `most`: the lines of the default tests, which the mutation job
+diff --git a/crates/search/src/tests/plain_minimax.rs b/crates/search/src/tests/plain_minimax.rs
+index 60ebf042e95d80272a5d21b43ca4c070e56986ba..7ba34504b7c2acd37d6b4f5737ec03d6aae53114 100644
+--- a/crates/search/src/tests/plain_minimax.rs
++++ b/crates/search/src/tests/plain_minimax.rs
+@@ -40,11 +40,12 @@ mod draws;
+
+ pub(super) use draws::{
+     Breakage, CutoffBreakage, DrawPolicy, DrawRule, Horizon, PastTheHorizon, Rules, TableSearch,
+-    chess_position, drawn_by_rule_or_second_occurrence_below_the_root, past_the_horizon_after,
+-    past_the_horizon_answer, past_the_horizon_remembering_nothing, past_the_horizon_with_tables,
+-    plain_minimax_after, plain_minimax_second_occurrence, plain_minimax_second_occurrence_inside,
+-    plain_minimax_with_tables, score_prefix, scored_variations_after, scored_variations_under,
+-    scored_variations_under_policy, scored_variations_with_tables,
++    chess_position, cutoff_control_answer, drawn_by_rule_or_second_occurrence_below_the_root,
++    past_the_horizon_after, past_the_horizon_answer, past_the_horizon_remembering_nothing,
++    past_the_horizon_with_tables, plain_minimax_after, plain_minimax_second_occurrence,
++    plain_minimax_second_occurrence_inside, plain_minimax_with_tables, score_prefix,
++    scored_variations_after, scored_variations_under, scored_variations_under_policy,
++    scored_variations_with_tables,
+ };
+
+ const CHECKMATE: i32 = 100_000;
+diff --git a/crates/search/src/tests/plain_minimax/draws.rs b/crates/search/src/tests/plain_minimax/draws.rs
+index 960a2af45c92a229bac55a1ef4e63394db92b690..ab14a8717ea39a32d8d269b081a8c0b5d60d6f5a 100644
+--- a/crates/search/src/tests/plain_minimax/draws.rs
++++ b/crates/search/src/tests/plain_minimax/draws.rs
+@@ -64,8 +64,9 @@ mod past_the_horizon;
+
+ pub(in crate::tests) use past_the_horizon::{
+     Breakage, CutoffBreakage, Horizon, PastTheHorizon, Rules, answer as past_the_horizon_answer,
+-    drawn_by_rule_or_second_occurrence_below_the_root, past_the_horizon_after,
+-    past_the_horizon_remembering_nothing, past_the_horizon_with_tables, score_prefix,
++    cutoff_control_answer, drawn_by_rule_or_second_occurrence_below_the_root,
++    past_the_horizon_after, past_the_horizon_remembering_nothing, past_the_horizon_with_tables,
++    score_prefix,
+ };
+
+ use super::{CHECKMATE, PlainMinimax, mate_within_depth_or_centipawns, minimax, order};
+diff --git a/crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs b/crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs
+index b0c720a721d274b036dd5942a0d777eb8105e1f4..85786d46da27a14bbe8d4a7932676cf00b95e718 100644
+--- a/crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs
++++ b/crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs
+@@ -11,15 +11,11 @@
+ //! - A position at the horizon with no legal move is a checkmate or a
+ //!   stalemate (D141).
+ //! - Otherwise, not in check, the side to move takes the best of standing
+-//!   pat on its evaluation and every move of the Capture group:
+-//!   shakmaty's captures, en passant included, and every promotion to a
+-//!   queen. In check it takes the best of every legal move, and may not stand
++//!   pat on its evaluation, every capture with a nonnegative D196 value,
++//!   and every promotion to a queen that takes nothing (D198). In check it takes the best of every legal move, and may not stand
+ //!   pat. The same holds at every position past the horizon, until the side
+ //!   to move stands pat, is checkmated or stalemated, or reaches a draw by
+ //!   rule (D142).
+-//! - A move that gives check and is not in the Capture group is not tried,
+-//!   as Stockfish 19 does not try it (`verification/expectations/past-the-horizon/README.md`
+-//!   records the lines read).
+ //! - Past the horizon no table is probed (D128 asks for a ply of depth) and
+ //!   no depth limit applies: captures and promotions run out.
+ //! - Nothing is cut off. Every move played counts as a node (D38).
+@@ -81,6 +77,7 @@ use crate::{
+         draw_policy::{drawn_by_rule_or_second_occurrence, occurred_at_or_after},
+         draw_rules::drawn_by_rule,
+         draw_rules::sameness,
++        horizon_eligibility::eligible_outside_check,
+         table_rules::{Probe, Settings, d128, probes_inside, tables, tables_with, wdl_tables},
+     },
+ };
+@@ -356,6 +353,33 @@ pub(in crate::tests) fn answer(
+         .clone()
+ }
+
++/// The full root answer for a cutoff control, with a cheaper way to
++/// identify quiet moves and the same stable order in quiescence.
++pub(in crate::tests) fn cutoff_control_answer(
++    rules: Rules,
++    horizon: Horizon,
++    earlier: &[Position],
++    position: &Position,
++    depth: u8,
++) -> PastTheHorizon {
++    let (rule, root): (&Decide<'_>, usize) = match rules {
++        Rules::ByRule => (&by_rule, earlier.len()),
++        Rules::SecondOccurrenceAfter(root) => (&drawn_by_rule_or_second_occurrence, root),
++        Rules::SecondOccurrenceBelowTheRoot => {
++            (&drawn_by_rule_or_second_occurrence_below_the_root, 0)
++        }
++        Rules::Tables(_)
++        | Rules::TablesSecondOccurrenceAfter(..)
++        | Rules::WdlTablesSecondOccurrenceAfter(..)
++        | Rules::TablesWith(..) => {
++            unreachable!("the broken-cutoff corpora have no tables")
++        }
++    };
++    let mut walk = Walk::new(rule, root, None, horizon, earlier, position);
++    walk.precheck_quiescence_moves = true;
++    walk.root_moves(position, depth)
++}
++
+ /// The rules, the horizon, the FEN of every earlier position and of the
+ /// root, and the depth.
+ #[derive(Eq, Hash, PartialEq)]
+@@ -394,6 +418,7 @@ struct Walk<'a> {
+     tables: Option<&'a TableSearch>,
+     horizon: Horizon,
+     remembered: Option<HashMap<Since, Scored>>,
++    precheck_quiescence_moves: bool,
+     cutoff_moves: Vec<[Option<Squares>; 2]>,
+ }
+
+@@ -483,6 +508,7 @@ impl<'a> Walk<'a> {
+             tables,
+             horizon,
+             remembered: Some(HashMap::new()),
++            precheck_quiescence_moves: false,
+             cutoff_moves: Vec::new(),
+         }
+     }
+@@ -763,7 +789,10 @@ impl<'a> Walk<'a> {
+         } else {
+             let captures: Vec<_> = legal
+                 .into_iter()
+-                .filter(|&movement| in_capture_group(newest, movement))
++                .filter(|&movement| {
++                    !self.precheck_quiescence_moves || could_play_at_horizon(position, movement)
++                })
++                .filter(|&movement| eligible_outside_check(newest, chess_move(newest, movement)))
+                 .collect();
+             let standing_pat = evaluate(position);
+             let dropped = self.horizon
+@@ -773,7 +802,11 @@ impl<'a> Walk<'a> {
+             (((!dropped).then_some(standing_pat), Vec::new()), captures)
+         };
+         // The order changes no score, only how many moves are played.
+-        moves.sort_by_key(|&movement| std::cmp::Reverse(promise(newest, movement)));
++        if self.precheck_quiescence_moves {
++            moves.sort_by_cached_key(|&movement| std::cmp::Reverse(promise(newest, movement)));
++        } else {
++            moves.sort_by_key(|&movement| std::cmp::Reverse(promise(newest, movement)));
++        }
+         for movement in moves {
+             let bound = best.0.map_or(alpha, |best| best.max(alpha));
+             if best.0.is_some_and(|best| best >= beta) {
+@@ -877,7 +910,7 @@ impl<'a> Walk<'a> {
+         }
+         let captures: Vec<_> = legal
+             .into_iter()
+-            .filter(|&movement| in_capture_group(newest, movement))
++            .filter(|&movement| eligible_outside_check(newest, chess_move(newest, movement)))
+             .collect();
+         if captures.is_empty() {
+             return (standing_pat, Vec::new());
+@@ -916,6 +949,14 @@ impl<'a> Walk<'a> {
+     }
+ }
+
++/// Every legal capture has an occupied destination or is en passant.
++/// This avoids translating quiet moves to shakmaty in the cutoff control.
++fn could_play_at_horizon(position: &Position, movement: Move) -> bool {
++    movement.promotion() == Some(Promotion::Queen)
++        || position.piece_at(movement.to()).is_some()
++        || position.en_passant_square() == Some(movement.to())
++}
++
+ /// How promising a move looks for the order of `look_past_within`: the
+ /// value it takes, then the least valuable piece taking it.
+ fn promise(position: &Chess, movement: Move) -> (i32, i32) {
+diff --git a/crates/search/src/tests/static_exchange_evaluation.rs b/crates/search/src/tests/static_exchange_evaluation.rs
+index e6c47ec8489a0c4eefde0048ced310338cd292a9..f1ddd21cf8c3c04b92ae0695ea8717193c3ecf52 100644
+--- a/crates/search/src/tests/static_exchange_evaluation.rs
++++ b/crates/search/src/tests/static_exchange_evaluation.rs
+@@ -259,7 +259,20 @@ fn a_losing_capture_can_alone_reach_the_reference_score() -> TestResult {
+     for (site, capture) in alone()? {
+         let root = site.root()?;
+         let (result, record) = observer::observe(&root, || search_once(site, &root));
+-        check_score(site, &root, &result?);
++        let omitted_at_horizon = site.name == "quiescence-search";
++        let expected_score = if omitted_at_horizon {
++            capture.without
++        } else {
++            site.score
++        };
++        check_score(
++            Site {
++                score: expected_score,
++                ..site
++            },
++            &root,
++            &result?,
++        );
+         assert!(
+             capture.value.is_some_and(|value| value < 0),
+             "{}",
+@@ -273,7 +286,7 @@ fn a_losing_capture_can_alone_reach_the_reference_score() -> TestResult {
+                 .map(move_text)
+                 .filter(|movement| movement == capture.movement)
+                 .count(),
+-            1,
++            usize::from(!omitted_at_horizon),
+             "{}: {}",
+             site.name,
+             capture.movement,
+@@ -301,7 +314,22 @@ fn the_reference_scores_hold_even_where_missing_moves_could_go_unnoticed() -> Te
+ #[test]
+ fn every_eligible_move_is_played_once_without_a_cutoff() -> TestResult {
+     for case in eligible()?.values() {
+-        check_moves(case, &observed_moves(case.site)?);
++        let played = observed_moves(case.site)?;
++        if case.site.name == "quiescence-search" {
++            let retained = Eligible {
++                site: case.site,
++                moves: case
++                    .moves
++                    .iter()
++                    .copied()
++                    .filter(|movement| movement.movement != "f1b5")
++                    .collect(),
++            };
++            assert_eq!(retained.moves.len() + 1, case.moves.len());
++            check_moves(&retained, &played);
++        } else {
++            check_moves(case, &played);
++        }
+     }
+     Ok(())
+ }
+@@ -354,5 +382,6 @@ fn check_standing_pat(site: Site<'_>, in_check: bool) -> TestResult {
+     Ok(())
+ }
+
++mod horizon_sites;
+ mod inside;
+ mod value;
+diff --git a/crates/search/src/tests/static_exchange_evaluation/horizon_sites.rs b/crates/search/src/tests/static_exchange_evaluation/horizon_sites.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9bf12970840804b6d06601b7b3ce62363b5dcf55
+--- /dev/null
++++ b/crates/search/src/tests/static_exchange_evaluation/horizon_sites.rs
+@@ -0,0 +1,351 @@
++use std::{collections::BTreeMap, num::NonZeroU8};
++
++use shakmaty::{Position as _, uci::UciMove};
++
++use super::{FULL_BOUNDS, Site, TestResult, moves_at_site, play_here, tsv_fields};
++use crate::{
++    MoveOrderMemory, TablebaseProbing, TranspositionTable, minimax_variations_with_tablebase,
++    tests::{
++        comparison::move_text,
++        draws::{game_after, uci_score},
++        horizon_eligibility::{eligible_outside_check, exchange},
++        observer::{self, Record},
++        plain_minimax::chess_position,
++    },
++};
++
++macro_rules! expectation {
++    ($path:literal) => {
++        include_str!(concat!(
++            env!("CARGO_MANIFEST_DIR"),
++            "/../../verification/expectations/",
++            $path
++        ))
++    };
++}
++
++const SITES: &str = expectation!("losing-captures/sites.tsv");
++const KEPT: &str = expectation!("losing-captures/kept.tsv");
++const OMITTED: &str = expectation!("losing-captures/left-out.tsv");
++const RETAINED_ORDER: &str = include_str!(
++    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/retained-order.tsv"
++);
++
++struct Witness<'a> {
++    site: Site<'a>,
++    restricted: &'a str,
++    phase: &'a str,
++    reached_fen: &'a str,
++    kept: usize,
++    omitted: usize,
++    staged_order: &'a str,
++}
++
++fn witnesses() -> TestResult<Vec<Witness<'static>>> {
++    tsv_fields(SITES)
++        .map(|fields| {
++            let [
++                name,
++                fen,
++                restricted,
++                depth,
++                path,
++                phase,
++                reached_fen,
++                score,
++                _,
++                kept,
++                omitted,
++                staged_order,
++            ] = fields?;
++            Ok(Witness {
++                site: Site {
++                    name,
++                    fen,
++                    depth: depth.parse()?,
++                    path,
++                    score,
++                },
++                restricted,
++                phase,
++                reached_fen,
++                kept: kept.parse()?,
++                omitted: omitted.parse()?,
++                staged_order,
++            })
++        })
++        .collect()
++}
++
++fn observe(witness: &Witness<'_>) -> TestResult<(String, Vec<String>)> {
++    let site = witness.site;
++    let root = site.root()?;
++    let restricted: Vec<_> = root
++        .legal_moves()
++        .into_iter()
++        .filter(|&movement| move_text(movement) == witness.restricted)
++        .collect();
++    assert_eq!(restricted.len(), usize::from(witness.restricted != "-"));
++    let mut memory =
++        MoveOrderMemory::with_tablebase_probing(TablebaseProbing::default(), &restricted);
++    let mut table = TranspositionTable::with_entries(0);
++    let (finished, record) = observer::observe(&root, || {
++        minimax_variations_with_tablebase(
++            &root,
++            &[],
++            site.depth,
++            NonZeroU8::MIN,
++            &mut memory,
++            (&mut table, None),
++            &mut observer::asking(|| false),
++        )
++    });
++    let (finished, hits) = finished?;
++    assert_eq!(hits, 0);
++    let finished = finished.ok_or("uninterrupted search did not finish")?;
++    observer::check_charges(&record, finished.nodes, finished.nodes)?;
++    let plays = if site.name == "two-plies-past-the-horizon" {
++        below_forced_evasion(site, &record)?
++    } else {
++        moves_at_site(site, &record)?
++            .into_iter()
++            .map(move_text)
++            .collect()
++    };
++    Ok((uci_score(finished.score), plays))
++}
++
++fn below_forced_evasion(site: Site<'_>, record: &Record) -> TestResult<Vec<String>> {
++    let (root_move, evasion) = site.path.split_once(' ').ok_or("missing evasion path")?;
++    let (_, in_check) = game_after(site.fen, root_move)?;
++    assert!(in_check.is_in_check());
++    assert!(
++        in_check
++            .legal_moves()
++            .into_iter()
++            .map(move_text)
++            .eq([evasion])
++    );
++    assert!(
++        moves_at_site(
++            Site {
++                path: root_move,
++                ..site
++            },
++            record
++        )?
++        .into_iter()
++        .map(move_text)
++        .eq([evasion])
++    );
++
++    // The recorded parent attempt is full at remaining zero. In check no
++    // standing pat raises alpha. Its sole first evasion passes (-beta, -alpha),
++    // also full, to recursive quiescence, which has no separate attempt hook.
++    let reached = play_here(record, site.path)?;
++    assert!(
++        !record
++            .attempts
++            .iter()
++            .any(|attempt| attempt.reached == reached)
++    );
++    assert_eq!(FULL_BOUNDS, (-FULL_BOUNDS.1, -FULL_BOUNDS.0));
++    Ok(record
++        .plays
++        .iter()
++        .filter(|play| play.from == reached)
++        .map(|play| move_text(play.movement))
++        .collect())
++}
++
++#[test]
++fn the_horizon_keeps_exactly_the_staged_plays_in_retained_order() -> TestResult {
++    let sites = witnesses()?;
++    let ordered = tsv_fields(RETAINED_ORDER)
++        .map(|fields| fields.map(|[name, order]| (name, order)))
++        .collect::<TestResult<BTreeMap<_, _>>>()?;
++    let kept = tsv_fields::<10>(KEPT).collect::<TestResult<Vec<_>>>()?;
++    let omitted = tsv_fields::<9>(OMITTED).collect::<TestResult<Vec<_>>>()?;
++    assert_eq!(
++        (sites.len(), ordered.len(), kept.len(), omitted.len()),
++        (22, 22, 129, 15)
++    );
++
++    for witness in &sites {
++        let site = witness.site;
++        let eligible: Vec<_> = kept
++            .iter()
++            .filter(|fields| fields[0] == site.name)
++            .collect();
++        let excluded: Vec<_> = omitted
++            .iter()
++            .filter(|fields| fields[0] == site.name)
++            .collect();
++        assert_eq!(
++            (eligible.len(), excluded.len()),
++            (witness.kept, witness.omitted),
++            "{}",
++            site.name
++        );
++        check_membership(witness, &eligible, &excluded)?;
++        let previous = ordered.get(site.name).ok_or("missing retained trace")?;
++        let expected = retained_order(witness, previous, &eligible, &excluded);
++        let (score, played) = observe(witness)?;
++        assert_eq!(played, expected, "{} at {}", site.name, site.path);
++        assert_eq!(score, site.score, "{}", site.name);
++    }
++    Ok(())
++}
++
++fn retained_order<'a>(
++    witness: &Witness<'_>,
++    previous: &'a str,
++    kept: &[&[&str; 10]],
++    excluded: &[&[&str; 9]],
++) -> Vec<&'a str> {
++    let expected: Vec<_> = previous
++        .split_whitespace()
++        .filter(|movement| !excluded.iter().any(|fields| fields[6] == *movement))
++        .collect();
++    assert_eq!(expected.len(), witness.kept, "{}", witness.site.name);
++    assert!(
++        kept.iter().all(|fields| expected.contains(&fields[6])),
++        "{}",
++        witness.site.name
++    );
++    if witness.staged_order != "-" {
++        assert!(
++            expected
++                .iter()
++                .copied()
++                .eq(witness.staged_order.split_whitespace())
++        );
++    }
++    expected
++}
++
++fn check_membership(
++    witness: &Witness<'_>,
++    eligible: &[&[&str; 10]],
++    excluded: &[&[&str; 9]],
++) -> TestResult {
++    let site = witness.site;
++    let (earlier, reached) = game_after(site.fen, site.path)?;
++    assert_eq!(reached.to_fen(), witness.reached_fen, "{}", site.name);
++    let position = chess_position(&reached);
++    let unfiltered = earlier.len() < usize::from(site.depth) || position.is_check();
++    check_kept(witness, eligible, &position, unfiltered)?;
++    check_excluded(witness, excluded, &position, unfiltered)?;
++    if site.name == "only-losing-captures" {
++        assert!(!position.is_check());
++        assert_eq!(position.legal_moves().len(), excluded.len());
++        assert_eq!(crate::evaluate(&reached), -1012);
++    }
++    if witness.phase.starts_with("quiescence") {
++        assert_eq!(position.is_check(), witness.phase == "quiescence-in-check");
++    }
++    Ok(())
++}
++
++fn check_kept(
++    witness: &Witness<'_>,
++    entries: &[&[&str; 10]],
++    position: &shakmaty::Chess,
++    unfiltered: bool,
++) -> TestResult {
++    for fields @ [_, _, _, _, _, _, movement, class, value, _] in entries {
++        check_metadata(witness, fields.as_slice());
++        let (legal, found) = capture_value(position, movement)?;
++        assert_eq!(found.map_or("-", super::capture_class), *class);
++        assert_eq!(found, (*value != "-").then(|| value.parse()).transpose()?);
++        assert!(
++            unfiltered || eligible_outside_check(position, legal),
++            "{} {movement}",
++            witness.site.name
++        );
++    }
++    Ok(())
++}
++
++fn check_excluded(
++    witness: &Witness<'_>,
++    entries: &[&[&str; 9]],
++    position: &shakmaty::Chess,
++    unfiltered: bool,
++) -> TestResult {
++    for fields @ [_, _, _, _, _, _, movement, value, _] in entries {
++        check_metadata(witness, fields.as_slice());
++        let (legal, found) = capture_value(position, movement)?;
++        assert_eq!(found, Some(value.parse()?));
++        assert!(
++            !unfiltered && !eligible_outside_check(position, legal),
++            "{} {movement}",
++            witness.site.name
++        );
++    }
++    Ok(())
++}
++
++fn check_metadata(witness: &Witness<'_>, fields: &[&str]) {
++    let site = witness.site;
++    let depth = site.depth.to_string();
++    assert_eq!(
++        fields.get(..6),
++        Some(
++            &[
++                site.name,
++                site.fen,
++                witness.restricted,
++                &depth,
++                site.path,
++                site.score
++            ][..]
++        )
++    );
++}
++
++fn capture_value(
++    position: &shakmaty::Chess,
++    text: &str,
++) -> TestResult<(shakmaty::Move, Option<i32>)> {
++    let movement = text.parse::<UciMove>()?.to_move(position)?;
++    Ok((
++        movement,
++        movement.is_capture().then(|| exchange(position, movement)),
++    ))
++}
++
++#[test]
++fn the_only_legal_move_can_lose_without_stalemate() -> TestResult {
++    // Independently derived and confirmed on fisher-d4k.1.4.
++    let witness = Witness {
++        site: Site {
++            name: "only-a8b7",
++            fen: "B1k5/1p6/8/8/8/8/3q4/K7 b - - 0 1",
++            depth: 1,
++            path: "d2c2",
++            score: "cp 813",
++        },
++        restricted: "d2c2",
++        phase: "quiescence",
++        reached_fen: "B1k5/1p6/8/8/8/8/2q5/K7 w - - 1 2",
++        kept: 0,
++        omitted: 1,
++        staged_order: "-",
++    };
++    let (_, reached) = game_after(witness.site.fen, witness.site.path)?;
++    assert_eq!(reached.to_fen(), witness.reached_fen);
++    let position = chess_position(&reached);
++    let legal = position.legal_moves();
++    let [capture] = legal.as_slice() else {
++        return Err("expected one legal move".into());
++    };
++    assert_eq!(UciMove::from_standard(*capture).to_string(), "a8b7");
++    assert!(!position.is_check());
++    assert_eq!(exchange(&position, *capture), -200);
++    assert_eq!(crate::evaluate(&reached), -813);
++    let (score, played) = observe(&witness)?;
++    assert!(played.is_empty(), "{played:?}");
++    assert_eq!(score, witness.site.score);
++    Ok(())
++}
+diff --git a/crates/search/src/tests/support/horizon_eligibility.rs b/crates/search/src/tests/support/horizon_eligibility.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..43d6e1c5b65ec43a31d76d35374962b97e10c9a4
+--- /dev/null
++++ b/crates/search/src/tests/support/horizon_eligibility.rs
+@@ -0,0 +1,128 @@
++//! Independent D196 exchange value and D198 move membership.
++use shakmaty::{Chess, Move, Position as _, Role, Square};
++
++const fn material(role: Role) -> i32 {
++    match role {
++        Role::Pawn => 100,
++        Role::Knight | Role::Bishop => 300,
++        Role::Rook => 500,
++        Role::Queen => 900,
++        Role::King => 1_000,
++    }
++}
++
++fn gain(movement: Move) -> i32 {
++    let taken = if movement.is_en_passant() {
++        material(Role::Pawn)
++    } else {
++        movement.capture().map_or(0, material)
++    };
++    taken
++        + movement
++            .promotion()
++            .map_or(0, |role| material(role) - material(Role::Pawn))
++}
++
++fn recapture(position: &Chess, square: Square) -> Option<Move> {
++    position
++        .capture_moves()
++        .into_iter()
++        .filter(|movement| {
++            movement.to() == square && matches!(movement.promotion(), None | Some(Role::Queen))
++        })
++        .min_by_key(|movement| (material(movement.role()), movement.from()))
++}
++
++fn from_forced_capture(mut position: Chess, capture: Move) -> i32 {
++    position.play_unchecked(capture);
++    let reply = recapture(&position, capture.to());
++    gain(capture) - reply.map_or(0, |reply| from_forced_capture(position, reply).max(0))
++}
++
++pub(super) fn exchange(position: &Chess, capture: Move) -> i32 {
++    assert!(capture.is_capture(), "{capture:?}");
++    from_forced_capture(position.clone(), capture)
++}
++
++pub(super) fn eligible_outside_check(position: &Chess, movement: Move) -> bool {
++    if movement.is_capture() {
++        exchange(position, movement) >= 0
++    } else {
++        movement.promotion() == Some(Role::Queen)
++    }
++}
++
++#[test]
++fn independently_calculated_exchanges_equal_the_published_and_chosen_values()
++-> Result<(), Box<dyn std::error::Error>> {
++    use shakmaty::{CastlingMode, fen::Fen, uci::UciMove};
++    const PUBLISHED: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/published.tsv"
++    ));
++    const CHOSEN: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/chosen.tsv"
++    ));
++    let mut checked = 0;
++    for line in PUBLISHED
++        .lines()
++        .chain(CHOSEN.lines())
++        .filter(|line| !line.is_empty() && !line.starts_with('#'))
++    {
++        let columns: Vec<_> = line.split('\t').collect();
++        let [name, fen, movement, value, _, _] = columns.as_slice() else {
++            return Err(format!("bad exchange fields: {line}").into());
++        };
++        let position: Chess = fen.parse::<Fen>()?.into_position(CastlingMode::Standard)?;
++        let capture = movement.parse::<UciMove>()?.to_move(&position)?;
++        assert_eq!(
++            exchange(&position, capture),
++            value.parse::<i32>()?,
++            "{name} {movement}"
++        );
++        checked += 1;
++    }
++    assert_eq!(checked, 93);
++    let alone = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/alone.tsv"
++    ));
++    let eligible = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/static-exchange-evaluation/eligible.tsv"
++    ));
++    for (source, columns) in [(alone, (4, 5)), (eligible, (5, 7))] {
++        for fields in source
++            .lines()
++            .filter(|line| !line.is_empty() && !line.starts_with('#'))
++        {
++            let fields: Vec<_> = fields.split('\t').collect();
++            let [name, fen, _, path, ..] = fields.as_slice() else {
++                return Err(format!("bad search exchange fields: {fields:?}").into());
++            };
++            let value = fields.get(columns.1).ok_or("missing exchange value")?;
++            if *value == "-" {
++                continue;
++            }
++            let mut position: Chess = fen.parse::<Fen>()?.into_position(CastlingMode::Standard)?;
++            for movement in path.split_whitespace().filter(|&movement| movement != "-") {
++                let legal = movement.parse::<UciMove>()?.to_move(&position)?;
++                position.play_unchecked(legal);
++            }
++            let capture = fields
++                .get(columns.0)
++                .ok_or("missing capture")?
++                .parse::<UciMove>()?
++                .to_move(&position)?;
++            assert_eq!(
++                exchange(&position, capture),
++                value.parse::<i32>()?,
++                "{name} {capture:?}"
++            );
++            checked += 1;
++        }
++    }
++    assert_eq!(checked, 105);
++    Ok(())
++}
+diff --git a/crates/search/src/tests/support/principal_variation.rs b/crates/search/src/tests/support/principal_variation.rs
+index de0d115349462a1c1ed1e1d05f9e3457c2931c88..4bad195db6ed17cf94bba7dae983895443f10c7c 100644
+--- a/crates/search/src/tests/support/principal_variation.rs
++++ b/crates/search/src/tests/support/principal_variation.rs
+@@ -12,7 +12,9 @@
+ //! check, as D166 words it). The replay reads `PeSTO`'s tables from the
+ //! staged data file (fisher-b2e.2, D162).
+
+-use shakmaty::{Chess, EnPassantMode, Move, Position as _, Role, fen::Fen, uci::UciMove};
++use super::horizon_eligibility::eligible_outside_check;
++
++use shakmaty::{Chess, EnPassantMode, Move, Position as _, fen::Fen, uci::UciMove};
+
+ use super::draw_rules::drawn_by_rule;
+
+@@ -323,9 +325,13 @@ fn past_the_horizon_move(
+     if horizon == Horizon::Stops {
+         return Err(format!("{fen}: principal variation exceeds depth {depth}"));
+     }
+-    let capture_group = legal.is_capture() || legal.promotion() == Some(Role::Queen);
+-    if capture_group || position.is_check() {
++    if position.is_check() || eligible_outside_check(position, legal) {
+         Ok(())
++    } else if legal.is_capture() {
++        Err(format!(
++            "{fen}: principal variation plays losing capture {} after {ply} plies, past the horizon, out of check",
++            UciMove::from_standard(legal)
++        ))
+     } else {
+         Err(format!(
+             "{fen}: principal variation plays {} after {ply} plies, past the horizon, \
+diff --git a/crates/search/tests/search.rs b/crates/search/tests/search.rs
+index fcbb6495552364ba8cb8e8b3db6536d107551dd8..2d29fccafedf34cd60017d4272de196f4c600519 100644
+--- a/crates/search/tests/search.rs
++++ b/crates/search/tests/search.rs
+@@ -5,6 +5,8 @@ mod node_budget;
+ mod draw_policy;
+ #[path = "../src/tests/support/draw_rules.rs"]
+ mod draw_rules;
++#[path = "../src/tests/support/horizon_eligibility.rs"]
++mod horizon_eligibility;
+ #[path = "../src/tests/support/mate_in_two.rs"]
+ mod mate_in_two;
+ #[path = "../src/tests/support/perft.rs"]
+@@ -224,7 +226,8 @@ fn mate_in_one_scores_as_a_win() -> TestResult {
+ }
+
+ /// `b5a6` alone is best at depths 1 and 2, cp 935 (verification/expectations/searchmoves/reference.py
+-/// `--past-the-horizon --evaluation=tables`, 53 and 209 nodes).
++/// `--past-the-horizon --evaluation=tables`). The retained reference counted
++/// 53 and 209 nodes. Under D198 it counts 46 and 146.
+ #[test]
+ fn stalemate_on_the_horizon_scores_0_past_it_under_the_tables() -> TestResult {
+     stalemate_on_the_horizon(935)
+@@ -258,7 +261,8 @@ fn free_capture(score: i32) -> TestResult {
+ }
+
+ /// At depth 2, d1d4 alone is best at cp 1577 (reference.py `--past-the-horizon
+-/// --evaluation=tables`, 2854 nodes).
++/// --evaluation=tables`). The retained reference counted 2,854 nodes.
++/// Under D198 it counts 2,417.
+ #[test]
+ fn free_knight_capture_keeps_the_remaining_material_under_the_tables() -> TestResult {
+     free_knight_capture(1_577)
+diff --git a/crates/uci/tests/threaded_session.rs b/crates/uci/tests/threaded_session.rs
+index 19f1d2df89da98f2bce9957c544b1649dccfefa3..93fb9dcea9d8c794dbaa927ca1c9acad45362ab3 100644
+--- a/crates/uci/tests/threaded_session.rs
++++ b/crates/uci/tests/threaded_session.rs
+@@ -1049,8 +1049,8 @@ fn search_to_depth_limit(command_first: bool) -> Session {
+
+ /// `FORK`'s depth 2 past the horizon, as `deepening`'s
+ /// `the_fork_keeps_the_last_finished_depth_past_the_horizon` reads it: a
+-/// total between 15 + 15 and 15 + 647, the moves the reference without
+-/// cutoffs plays (D145), cp 100, a variation that starts with d8d3 and one
++/// total between 15 + 15 and 15 + 557, the moves the reference without
++/// cutoffs plays (D145), cp 103, a variation that starts with d8d3 and one
+ /// of `fork.replies`, and that reply as the ponder move.
+ fn expect_fork_depth_two(session: &Session, fork: ForkScores) -> io::Result<()> {
+     let line = session.reply()?;
+@@ -1064,7 +1064,7 @@ fn expect_fork_depth_two(session: &Session, fork: ForkScores) -> io::Result<()>
+         )));
+     };
+     let total = total.parse::<u64>().map_err(io::Error::other)?;
+-    assert!((15 + 15..=15 + 647).contains(&total), "{line}");
++    assert!((15 + 15..=15 + 557).contains(&total), "{line}");
+     let variation = rest
+         .split_once(" pv ")
+         .map(|(_, variation)| variation.trim_end())
+diff --git a/docs/verification/evidence.md b/docs/verification/evidence.md
+index 00023dd6cff4e9ec7d90d4da4d68f50998bab618..cd8d9391836e555c967102e2ac1b03a61eb9a99e 100644
+--- a/docs/verification/evidence.md
++++ b/docs/verification/evidence.md
+@@ -92,7 +92,7 @@ Below the table, list anything still undecided: a claim nobody could test, a fin
+
+ ## What is worth its cost here
+
+-- **Always:** perft against published counts, comparison with a reference engine on random positions, invariants as property tests. `scripts/check` also runs, once in release, fourteen ignored checks against or of the plain minimax that looks past the horizon, which are too slow to run once per mutant: every form of it on every line of `verification/expectations/past-the-horizon/root-scores.tsv`, its forms with and without cutoffs on its small corpus, agreement with the plain minimax before it on the whole comparison corpus when the walk uses the evaluation at the horizon, the comparison on its small corpus with it standing in for the search, as it is and broken, its form with cutoffs inside the depth against the two slower forms on the small corpus, that form's two broken copies failing against each, and that form on two cases of the checks of `table_positions` and `draws`: the tie that follows the previous variation and the staged root scores of the two openings. It checks that the staged draw scores hold with the second occurrence and compares the published perft roots with Syzygy enabled against that third form. It also runs the reference-only MultiPV corpus and empty-table Syzygy comparisons, and checks every row of `verification/expectations/syzygy/options/past-the-horizon/root-scores.tsv` against the reference with the Syzygy options. The default tests check the rows to depth 2.
++- **Always:** perft against published counts, comparison with a reference engine on random positions, invariants as property tests. `scripts/check` also runs, once in release, fourteen ignored checks against or of the plain minimax that looks past the horizon, which are too slow to run once per mutant: every form of it on every line of `verification/expectations/past-the-horizon/iteration-17/active/root-scores.tsv`, its forms with and without cutoffs on its small corpus, agreement with the plain minimax before it on the whole comparison corpus when the walk uses the evaluation at the horizon, the comparison on its small corpus with it standing in for the search, as it is and broken, its form with cutoffs inside the depth against the two slower forms on the small corpus, that form's two broken copies failing against each, and that form on two cases of the checks of `table_positions` and `draws`: the tie that follows the previous variation and the staged root scores of the two openings. It checks that the staged draw scores hold with the second occurrence and compares the published perft roots with Syzygy enabled against that third form. It also runs the reference-only MultiPV corpus and empty-table Syzygy comparisons, and checks every row of `verification/expectations/syzygy/options/past-the-horizon/root-scores.tsv` against the reference with the Syzygy options. The default tests check the rows to depth 2.
+ - **For every change to search, evaluation or time management:** the [bench signature](../process.md#recording-the-bench-signature), and an SPRT result when the claim is strength.
+ - **Pull requests:** Run the [mutation proof check](guardrails/mutation.md) on every ready pull request's test merge commit, including prose-only changes. Require per-crate region coverage at or above the [reviewed floors](../../.cargo/coverage-floors.json).
+ - **Main pushes:** Run the mutation proof check on each pushed commit.

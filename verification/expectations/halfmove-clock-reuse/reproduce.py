@@ -613,12 +613,12 @@ def self_test():
     except SystemExit as e:
         failures.append(f"a future revision with no difference rejected: {e}")
 
-    if failures:
-        raise SystemExit(f"self-test failed: {failures}")
     round_trip = len(broken) - len(transcript_only)
     order = observed([good[2], "info depth 2 multipv 2 score cp x pv a5a4", "bestmove d8d5"])
     if order != "depth 2: 1 d8d5 cp 0 tbhits 0, malformed":
         failures.append(f"the observation does not keep fisher's order: {order}")
+    if failures:
+        raise SystemExit(f"self-test failed: {failures}")
     print(f"self-test passed: 4 correct transcripts and their records accepted; {len(broken)} broken "
           f"transcripts rejected by judge; the records of {recorded_differences} of them judged as differences, "
           f"all {round_trip} that a record can hold (not {', '.join(sorted(transcript_only))}, which play cannot "

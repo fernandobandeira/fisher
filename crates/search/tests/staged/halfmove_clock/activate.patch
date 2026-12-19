@@ -1,0 +1,2594 @@
+diff --git a/crates/fisher/tests/support/halfmove_clock.rs b/crates/fisher/tests/support/halfmove_clock.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..108ccedea694bc54a9081b0493cd6f1ba5d06c6d
+--- /dev/null
++++ b/crates/fisher/tests/support/halfmove_clock.rs
+@@ -0,0 +1,237 @@
++use std::{collections::BTreeSet, io, time::Instant};
++
++use super::{
++    Engine, HANG_TIMEOUT, TranscriptIo, bestmove_words, chess_from_fen, reference_move, search_info,
++};
++use shakmaty::{Chess, Position as _};
++
++const CASES: &str = include_str!(concat!(
++    env!("CARGO_MANIFEST_DIR"),
++    "/../../verification/expectations/halfmove-clock-reuse/cases.tsv"
++));
++
++struct Case<'a> {
++    name: &'a str,
++    seed: &'a str,
++    seed_go: &'a str,
++    root: &'a str,
++    root_go: &'a str,
++    tables: bool,
++    ranks: Vec<(&'a str, &'a str)>,
++    best: &'a str,
++}
++
++fn cases() -> io::Result<Vec<Case<'static>>> {
++    let mut rows = CASES.lines().filter(|line| !line.starts_with('#'));
++    assert_eq!(
++        rows.next(),
++        Some(
++            "name\tseed_fen\tseed_go\troot_fen\troot_go\tsyzygy\tdepth1\tdepth2_reported_order\tbestmove\tdiscovered_by"
++        )
++    );
++    let mut names = BTreeSet::new();
++    let cases = rows
++        .map(|row| {
++            let columns = row.split('\t').collect::<Vec<_>>();
++            let [
++                name,
++                seed,
++                seed_go,
++                root,
++                root_go,
++                syzygy,
++                _,
++                ranked,
++                best,
++                _,
++            ] = columns[..]
++            else {
++                return Err(io::Error::other(format!("invalid case fields: {row}")));
++            };
++            assert!(names.insert(name), "repeated case {name}");
++            assert!(matches!(syzygy, "-" | "verification/fixtures/syzygy"));
++            assert!(seed_go == "go depth 1" || seed_go.starts_with("go depth 2 searchmoves "));
++            let listed = root_go
++                .strip_prefix("go depth 2 searchmoves ")
++                .ok_or_else(|| io::Error::other(format!("{name}: invalid root command")))?;
++            let ranks = ranked
++                .split(", ")
++                .map(|item| item.split_once(' ').ok_or_else(|| io::Error::other(item)))
++                .collect::<io::Result<Vec<_>>>()?;
++            assert_eq!(ranks.first().map(|&(movement, _)| movement), Some(best));
++            assert_eq!(
++                ranks
++                    .iter()
++                    .map(|&(movement, _)| movement)
++                    .collect::<BTreeSet<_>>(),
++                listed.split_whitespace().collect()
++            );
++            assert_eq!(ranks.len(), listed.split_whitespace().count());
++            Ok(Case {
++                name,
++                seed,
++                seed_go,
++                root,
++                root_go,
++                tables: syzygy != "-",
++                ranks,
++                best,
++            })
++        })
++        .collect::<io::Result<Vec<_>>>()?;
++    assert_eq!(cases.len(), 28);
++    Ok(cases)
++}
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++enum Form {
++    Retained,
++    RetainedRanked,
++    Cleared,
++    Fresh,
++    FreshRanked,
++}
++
++fn go(engine: &mut Engine, fen: &str, command: &str) -> io::Result<Vec<String>> {
++    engine.send(format!("position fen {fen}\n").as_bytes())?;
++    engine.send(format!("{command}\n").as_bytes())?;
++    let deadline = Instant::now() + HANG_TIMEOUT;
++    let mut replies = Vec::new();
++    while let Some(reply) = engine.read_reply(deadline)? {
++        let finished = reply.split_ascii_whitespace().next() == Some("bestmove");
++        replies.push(reply);
++        if finished {
++            return Ok(replies);
++        }
++    }
++    Err(io::Error::other("fisher exited before bestmove"))
++}
++
++fn replay(root: &Chess, variation: &str) -> io::Result<()> {
++    let mut position = root.clone();
++    for word in variation.split(' ') {
++        let movement = reference_move(&position, word)
++            .ok_or_else(|| io::Error::other(format!("illegal move {word} in {variation}")))?;
++        position.play_unchecked(movement);
++    }
++    Ok(())
++}
++
++fn judge(case: &Case<'_>, ranks: usize, replies: &[String]) -> io::Result<()> {
++    let root = chess_from_fen(case.root)?;
++    let (last, information) = replies
++        .split_last()
++        .ok_or_else(|| io::Error::other("missing bestmove"))?;
++    let (best, ponder) = bestmove_words(last)
++        .ok_or_else(|| io::Error::other(format!("invalid bestmove: {last}")))?;
++    replay(
++        &root,
++        &ponder.map_or_else(|| best.to_owned(), |word| format!("{best} {word}")),
++    )?;
++
++    let mut previous_depth = 1;
++    let mut observed = Vec::new();
++    for line in information {
++        let fields = line.split_ascii_whitespace().collect::<Vec<_>>();
++        if !fields.iter().any(|&word| matches!(word, "score" | "pv")) {
++            continue;
++        }
++        let parsed = search_info(line)
++            .filter(|info| info.valid(false))
++            .ok_or_else(|| io::Error::other(format!("invalid searched info: {line}")))?;
++        let depth = match parsed.depth {
++            "1" => 1_u8,
++            "2" => 2_u8,
++            _ => return Err(io::Error::other(format!("unexpected depth: {line}"))),
++        };
++        let full = parsed.full.ok_or_else(|| io::Error::other(line.as_str()))?;
++        if depth < previous_depth {
++            return Err(io::Error::other(format!("unexpected depth order: {line}")));
++        }
++        previous_depth = depth;
++        super::reported_score(parsed.score, depth)?;
++        replay(&root, full.pv)?;
++        if depth == 2 {
++            if usize::from(full.multipv) != observed.len() + 1 {
++                return Err(io::Error::other(format!("unexpected rank order: {line}")));
++            }
++            let first = full.pv.split(' ').next().unwrap_or_default();
++            observed.push((first, parsed.score));
++        }
++    }
++    if observed.len() != ranks {
++        return Err(io::Error::other(format!(
++            "expected {ranks} ranks at depth 2, found {}",
++            observed.len()
++        )));
++    }
++    let expected = case
++        .ranks
++        .get(..ranks)
++        .ok_or_else(|| io::Error::other("case does not carry the requested ranks"))?;
++    if observed != expected || best != case.best {
++        return Err(io::Error::other(format!(
++            "depth 2 {observed:?}, bestmove {best}; expected {:?}, bestmove {}",
++            expected, case.best
++        )));
++    }
++    Ok(())
++}
++
++fn session(case: &Case<'_>, form: Form) -> io::Result<()> {
++    let mut engine = Engine::start()?;
++    if case.tables {
++        engine.send(b"setoption name SyzygyPath value verification/fixtures/syzygy\n")?;
++    }
++    let ranks = if matches!(form, Form::RetainedRanked | Form::FreshRanked) {
++        engine.send(format!("setoption name MultiPV value {}\n", case.ranks.len()).as_bytes())?;
++        case.ranks.len()
++    } else {
++        1
++    };
++    engine.send(b"ucinewgame\n")?;
++    if !matches!(form, Form::Fresh | Form::FreshRanked) {
++        go(&mut engine, case.seed, case.seed_go)?;
++    }
++    if form == Form::Cleared {
++        engine.send(b"ucinewgame\n")?;
++    }
++    let replies = go(&mut engine, case.root, case.root_go)?;
++    engine.send(b"quit\n")?;
++    engine.wait_for_success(HANG_TIMEOUT)?;
++    if let Some(line) = engine.read_reply(Instant::now() + HANG_TIMEOUT)? {
++        return Err(io::Error::other(format!(
++            "unexpected reply after bestmove: {line}"
++        )));
++    }
++    judge(case, ranks, &replies)
++}
++
++#[test]
++fn staged_halfmove_clocks_report_each_exact_rank() -> io::Result<()> {
++    let mut differences = Vec::new();
++    let mut count = 0;
++    for case in cases()? {
++        for form in [
++            Form::Retained,
++            Form::RetainedRanked,
++            Form::Cleared,
++            Form::Fresh,
++            Form::FreshRanked,
++        ] {
++            let context = format!("{} {form:?}", case.name);
++            if let Err(error) = session(&case, form) {
++                differences.push(format!("{context}: {error}"));
++            }
++            count += 1;
++        }
++    }
++    assert_eq!(count, 140);
++    assert!(
++        differences.is_empty(),
++        "{} differences:\n{}",
++        differences.len(),
++        differences.join("\n")
++    );
++    Ok(())
++}
+diff --git a/crates/fisher/tests/transcripts.rs b/crates/fisher/tests/transcripts.rs
+index 67c1e7a75bba2eeb466ddd8844fbbdc5bb118ccc..3146c19fd13697779c5377a7291edc50b5aa7648 100644
+--- a/crates/fisher/tests/transcripts.rs
++++ b/crates/fisher/tests/transcripts.rs
+@@ -5,0 +6,2 @@ mod new_game;
++#[path = "support/halfmove_clock.rs"]
++mod halfmove_clock;
+diff --git a/crates/search/src/tests.rs b/crates/search/src/tests.rs
+index 2aa3110ee0a2eb9ce4ef32c86f43df12e2026713..69528993fbfc17028e421c94d71c4b2577bfd51c 100644
+--- a/crates/search/src/tests.rs
++++ b/crates/search/src/tests.rs
+@@ -11,0 +12,2 @@ mod game;
++mod halfmove_clock;
++
+diff --git a/crates/search/src/tests/aspiration_windows.rs b/crates/search/src/tests/aspiration_windows.rs
+index 70accd964d8a1999d21143c74bac057f0293b124..4cfa72bc2cc7204c445edf7d6501f84e1381bd51 100644
+--- a/crates/search/src/tests/aspiration_windows.rs
++++ b/crates/search/src/tests/aspiration_windows.rs
+@@ -1421,0 +1422,2 @@ fn replay_line(earlier: &[Position], last: &Position) -> TestResult<Vec<Move>> {
++
++mod halfmove_clock;
+diff --git a/crates/search/src/tests/aspiration_windows/audit.rs b/crates/search/src/tests/aspiration_windows/audit.rs
+index 99042cc583955c7004a130f514485289704bd429..69344f1209df53382e75c04cd69ca7b70bf4e5a7 100644
+--- a/crates/search/src/tests/aspiration_windows/audit.rs
++++ b/crates/search/src/tests/aspiration_windows/audit.rs
+@@ -459,0 +460 @@ fn verify_and_store(
++            clock_and_plies: None,
+@@ -470 +471,6 @@ fn verify_and_store(
+-            actual.as_ref(),
++            actual
++                .map(|slot| TableSlot {
++                    clock_and_plies: None,
++                    ..slot
++                })
++                .as_ref(),
+diff --git a/crates/search/src/tests/aspiration_windows/halfmove_clock.rs b/crates/search/src/tests/aspiration_windows/halfmove_clock.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8db2ac45ae5fc6448a5c258585fcb615e87f87f6
+--- /dev/null
++++ b/crates/search/src/tests/aspiration_windows/halfmove_clock.rs
+@@ -0,0 +1,189 @@
++#![cfg(test)]
++//! Replay the D190 positions and attempts and audit what each return carries.
++
++use std::collections::{BTreeMap, BTreeSet};
++
++use crate::TranspositionTable;
++
++use crate::tests::halfmove_clock::replay::Table;
++
++use super::{Go, ObservedDepth, Run, TestResult, data, measured_budget, observer, table_for};
++
++#[test]
++fn each_aspiration_attempt_and_actual_table_slot_carries_the_replayed_plies() -> TestResult {
++    audit(true)
++}
++
++// The structural control uses real searches, actual slots and real callback
++// refusals. The candidate check also reads the plies returned and stored by
++// those searches. The retained search does not supply that observation.
++#[test]
++fn the_aspiration_audit_can_replay_the_observed_legal_moves_and_slots() -> TestResult {
++    audit(false)
++}
++
++fn audit(compare: bool) -> TestResult {
++    let _budget = measured_budget(260_696, 23_324);
++    let mut tables = BTreeMap::new();
++    let mut replays = BTreeMap::<_, Table>::new();
++    let mut report = Report {
++        compare,
++        differences: Vec::new(),
++        found: BTreeSet::new(),
++    };
++    let mut observed_attempts = 0;
++    let mut refused = 0;
++    for run in data::runs()?.into_iter().chain(data::supplemental_runs()?) {
++        let table = table_for(&run, &mut tables)?;
++        let mut audit = match run.table.strip_prefix("after ") {
++            Some(source) => replays
++                .get(source)
++                .ok_or("source run was not replayed")?
++                .clone(),
++            None => Table::default(),
++        };
++        let mut go = Go::new(&run, table)?;
++        for (&depth, expected) in &run.depths {
++            let observed = go.search(depth, None)?;
++            observed_attempts += observed.record.attempts.len();
++
++            refused += check_depth(&go, &observed, depth, &mut audit, &mut tables, &mut report)?;
++            // Keep all D190 rank and finished-depth checks in their existing
++            // registrations. The replay above also includes terminal roots.
++            assert_eq!(
++                expected.terminal,
++                run.root.position.legal_moves().is_empty()
++            );
++        }
++        tables.insert(run.name, go.table);
++        replays.insert(run.name, audit);
++    }
++    assert!(observed_attempts > 0, "no search attempts were replayed");
++    assert!(refused > 0, "no staged interruptions were replayed");
++    report.finish()
++}
++
++struct Report {
++    compare: bool,
++    differences: Vec<String>,
++    found: BTreeSet<&'static str>,
++}
++
++impl Report {
++    fn finish(self) -> TestResult {
++        self.check_presence();
++        if self.differences.is_empty() {
++            Ok(())
++        } else {
++            Err(self.differences.join("\n").into())
++        }
++    }
++
++    fn check_presence(&self) {
++        if !self.compare {
++            for name in [
++                "fail low",
++                "fail high",
++                "transposition table return",
++                "quiet evasions past the horizon",
++                "finished root",
++                "second full attempt of principal variation search",
++            ] {
++                assert!(
++                    self.found.contains(name),
++                    "no recorded search caught a lost contribution from {name}: {:?}",
++                    self.found
++                );
++            }
++        }
++    }
++}
++
++fn check_depth(
++    go: &Go<'_>,
++    observed: &ObservedDepth,
++    depth: u8,
++    audit: &mut Table,
++    tables: &mut BTreeMap<&str, TranspositionTable>,
++    report: &mut Report,
++) -> TestResult<usize> {
++    let run = go.run;
++    let mut refused = 0;
++    for stop in run.interruptions.iter().filter(|stop| stop.depth == depth) {
++        let initial = table_for(run, tables)?;
++        let interrupted = refuse(run, initial, observed, stop)?;
++        refused += 1;
++        let checked = audit.clone().walk(
++            &run.root.position,
++            &interrupted.record,
++            &interrupted.table_before,
++        )?;
++        if report.compare
++            && let Err(error) = checked.compare(&interrupted.record, run.name)
++        {
++            report
++                .differences
++                .push(format!("{} depth {depth} refused: {error}", run.name));
++        }
++    }
++
++    let mut checked = audit.walk(&run.root.position, &observed.record, &observed.table_before)?;
++    if !report.compare {
++        checked.exercise_missing_plies(&observed.record, &mut report.found)?;
++    }
++    if report.compare
++        && let Err(error) = checked.compare(&observed.record, run.name)
++    {
++        report
++            .differences
++            .push(format!("{} depth {depth}: {error}", run.name));
++    }
++    Ok(refused)
++}
++
++fn refuse(
++    run: &Run,
++    initial: TranspositionTable,
++    observed: &ObservedDepth,
++    stop: &data::Interruption,
++) -> TestResult<ObservedDepth> {
++    let depth = stop.depth;
++    let marked = observed
++        .record
++        .roots
++        .get(stop.attempt.checked_sub(1).ok_or("root attempt zero")?)
++        .ok_or("staged interrupted attempt was not observed")?;
++    let attempt = observed
++        .record
++        .attempts
++        .get(marked.index)
++        .ok_or("missing marked attempt")?;
++    let exit = attempt.exit.ok_or("attempt never returned")?;
++    assert!(
++        exit.asks > attempt.entry.asks,
++        "attempt has no callback to refuse"
++    );
++    let refuse_at = observed.callbacks_before + u64::try_from(exit.asks)?;
++    let mut stopped = Go::new(run, initial)?;
++    for &earlier in run.depths.keys().take_while(|&&earlier| earlier < depth) {
++        stopped.search(earlier, None)?;
++    }
++    let interrupted = stopped.search(depth, Some(refuse_at))?;
++    let asked = stopped.callbacks - interrupted.callbacks_before;
++    let nodes = u64::try_from(interrupted.record.plays.len())?;
++    observer::check_charges(&interrupted.record, nodes, asked)?;
++    assert!(
++        interrupted.result.is_none(),
++        "refusal published an unfinished depth"
++    );
++    assert_eq!(interrupted.record.refusals, 1, "no real callback refused");
++    assert!(
++        interrupted
++            .record
++            .root_writes
++            .iter()
++            .all(|write| write.ply != 0),
++        "interrupted depth offered a root write"
++    );
++    Ok(interrupted)
++}
+diff --git a/crates/search/src/tests/halfmove_clock.rs b/crates/search/src/tests/halfmove_clock.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e0557aa8d1f354853eed3841b4d03bf386ecce8d
+--- /dev/null
++++ b/crates/search/src/tests/halfmove_clock.rs
+@@ -0,0 +1,561 @@
++#![cfg(test)]
++//! The staged halfmove-clock cases through the actual search and observer.
++
++use std::{error::Error, num::NonZeroU8};
++
++use rules::{Move, Position};
++use tablebase::Tablebase;
++
++use crate::{
++    FinishedResult, MoveOrderMemory, TablebaseProbing, TranspositionTable,
++    minimax_variations_with_tablebase, move_order::MoveKey,
++};
++
++pub(super) mod replay;
++
++use super::{
++    comparison::move_text,
++    observer::{self, Outcome, Reached, Record, TableAccess, TableBound, TableOffer, TableSlot},
++    table_rules,
++};
++
++type TestResult<T = ()> = Result<T, Box<dyn Error>>;
++
++const CASES: &str = include_str!(concat!(
++    env!("CARGO_MANIFEST_DIR"),
++    "/../../verification/expectations/halfmove-clock-reuse/cases.tsv"
++));
++
++struct Witness {
++    name: &'static str,
++    seed: Position,
++    seed_depth: u8,
++    seed_moves: Vec<Move>,
++    root: Position,
++    root_moves: Vec<Move>,
++    incoming: Move,
++    tables: bool,
++}
++
++fn legal_move(position: &Position, text: &str) -> TestResult<Move> {
++    position
++        .legal_moves()
++        .into_iter()
++        .find(|&movement| move_text(movement) == text)
++        .ok_or_else(|| format!("{}: illegal move {text}", position.to_fen()).into())
++}
++
++fn searchmoves(position: &Position, command: &str) -> TestResult<Vec<Move>> {
++    command
++        .split_once(" searchmoves ")
++        .map_or("", |(_, moves)| moves)
++        .split_whitespace()
++        .map(|word| legal_move(position, word))
++        .collect()
++}
++
++fn witnesses() -> TestResult<Vec<Witness>> {
++    let mut found = Vec::new();
++    for row in CASES.lines().filter(|line| !line.starts_with('#')).skip(1) {
++        let cells = row.split('\t').collect::<Vec<_>>();
++        let [name, seed, seed_go, root, root_go, tables, _, _, best, _] = cells[..] else {
++            return Err(format!("invalid staged fields: {row}").into());
++        };
++        let stem = name.strip_suffix("-mirrored").unwrap_or(name);
++        if !matches!(stem, "w1-97" | "w2-98" | "w3-97" | "w3-98" | "w4-tables") {
++            continue;
++        }
++        let seed = Position::from_fen(seed)?;
++        let root = Position::from_fen(root)?;
++        found.push(Witness {
++            name,
++            seed,
++            seed_depth: if stem == "w4-tables" { 2 } else { 1 },
++            seed_moves: searchmoves(&seed, seed_go)?,
++            root,
++            root_moves: searchmoves(&root, root_go)?,
++            incoming: legal_move(&root, best)?,
++            tables: tables != "-",
++        });
++    }
++    assert_eq!(found.len(), 10);
++    Ok(found)
++}
++
++fn deepen(
++    position: &Position,
++    eligible: &[Move],
++    depth: u8,
++    table: &mut TranspositionTable,
++    tables: Option<&Tablebase>,
++) -> TestResult<(FinishedResult, Record)> {
++    table.next_go();
++    let mut memory = MoveOrderMemory::with_tablebase_probing(TablebaseProbing::default(), eligible);
++    let mut last = None;
++    for depth in 1..=depth {
++        let (result, record) = observer::observe_root(position, || {
++            minimax_variations_with_tablebase(
++                position,
++                &[],
++                depth,
++                NonZeroU8::MIN,
++                &mut memory,
++                (table, tables),
++                &mut observer::asking(|| false),
++            )
++        });
++        let (finished, _) = result?;
++        last = Some((finished.ok_or("interrupted witness")?, record));
++    }
++    last.ok_or_else(|| "witness ran no depth".into())
++}
++
++fn stored_by_seed(
++    record: &Record,
++    position: &Position,
++    ply: u8,
++    name: &str,
++) -> TestResult<TableSlot> {
++    let hash = position.position_hash();
++    let mut stored = None;
++    for event in &record.table {
++        if event.site.hash != hash || event.site.ply != ply || event.site.depth != 1 {
++            continue;
++        }
++        let TableAccess::Write {
++            offer: TableOffer::Search { clock, .. },
++            offered,
++            slots,
++        } = &event.access
++        else {
++            continue;
++        };
++        assert_eq!(
++            *clock,
++            position.halfmove_clock(),
++            "{name}: seed store clock"
++        );
++        let slot = slots
++            .iter()
++            .flatten()
++            .find(|slot| slot.hash == hash)
++            .ok_or("seed write left no matching slot")?;
++        assert!(!slot.from_probe, "{name}: seed stored a probe's score");
++        assert_eq!(slot.entry.score, offered.score, "{name}: seed slot score");
++        assert_eq!(slot.entry.depth, 1, "{name}: seed slot depth");
++        stored = Some(*slot);
++    }
++    stored.ok_or_else(|| format!("{name}: seed made no ordinary score write").into())
++}
++
++fn root_child(record: &Record, movement: Move) -> TestResult<(usize, usize)> {
++    let (play, _) = record
++        .plays
++        .iter()
++        .enumerate()
++        .find(|(_, play)| play.from == Reached::Root && play.movement == movement)
++        .ok_or("root did not play the staged move")?;
++    let (attempt, _) = record
++        .attempts
++        .iter()
++        .enumerate()
++        .find(|(_, attempt)| attempt.reached == Reached::By(play) && attempt.remaining == 1)
++        .ok_or("root did not search the child at remaining depth 1")?;
++    Ok((play, attempt))
++}
++
++fn probe_at_child(record: &Record, played: usize, attempt: usize, name: &str) {
++    let calls = record
++        .probe_calls
++        .iter()
++        .filter(|call| call.attempt == Some(attempt))
++        .collect::<Vec<_>>();
++    assert!(
++        matches!(calls.as_slice(), [call]
++        if call.reached == Reached::By(played) && call.depth == (1, 1)
++            && call.answered == Some((0, TableBound::Exact))),
++        "{name}: expected one successful D128 probe of the clock-0 child: {calls:?}"
++    );
++}
++
++fn run_witness(witness: &Witness) -> TestResult {
++    let tables = witness
++        .tables
++        .then(|| Tablebase::open(table_rules::COMMITTED))
++        .transpose()?;
++    let mut table = TranspositionTable::default();
++    let (_, seed_record) = deepen(
++        &witness.seed,
++        &witness.seed_moves,
++        witness.seed_depth,
++        &mut table,
++        tables.as_ref(),
++    )?;
++    let (seed_position, seed_ply) = if let [movement] = witness.seed_moves.as_slice() {
++        (witness.seed.play(*movement).ok_or("illegal seed move")?, 1)
++    } else {
++        (witness.seed, 0)
++    };
++    let incoming = witness
++        .root
++        .play(witness.incoming)
++        .ok_or("illegal root move")?;
++    let name = witness.name;
++    let hash = incoming.position_hash();
++    assert_eq!(
++        seed_position.position_hash(),
++        hash,
++        "{name}: position hash changed"
++    );
++    assert_ne!(
++        seed_position.halfmove_clock(),
++        incoming.halfmove_clock(),
++        "{name}: clocks"
++    );
++    let source = stored_by_seed(&seed_record, &seed_position, seed_ply, name)?;
++    let before = table.observed_image();
++    assert!(
++        before.entries.values().any(|slot| *slot == source),
++        "{name}: seed slot did not survive"
++    );
++
++    let (result, record) = deepen(
++        &witness.root,
++        &witness.root_moves,
++        2,
++        &mut table,
++        tables.as_ref(),
++    )?;
++    let (played, attempt) = root_child(&record, witness.incoming)?;
++    let movement = check_read(&record, &incoming, attempt, source, name).map_err(|error| {
++        let hint = seed_position.legal_moves().into_iter()
++            .find(|movement| Some(MoveKey::from(movement)) == source.entry.movement)
++            .map_or_else(|| "missing".to_owned(), move_text);
++        format!("{error}; seed ply {seed_ply}, clock {}, slot {:?}, hint {hint}; receiving root move {}",
++            seed_position.halfmove_clock(), source.entry.score, move_text(witness.incoming))
++    })?;
++
++    if witness.tables {
++        check_ranked_seed(&seed_position, &incoming, &seed_record, &record, name);
++        probe_at_child(&record, played, attempt, name);
++    } else {
++        check_move_order(&record, played, attempt, movement, name)?;
++    }
++    assert_eq!(
++        result
++            .variations
++            .first()
++            .and_then(|(_, moves)| moves.first()),
++        Some(&witness.incoming),
++        "{name}: best move"
++    );
++    Ok(())
++}
++
++fn check_ranked_seed(
++    seed: &Position,
++    incoming: &Position,
++    seed_record: &Record,
++    record: &Record,
++    name: &str,
++) {
++    assert_eq!(seed.halfmove_clock(), 1, "{name}: seed clock");
++    assert_eq!(incoming.halfmove_clock(), 0, "{name}: root child clock");
++    assert!(
++        seed_record.roots.iter().all(|root| root.ranked),
++        "{name}: seed root was not ranked"
++    );
++    assert!(
++        seed_record.probe_calls.is_empty(),
++        "{name}: the ranked seed probed below the root"
++    );
++    assert!(
++        record.roots.iter().all(|root| !root.ranked),
++        "{name}: the root was ranked"
++    );
++}
++
++fn check_move_order(
++    record: &Record,
++    played: usize,
++    attempt: usize,
++    movement: Option<MoveKey>,
++    name: &str,
++) -> TestResult {
++    let first = record
++        .plays
++        .iter()
++        .find(|play| play.attempt == Some(attempt) && play.from == Reached::By(played))
++        .ok_or_else(|| format!("{name}: search did not try a move after refusing the score"))?;
++    assert!(
++        Some(MoveKey::from(&first.movement)) == movement,
++        "{name}: search did not try the remembered move first"
++    );
++    Ok(())
++}
++
++fn check_read(
++    record: &Record,
++    incoming: &Position,
++    attempt: usize,
++    source: TableSlot,
++    name: &str,
++) -> TestResult<Option<MoveKey>> {
++    let hash = incoming.position_hash();
++    let reads = record
++        .table
++        .iter()
++        .filter(|event| {
++            event.attempt == Some(attempt)
++                && event.site.hash == hash
++                && event.site.ply == 1
++                && event.site.depth == 1
++        })
++        .filter_map(|event| match event.access {
++            TableAccess::Read {
++                clock,
++                bounds,
++                movement,
++                cutoff,
++            } => Some((clock, bounds, movement, cutoff)),
++            TableAccess::Write { .. } => None,
++        })
++        .collect::<Vec<_>>();
++    let [(clock, bounds, movement, cutoff)] = reads.as_slice() else {
++        return Err(format!("{name}: expected one table read, found {}", reads.len()).into());
++    };
++    assert_eq!(*clock, incoming.halfmove_clock(), "{name}: probe clock");
++    assert!(
++        *movement == source.entry.movement && movement.is_some(),
++        "{name}: seed hint missing"
++    );
++    let attempt_record = record.attempts.get(attempt).ok_or("missing attempt")?;
++    assert_eq!(*bounds, attempt_record.bounds, "{name}: table read bounds");
++
++    if let Some(answer) = cutoff {
++        assert_eq!(
++            attempt_record.outcome,
++            Some(Outcome::Score(*answer)),
++            "{name}: actual answer"
++        );
++        assert_eq!(
++            attempt_record.exit.map(|exit| exit.plays),
++            Some(attempt_record.entry.plays),
++            "{name}: the remembered score returned after a reply was played"
++        );
++        return Err(format!(
++            "{name}: incompatible seed score ended the search at hash {hash:016x}, clock {clock}, bounds {bounds:?}, returned {answer}"
++        ).into());
++    }
++    Ok(*movement)
++}
++
++#[test]
++fn retained_scores_are_refused_but_their_moves_are_kept() -> TestResult {
++    let differences = witnesses()?
++        .iter()
++        .filter_map(|witness| run_witness(witness).err().map(|error| error.to_string()))
++        .collect::<Vec<_>>();
++    if differences.is_empty() {
++        Ok(())
++    } else {
++        Err(format!(
++            "{} incompatible reads:\n{}",
++            differences.len(),
++            differences.join("\n")
++        )
++        .into())
++    }
++}
++
++#[test]
++fn the_clock_zero_child_can_probe_without_a_seed() -> TestResult {
++    for witness in witnesses()?.iter().filter(|w| w.tables) {
++        let tables = Tablebase::open(table_rules::COMMITTED)?;
++        let incoming = witness
++            .root
++            .play(witness.incoming)
++            .ok_or("illegal root move")?;
++        assert_eq!(incoming.halfmove_clock(), 0, "{}", witness.name);
++        let (_, record) = deepen(
++            &witness.root,
++            &witness.root_moves,
++            2,
++            &mut TranspositionTable::default(),
++            Some(&tables),
++        )?;
++        let (play, attempt) = root_child(&record, witness.incoming)?;
++        probe_at_child(&record, play, attempt, witness.name);
++    }
++    Ok(())
++}
++
++mod entries;
++
++mod repetition;
++
++pub(super) fn at_clock(position: &Position, clock: u64) -> TestResult<Position> {
++    let fen = position.to_fen();
++    let fields = fen.split_whitespace().collect::<Vec<_>>();
++    let [board, side, castling, en_passant, _, count] = fields.as_slice() else {
++        return Err("FEN should have six fields".into());
++    };
++    Ok(Position::from_fen(&format!(
++        "{board} {side} {castling} {en_passant} {clock} {count}"
++    ))?)
++}
++
++#[test]
++fn the_search_counts_the_edge_to_a_fifty_move_draw() -> TestResult {
++    let mut faults = std::collections::BTreeSet::new();
++    let mut differences = Vec::new();
++    for witness in witnesses()?
++        .into_iter()
++        .filter(|w| w.name.starts_with("w3-"))
++    {
++        let mut table = TranspositionTable::default();
++        let before = table.observed_image();
++        let (_, record) = deepen(&witness.seed, &[], 1, &mut table, None)?;
++        let mut checked = replay::Table::default().walk(&witness.seed, &record, &before)?;
++        if let Err(error) = checked.compare(&record, witness.name) {
++            differences.push(error.to_string());
++        }
++        checked.exercise_missing_plies(&record, &mut faults)?;
++    }
++
++    assert!(
++        faults.contains("the edge at a halfmove clock of 100"),
++        "W3 did not end a legal quiet branch at 100"
++    );
++    if differences.is_empty() {
++        Ok(())
++    } else {
++        Err(differences.join("\n").into())
++    }
++}
++
++fn replay_puzzle_attempts(compare: bool) -> TestResult {
++    const PUZZLES: &str = include_str!(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../verification/expectations/tactical-puzzles/tactical-puzzles.tsv"
++    ));
++    for (id, required) in [
++        (
++            "000mr",
++            &[
++                "first narrow attempt of principal variation search",
++                "first narrow attempt lost at the parent",
++            ][..],
++        ),
++        ("003aS", &["an aspiration retry"][..]),
++        ("00IDw", &["an aspiration retry"][..]),
++    ] {
++        let fen = PUZZLES
++            .lines()
++            .find_map(|row| {
++                let (found, rest) = row.split_once('\t')?;
++                if found == id {
++                    rest.split_once('\t').map(|(fen, _)| fen)
++                } else {
++                    None
++                }
++            })
++            .ok_or_else(|| format!("D139 puzzle {id} is absent"))?;
++        let root = Position::from_fen(fen)?;
++        let mut table = TranspositionTable::with_entries(0);
++        let empty = table.observed_image();
++        let (_, record) = deepen(&root, &[], 5, &mut table, None)?;
++        let mut checked = replay::Table::default().walk(&root, &record, &empty)?;
++        observer::check_charges(
++            &record,
++            u64::try_from(record.plays.len())?,
++            u64::try_from(record.asks)?,
++        )?;
++        if compare {
++            checked.compare(&record, id)?;
++        } else {
++            let mut caught = std::collections::BTreeSet::new();
++            checked.exercise_missing_plies(&record, &mut caught)?;
++            for name in required {
++                assert!(caught.contains(name), "{id} did not catch losing {name}");
++            }
++        }
++    }
++    Ok(())
++}
++
++#[test]
++fn d139_puzzles_expose_the_loss_of_earlier_attempts() -> TestResult {
++    replay_puzzle_attempts(false)
++}
++
++#[test]
++fn the_plies_from_an_earlier_attempt_reach_its_caller() -> TestResult {
++    replay_puzzle_attempts(true)
++}
++
++#[test]
++fn the_search_counts_the_edge_to_checkmate_on_the_hundredth_ply() -> TestResult {
++    let mut faults = std::collections::BTreeSet::new();
++    let mut differences = Vec::new();
++    for (name, first, second) in [
++        ("w1-98-hundredth-ply", "d8e8", "c1b2"),
++        ("w1-98-hundredth-ply-mirrored", "d1e1", "c8b7"),
++    ] {
++        let (root, first, reply) = hundredth_ply_checkmate(name, first, second)?;
++        let mut table = TranspositionTable::with_entries(0);
++        let before = table.observed_image();
++        let (finished, record) = deepen(&root, &[first], 2, &mut table, None)?;
++        assert_eq!(
++            finished.score,
++            crate::Score::Mate {
++                plies: 2,
++                winning: false
++            }
++        );
++        assert!(
++            record.plays.iter().enumerate().any(|(number, _)| {
++                record.variation(number).as_deref() == Some(&[first, reply])
++            }),
++            "{name}: the search did not play the staged checkmate"
++        );
++        let mut checked = replay::Table::default().walk(&root, &record, &before)?;
++        if let Err(error) = checked.compare(&record, name) {
++            differences.push(error.to_string());
++        }
++        checked.exercise_missing_plies(&record, &mut faults)?;
++    }
++    assert!(
++        faults.contains("the edge at a halfmove clock of 100"),
++        "W1 did not count the last move"
++    );
++    if differences.is_empty() {
++        Ok(())
++    } else {
++        Err(differences.join("\n").into())
++    }
++}
++
++fn hundredth_ply_checkmate(
++    name: &str,
++    first: &str,
++    second: &str,
++) -> TestResult<(Position, Move, Move)> {
++    let row = CASES
++        .lines()
++        .find_map(|row| {
++            let (id, cells) = row.split_once('\t')?;
++            (id == name).then_some(cells)
++        })
++        .ok_or("missing hundredth-ply case")?;
++    let fen = row.split('\t').nth(2).ok_or("missing root FEN")?;
++    let root = Position::from_fen(fen)?;
++    let first = legal_move(&root, first)?;
++    let checked = root.play(first).ok_or("invalid staged check")?;
++    let reply = legal_move(&checked, second)?;
++    let mate = checked.play(reply).ok_or("invalid staged checkmate")?;
++    assert_eq!(mate.halfmove_clock(), 100);
++    assert!(mate.is_in_check() && mate.legal_moves().is_empty());
++
++    Ok((root, first, reply))
++}
+diff --git a/crates/search/src/tests/halfmove_clock/entries.rs b/crates/search/src/tests/halfmove_clock/entries.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4db15e206bd17c6b7c7cf9a44c336c62433b3288
+--- /dev/null
++++ b/crates/search/src/tests/halfmove_clock/entries.rs
+@@ -0,0 +1,263 @@
++#![cfg(test)]
++
++use rules::Position;
++use tablebase::Tablebase;
++
++use crate::{
++    DepthError, MoveOrderMemory, SearchProgress, TablebaseProbing, TranspositionTable,
++    move_order::MoveKey, search, syzygy::Probing,
++};
++
++use super::{TestResult, at_clock, deepen, observer, table_rules, witnesses};
++
++const FULL: (i32, i32) = (-i32::MAX, i32::MAX);
++
++fn inside(
++    position: &Position,
++    table: &mut TranspositionTable,
++    tables: Option<&Tablebase>,
++    window: (i32, i32),
++) -> TestResult<(i32, observer::Record)> {
++    let mut order = MoveOrderMemory::default();
++    let mut progress =
++        SearchProgress::new(&[], position, &mut order.killers, &mut order.history, table);
++    progress.tablebase = tables.map(|tables| Probing::new(tables, TablebaseProbing::default()));
++    let (score, record) = observer::observe_root(position, || {
++        let mut interrupted = observer::asking(|| false);
++        search(
++            position,
++            1,
++            window,
++            &mut progress,
++            &mut [Vec::new()],
++            &[],
++            &mut || {
++                if interrupted() {
++                    Err(DepthError::Interrupted)
++                } else {
++                    Ok(())
++                }
++            },
++        )
++    });
++    Ok((score.map_err(|_| "inside search failed")?, record))
++}
++
++type Read = (Option<MoveKey>, Option<i32>);
++
++fn first_read(record: &observer::Record, root: &Position, depth: u8) -> TestResult<Read> {
++    let read = record.table.first().ok_or("missing table read")?;
++    assert_eq!(read.site.hash, root.position_hash());
++    assert_eq!(read.site.depth, depth);
++    let observer::TableAccess::Read {
++        clock,
++        movement,
++        cutoff,
++        ..
++    } = read.access
++    else {
++        return Err("first table access was not a read".into());
++    };
++    assert_eq!(clock, root.halfmove_clock());
++    Ok((movement, cutoff))
++}
++
++fn real_slot(table: &TranspositionTable, position: &Position) -> TestResult<observer::TableSlot> {
++    let hash = position.position_hash();
++    table
++        .observed_image()
++        .entries
++        .into_values()
++        .find(|slot| slot.hash == hash)
++        .ok_or_else(|| format!("no real slot for {}", position.to_fen()).into())
++}
++
++#[test]
++fn a_safe_different_clock_and_the_exact_clock_can_end_search() -> TestResult {
++    let witness = witnesses()?
++        .into_iter()
++        .find(|case| case.name == "w1-97")
++        .ok_or("missing W1")?;
++    let position = witness.seed;
++    let mut table = TranspositionTable::default();
++    deepen(&position, &[], 1, &mut table, None)?;
++    let source = real_slot(&table, &position)?;
++    // The W1 rules proof puts the white checkmate three plies away.
++    // The entry counts from its own position, and the read is at ply 1.
++    let expected = crate::CHECKMATE - 4;
++    for clock in [0, 1] {
++        let at = at_clock(&position, clock)?;
++        let (answer, observed) = inside(&at, &mut table, None, (-i32::MAX, expected))?;
++        let (movement, cutoff) = first_read(&observed, &at, 1)?;
++        assert!(movement == source.entry.movement && movement.is_some());
++        assert_eq!(
++            cutoff,
++            Some(expected),
++            "safe reuse at halfmove clock {clock}"
++        );
++        assert_eq!(answer, expected);
++        assert!(
++            observed.plays.is_empty(),
++            "safe reuse at clock {clock} played a reply"
++        );
++    }
++    Ok(())
++}
++
++#[test]
++fn a_clock_zero_score_cannot_end_a_positive_clock_search_within_the_probe_limit() -> TestResult {
++    check_zero_transition(0, 1)
++}
++
++#[test]
++fn a_positive_clock_score_cannot_end_a_clock_zero_search_within_the_probe_limit() -> TestResult {
++    check_zero_transition(1, 0)
++}
++
++fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
++    let witness = witnesses()?
++        .into_iter()
++        .find(|case| case.name == "w4-tables")
++        .ok_or("missing W4")?;
++    let child = witness
++        .root
++        .play(witness.incoming)
++        .ok_or("illegal root move")?;
++    let tables = Tablebase::open(table_rules::COMMITTED)?;
++    let stored = at_clock(&child, stored_clock)?;
++    let position = at_clock(&child, clock)?;
++    let mut table = TranspositionTable::default();
++    inside(&stored, &mut table, None, FULL)?;
++    let source = real_slot(&table, &stored)?;
++    let wide = source
++        .entry
++        .score
++        .ok_or("no ordinary score in the real slot")?
++        .0;
++    let bounds = (-i32::MAX, wide);
++    let (_, baseline) = inside(&position, &mut table.clone(), None, bounds)?;
++    assert!(
++        first_read(&baseline, &position, 1)?.1.is_some(),
++        "safe reuse with no tables"
++    );
++    let (_, observed) = inside(&position, &mut table, Some(&tables), bounds)?;
++    let (movement, cutoff) = first_read(&observed, &position, 1)?;
++    assert!(
++        movement == source.entry.movement && movement.is_some(),
++        "missing hint {stored_clock} to {clock}"
++    );
++    assert_eq!(
++        cutoff, None,
++        "mixed clocks {stored_clock} to {clock} within the probe limit"
++    );
++    if clock == 0 {
++        assert!(
++            observed
++                .probe_calls
++                .iter()
++                .any(|probe| probe.answered == Some((0, observer::TableBound::Exact))),
++            "the clock-0 read was refused, but D128 did not find its answer"
++        );
++    }
++    Ok(())
++}
++
++#[test]
++fn a_move_alone_refresh_keeps_the_actual_stored_clock_and_plies() -> TestResult {
++    let witness = witnesses()?
++        .into_iter()
++        .find(|case| case.name == "w1-97")
++        .ok_or("missing W1")?;
++    let mut table = TranspositionTable::default();
++    deepen(&witness.seed, &[], 1, &mut table, None)?;
++    let source = real_slot(&table, &witness.seed)?;
++    let (clock, plies) = source
++        .clock_and_plies
++        .ok_or("the real seed slot has no clock and plies observation")?;
++    assert_eq!(clock, witness.seed.halfmove_clock());
++    assert!(plies > 0, "the seed searched a legal quiet move");
++    let next = witness
++        .seed
++        .legal_moves()
++        .into_iter()
++        .map(|movement| MoveKey::from(&movement))
++        .find(|movement| Some(*movement) != source.entry.movement)
++        .ok_or("no second legal move to refresh the hint")?;
++    for clock in [99, u64::MAX] {
++        refresh(&mut table, &witness.seed, next, source, clock)?;
++    }
++    Ok(())
++}
++
++fn refresh(
++    table: &mut TranspositionTable,
++    position: &Position,
++    next: MoveKey,
++    source: observer::TableSlot,
++    clock: u64,
++) -> TestResult {
++    let hash = position.position_hash();
++    table.next_go();
++    table.remember(hash, Some(next), (1, 2), clock, (0, FULL));
++    let refreshed = real_slot(table, position)?;
++    assert!(
++        refreshed.entry.movement == Some(next),
++        "the move alone did not refresh"
++    );
++    assert_eq!(
++        refreshed.entry.score, source.entry.score,
++        "the score changed"
++    );
++    assert_eq!(
++        refreshed.entry.depth, source.entry.depth,
++        "the remaining depth changed"
++    );
++    assert_eq!(refreshed.generation, table.observed_image().generation);
++    assert_eq!(
++        refreshed.clock_and_plies, source.clock_and_plies,
++        "the score's clock or plies changed"
++    );
++    assert_eq!(
++        table.probe(hash, (1, 1), clock, (-i32::MAX, 0)).1,
++        None,
++        "D117 allowed reuse at clock {clock}"
++    );
++    Ok(())
++}
++
++#[test]
++fn a_write_or_read_at_the_fifty_move_guard_keeps_only_the_hint() -> TestResult {
++    let witness = witnesses()?
++        .into_iter()
++        .find(|case| case.name == "w1-97")
++        .ok_or("missing W1")?;
++    let hash = witness.seed.position_hash();
++    let movement = witness
++        .seed
++        .legal_moves()
++        .first()
++        .copied()
++        .ok_or("no legal move")?;
++    let movement = Some(MoveKey::from(&movement));
++    for clock in [99, u64::MAX] {
++        let mut table = TranspositionTable::default();
++        table.remember(hash, movement, (0, 1), clock, (0, FULL));
++        let entry = real_slot(&table, &witness.seed)?;
++        assert!(
++            entry.entry.movement == movement,
++            "write lost hint at clock {clock}"
++        );
++        assert_eq!(
++            entry.entry.score, None,
++            "write kept a score at clock {clock}"
++        );
++        table.remember(hash, movement, (0, 1), 0, (0, FULL));
++        let (found, cutoff) = table.probe(hash, (1, 1), clock, (-1, 0));
++        assert!(found == movement, "read lost hint at clock {clock}");
++        assert_eq!(
++            cutoff, None,
++            "read used a score beyond D117 at clock {clock}"
++        );
++    }
++    Ok(())
++}
+diff --git a/crates/search/src/tests/halfmove_clock/repetition.rs b/crates/search/src/tests/halfmove_clock/repetition.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ba85920e6ebf79bc148700c9c1a054a1d1c75c2
+--- /dev/null
++++ b/crates/search/src/tests/halfmove_clock/repetition.rs
+@@ -0,0 +1,476 @@
++#![cfg(test)]
++//! The reported repetition differences, with the two D117 controls.
++
++use std::{cmp::Reverse, collections::BTreeMap, num::NonZeroU8};
++
++use rules::{Move, Position};
++
++use crate::{
++    MoveOrderMemory, TranspositionTable, minimax_variations_with_tablebase,
++    tests::{
++        comparison::score_value,
++        observer::{
++            Reached, Record, TableAccess, TableBound, TableOffer, Withhold,
++            observe_with_score_control,
++        },
++        plain_minimax::{Horizon, Rules, past_the_horizon_answer},
++    },
++};
++
++use super::{TestResult, legal_move};
++
++type Standing = Vec<(Move, i32)>;
++
++struct Case {
++    name: &'static str,
++    fen: &'static str,
++    depth: u8,
++    requested: u8,
++    // Receiving variations from a58296d1 (fisher-2a6.2), e5acb069,
++    // ceb59539 and ee2d9975 (fisher-6om1).
++    paths: &'static [(&'static str, i32)],
++}
++
++const ROOTS: &[Case] = &[
++    Case {
++        name: "review case 1",
++        fen: "7K/8/4k3/8/8/8/4P3/8 w - - 0 1",
++        depth: 6,
++        requested: 2,
++        paths: &[("h8g8 e6f6 g8f8 f6e6", 95)],
++    },
++    Case {
++        name: "review case 2",
++        fen: "8/8/1K6/7p/7P/k7/8/8 w - - 0 1",
++        depth: 6,
++        requested: 2,
++        paths: &[("b6a5 a3b3 a5b5 b3c3", 0), ("b6a5 a3b3 a5b5 b3c3 b5c5", 0)],
++    },
++    Case {
++        name: "B",
++        fen: "8/8/7k/8/3K4/2n5/6P1/8 w - - 0 1",
++        depth: 5,
++        requested: 3,
++        paths: &[("g2g3 c3b5 d4c5 b5c3", -165)],
++    },
++    Case {
++        name: "C",
++        fen: "8/8/8/3n4/2K1k3/6P1/8/8 w - - 0 1",
++        depth: 5,
++        requested: 3,
++        paths: &[("c4c5 d5e3 g3g4 e3d5", 0), ("c4c5 e4e5 g3g4 e5e4", 0)],
++    },
++    Case {
++        name: "D",
++        fen: "8/8/8/8/8/5k2/2P5/7K w - - 0 1",
++        depth: 5,
++        requested: 2,
++        paths: &[("h1g1 f3g3 g1h1 g3f3", 33)],
++    },
++    Case {
++        name: "E",
++        fen: "2k5/4K3/8/8/1P6/8/8/8 w - - 0 1",
++        depth: 6,
++        requested: 2,
++        paths: &[
++            ("e7f8 c8c7 f8g7 c7c6", 123),
++            ("e7f8 c8c7 f8g7 c7c6 g7f6", 0),
++            ("e7f8 c8b7 f8g7", -123),
++        ],
++    },
++    Case {
++        name: "G",
++        fen: "8/8/8/2k5/8/2K5/2P5/8 w - - 0 1",
++        depth: 5,
++        requested: 1,
++        paths: &[("c3b3 c5b5 b3c3 b5c5", 94)],
++    },
++    Case {
++        name: "R1",
++        fen: "8/8/8/6K1/8/4R3/2k3r1/8 w - - 0 1",
++        depth: 5,
++        requested: 1,
++        paths: &[("g5f5 g2f2 f5g6", -6), ("g5f5 g2f2 f5g6 f2g2", 6)],
++    },
++    Case {
++        name: "R2",
++        fen: "8/r5K1/8/8/4R3/k7/8/8 w - - 0 1",
++        depth: 5,
++        requested: 1,
++        paths: &[("g7f6 a7a6 f6f7", -41), ("g7f6 a7a6 f6f7 a6a7", 41)],
++    },
++    Case {
++        name: "R3",
++        fen: "8/6K1/8/8/2k3r1/8/7R/8 w - - 0 1",
++        depth: 5,
++        requested: 1,
++        paths: &[("g7f7 g4f4 f7g6", 0), ("g7f7 g4f4 f7g6 f4g4", 0)],
++    },
++];
++
++fn legal_path(root: Position, text: &str) -> TestResult<Vec<Move>> {
++    let mut at = root;
++    let mut path = Vec::new();
++    for word in text.split_whitespace() {
++        let movement = legal_move(&at, word)?;
++        path.push(movement);
++        at = at.play(movement).ok_or("illegal replay move")?;
++    }
++    Ok(path)
++}
++
++fn game(root: Position, path: &[Move]) -> TestResult<Vec<Position>> {
++    let mut at = root;
++    let mut positions = vec![root];
++    for &movement in path {
++        at = at.play(movement).ok_or("observer path is illegal")?;
++        positions.push(at);
++    }
++    Ok(positions)
++}
++
++fn reference(rule: Rules, positions: &[Position], depth: u8) -> TestResult<i32> {
++    let (at, earlier) = positions.split_last().ok_or("missing position in path")?;
++    Ok(score_value(
++        past_the_horizon_answer(rule, Horizon::LookPastWithCutoffsInside, earlier, at, depth)
++            .minimax
++            .score,
++    ))
++}
++
++fn standing(root: &Position, depth: u8, count: u8, previous: Option<Move>) -> Standing {
++    let exact = past_the_horizon_answer(
++        Rules::SecondOccurrenceAfter(0),
++        Horizon::LookPastWithCutoffsInside,
++        &[],
++        root,
++        depth,
++    )
++    .minimax;
++    let mut moves = exact.root_moves;
++    moves.sort_by_key(|&(movement, score)| {
++        (
++            Reverse(score_value(score)),
++            score != exact.score || Some(movement) != previous,
++        )
++    });
++    moves
++        .into_iter()
++        .take(usize::from(count))
++        .map(|(movement, score)| (movement, score_value(score)))
++        .collect()
++}
++
++fn played_path(record: &Record, attempt: Option<usize>) -> TestResult<Vec<Move>> {
++    let index = attempt.ok_or("table action outside an attempt")?;
++    let attempt = record.attempts.get(index).ok_or("unknown attempt")?;
++    match attempt.reached {
++        Reached::Root => Ok(Vec::new()),
++        Reached::By(play) => record.variation(play).ok_or("unknown path".into()),
++        Reached::Elsewhere => Err("table action outside the recorded paths".into()),
++    }
++}
++
++#[derive(Clone)]
++struct Stored {
++    game: Vec<Position>,
++    bound: (i32, TableBound),
++    remaining: u8,
++}
++
++fn proves_repetition(stored: &Stored, destination: &[Position], remaining: u8) -> TestResult<bool> {
++    let (original, bound) = stored.bound;
++    let fits = |value| match bound {
++        TableBound::Exact => value == original,
++        TableBound::Lower => value >= original,
++        TableBound::Upper => value <= original,
++    };
++    assert_eq!(stored.remaining, remaining);
++    assert_eq!(
++        stored.game.last().map(Position::position_hash),
++        destination.last().map(Position::position_hash),
++        "store and read reached different positions"
++    );
++    let stored_value = reference(Rules::SecondOccurrenceAfter(0), &stored.game, remaining)?;
++    let received_value = reference(Rules::SecondOccurrenceAfter(0), destination, remaining)?;
++    let rules_without_second = reference(Rules::ByRule, &stored.game, remaining)?;
++    let receive_without_second = reference(Rules::ByRule, destination, remaining)?;
++    Ok(fits(stored_value)
++        && !fits(received_value)
++        && rules_without_second == receive_without_second)
++}
++
++struct Search {
++    table: TranspositionTable,
++    stores: BTreeMap<u64, Stored>,
++}
++
++impl Search {
++    fn new(table: TranspositionTable) -> Self {
++        Self {
++            table,
++            stores: BTreeMap::new(),
++        }
++    }
++
++    fn go(
++        &mut self,
++        case: &Case,
++        setting: u8,
++        target: u8,
++        mode: impl Fn(u8) -> Withhold,
++    ) -> TestResult<(Standing, usize)> {
++        let root = Position::from_fen(case.fen)?;
++        let count = NonZeroU8::new(setting).ok_or("MultiPV 0")?;
++        let mut order = MoveOrderMemory::default();
++        self.table.next_go();
++        let mut last = Vec::new();
++        let mut proved = 0;
++        for depth in 1..=case.depth {
++            let withhold = mode(depth);
++            let named = matches!(withhold, Withhold::OnVariations(_));
++            let (result, record) = observe_with_score_control(&root, withhold, || {
++                minimax_variations_with_tablebase(
++                    &root,
++                    &[],
++                    depth,
++                    count,
++                    &mut order,
++                    (&mut self.table, None),
++                    &mut || false,
++                )
++            });
++            let (finished, _) = result?;
++            let standing = finished
++                .ok_or("repetition control was interrupted")?
++                .variations
++                .into_iter()
++                .map(|(score, moves)| {
++                    let first = moves.first().copied().ok_or("empty principal variation")?;
++                    game(root, &moves)?;
++                    Ok((first, score_value(score)))
++                })
++                .collect::<TestResult<_>>()?;
++            if depth == target {
++                last = standing;
++            }
++            proved += self.reads_and_writes(root, &record, named)?;
++        }
++        Ok((last, proved))
++    }
++
++    fn reads_and_writes(
++        &mut self,
++        root: Position,
++        record: &Record,
++        named: bool,
++    ) -> TestResult<usize> {
++        let mut proved = 0;
++        for (number, event) in record.table.iter().enumerate() {
++            match &event.access {
++                TableAccess::Write {
++                    offer: TableOffer::Search { .. },
++                    slots,
++                    ..
++                } => {
++                    if let Some(slot) = slots
++                        .iter()
++                        .flatten()
++                        .find(|slot| slot.hash == event.site.hash)
++                        && let Some(bound) = slot.entry.score
++                    {
++                        let path = played_path(record, event.attempt)?;
++                        self.stores.insert(
++                            event.site.hash,
++                            Stored {
++                                game: game(root, &path)?,
++                                bound,
++                                remaining: slot.entry.depth,
++                            },
++                        );
++                    }
++                }
++                TableAccess::Read { cutoff: None, .. }
++                    if named && record.withheld.iter().any(|&(at, _)| at == number) =>
++                {
++                    let source = self
++                        .stores
++                        .get(&event.site.hash)
++                        .ok_or("withheld return has no observed store")?;
++                    let path = played_path(record, event.attempt)?;
++                    assert!(
++                        record.withheld.contains(&(number, source.bound.0)),
++                        "the actual answer did not match its stored value"
++                    );
++                    assert!(
++                        proves_repetition(source, &game(root, &path)?, event.site.depth)?,
++                        "withheld an unproved return from {}",
++                        root.to_fen()
++                    );
++                    proved += 1;
++                }
++                TableAccess::Read { .. } | TableAccess::Write { .. } => {}
++            }
++        }
++        Ok(proved)
++    }
++}
++
++#[test]
++fn a_reported_repetition_difference_needs_its_own_remembered_score() -> TestResult {
++    for case in ROOTS {
++        check(case, case.requested)?;
++        if case.requested == 1 {
++            check(case, 2)?;
++            check(case, 3)?;
++        }
++    }
++    Ok(())
++}
++
++fn check(case: &Case, setting: u8) -> TestResult {
++    let root = Position::from_fen(case.fen)?;
++    let mut previous = None;
++    let mut wanted = Vec::new();
++    for depth in 1..=case.depth {
++        wanted = standing(&root, depth, setting, previous);
++        previous = wanted.first().map(|&(movement, _)| movement);
++    }
++    let empty = Search::new(TranspositionTable::with_entries(0))
++        .go(case, setting, case.depth, |_| Withhold::None)?
++        .0;
++    assert_eq!(empty, wanted, "{}: no entries", case.name);
++    let without_scores = Search::new(TranspositionTable::default())
++        .go(case, setting, case.depth, |_| Withhold::EveryScore)?
++        .0;
++    assert_eq!(
++        without_scores, wanted,
++        "{}: remembered moves only",
++        case.name
++    );
++
++    let retained = Search::new(TranspositionTable::default())
++        .go(case, setting, case.depth, |_| Withhold::None)?
++        .0;
++    if retained != wanted {
++        let paths = case
++            .paths
++            .iter()
++            .map(|&(text, score)| Ok((legal_path(root, text)?, score)))
++            .collect::<TestResult<Vec<_>>>()?;
++        let (recovered, proved) =
++            Search::new(TranspositionTable::default()).go(case, setting, case.depth, |depth| {
++                if depth == case.depth {
++                    Withhold::OnVariations(paths.clone())
++                } else {
++                    Withhold::None
++                }
++            })?;
++        assert_eq!(
++            recovered, wanted,
++            "{}: difference after withholding the named returns",
++            case.name
++        );
++        assert!(
++            proved > 0,
++            "{}: no true store was untrue on return only with D121",
++            case.name
++        );
++    }
++    Ok(())
++}
++
++// The same process and prefix for H and I as a26cdca7 on fisher-6om1.
++// Only their named reads may be withheld, and only on the listed go.
++const PREFIX: &[(u8, u8, &str)] = &[
++    (6, 2, "7K/8/4k3/8/8/8/4P3/8 w - - 0 1"),
++    (6, 2, "8/8/1K6/7p/7P/k7/8/8 w - - 0 1"),
++    (5, 3, "8/8/7k/8/3K4/2n5/6P1/8 w - - 0 1"),
++    (5, 3, "8/8/8/3n4/2K1k3/6P1/8/8 w - - 0 1"),
++    (6, 2, "8/8/8/8/8/5k2/2P5/7K w - - 0 1"),
++    (6, 2, "2k5/4K3/8/8/1P6/8/8/8 w - - 0 1"),
++    (6, 3, "8/8/8/4k3/8/8/3PK3/8 w - - 0 1"),
++    (6, 3, "8/8/8/4k3/8/8/3PK3/8 b - - 0 1"),
++    (6, 3, "8/5k2/8/8/2K5/8/1P6/8 w - - 0 1"),
++    (6, 3, "8/8/3k4/8/3P4/3K4/8/8 w - - 0 1"),
++];
++
++fn kept_go(
++    number: usize,
++    target: u8,
++    table: TranspositionTable,
++    mode: impl Fn(usize, u8) -> Withhold,
++) -> TestResult<(Standing, usize)> {
++    let mut search = Search::new(table);
++    let mut found = None;
++    for (index, &(depth, setting, fen)) in PREFIX.iter().enumerate().take(number + 1) {
++        let case = Case {
++            name: "kept go",
++            fen,
++            depth,
++            requested: setting,
++            paths: &[],
++        };
++        search.go(&case, 1, depth, |depth| mode(2 * index + 1, depth))?;
++        let result = search.go(&case, setting, target, |depth| mode(2 * index + 2, depth))?;
++        found = Some(result);
++    }
++    found.ok_or_else(|| "prefix had no search".into())
++}
++
++#[test]
++fn a_repetition_across_two_gos_needs_its_own_remembered_score() -> TestResult {
++    for (number, target, path, value) in [(7, 5, "e5f5 e2f3", -86), (9, 4, "d3e2 d6e6 e2e3", 0)] {
++        let &(_, setting, fen) = PREFIX
++            .get(number)
++            .ok_or("missing retained repetition position")?;
++        let root = Position::from_fen(fen)?;
++        let (expected, _) = kept_go(
++            number,
++            target,
++            TranspositionTable::with_entries(0),
++            |_, _| Withhold::None,
++        )?;
++        let mut first = None;
++        let mut reference = Vec::new();
++        for depth in 1..=target {
++            reference = standing(&root, depth, setting, first);
++            first = reference.first().map(|&(movement, _)| movement);
++        }
++        assert_eq!(expected, reference, "go {}: no entries", (number + 1) * 2);
++        let (actual, _) = kept_go(number, target, TranspositionTable::default(), |_, _| {
++            Withhold::None
++        })?;
++        let (moves_only, _) = kept_go(number, target, TranspositionTable::default(), |_, _| {
++            Withhold::EveryScore
++        })?;
++        assert_eq!(moves_only, expected, "go {}: moves only", (number + 1) * 2);
++        if actual != expected {
++            let path = legal_path(root, path)?;
++            let (withheld, proved) = kept_go(
++                number,
++                target,
++                TranspositionTable::default(),
++                |go, depth| {
++                    if go == 2 * (number + 1) && depth == target {
++                        Withhold::OnVariations(vec![(path.clone(), value)])
++                    } else {
++                        Withhold::None
++                    }
++                },
++            )?;
++            assert_eq!(
++                withheld,
++                expected,
++                "go {}: the named return was withheld",
++                (number + 1) * 2
++            );
++            assert!(
++                proved > 0,
++                "go {}: no D121 proof for the withheld return",
++                (number + 1) * 2
++            );
++        }
++    }
++    Ok(())
++}
+diff --git a/crates/search/src/tests/halfmove_clock/replay.rs b/crates/search/src/tests/halfmove_clock/replay.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376259b852b
+--- /dev/null
++++ b/crates/search/src/tests/halfmove_clock/replay.rs
+@@ -0,0 +1,441 @@
++#![cfg(test)]
++//! Read the legal paths, independently of the search's return values.
++
++use std::{collections::BTreeMap, ops::Range};
++
++use rules::Position;
++use shakmaty::{Chess, Position as _, uci::UciMove};
++
++use crate::tests::{
++    comparison::move_text,
++    observer::{
++        Attempt, Outcome, Reached, Record, TableAccess, TableEvent, TableImage, TableOffer,
++        TableSlot,
++    },
++    plain_minimax::chess_position,
++};
++
++use super::TestResult;
++
++struct Played {
++    position: Chess,
++    depth: usize,
++    quiet: usize,
++}
++
++struct Paths {
++    root: Chess,
++    played: Vec<Played>,
++}
++
++impl Paths {
++    fn replay(root: &Position, record: &Record) -> TestResult<Self> {
++        let mut paths = Self {
++            root: chess_position(root),
++            played: Vec::new(),
++        };
++        for play in &record.plays {
++            let before = paths.position(play.from)?;
++            let movement = move_text(play.movement)
++                .parse::<UciMove>()?
++                .to_move(before)?;
++            let depth = paths.depth(play.from)? + 1;
++            assert_eq!(play.depth, Some(depth), "played move at wrong ply");
++            let quiet = if movement.is_zeroing() {
++                0
++            } else {
++                paths.quiet(play.from)? + 1
++            };
++            paths.played.push(Played {
++                position: before.clone().play(movement)?,
++                depth,
++                quiet,
++            });
++        }
++        Ok(paths)
++    }
++
++    fn position(&self, reached: Reached) -> TestResult<&Chess> {
++        match reached {
++            Reached::Root => Ok(&self.root),
++            Reached::By(play) => self
++                .played
++                .get(play)
++                .map(|play| &play.position)
++                .ok_or("missing played position".into()),
++            Reached::Elsewhere => Err("search left its legal path".into()),
++        }
++    }
++
++    fn depth(&self, reached: Reached) -> TestResult<usize> {
++        match reached {
++            Reached::Root => Ok(0),
++            Reached::By(play) => self
++                .played
++                .get(play)
++                .map(|play| play.depth)
++                .ok_or("missing played ply".into()),
++            Reached::Elsewhere => Err("search left its legal path".into()),
++        }
++    }
++
++    fn quiet(&self, reached: Reached) -> TestResult<usize> {
++        match reached {
++            Reached::Root => Ok(0),
++            Reached::By(play) => self
++                .played
++                .get(play)
++                .map(|play| play.quiet)
++                .ok_or("missing played move".into()),
++            Reached::Elsewhere => Err("search left its legal path".into()),
++        }
++    }
++}
++
++#[derive(Clone, Copy)]
++struct Returned {
++    attempt: usize,
++    plies: usize,
++}
++
++/// Track the independently derived plies for the real slots. A table return
++/// brings the plies derived from its own search, including earlier returns.
++/// Neither this map nor its computation reads the candidate's plies.
++#[derive(Clone, Default)]
++pub(in crate::tests) struct Table {
++    slots: BTreeMap<usize, (u64, Option<(u64, usize)>)>,
++}
++
++fn cluster(capacity: usize, hash: u64) -> TestResult<Range<usize>> {
++    let start = 4 * usize::try_from(hash % u64::try_from(capacity.div_ceil(4).max(1))?)?;
++    Ok(start..capacity.min(start + 4))
++}
++
++struct Walk<'a> {
++    paths: Paths,
++    record: &'a Record,
++    capacity: usize,
++    returns: Vec<Returned>,
++}
++
++impl Walk<'_> {
++    fn length(&self, index: usize) -> TestResult<usize> {
++        let attempt = self.attempt(index)?;
++        let exit = attempt.exit.ok_or("attempt has no exit")?;
++        let depth = self.paths.depth(attempt.reached)?;
++        let mut length = 0;
++        for play in attempt.entry.plays..exit.plays {
++            if let Some(quiet) = self.quiet_from(depth, Reached::By(play))? {
++                length = length.max(quiet);
++            }
++        }
++        for returned in &self.returns {
++            if self.inside(returned.attempt, index)?
++                && let Some(quiet) =
++                    self.quiet_from(depth, self.attempt(returned.attempt)?.reached)?
++            {
++                length = length.max(quiet + returned.plies);
++            }
++        }
++        Ok(length)
++    }
++
++    fn quiet_from(&self, from: usize, to: Reached) -> TestResult<Option<usize>> {
++        let distance = self
++            .paths
++            .depth(to)?
++            .checked_sub(from)
++            .ok_or("played above the attempt")?;
++        Ok((self.paths.quiet(to)? >= distance).then_some(distance))
++    }
++
++    fn attempt(&self, index: usize) -> TestResult<&Attempt> {
++        self.record
++            .attempts
++            .get(index)
++            .ok_or("missing attempt".into())
++    }
++
++    fn inside(&self, mut at: usize, ancestor: usize) -> TestResult<bool> {
++        while at != ancestor {
++            let Some(parent) = self.attempt(at)?.parent else {
++                return Ok(false);
++            };
++            assert!(parent < at, "a parent must be entered before the child");
++            at = parent;
++        }
++        Ok(true)
++    }
++
++    fn for_write(&self, attempt: usize, ply: u8) -> TestResult<usize> {
++        if ply == 0 {
++            // Every attempt at this depth can affect the result, including
++            // attempts whose bounds forced another search.
++            let earlier = self
++                .record
++                .roots
++                .iter()
++                .filter(|root| root.index <= attempt);
++            earlier
++                .map(|root| self.length(root.index))
++                .try_fold(0, |max, value| value.map(|value| max.max(value)))
++        } else {
++            self.length(attempt)
++        }
++    }
++}
++
++struct SlotCheck {
++    event: usize,
++    slot: TableSlot,
++    expected: Option<(u64, usize)>,
++}
++
++pub(in crate::tests) struct Checked {
++    attempts: Vec<Option<usize>>,
++    losses: Vec<Loss>,
++    slots: Vec<SlotCheck>,
++    retried_moves: Vec<(usize, usize)>,
++    finished: Option<usize>,
++}
++
++impl Checked {
++    pub(in crate::tests) fn compare(&self, record: &Record, name: &str) -> TestResult {
++        for (index, (attempt, expected)) in record.attempts.iter().zip(&self.attempts).enumerate() {
++            if attempt.plies_before_reset != *expected {
++                return Err(format!(
++                    "{name}: attempt {index}, ply {}, bounds {:?}: plies before the first capture or pawn move {:?}, expected {expected:?}",
++                    attempt.ply, attempt.bounds, attempt.plies_before_reset
++                ).into());
++            }
++        }
++        for check in &self.slots {
++            if check.slot.clock_and_plies != check.expected {
++                return Err(format!(
++                    "{name}: event {} slot {:016x}: stored clock and plies {:?}, expected {:?}",
++                    check.event, check.slot.hash, check.slot.clock_and_plies, check.expected
++                )
++                .into());
++            }
++        }
++        if record.retried_move_plies != self.retried_moves {
++            return Err(
++                format!("{name}: principal variation search returns after two attempts").into(),
++            );
++        }
++        if record.finished_plies_before_reset != self.finished {
++            return Err(format!("{name}: finished root return across attempts").into());
++        }
++        Ok(())
++    }
++}
++
++impl Table {
++    pub(in crate::tests) fn walk(
++        &mut self,
++        root: &Position,
++        record: &Record,
++        before: &TableImage,
++    ) -> TestResult<Checked> {
++        let paths = Paths::replay(root, record)?;
++        let mut walk = Walk {
++            paths,
++            record,
++            capacity: before.capacity,
++            returns: Vec::new(),
++        };
++        assert_eq!(
++            self.slots.len(),
++            before.entries.len(),
++            "unexpected entries before search"
++        );
++        assert!(
++            before.entries.iter().all(|(index, actual)| {
++                self.slots
++                    .get(index)
++                    .is_some_and(|&(hash, _)| hash == actual.hash)
++            }),
++            "real starting slots disagree with preceding writes"
++        );
++        let mut checks = Vec::new();
++        for (event, access) in record.table.iter().enumerate() {
++            self.access(&mut walk, &mut checks, event, access)?;
++        }
++        walk.checked(checks)
++    }
++
++    fn access(
++        &mut self,
++        walk: &mut Walk<'_>,
++        checks: &mut Vec<SlotCheck>,
++        event: usize,
++        access: &TableEvent,
++    ) -> TestResult {
++        let site = access.site;
++        let index = access.attempt.ok_or("table access has no actual attempt")?;
++        let slots = cluster(walk.capacity, site.hash)?;
++        match &access.access {
++            TableAccess::Read {
++                cutoff: Some(_), ..
++            } => {
++                let (_, source) = self
++                    .slots
++                    .range(slots)
++                    .map(|(_, slot)| slot)
++                    .find(|(hash, _)| *hash == site.hash)
++                    .ok_or("table returned a score with no earlier store")?;
++                walk.returns.push(Returned {
++                    attempt: index,
++                    plies: source.map_or(0, |(_, plies)| plies),
++                });
++            }
++            TableAccess::Read { cutoff: None, .. } => {}
++            TableAccess::Write {
++                offer,
++                slots: actual,
++                ..
++            } => {
++                assert_eq!(slots.len(), actual.len(), "table geometry changed");
++                let expected = match offer {
++                    TableOffer::Search { clock, .. }
++                        if *clock < 100_u64.saturating_sub(u64::from(site.depth)) =>
++                    {
++                        let reached = walk.attempt(index)?.reached;
++                        assert_eq!(
++                            *clock,
++                            u64::from(walk.paths.position(reached)?.halfmoves()),
++                            "event {event}: write clock"
++                        );
++                        Some((*clock, walk.for_write(index, site.ply)?))
++                    }
++                    TableOffer::Search { .. } | TableOffer::Probe { .. } => None,
++                };
++                self.written_slots(
++                    checks,
++                    event,
++                    site.hash,
++                    slots.zip(actual),
++                    *offer,
++                    expected,
++                );
++            }
++        }
++        Ok(())
++    }
++
++    fn written_slots<'a>(
++        &mut self,
++        checks: &mut Vec<SlotCheck>,
++        event: usize,
++        hash: u64,
++        slots: impl Iterator<Item = (usize, &'a Option<TableSlot>)>,
++        offer: TableOffer,
++        expected: Option<(u64, usize)>,
++    ) {
++        for (slot, actual) in slots {
++            let previous = self.slots.remove(&slot);
++            if let Some(actual) = actual {
++                let stored = match offer {
++                    TableOffer::Search { .. } if actual.hash == hash && expected.is_some() => {
++                        expected
++                    }
++                    TableOffer::Probe { .. } if actual.hash == hash => None,
++                    TableOffer::Search { .. } | TableOffer::Probe { .. } => previous
++                        .filter(|(hash, _)| *hash == actual.hash)
++                        .and_then(|(_, data)| data),
++                };
++                assert_eq!(
++                    stored.is_some(),
++                    actual.entry.score.is_some() && !actual.from_probe,
++                    "event {event}: ordinary score missing or unexpected in slot {slot}"
++                );
++                checks.push(SlotCheck {
++                    event,
++                    slot: *actual,
++                    expected: stored,
++                });
++                self.slots.insert(slot, (actual.hash, stored));
++            }
++        }
++    }
++}
++
++impl Walk<'_> {
++    fn checked(&self, checks: Vec<SlotCheck>) -> TestResult<Checked> {
++        let record = self.record;
++        let attempts = record
++            .attempts
++            .iter()
++            .enumerate()
++            .map(|(index, attempt)| {
++                if matches!(attempt.outcome, Some(Outcome::Score(_))) {
++                    self.length(index).map(Some)
++                } else {
++                    Ok(None)
++                }
++            })
++            .collect::<TestResult<Vec<_>>>()?;
++        let mut retried_moves = Vec::new();
++        let mut losses = Vec::new();
++        let mut first_by_play = BTreeMap::new();
++        for (index, (attempt, length)) in record.attempts.iter().zip(&attempts).enumerate() {
++            let Reached::By(play) = attempt.reached else {
++                continue;
++            };
++            if let Some((first_index, first)) = first_by_play.insert(play, (index, *length))
++                && let (Some(first), Some(second)) = (first, *length)
++            {
++                let plies = if self.paths.quiet(attempt.reached)? == 0 {
++                    0
++                } else {
++                    1 + first.max(second)
++                };
++                let entry = retried_moves.len();
++                retried_moves.push((play, plies));
++                if plies > 0 && first != second {
++                    let (name, shortened) = if first > second {
++                        (
++                            "first narrow attempt of principal variation search",
++                            second + 1,
++                        )
++                    } else {
++                        (
++                            "second full attempt of principal variation search",
++                            first + 1,
++                        )
++                    };
++                    losses.push(Loss::Retried(name, entry, shortened));
++                    if first > second
++                        && self.capacity == 0
++                        && let Some(loss) = self.parent_without_first(first_index)?
++                    {
++                        losses.push(loss);
++                    }
++                }
++            }
++        }
++        let finished = record
++            .roots
++            .last()
++            .and_then(|root| attempts.get(root.index).copied().flatten())
++            .map(|_| {
++                record
++                    .roots
++                    .iter()
++                    .filter_map(|root| attempts.get(root.index).copied().flatten())
++                    .max()
++                    .unwrap_or_default()
++            });
++        losses.extend(self.losses(&attempts, finished)?);
++        Ok(Checked {
++            losses,
++            attempts,
++            slots: checks,
++            retried_moves,
++            finished,
++        })
++    }
++}
++
++mod controls;
++use controls::Loss;
+diff --git a/crates/search/src/tests/halfmove_clock/replay/controls.rs b/crates/search/src/tests/halfmove_clock/replay/controls.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd68231f42cfc
+--- /dev/null
++++ b/crates/search/src/tests/halfmove_clock/replay/controls.rs
+@@ -0,0 +1,205 @@
++#![cfg(test)]
++//! Exercise each observation check with a single lost contribution on a
++//! disposable copy of a real observation.
++
++use std::collections::BTreeSet;
++
++use shakmaty::Position as _;
++
++use super::{Checked, Outcome, Reached, Record, TestResult, Walk};
++
++pub(super) enum Loss {
++    Attempt(&'static str, usize, usize),
++    Retried(&'static str, usize, usize),
++    Finished(&'static str, usize),
++}
++
++impl Loss {
++    fn apply(&self, record: &mut Record) -> TestResult<&'static str> {
++        match *self {
++            Self::Attempt(name, index, length) => {
++                let attempt = record
++                    .attempts
++                    .get_mut(index)
++                    .ok_or("missing attempt to break")?;
++                attempt.plies_before_reset = Some(length);
++                Ok(name)
++            }
++            Self::Retried(name, index, length) => {
++                let outcome = record
++                    .retried_move_plies
++                    .get_mut(index)
++                    .ok_or("missing retried move to break")?;
++                outcome.1 = length;
++                Ok(name)
++            }
++            Self::Finished(name, length) => {
++                record.finished_plies_before_reset = Some(length);
++                Ok(name)
++            }
++        }
++    }
++}
++
++impl Walk<'_> {
++    pub(super) fn losses(
++        &self,
++        lengths: &[Option<usize>],
++        finished: Option<usize>,
++    ) -> TestResult<Vec<Loss>> {
++        let mut losses = Vec::new();
++        for (index, attempt) in self.record.attempts.iter().enumerate() {
++            let Some(length) = lengths
++                .get(index)
++                .copied()
++                .flatten()
++                .filter(|&length| length > 0)
++            else {
++                continue;
++            };
++            let Some(Outcome::Score(value)) = attempt.outcome else {
++                return Err("a finished attempt has no returned value".into());
++            };
++            let entry = attempt.entry.plays;
++            let exit = attempt.exit.ok_or("a finished attempt has no exit")?.plays;
++            if value <= attempt.bounds.0 {
++                losses.push(Loss::Attempt("fail low", index, 0));
++            }
++            if value >= attempt.bounds.1 {
++                losses.push(Loss::Attempt("fail high", index, 0));
++            }
++            if entry == exit
++                && self
++                    .returns
++                    .iter()
++                    .any(|returned| returned.attempt == index)
++            {
++                losses.push(Loss::Attempt("transposition table return", index, 0));
++            }
++            let without_evasions = self.without_edges(index, |play| {
++                self.paths
++                    .depth(play)
++                    .map(|ply| ply > usize::from(attempt.ply) + attempt.remaining)
++            })?;
++            if without_evasions < length {
++                losses.push(Loss::Attempt(
++                    "quiet evasions past the horizon",
++                    index,
++                    without_evasions,
++                ));
++            }
++            let without_edge = self.without_edges(index, |play| {
++                self.paths
++                    .position(play)
++                    .map(|position| position.halfmoves() == 100)
++            })?;
++            if without_edge < length {
++                losses.push(Loss::Attempt(
++                    "the edge at a halfmove clock of 100",
++                    index,
++                    without_edge,
++                ));
++            }
++        }
++        if let Some(plies) = finished.filter(|&plies| plies > 0) {
++            losses.push(Loss::Finished("finished root", 0));
++            if let Some(last) = self.record.roots.last()
++                && let Some(last_length) = lengths.get(last.index).copied().flatten()
++                && last_length < plies
++            {
++                losses.push(Loss::Finished("an aspiration retry", last_length));
++            }
++        }
++        Ok(losses)
++    }
++
++    pub(super) fn parent_without_first(&self, first: usize) -> TestResult<Option<Loss>> {
++        let first = self.attempt(first)?;
++        let Some(parent) = first.parent else {
++            return Err("a principal variation search attempt has no parent".into());
++        };
++        let exit = first.exit.ok_or("a retry followed an unclosed attempt")?;
++        let discarded = first.entry.plays..exit.plays;
++        let length = self.length(parent)?;
++        let shortened = self.without_edges(parent, |play| {
++            Ok(matches!(play, Reached::By(index) if discarded.contains(&index)))
++        })?;
++        Ok((length > shortened).then_some(Loss::Attempt(
++            "first narrow attempt lost at the parent",
++            parent,
++            shortened,
++        )))
++    }
++
++    fn without_edges(
++        &self,
++        index: usize,
++        lost: impl Fn(Reached) -> TestResult<bool>,
++    ) -> TestResult<usize> {
++        let attempt = self.attempt(index)?;
++        let exit = attempt.exit.ok_or("missing attempted exit")?;
++        let depth = self.paths.depth(attempt.reached)?;
++        let mut longest = 0;
++        for play in attempt.entry.plays..exit.plays {
++            let reached = Reached::By(play);
++            if !lost(reached)?
++                && let Some(quiet) = self.quiet_from(depth, reached)?
++            {
++                longest = longest.max(quiet);
++            }
++        }
++        for returned in &self.returns {
++            if self.inside(returned.attempt, index)?
++                && let Some(quiet) =
++                    self.quiet_from(depth, self.attempt(returned.attempt)?.reached)?
++            {
++                longest = longest.max(quiet + returned.plies);
++            }
++        }
++        Ok(longest)
++    }
++}
++
++impl Checked {
++    pub(in crate::tests) fn exercise_missing_plies(
++        &mut self,
++        record: &Record,
++        found: &mut BTreeSet<&'static str>,
++    ) -> TestResult {
++        if self.losses.iter().all(|loss| match *loss {
++            Loss::Attempt(name, ..) | Loss::Retried(name, ..) | Loss::Finished(name, ..) => {
++                found.contains(name)
++            }
++        }) {
++            return Ok(());
++        }
++        // Fill only the observation fields. This control tests the
++        // comparisons independently of the future adapter.
++        let mut projected = record.clone();
++        for (attempt, expected) in projected.attempts.iter_mut().zip(&self.attempts) {
++            attempt.plies_before_reset = *expected;
++        }
++        for slot in &mut self.slots {
++            slot.slot.clock_and_plies = slot.expected;
++        }
++        projected.retried_move_plies.clone_from(&self.retried_moves);
++        projected.finished_plies_before_reset = self.finished;
++        self.compare(&projected, "intact observation control")?;
++        for loss in &self.losses {
++            let mut broken = projected.clone();
++            let name = loss.apply(&mut broken)?;
++            if !found.contains(name) {
++                let error = self
++                    .compare(&broken, name)
++                    .err()
++                    .ok_or("a dropped contribution passed")?;
++                assert!(
++                    error.to_string().contains(name),
++                    "wrong diagnostic: {error}"
++                );
++                found.insert(name);
++            }
++        }
++        Ok(())
++    }
++}
+diff --git a/crates/search/src/tests/observer.rs b/crates/search/src/tests/observer.rs
+index ea53d46f2b64da45997ac16c72db225b539f149f..a959b930e54ff01929d0fd173538102f1819459b 100644
+--- a/crates/search/src/tests/observer.rs
++++ b/crates/search/src/tests/observer.rs
+@@ -111,0 +112,2 @@ pub(crate) struct Attempt {
++    /// From the return value itself, before any caller combines attempts.
++    pub(crate) plies_before_reset: Option<usize>,
+@@ -146,0 +149,2 @@ pub(crate) struct TableSlot {
++    /// From the ordinary score in this physical slot, if any.
++    pub(crate) clock_and_plies: Option<(u64, usize)>,
+@@ -350,0 +355,6 @@ pub(crate) struct Record {
++    pub(crate) withheld: Vec<(usize, i32)>,
++    /// Real `search_move` returns after both attempts at the same played move.
++    /// Each pair is the play index and the plies from before that move.
++    pub(crate) retried_move_plies: Vec<(usize, usize)>,
++    /// From the finished root's return value across all its attempts.
++    pub(crate) finished_plies_before_reset: Option<usize>,
+@@ -424,0 +435 @@ struct Recorder {
++    withheld: Withhold,
+@@ -459 +470 @@ pub(crate) fn observe<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Rec
+-    observe_search(root, false, search)
++    observe_search(root, false, Withhold::None, search)
+@@ -464 +475,51 @@ pub(crate) fn observe_root<T>(root: &Position, search: impl FnOnce() -> T) -> (T
+-    observe_search(root, true, search)
++    observe_search(root, true, Withhold::None, search)
++}
++
++/// A disposable score control never changes the remembered move or a slot.
++pub(crate) enum Withhold {
++    None,
++    EveryScore,
++    OnVariations(Vec<(Vec<Move>, i32)>),
++}
++
++pub(crate) fn observe_with_score_control<T>(
++    root: &Position,
++    mode: Withhold,
++    search: impl FnOnce() -> T,
++) -> (T, Record) {
++    observe_search(root, true, mode, search)
++}
++
++pub(crate) fn withholds_score(score: i32) -> bool {
++    let mut withhold = false;
++    with_recorder(|recorder| {
++        let Some(index) = recorder.open.last().copied() else {
++            return;
++        };
++        let reached = recorder
++            .record
++            .attempts
++            .get(index)
++            .map(|attempt| attempt.reached);
++        withhold = match &recorder.withheld {
++            Withhold::None => false,
++            Withhold::EveryScore => true,
++            Withhold::OnVariations(paths) => {
++                if let Some(Reached::By(play)) = reached {
++                    recorder
++                        .record
++                        .variation(play)
++                        .is_some_and(|path| paths.contains(&(path, score)))
++                } else {
++                    false
++                }
++            }
++        };
++        if withhold {
++            recorder
++                .record
++                .withheld
++                .push((recorder.record.table.len(), score));
++        }
++    });
++    withhold
+@@ -469,0 +531 @@ fn observe_search<T>(
++    withheld: Withhold,
+@@ -481,0 +544 @@ fn observe_search<T>(
++            withheld,
+@@ -597,0 +661 @@ pub(crate) fn enter(
++            plies_before_reset: None,
+diff --git a/crates/search/src/tests/principal_variation_search/traces.rs b/crates/search/src/tests/principal_variation_search/traces.rs
+index cb8502bb0d5b57a7a78602d0df796f275109ad7f..20de7f775e58e713f0a93382306fd4786ac59ddd 100644
+--- a/crates/search/src/tests/principal_variation_search/traces.rs
++++ b/crates/search/src/tests/principal_variation_search/traces.rs
+@@ -96,0 +97 @@ impl Trace {
++            plies_before_reset: None,
+diff --git a/crates/search/src/tests/table_positions/table_entries.rs b/crates/search/src/tests/table_positions/table_entries.rs
+index ca9dbbd18f5433730aa7140251d32d0a5e1621b5..1e0db2195b78c05254ab87ff56c80451adc0b168 100644
+--- a/crates/search/src/tests/table_positions/table_entries.rs
++++ b/crates/search/src/tests/table_positions/table_entries.rs
+@@ -29 +29 @@ use super::{
+-use crate::tests::{MemoryWithTable, search_depth};
++use crate::tests::{MemoryWithTable, halfmove_clock::at_clock, search_depth};
+@@ -120 +120,6 @@ fn entry_answers(
+-        .probe(position.position_hash(), at, 0, window)
++        .probe(
++            position.position_hash(),
++            at,
++            position.halfmove_clock(),
++            window,
++        )
+@@ -216,0 +222,33 @@ fn check_a_root_mate(reference: Reference) -> TestResult {
++#[test]
++fn root_mate_distances_at_a_positive_clock_and_a_refused_clock() -> TestResult {
++    let reference = Reference::PastTheHorizon;
++    for MateAtTwoPlies {
++        root, fast, mate, ..
++    } in [Reference::mates(), Reference::is_mated()]
++    {
++        let position = play_all(&Position::from_fen(root)?, &fast)?;
++        let Score::Mate { plies, .. } = mate else {
++            return Err("expected a staged mate".into());
++        };
++        let position = at_clock(&position, 1)?;
++        let depth = plies + 1;
++        check_root_entry(reference, &position, depth, 1, &[0, 1, 2, 3])?;
++        let mut memory = memory(ROOMY);
++        search_depth(&position, depth, NonZeroU8::MIN, &mut memory, || false)
++            .ok_or("the mate depth did not finish")?;
++        let too_late = at_clock(&position, 100 - u64::from(depth))?;
++        for ply in 0..=3 {
++            let score = at_ply(mate, ply);
++            assert_eq!(
++                entry_answers(&memory, &too_late, (ply, depth), (score, score + 1)),
++                None
++            );
++            assert_eq!(
++                entry_answers(&memory, &too_late, (ply, depth), (score - 1, score)),
++                None
++            );
++        }
++    }
++    Ok(())
++}
++
+diff --git a/crates/search/src/transposition_table.rs b/crates/search/src/transposition_table.rs
+index 5208faa1ab92d19ba4a14bb5881d26722db23f09..cb04ea994c52a9ce57cc7dafeca59e8897bcbc6a 100644
+--- a/crates/search/src/transposition_table.rs
++++ b/crates/search/src/transposition_table.rs
+@@ -52,0 +53 @@ impl Entry {
++            clock_and_plies: None,
+@@ -223,0 +225,2 @@ impl TranspositionTable {
++        let cutoff = cutoff.filter(|&score| !crate::tests::observer::withholds_score(score));
++        #[cfg(test)]

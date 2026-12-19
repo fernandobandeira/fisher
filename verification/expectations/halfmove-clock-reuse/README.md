@@ -22,7 +22,7 @@ search that reaches the seed's placement at another clock.
 |---|---|
 | [`cases.tsv`](cases.tsv) | The 28 staged cases: seed, root, the listed root moves, and the expected depth-1 and depth-2 scores and best move. |
 | [`rules.txt`](rules.txt) | The rules proof: every reply enumerated for each mate, draw by rule and table draw that the values rest on. |
-| [`stockfish.txt`](stockfish.txt) | Stockfish 19's scores and order for the eight distinct roots: the separate reference for what the rules decide. |
+| [`stockfish.txt`](stockfish.txt) | Stockfish 19's depth-18 scores and order for the eight distinct roots: the separate reference for the mate distances and draws the rules decide, and for nothing else. |
 | [`reproduction.txt`](reproduction.txt) | Discovery and reproduction only: fisher's output at `2f507150` and `783650bb`, beside the staged values. |
 | [`sources.sha256`](sources.sha256) | Digests of the inputs the derivation reads outside this directory. |
 | [`branches.txt`](branches.txt) | Witness 1: how each White reply to `d8d5` gets its depth-2 value (terminal draw, standing pat, captures, evasions). |
@@ -90,10 +90,23 @@ variations beyond their first move, or about reuse across repetition
    root move of the last finished depth stays first while it is still equal
    best, and the others keep legal order.
 4. **Stockfish 19** (`stockfish.txt`, depth 18, one thread) as the separate
-   reference for each value the rules decide: a mate distance, a draw by the
-   fifty-move rule, by insufficient material or by the tables, and the order
-   these give. Stockfish searches much deeper than depth 2 and evaluates
-   differently, so it is no witness for a depth-2 centipawn score.
+   reference for the values the rules decide: a mate distance, and a draw by
+   the fifty-move rule, by insufficient material or by the tables.
+   Stockfish searches much deeper than depth 2 and evaluates differently.
+   It is no witness for a depth-2 centipawn score, and none for an order
+   that the rules do not decide:
+   - **Witness 1:** it decides the order at clocks 97 to 99 (a draw over a
+     mate). At 95 and 96 both moves are `mate -2`. The staged order there
+     follows D73, while Stockfish lists `d8d5` first.
+   - **Witness 2:** the staged order is not decided by a rule. Stockfish's
+     preference for `f4h4` matches it by coincidence. With the fixture
+     tables, which these sessions do not load, both `f4f3` and `f4h4` lead
+     to WDL 0 and DTZ 0.
+   - **Witness 3:** Stockfish reverses the staged order. Both root moves
+     lead to WDL 0 and DTZ 0 in the fixture tables, and these sessions do
+     not load them either.
+   - **Witness 4:** Stockfish scores both root moves 0. It witnesses
+     `a2a3`'s table draw only.
 
 ## The witnesses
 
@@ -181,8 +194,9 @@ After `f4h4` the root reaches the seed's placement at clock 1.
 
 - `f4f3` loses the rook. `c4d5+` leaves four king moves, each allows
   `d5f3`, and a king and bishop against a king is insufficient material: `cp 0`.
-- `f4h4` keeps the rook: `cp 199` at depth 2. Stockfish agrees on the order
-  (`f4h4` `cp 14` over `f4f3` `cp 0` at depth 18).
+- `f4h4` keeps the rook: `cp 199` at depth 2, from the two walks. Stockfish
+  also puts `f4h4` first (`cp 14` against `cp 0` at depth 18), but no rule
+  decides that order (see Derivation, item 4).
 - The seed's two-ply tree, each sequence stopped at its first terminal
   position (checkmate first, then stalemate, the fifty-move rule,
   insufficient material):
@@ -245,7 +259,10 @@ table there has four pieces. Seed `8/5R2/8/8/6r1/3K4/k7/8 b - - 0 1`,
   +25 for White at the child. The seed's root score comes from the ranking
   instead. So this case changes two things at once, the probing context
   (off against on) and the clock (1 against 0), and it cannot isolate the
-  clock. fisher-18i8 covers the context alone.
+  clock. The coordinator accepted it on those terms under D200: it is a
+  regression in which the clock goes from 1 to 0 and the probing context
+  changes with it. fisher-18i8 covers a change of context at the same
+  clock.
 - **Observed, not expected.** In the discovery runs, the seed reports
   `cp 0` with `tbhits 1`. The failing retained root reports `tbhits 0` at
   depth 2, and the fresh root `tbhits 1`. The count of probes is fisher's
@@ -318,7 +335,7 @@ are the observations the staged values support, and their limits.
 
 | Claim | Proved wrong by | Expected value from | Result | Revision |
 |---|---|---|---|---|
-| Each staged root's depth-2 scores, reported order and best move follow from the rules, D73 and the documented exact-mode search at the clock in hand | The two walks differ, the rules proof finds a defence or alternative it missed, or Stockfish 19 disagrees on a value the rules decide | `rules.txt`, `reference.py`/`tables.py` and `minimax.py` (with `branches.txt` for witness 1), D73; `stockfish.txt` for rules-decided values only | 28 of 28 roots agree in both walks; Stockfish agrees on every value the rules decide and is no witness for a depth-2 centipawn score | 2f507150 |
+| Each staged root's depth-2 scores, reported order and best move follow from the rules, D73 and the documented exact-mode search at the clock in hand | The two walks differ, the rules proof finds a defence or alternative it missed, or Stockfish 19 disagrees on a value the rules decide | `rules.txt`, `reference.py`/`tables.py` and `minimax.py` (with `branches.txt` for witness 1), D73; `stockfish.txt` for rules-decided values only | 28 of 28 roots agree in both walks. Stockfish agrees on every mate distance and draw the rules decide. It witnesses no depth-2 centipawn score and no order beyond witness 1 at clocks 97 to 99 | 2f507150 |
 | The staged cases fail today for the intended reason and only there | A `retained` MultiPV 1 case named above agrees with the staged values, or another form or case differs | `reproduction.txt` against the values in `cases.tsv`, under the strict comparison in `reproduce.py` (requested final depth, ranks 1 to K once each, moves, scores, bestmove); `reproduce.py summarize` | 10 of 140 runs differ at each revision (20 of 280 in all), all `retained` at MultiPV 1, the same 10 at both; the self-test rejects 14 broken transcripts and 4 tampered records | 2f507150, 783650bb |
 | The staging changes nothing outside this directory and preserves every input it reads | The diff touches another path, or a digest in `sources.sha256` fails | `git diff --stat`, `shasum -c sources.sha256` | Additions here only; all 8 digests match | 2f507150 |
 

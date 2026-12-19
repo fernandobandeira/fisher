@@ -8,9 +8,11 @@ listed root moves of each root below and prints its final lines.
     python3 -I stockfish.py <stockfish binary> > stockfish.txt
 
 Stockfish searches far deeper than depth 2 and evaluates differently, so it
-witnesses only what the rules decide: a mate distance, a draw by the
-fifty-move rule or by insufficient material, a table draw, and the order
-those values give. It is not a witness for a depth-2 centipawn score.
+witnesses only what the rules decide: a mate distance, and a draw by the
+fifty-move rule, by insufficient material or by the tables. It is no witness
+for a depth-2 centipawn score, or for an order the rules do not decide: the
+D73 order among equal mates, witness 2's order (a matching preference, not a
+rule), witness 3's order (which it reverses), or witness 4's (both 0 to it).
 """
 
 import subprocess

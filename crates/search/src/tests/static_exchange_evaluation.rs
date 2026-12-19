@@ -259,7 +259,20 @@ fn a_losing_capture_can_alone_reach_the_reference_score() -> TestResult {
     for (site, capture) in alone()? {
         let root = site.root()?;
         let (result, record) = observer::observe(&root, || search_once(site, &root));
-        check_score(site, &root, &result?);
+        let omitted_at_horizon = site.name == "quiescence-search";
+        let expected_score = if omitted_at_horizon {
+            capture.without
+        } else {
+            site.score
+        };
+        check_score(
+            Site {
+                score: expected_score,
+                ..site
+            },
+            &root,
+            &result?,
+        );
         assert!(
             capture.value.is_some_and(|value| value < 0),
             "{}",
@@ -273,7 +286,7 @@ fn a_losing_capture_can_alone_reach_the_reference_score() -> TestResult {
                 .map(move_text)
                 .filter(|movement| movement == capture.movement)
                 .count(),
-            1,
+            usize::from(!omitted_at_horizon),
             "{}: {}",
             site.name,
             capture.movement,
@@ -301,7 +314,22 @@ fn the_reference_scores_hold_even_where_missing_moves_could_go_unnoticed() -> Te
 #[test]
 fn every_eligible_move_is_played_once_without_a_cutoff() -> TestResult {
     for case in eligible()?.values() {
-        check_moves(case, &observed_moves(case.site)?);
+        let played = observed_moves(case.site)?;
+        if case.site.name == "quiescence-search" {
+            let retained = Eligible {
+                site: case.site,
+                moves: case
+                    .moves
+                    .iter()
+                    .copied()
+                    .filter(|movement| movement.movement != "f1b5")
+                    .collect(),
+            };
+            assert_eq!(retained.moves.len() + 1, case.moves.len());
+            check_moves(&retained, &played);
+        } else {
+            check_moves(case, &played);
+        }
     }
     Ok(())
 }
@@ -354,5 +382,6 @@ fn check_standing_pat(site: Site<'_>, in_check: bool) -> TestResult {
     Ok(())
 }
 
+mod horizon_sites;
 mod inside;
 mod value;

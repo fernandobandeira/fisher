@@ -12,7 +12,9 @@
 //! check, as D166 words it). The replay reads `PeSTO`'s tables from the
 //! staged data file (fisher-b2e.2, D162).
 
-use shakmaty::{Chess, EnPassantMode, Move, Position as _, Role, fen::Fen, uci::UciMove};
+use super::horizon_eligibility::eligible_outside_check;
+
+use shakmaty::{Chess, EnPassantMode, Move, Position as _, fen::Fen, uci::UciMove};
 
 use super::draw_rules::drawn_by_rule;
 
@@ -323,9 +325,13 @@ fn past_the_horizon_move(
     if horizon == Horizon::Stops {
         return Err(format!("{fen}: principal variation exceeds depth {depth}"));
     }
-    let capture_group = legal.is_capture() || legal.promotion() == Some(Role::Queen);
-    if capture_group || position.is_check() {
+    if position.is_check() || eligible_outside_check(position, legal) {
         Ok(())
+    } else if legal.is_capture() {
+        Err(format!(
+            "{fen}: principal variation plays losing capture {} after {ply} plies, past the horizon, out of check",
+            UciMove::from_standard(legal)
+        ))
     } else {
         Err(format!(
             "{fen}: principal variation plays {} after {ply} plies, past the horizon, \

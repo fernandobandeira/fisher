@@ -146,3 +146,20 @@ fn a_variation_stops_at_a_draw_by_rule() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn a_score_correct_principal_variation_cannot_use_a_losing_capture_at_the_horizon()
+-> Result<(), String> {
+    // The quiescence row of alone.tsv stages the two scores independently.
+    const FEN: &str = "3q4/8/3p4/4p3/8/2Pk4/1K6/3QR3 b - - 0 1";
+    let root: Chess = chess(FEN)?;
+    assert_eq!(
+        verify_past_the_horizon(&[], &root, 1, -494, ["d3c4", "e1e5"]),
+        Err(format!(
+            "{FEN}: principal variation plays losing capture e1e5 after 1 plies, past the horizon, out of check"
+        ))
+    );
+    verify_past_the_horizon(&[], &root, 1, -395, ["d3c4"])?;
+    verify_past_the_horizon(&[], &root, 2, -494, ["d3c4", "e1e5"])?;
+    Ok(())
+}

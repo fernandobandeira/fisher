@@ -7,7 +7,7 @@ use super::{Below, Draws, Game, Variations, variations};
 use crate::tests::draws::{data_lines, game_after};
 
 const CASES: &str = include_str!(
-    "../../../../../../verification/expectations/past-the-horizon/node-check/cases.tsv"
+    "../../../../../../verification/expectations/past-the-horizon/node-check/iteration-17/cases.tsv"
 );
 const OUTSIDE: &str = include_str!(
     "../../../../../../verification/expectations/past-the-horizon/node-check/outside.tsv"
@@ -51,7 +51,9 @@ fn staged_variations(name: &str) -> Result<Variations, Box<dyn Error>> {
         "fortress-black-to-move-depth-3" => staged!("fortress-black-to-move-depth-3"),
         "fortress-black-to-move-depth-5" => staged!("fortress-black-to-move-depth-5"),
         "promotion-depth-1" => staged!("promotion-depth-1"),
-        "promotion-depth-2" => staged!("promotion-depth-2"),
+        "promotion-depth-2" => include_str!(
+            "../../../../../../verification/expectations/past-the-horizon/node-check/iteration-17/variations/promotion-depth-2.tsv"
+        ),
         "checkmate-on-the-hundredth-ply-depth-2" => {
             staged!("checkmate-on-the-hundredth-ply-depth-2")
         }
@@ -59,7 +61,9 @@ fn staged_variations(name: &str) -> Result<Variations, Box<dyn Error>> {
             staged!("halfmove-clock-of-100-at-the-root-depth-2")
         }
         "third-occurrence-at-the-root-depth-1" => staged!("third-occurrence-at-the-root-depth-1"),
-        "last-pawn-depth-3" => staged!("last-pawn-depth-3"),
+        "last-pawn-depth-3" => include_str!(
+            "../../../../../../verification/expectations/past-the-horizon/node-check/iteration-17/variations/last-pawn-depth-3.tsv"
+        ),
         _ => return Err(format!("unknown case {name}").into()),
     };
     let mut found = Variations::new();
@@ -70,6 +74,7 @@ fn staged_variations(name: &str) -> Result<Variations, Box<dyn Error>> {
         let below = match *below {
             "moves" => Below::Moves,
             "only-quiet-moves" => Below::OnlyQuietMoves,
+            "every-capture-loses" => Below::EveryCaptureLoses,
             "checkmate" => Below::Checkmate,
             "stalemate" => Below::Stalemate,
             "third-occurrence" => Below::ThirdOccurrence,
@@ -125,16 +130,14 @@ fn every_staged_variation_and_stop_agrees_with_plain_minimax() -> Result<(), Box
             &case.root,
             case.depth,
         );
-        for (variation, stop) in &case.expected {
-            assert_eq!(
-                actual.get(variation),
-                Some(stop),
-                "{}: {variation}",
-                case.name
-            );
-        }
-        assert_eq!(actual.len(), case.expected.len(), "{}", case.name);
+        same_variations(case.name, "expected", &case.expected, &actual);
+        same_variations(case.name, "observed", &actual, &case.expected);
     }
+    assert_eq!(cases.len(), 11);
+    assert_eq!(
+        cases.iter().map(|case| case.expected.len()).sum::<usize>(),
+        1790
+    );
     for fields in data_lines(OUTSIDE) {
         let [name, variation, reason] = fields.as_slice() else {
             return Err("invalid variation outside the reference".into());
@@ -161,6 +164,16 @@ fn every_staged_variation_and_stop_agrees_with_plain_minimax() -> Result<(), Box
         assert_eq!(reached.to_fen(), *fen, "{variation}");
     }
     Ok(())
+}
+
+fn same_variations(name: &str, what: &str, left: &Variations, right: &Variations) {
+    for (variation, stop) in left {
+        assert_eq!(
+            right.get(variation),
+            Some(stop),
+            "{name}: {what} path {variation}"
+        );
+    }
 }
 
 #[test]

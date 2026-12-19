@@ -359,6 +359,25 @@ mod transcript_documents {
         Ok(())
     }
 
+    #[test]
+    fn the_active_handshake_retains_the_historical_hash_transcript() -> io::Result<()> {
+        let historical = read_transcript("hash/handshake")?;
+        let active = read_transcript("multipv/sessions/handshake")?;
+        let records = |document: &str| {
+            document
+                .lines()
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        let mut active_records = records(&active);
+        active_records.retain(|line| {
+            !line.starts_with("< option name Ponder ") && !line.starts_with("< option name Syzygy")
+        });
+        assert_eq!(active_records, records(&historical));
+        play_transcript("multipv/sessions/handshake")
+    }
+
     fn registered_transcript_paths() -> BTreeSet<PathBuf> {
         let mut played = BTreeSet::new();
         for name in PLAYED_TRANSCRIPTS {

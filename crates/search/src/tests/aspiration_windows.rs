@@ -8,7 +8,7 @@ use std::{
 };
 
 use rules::{Move, Position};
-use shakmaty::{Chess, Position as _, Role, uci::UciMove};
+use shakmaty::{Chess, Position as _, uci::UciMove};
 use tablebase::Tablebase;
 
 use crate::{
@@ -19,6 +19,8 @@ use crate::{
 use super::{
     comparison::{move_text, score_value},
     draw_policy::drawn_by_rule_or_second_occurrence,
+    draws::data_lines,
+    horizon_eligibility::eligible_outside_check,
     node_budget::{measured_budget, with_node_budget},
     observer::{self, Outcome, Reached, Record, RootEntry, TableBound},
     plain_minimax::{Horizon, Rules, chess_position, past_the_horizon_answer, score_prefix},
@@ -39,6 +41,10 @@ use data::{Depth, Finish, ResultKind, Run};
 
 type TestError = Box<dyn Error>;
 type TestResult<T = ()> = Result<T, TestError>;
+
+const TIE_PATHS: &str = include_str!(
+    "../../../../verification/expectations/past-the-horizon/iteration-17/tie-paths.tsv"
+);
 
 const FULL_BOUNDS: (i32, i32) = (-i32::MAX, i32::MAX);
 
@@ -718,9 +724,8 @@ impl<'a> Go<'a> {
     }
 
     fn check_origin_case(&self, depth: u8, observed: &ObservedDepth) -> TestResult {
-        if (self.run.name, depth) == ("selected-origin", 4) {
-            self.check_tied_table_alternative(observed);
-            return Ok(());
+        if self.run.name == "selected-origin-tie" && matches!(depth, 4 | 5) {
+            return self.check_tied_origin(depth, observed);
         }
         let origin = match (self.run.name, depth) {
             ("unrelated-probes", 4) => "eval",
@@ -828,28 +833,87 @@ impl<'a> Go<'a> {
         }
     }
 
-    fn check_tied_table_alternative(&self, observed: &ObservedDepth) {
+    fn check_tied_origin(&self, depth: u8, observed: &ObservedDepth) -> TestResult {
+        let source = self.verified_selected_draw_origin(depth, observed)?;
+        let finished = observed.result.as_ref().ok_or("missing finished tie")?;
+        let (_, chosen) = finished.variations.first().ok_or("missing selected tie")?;
+        let depth_text = depth.to_string();
+        assert!(
+            data_lines(TIE_PATHS).any(|fields| {
+                matches!(fields.as_slice(), [staged_depth, "b2b1", staged_source, path]
+                    if *staged_depth == depth_text && *staged_source == source
+                    && chosen.iter().copied().map(move_text).eq(path.split_whitespace()))
+            }),
+            "selected-origin-tie depth {depth}: no staged {source} path for {chosen:?}"
+        );
+        self.check_stored_tie_origin(depth, source)?;
+        if depth == 4 {
+            assert_eq!(source, "rule");
+            self.check_tied_table_alternative(depth, observed)?;
+        }
+        Ok(())
+    }
+
+    fn check_stored_tie_origin(&self, depth: u8, source: &str) -> TestResult {
+        use crate::ScoreOrigin;
+
+        let stored = self.order.previous_depth.ok_or_else(|| {
+            format!("selected-origin-tie depth {depth}: no stored depth for replayed {source}")
+        })?;
+        let actual = match stored.origin {
+            ScoreOrigin::DrawByRule => "rule",
+            ScoreOrigin::Tablebase => "tablebase",
+            ScoreOrigin::Evaluation => "eval",
+            ScoreOrigin::SecondOccurrence => "second-occurrence",
+            ScoreOrigin::Terminal => "terminal",
+            ScoreOrigin::Unresolved => "unresolved",
+        };
+        let expected = if source == "tb-exact" {
+            "tablebase"
+        } else {
+            source
+        };
+        if (stored.depth, actual) == (depth, expected) {
+            Ok(())
+        } else {
+            Err(format!(
+                "selected-origin-tie depth {depth}: stored depth {} origin {actual}, replayed {source}",
+                stored.depth
+            ).into())
+        }
+    }
+
+    fn check_tied_table_alternative(&self, depth: u8, observed: &ObservedDepth) -> TestResult {
         assert!(
             self.table.entries.is_empty(),
             "selected-origin witness uses zero slots"
         );
+        let scores = self
+            .run
+            .root
+            .scores
+            .get(&depth)
+            .ok_or("missing tie depth")?;
+        let alternative = scores
+            .get("c1b1")
+            .ok_or("missing staged alternative c1b1")?;
+        assert_eq!(alternative.origin, "tb-exact");
         let record = &observed.record;
         assert!(
             record.probes.iter().any(|probe| {
                 let Reached::By(play) = probe.reached else {
                     return false;
                 };
-                probe.bound == TableBound::Exact
+                probe.ply == 2
+                    && probe.bound == TableBound::Exact
                     && probe.value == 0
                     && record
                         .variation(play)
-                        .and_then(|moves| moves.first().copied())
-                        .map(move_text)
-                        .as_deref()
-                        == Some("c1b1")
+                        .is_some_and(|moves| moves.into_iter().map(move_text).eq(["c1b1", "a3b2"]))
             }),
-            "the alternative at selected-origin depth 4 had no exact table draw"
+            "selected-origin-tie depth 4 had no exact table draw on c1b1 a3b2"
         );
+        Ok(())
     }
 
     fn check_ranking_plays(&self, depth: u8, observed: &ObservedDepth) -> TestResult<u64> {
@@ -996,13 +1060,16 @@ fn check_path(
     for (ply, movement) in path.into_iter().enumerate() {
         let position = game.last().ok_or("no root for replay")?;
         let movement = shakmaty_move(position, &move_text(movement))?;
-        assert!(
-            ply < usize::from(depth)
-                || position.is_check()
-                || movement.is_capture()
-                || movement.promotion() == Some(Role::Queen),
-            "play {index}: quiet move past the horizon"
-        );
+        if ply >= usize::from(depth)
+            && !position.is_check()
+            && !eligible_outside_check(position, movement)
+        {
+            return Err(format!(
+                "play {index}: ineligible {} past the horizon",
+                UciMove::from_standard(movement)
+            )
+            .into());
+        }
         assert!(
             ply == 0 || !drawn_by_rule_or_second_occurrence(&game, 0),
             "play {index}: continued after a draw"
@@ -1304,4 +1371,51 @@ fn the_d181_refusal_follows_the_mating_root_move() -> TestResult {
     });
     assert!(mating, "D181 did not score h7c7 as mate before refusing");
     Ok(())
+}
+
+#[test]
+fn replayed_plays_apply_the_horizon_rule_after_the_root() -> TestResult {
+    let (earlier, reached) =
+        super::draws::game_after("3q4/8/3p4/4p3/8/2Pk4/1K6/3QR3 b - - 0 1", "d3c4 e1e5")?;
+    let line = replay_line(&earlier, &reached)?;
+    let root = chess_position(earlier.first().ok_or("missing root")?);
+    let error = check_path(&root, None, 1, 0, line.clone())
+        .expect_err("admitted the score-correct cp -494 path");
+    assert_eq!(
+        error.to_string(),
+        "play 0: ineligible e1e5 past the horizon"
+    );
+    assert!(!check_path(&root, None, 2, 0, line)?);
+
+    // The two last-pawn paths of the independently staged D190 corpus
+    // differ in check status two plies past the horizon.
+    let fen = "7k/8/8/8/8/8/1p6/K1B5 w - - 0 1";
+    for (path, allowed) in [
+        ("a1a2 h8g7 a2b3 b2b1q c1b2 b1b2", true),
+        ("a1a2 h8g8 a2b3 b2b1q c1b2 b1b2", false),
+    ] {
+        let (earlier, reached) = super::draws::game_after(fen, path)?;
+        let root = chess_position(earlier.first().ok_or("missing root")?);
+        let line = replay_line(&earlier, &reached)?;
+        assert_eq!(
+            check_path(&root, None, 3, 1, line.clone()).is_ok(),
+            allowed,
+            "{path}"
+        );
+        assert!(check_path(&root, None, 6, 1, line).is_ok(), "{path}");
+    }
+    Ok(())
+}
+
+fn replay_line(earlier: &[Position], last: &Position) -> TestResult<Vec<Move>> {
+    earlier
+        .iter()
+        .zip(earlier.iter().skip(1).chain([last]))
+        .map(|(from, to)| {
+            from.legal_moves()
+                .into_iter()
+                .find(|&movement| crate::play_legal_move(from, movement).to_fen() == to.to_fen())
+                .ok_or_else(|| "missing legal replay move".into())
+        })
+        .collect()
 }

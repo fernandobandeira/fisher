@@ -1,7 +1,10 @@
 # A remembered score across the ranked-root boundary
 
 **Dormant.** Staged on 2026-12-19 by fisher-18i8.1 for fisher-18i8, against
-main `2f507150316536277c01e3fe6514d5bb8dd2738b`, by an author who implements
+main `2f507150316536277c01e3fe6514d5bb8dd2738b`, the engine base: the rules
+the values describe and the fisher binary of `discovery.txt`. The derivation
+is the staged scripts of this directory at the reviewed head of its pull
+request. The author implements
 nothing in fisher-18i8 (fisher-r6y D192). Nothing here is registered or read
 by a test, and no file outside this directory changes. The expected values
 come from python-chess 1.11.2 and shakmaty-syzygy probes of the fixture
@@ -58,9 +61,10 @@ f2f3 and e2f3 both reach `8/8/1K6/2n5/5k2/5P2/8/8 b - - 0 1` at clock 0, a
 table draw. Its ordinary score for Black at remaining depth 1 is 219.
 
 **Reverse.** b1f5 from the first root reaches the second root itself
-(`8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1`, clock 0). The 118 positions one and
-two plies below it have the same full FEN on both routes, clock included.
-Their clocks differ from one another: 4 at 0, 54 at 1 and 60 at 2. In the
+(`8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1`, clock 0). The tree the two routes
+share has the same full FEN on both, clock included, for each of the 118
+positions one and two plies below that root. As a description of that common
+tree only, their clocks are 4 at 0, 54 at 1 and 60 at 2. In the
 first search the second root lies at ply 1 below a root outside the tables.
 It is probed as a loss for Black, an upper bound that decides b1f5's score:
 cp 19999, pv `b1f5` (table-bound). The search continues below it, where the
@@ -84,7 +88,11 @@ e7e6.
   `reference.py`'s `negamax` and `derive.py`'s `Minimax` walk the same
   subtree. They must give the same score and probe exactly the same
   positions, compared for that move alone: 104 pairs, one for each row of
-  `root-scores.tsv`. Neither walks a root move that `searchmoves` or the
+  `root-scores.tsv`. Each side's reads are taken as actually requested,
+  for that move's walk only: the reference's through its recorded table,
+  and Minimax's at `Probe.ask` before the cache is consulted, so a repeated
+  request counts too. A read for any other use inside a slice stops the
+  derivation. Neither walks a root move that `searchmoves` or the
   ranking leaves out. Whether a score is table-exact or table-bound is read
   from that move's own probes. The walks probe 6 positions in all.
 - **Rankedness and ranks.** `derive.py`'s `ranked_by_rule` decides from the
@@ -289,7 +297,8 @@ chooses the fix. This ticket does none of it.
 2. Turn each form of `sessions.tsv` into a transcript under the runner's
    rules (`../README.md`), unchanged, and register it with its ticket. Each
    `send` record is a `>` line and each `expect` record a `<` line. Every
-   slot is the runner's, and no runner change is needed.
+   slot is the runner's, and no runner change is needed. End each transcript
+   with `> quit` and `! exit`.
 3. Enforce `bestmove`, the move at each place (the `move` column), each
    literal score (D154's at a ranked root included), and each literal
    variation with its legal replay. Where the variation is `{pv}`, check the
@@ -330,15 +339,20 @@ committed:
 - The reference walk takes every legal root move (seen at 433df779, before
   the walks were compared move by move): it stopped at the reverse first
   root with `the walks probe different positions` (b1e4 f5e4).
-- `Minimax` also asks for C2's shared position in the walk of b6c5. The
-  union of the walks is unchanged, and the check move by move stops with
-  `depth 2 b6c5: the walks probe different positions`.
+- `Minimax` also asks for C2's shared position in the walk of b6c5, a
+  request answered from the cache, either from the position after b6c5 or
+  right after that move's walk. The union of the walks is unchanged, and the
+  check stops with `depth 2 b6c5: the walks probe different positions`.
+- `Minimax` asks for the forward shared position where it means C2's (both
+  are cached draws, so no score changes): it stops with `depth 2 e2f3: the
+  walks probe different positions`.
+- A request for another use inside a move's slice: it stops with `a read
+  for another use inside the walk`.
 - shakmaty-probe answers with another FEN echoed (correct numbers), two
   lines, two fields, `error` in place of the WDL, or exit status 1: each
   stops with its own message.
-- Tied places in reversed legal order, or a ranked root's places ordered by
-  their equal D154 scores: `--check` reports `sessions.tsv` (d6c7 becomes
-  e7e6; with D154 ordering d6c7 and d6c6 lead).
+- Reversing legal order changes the tied place in `sessions.tsv`. Sorting by
+  D154 scores alone also fails the checks.
 - A positive count after a first search that probes inside its tree (the
   forward second root after the reverse first search), or with the best
   move's score taken as ordinary: it stops with `no positive count is
@@ -352,11 +366,14 @@ positive count and d6c7 pass.
 
 ## Claims
 
+The revision is the engine base. The derivation claims hold for the staged
+scripts at the reviewed head of this directory's pull request.
+
 | Claim | Proved wrong by | Expected value from | Result | Revision |
 |---|---|---|---|---|
 | Each staged root move's score and order is plain minimax's under D119, D128, D137 (DTZ loaded, eligible moves), D141, D142, D151, D154 and D198 | A row of `root-scores.tsv` changes when `derive.py` is rerun, or its two implementations disagree | python-chess 1.11.2 and shakmaty-syzygy probes, `../syzygy/search/reference.py` with D198, and `derive.py`'s Minimax | 104 rows and 16 ranks agree, unchanged from 433df779 | 2f507150 |
 | Both walks probe the same positions for every searched move at every depth, and every table read is validated and answered alike by both witnesses | A per-move set differs, a read is missing from `tables.tsv`, an answer is malformed, or the witnesses disagree | python-chess and shakmaty-syzygy; the per-move comparison and `parse_answer` in `derive.py` | 104 pairs; 18 positions; 11 malformed answers refused | 2f507150 |
-| The routes of each case reach one full FEN, clock included | Two routes reach different full FENs | python-chess FENs: the forward and C2 shared positions at clock 0, and the reverse root with the 118 positions below it | Same full FEN; reverse clocks 4 at 0, 54 at 1, 60 at 2 | 2f507150 |
+| The routes of each case reach one full FEN, clock included | Two routes reach different full FENs | python-chess FENs: the forward and C2 shared positions at clock 0, and the reverse root with the 118 positions below it | Same full FEN; the common reverse tree's clocks, as a description only: 4 at 0, 54 at 1, 60 at 2 | 2f507150 |
 | Each session record is fixed by the rules, not by fisher's output: tied places by D48 and D73 with legal order, a positive tbhits by the premises above, a ranked variation by D154 where proved unique | Another order, a premise failing, or a second best line within the depth | `legal_order.py`; `derive.py`'s premise checks and line enumeration; D130, D154, D200 | Place 2 d6c7; 11 positive records in 8 forms; 9 ranked lines literal | 2f507150 |
 | On 2f507150 exactly five retained forms differ, and the other 25 match | Another form differs, or one of the five matches | `discovery.txt`, fisher at 2f507150 (discovery only) | Five differ on witness lines only; 25 match on every record | 2f507150 |
 | The staging changes nothing outside this directory | The branch touches another path | `git diff --stat origin/main` | One new directory | 2f507150 |

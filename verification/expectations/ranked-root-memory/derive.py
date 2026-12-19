@@ -144,6 +144,9 @@ class Probe:
         self.tablebase = chess.syzygy.open_tablebase(str(FIXTURE))
         self.asked = {}
         self.uses = {}
+        # Every request as it is made, (use, full FEN), before the cache is
+        # consulted, so that a repeated request is recorded too.
+        self.requests = []
 
     def ask(self, board, use):
         """(wdl, dtz) from python-chess, after shakmaty-syzygy agrees. `use`
@@ -151,6 +154,7 @@ class Probe:
         fen = board.fen()
         if use not in USES:
             raise SystemExit(f"unknown use {use}")
+        self.requests.append((use, fen))
         self.uses.setdefault(fen, set()).add(use)
         if fen not in self.asked:
             ours = (self.tablebase.probe_wdl(board), self.tablebase.probe_dtz(board))
@@ -232,7 +236,6 @@ class Minimax:
         self.probe = probe
         self.tables = tables
         self.probing = probing and tables
-        self.probed = []
 
     def score(self, board, remaining, ply):
         if ply > 0:
@@ -246,7 +249,6 @@ class Minimax:
         floor = ceiling = None
         if self.probing and ply > 0 and len(board.piece_map()) <= 4 and board.halfmove_clock == 0 and not board.castling_rights:
             wdl, _ = self.probe.ask(board, self.use)
-            self.probed.append(board.fen())
             if wdl == 2:
                 floor = TB - ply
             elif wdl == -2:
@@ -409,16 +411,26 @@ def root_scores(probe, fen, depth, restrict, tables):
         scored = []
         walked = set()
         for move in searched:
+            # Each walk's reads of this move alone, as actually requested: the
+            # reference's through Recorded, Minimax's at Probe.ask, cached
+            # answers included, up to the comparison.
             start = len(LOG)
             theirs = reference_child(board, move, d - 1, loaded)
-            reads = {f for _, f, _, _ in LOG[start:]}
-            mine.probed = []
+            their_slice = LOG[start:]
+            first = len(probe.requests)
             score = mine.child(board, move, d - 1, 0)
+            my_slice = probe.requests[first:]
+            if any(use != "eligible-walk" for use, _, _, _ in their_slice) or any(
+                use != "eligible-walk" for use, _ in my_slice
+            ):
+                raise SystemExit(f"{fen} depth {d} {move}: a read for another use inside the walk; nothing written")
+            reads = {f for _, f, _, _ in their_slice}
+            mine_reads = {f for _, f in my_slice}
             if theirs[0] != score:
                 raise SystemExit(f"{fen} depth {d} {move}: reference {theirs[0]}, Minimax {score}; nothing written")
-            if reads != set(mine.probed):
+            if reads != mine_reads:
                 raise SystemExit(
-                    f"{fen} depth {d} {move}: the walks probe different positions: {sorted(reads ^ set(mine.probed))}"
+                    f"{fen} depth {d} {move}: the walks probe different positions: {sorted(reads ^ mine_reads)}"
                 )
             COMPARED.append((fen, tables, d, move.uci()))
             by_move[(d, move.uci())] = reads
@@ -851,7 +863,7 @@ def info_lines(probe, results, walks, key, multipv, seed, notes):
         if not tables:
             hits = ""
         elif walk["ranked"]:
-            hits = " tbhits {tbhits}"  # D154: the ranked root moves count
+            hits = " tbhits {tbhits}"  # fisher-wkh.6 (comment 1a8e12fe): one hit per ranked root move, once per go
         elif not walk["probed"][depth]:
             hits = " tbhits 0"  # nothing inside the depth is eligible
         elif seed is None:

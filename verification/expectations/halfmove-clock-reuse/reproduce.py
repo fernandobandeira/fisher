@@ -21,28 +21,40 @@ every go:
 A case with tables sets SyzygyPath to verification/fixtures/syzygy before the
 first ucinewgame.
 
-The root search is judged strictly (judge below). Every info line that
-carries a score or a variation must parse: known fields only, none repeated,
-a score of cp or mate with an integer, and a non-empty variation of moves.
-Its deepest depth must be the requested depth 2, and that depth must report
+The root search is judged strictly (judge below), on two kinds of line
+only. A searched info line is an info line that carries score or pv; every
+other info line (a currmove line, say, or info string) is ignored and is
+never a finished depth. Every searched info line must parse: known fields
+only, none repeated, each number in plain decimal (an optional minus sign
+and ASCII digits), a score of cp or mate, and a non-empty variation of
+moves. This is no general UCI validator. The deepest depth among them must
+be the requested depth 2, and that depth must report
 exactly the ranks 1 to K, each once, where K is 1 at MultiPV 1 and N at
 MultiPV N, each with an exact score: a lowerbound or upperbound there is a
 difference. Each rank must name the staged root move with its staged score,
-in the staged order, and the bestmove must be the staged best move. Anything
+in the staged order. The transcript must end in exactly one bestmove line,
+"bestmove <move>" with at most "ponder <move>" after it, and its move must be
+the staged best move. Anything
 missing, repeated, malformed or extra is "DIFFERS" with the reason. The seed
 search is not judged. The tbhits count is fisher's own output and is
 recorded, never compared.
 
-Each row of a record holds the case, the form, the bestmove, the observation
-(the deepest depth and, in fisher's order, each variation line there as rank,
-move, score, any bound and tbhits, or "malformed" for a line that does not
-parse or lacks depth, multipv, score or pv) and the verdict. summarize
-rebuilds a transcript from the bestmove and observation, judges it again with
+Each row of a record holds the case, the form, the bestmove ("bestmove
+<move>" without any ponder move, "malformed" for a bestmove line that does
+not parse, or "-" for none), the observation (the deepest depth and, in
+fisher's order, each well-formed searched line at that depth as rank, move,
+score, any bound and tbhits, and each searched line at any depth that does
+not parse or lacks depth, multipv, score or pv as "malformed") and the
+verdict. summarize reads those two columns
+strictly (a header of exactly "depth <n>" or "depth -", no empty item, a
+canonical bestmove), rebuilds a transcript from them, judges it again with
 the same judge, and rejects any row whose verdict label disagrees. Its limits:
 the reason text after DIFFERS is not checked, only the label; the lines below
-the deepest depth are not recorded, so the recount cannot see them; and a row
+the deepest depth are not recorded, so the recount cannot see them; a row
 whose DIFFERS rests on something the columns do not hold would be rejected
-as inconsistent (none in reproduction.txt does).
+as inconsistent (none in reproduction.txt does); and play stops reading at
+the first bestmove line, so a second one is checked by judge on transcripts
+alone and can never reach a record.
 """
 
 import re
@@ -81,6 +93,15 @@ def staged(case):
     return [tuple(x.split(" ", 1)) for x in case["depth2_reported_order"].split(", ")]
 
 
+def number(text):
+    """A decimal integer as fisher writes one (an optional minus sign and
+    ASCII digits), or ValueError. Python's int alone also takes '0_0', '+1'
+    and other digits."""
+    if not re.fullmatch(r"-?[0-9]+", text):
+        raise ValueError(text)
+    return int(text)
+
+
 def is_variation(line):
     w = line.split()
     return bool(w) and w[0] == "info" and w[1:2] != ["string"] and ("pv" in w or "score" in w)
@@ -109,7 +130,7 @@ def parse_info(line):
             break
         try:
             if key == "score":
-                kind, value = w[i + 1], int(w[i + 2])
+                kind, value = w[i + 1], number(w[i + 2])
                 if kind not in ("cp", "mate"):
                     return None, f"score kind {kind}"
                 i += 3
@@ -120,7 +141,7 @@ def parse_info(line):
                 fields["score"] = (kind, value, bound)
                 continue
             if key == "wdl":
-                fields["wdl"] = tuple(int(x) for x in w[i + 1:i + 4])
+                fields["wdl"] = tuple(number(x) for x in w[i + 1:i + 4])
                 if len(fields["wdl"]) != 3:
                     return None, "malformed wdl"
                 i += 4
@@ -132,13 +153,23 @@ def parse_info(line):
                 i += 2
                 continue
             if key in INTEGER_FIELDS:
-                fields[key] = int(w[i + 1])
+                fields[key] = number(w[i + 1])
                 i += 2
                 continue
         except (ValueError, IndexError):
             return None, f"malformed {key}"
         return None, f"unknown field {key}"
     return fields, None
+
+
+def best_of(line):
+    """The move of a well-formed bestmove line ("bestmove <move>", optionally
+    "ponder <move>" after it, nothing else), or None."""
+    w = line.split()
+    if len(w) in (2, 4) and w[0] == "bestmove" and MOVE.fullmatch(w[1]) \
+            and (len(w) == 2 or (w[2] == "ponder" and MOVE.fullmatch(w[3]))):
+        return w[1]
+    return None
 
 
 def judge(lines, case, ranks):
@@ -149,6 +180,8 @@ def judge(lines, case, ranks):
         return "no bestmove line"
     if sum(l.startswith("bestmove") for l in lines) != 1:
         return "more than one bestmove line"
+    if best_of(lines[-1]) is None:
+        return f"malformed bestmove line: {lines[-1]}"
     searched = []
     for line in lines[:-1]:
         if not is_variation(line):
@@ -178,9 +211,8 @@ def judge(lines, case, ranks):
     reported = [(f["pv"][0], f"{f['score'][0]} {f['score'][1]}") for f in sorted(final, key=lambda f: f["multipv"])]
     if reported != staged(case)[:ranks]:
         return f"reported {reported}, staged {staged(case)[:ranks]}"
-    best = lines[-1].split()
-    if len(best) < 2 or best[1] != case["bestmove"]:
-        return f"bestmove {' '.join(best[1:2])}, staged {case['bestmove']}"
+    if best_of(lines[-1]) != case["bestmove"]:
+        return f"bestmove {best_of(lines[-1])}, staged {case['bestmove']}"
     return None
 
 
@@ -235,44 +267,53 @@ def play(binary, commands):
 
 
 def recorded_best(lines):
-    """The bestmove column: the bestmove line without its ponder move, or -."""
+    """The bestmove column: "bestmove <move>" for a well-formed bestmove line
+    (its ponder move dropped), "malformed" for any other bestmove line, or -
+    when the transcript does not end in one."""
     if not lines or not lines[-1].startswith("bestmove"):
         return "-"
-    return lines[-1].split(" ponder")[0]
+    move = best_of(lines[-1])
+    return f"bestmove {move}" if move else "malformed"
 
 
 def observed(lines):
-    """The observation column, total over any input: never raises."""
-    items, parsed = [], []
+    """The observation column, total over any input: never raises. Every
+    searched info line that does not parse, and every well-formed one at the
+    deepest depth, in fisher's order."""
+    read = []
     for line in lines or []:
         if not is_variation(line):
             continue
         fields, error = parse_info(line)
-        if error or any(k not in fields for k in NEEDED):
-            items.append((None, "malformed"))
-        else:
-            parsed.append(fields)
-    deepest = max((f["depth"] for f in parsed), default=None)
-    for f in parsed:
-        if f["depth"] == deepest:
+        read.append(None if error or any(k not in fields for k in NEEDED) else fields)
+    deepest = max((f["depth"] for f in read if f), default=None)
+    items = []
+    for f in read:
+        if f is None:
+            items.append("malformed")
+        elif f["depth"] == deepest:
             kind, value, bound = f["score"]
             text = f"{f['multipv']} {f['pv'][0]} {kind} {value}" + (f" {bound}" if bound else "")
             if "tbhits" in f:
                 text += f" tbhits {f['tbhits']}"
-            items.append((f, text))
-    shown = ", ".join(text for _, text in items)
-    return f"depth {deepest if deepest is not None else '-'}: {shown}"
+            items.append(text)
+    return f"depth {deepest if deepest is not None else '-'}: {', '.join(items)}"
 
 
 def rebuilt(best, observation):
     """A transcript with the content of a row's bestmove and observation
     columns, for judge. Raises ValueError on a column it cannot read."""
     head, _, body = observation.partition(": ")
-    if not head.startswith("depth ") or not _:
-        raise ValueError(f"observation {observation!r}")
+    if not _ or not re.fullmatch(r"depth (-|[1-9][0-9]*)", head):
+        raise ValueError(f"observation header {head!r}")
     depth = head.split()[1]
+    items = body.split(", ") if body else []
+    if any(not item.strip() or item != item.strip() for item in items):
+        raise ValueError(f"an empty or padded item in {observation!r}")
+    if depth != "-" and not items:
+        raise ValueError(f"no item after a depth in {observation!r}")
     lines = []
-    for item in [x for x in body.split(", ") if x]:
+    for item in items:
         w = item.split()
         if w == ["malformed"]:
             lines.append(f"info depth {depth} score")  # does not parse
@@ -288,7 +329,11 @@ def rebuilt(best, observation):
             raise ValueError(f"item {item!r}")
         lines.append(f"info depth {depth} multipv {rank} score {kind} {value}{' ' + bound if bound else ''}"
                      f"{hits} pv {move}")
-    if best != "-":
+    if best == "malformed":
+        lines.append("bestmove")  # does not parse
+    elif best != "-":
+        if not re.fullmatch(r"bestmove [a-h][1-8][a-h][1-8][qrbn]?", best):
+            raise ValueError(f"bestmove column {best!r}")
         lines.append(best)
     return lines
 
@@ -344,7 +389,7 @@ def summarize(path):
             if current is None or w[1] != f"{current}:":
                 raise SystemExit(f"line {number}: a summary outside its own block: {line}")
             if len(w) != 7 or w[3] != "of" or w[5:] != ["runs", "differ"] \
-                    or not (w[2].isdigit() and w[4].isdigit()):
+                    or not (re.fullmatch(r"[0-9]+", w[2]) and re.fullmatch(r"[0-9]+", w[4])):
                 raise SystemExit(f"line {number}: malformed summary: {line}")
             blocks[current]["summary"] = (int(w[2]), int(w[4]))
             current = None
@@ -434,12 +479,30 @@ def self_test():
         "missing pv": (head + ["info depth 2 multipv 1 score cp 0", good[3], "bestmove d8d5"], 2),
         "unknown field": (head + ["info depth 2 multipv 1 score cp 0 bogus 1 pv d8d5", good[3], "bestmove d8d5"], 2),
         "a bound word twice": (head + ["info depth 2 multipv 1 score cp 0 lowerbound lowerbound pv d8d5", good[3], "bestmove d8d5"], 2),
+        "two moves on one bestmove line": (good[:4] + ["bestmove d8d5 bestmove a5a4"], 2),
+        "a field after the bestmove": (good[:4] + ["bestmove d8d5 extra"], 2),
+        "ponder without a move": (good[:4] + ["bestmove d8d5 ponder"], 2),
+        "ponder with a malformed move": (good[:4] + ["bestmove d8d5 ponder x9"], 2),
+        "ponder with junk after its move": (good[:4] + ["bestmove d8d5 ponder c1b2 junk"], 2),
+        "a score spelled with an underscore": (head + [info(2, 1, "d8d5", "cp 0_0"), good[3], "bestmove d8d5"], 2),
+        "a rank spelled with a plus sign": (head + ["info depth 2 multipv +1 score cp 0 pv d8d5", good[3], "bestmove d8d5"], 2),
+        "a depth in other digits": (head + ["info depth \u0662 multipv 1 score cp 0 pv d8d5", good[3], "bestmove d8d5"], 2),
     }
-    for name, (lines, ranks) in [("correct MultiPV 2", (good, 2)), ("correct MultiPV 1", (one, 1))]:
+    # play stops reading at the first bestmove line, so a transcript run
+    # records never holds two; this one is a check of judge alone.
+    transcript_only = {"two bestmoves"}
+    pondering = good[:4] + ["bestmove d8d5 ponder c1b2"]
+    # A line without score or pv is not a searched variation: ignored, even
+    # at a deeper depth.
+    currmove = good[:4] + ["info depth 3 currmove d8d5 currmovenumber 1", "bestmove d8d5"]
+    for name, (lines, ranks) in [("correct MultiPV 2", (good, 2)), ("correct MultiPV 1", (one, 1)),
+                                 ("correct with a ponder move", (pondering, 2)),
+                                 ("correct with a currmove-only line", (currmove, 2))]:
         reason = judge(lines, case, ranks)
         again = judge(rebuilt(recorded_best(lines), observed(lines)), case, ranks)
         if reason is not None or again is not None:
             failures.append(f"{name} transcript rejected: {reason} / rebuilt: {again}")
+    recorded_differences = 0
     for name, (lines, ranks) in broken.items():
         reason = judge(lines, case, ranks)
         # The record of the same transcript, as run writes it, must never
@@ -453,9 +516,9 @@ def self_test():
               f"{recorded_best(lines)} | {observed(lines)} | {'DIFFERS' if again else 'AGREES'}")
         if reason is None:
             failures.append(name)
-        if again is None and name != "two bestmoves":
+        recorded_differences += again is not None
+        if again is None and name not in transcript_only:
             failures.append(f"{name} (record)")
-    # play stops at the first bestmove, so "two bestmoves" cannot be recorded.
 
     recorded = (HERE / "reproduction.txt").read_text().splitlines()
     if summarize_quietly(recorded) != list(ARCHIVED):
@@ -518,6 +581,13 @@ def self_test():
         "a summary for another revision": replaced(first_summary, summary_line.replace(summary_line.split()[1], "783650bb2eadcc04ae3305e6cbe5c266b3c80fd1:")),
         "a row outside any block": recorded[:first_summary + 1] + [recorded[cleared]] + recorded[first_summary + 1:],
         "an unreadable observation": replaced(cleared, with_columns(cleared, observation="d8d5 cp 0")),
+        "a repeated depth in the header": replaced(cleared, with_columns(cleared, observation="depth 2 depth 3: 1 d8d5 cp 0")),
+        "a trailing empty item": replaced(cleared, with_columns(cleared, observation="depth 2: 1 d8d5 cp 0, ")),
+        "an empty item between items": replaced(pv2, with_columns(pv2, observation="depth 2: 1 d8d5 cp 0, , 2 a5a4 mate -2")),
+        "a depth with no item": replaced(cleared, with_columns(cleared, observation="depth 2: ")),
+        "two moves in the bestmove column": replaced(cleared, with_columns(cleared, best="bestmove d8d5 bestmove a5a4")),
+        "a ponder move in the bestmove column": replaced(cleared, with_columns(cleared, best="bestmove d8d5 ponder c1b2")),
+        "a recorded score with an underscore": replaced(cleared, with_columns(cleared, observation="depth 2: 1 d8d5 cp 0_0")),
         "zero differences, summaries and labels edited": zeroed,
         "a difference moved to another run": moved,
     }
@@ -545,9 +615,14 @@ def self_test():
 
     if failures:
         raise SystemExit(f"self-test failed: {failures}")
-    print(f"self-test passed: 2 correct transcripts and their records accepted, {len(broken)} broken transcripts "
-          f"rejected (and their records judged as differences), {len(tampered)} tampered records rejected, "
-          f"a future revision with no difference accepted")
+    round_trip = len(broken) - len(transcript_only)
+    order = observed([good[2], "info depth 2 multipv 2 score cp x pv a5a4", "bestmove d8d5"])
+    if order != "depth 2: 1 d8d5 cp 0 tbhits 0, malformed":
+        failures.append(f"the observation does not keep fisher's order: {order}")
+    print(f"self-test passed: 4 correct transcripts and their records accepted; {len(broken)} broken "
+          f"transcripts rejected by judge; the records of {recorded_differences} of them judged as differences, "
+          f"all {round_trip} that a record can hold (not {', '.join(sorted(transcript_only))}, which play cannot "
+          f"record); {len(tampered)} tampered records rejected; a future revision with no difference accepted")
 
 
 def summarize_quietly(lines):

@@ -57,10 +57,18 @@ pinned tables alone.
 
 `reproduce.py run <revision> <binary>` writes one revision's block of
 `reproduction.txt`. `reproduce.py summarize <file>` checks a record (see
-"Which cases fail today"). `reproduce.py self-test` shows that the judge
-rejects 24 broken transcripts and the record of each still judges as a
-difference, that `summarize` rejects 15 tampered records, and that it
-accepts a future revision in which every run agrees.
+"Which cases fail today"). `reproduce.py self-test` checks the judge on
+4 correct transcripts and 32 broken ones. The correct ones include one with
+a ponder move and one with a deeper currmove-only line, which is ignored.
+It also checks the record that `run` would write for each:
+- all 32 broken transcripts are rejected by the judge;
+- 31 of their records rebuild into a transcript the judge also rejects;
+- the 32nd, a transcript with two bestmove lines, is a check of the judge
+  alone: `run` stops reading at the first `bestmove`, so no record can hold
+  a second one, and its record agrees.
+
+`summarize` rejects 22 tampered records, and accepts a future revision in
+which every run agrees.
 
 ## Discovery and derivation
 
@@ -115,9 +123,10 @@ variations beyond their first move, or about reuse across repetition
    witness for a PeSTO depth-2 score or for D73's order among equal scores:
    - **Witness 1:** at root clock 99, `d8d5` reaches clock 100 and is a
      draw by rule, and `a5a4` is `mate -2`, so the rules decide the order.
-     At 97 and 98 the rules give only bounded facts (no forced checkmate
-     within 9 plies, `rules.txt`), and `d8d5`'s `cp 0` there is the depth-2
-     value of the two walks. It is not a proved draw. Stockfish's `cp 0` at
+     At 97 and 98 the rules give only a bounded fact: no forced checkmate
+     within 9 plies (`rules.txt`). That excludes a loss as fast as
+     `mate -2`, which is what puts `d8d5` above `a5a4`. It proves neither a
+     draw nor the exact `cp 0`, which is the depth-2 value of the two walks. Stockfish's `cp 0` at
      depth 18 agrees, and is a bounded search too. At 95 and 96 both moves
      are `mate -2`. The staged order there follows D73, while Stockfish
      lists `d8d5` first.
@@ -374,8 +383,10 @@ are the observations the staged values support, and their limits.
 
   A case with tables sets `SyzygyPath` before the first `ucinewgame`.
   `reproduce.py` shows the commands.
-- **What to compare.** Compare the root search only. Its `bestmove` must be
-  the staged best move. At the last finished depth (2), the variations with
+- **What to compare.** Compare the root search only, and in it only the
+  searched info lines (those carrying `score` or `pv`) and the final
+  `bestmove` line. Other info lines, such as `currmove` alone, are not
+  finished depths. Its `bestmove` must be the staged best move. At the last finished depth (2), the variations with
   `multipv` 1 to N must name the staged root moves in the staged order,
   each with its staged exact score: a `lowerbound` or `upperbound` there
   is a difference. At MultiPV 1, compare variation 1 alone. Its first move
@@ -404,8 +415,14 @@ are the observations the staged values support, and their limits.
   `DIFFERS`. It sees only the deepest depth's lines, so the record cannot
   show anything below it. A difference that rests on something the columns
   do not hold would fail the recount as an inconsistent row (none in
-  `reproduction.txt` does). `run` stops reading at the first `bestmove`, so
-  a second one could not be recorded.
+  `reproduction.txt` does). `run` stops reading at the first `bestmove`
+  line, so a second bestmove is checked by the judge on transcripts only
+  and never reaches a record. A record's columns are read strictly: the
+  header must be exactly `depth <n>` or `depth -`, no item may be empty,
+  and the bestmove column must be `bestmove <move>`, `malformed` or `-`.
+  The observation keeps fisher's order: each well-formed searched line at
+  the deepest depth, and a `malformed` marker for each searched line at any
+  depth that does not parse. Numbers are read as plain decimal only.
 - **Unchanged activation.** Activate the staged files unchanged and compare
   them with this commit. When the fix lands, the activating change updates
   the [expectations guide](../README.md), outside this directory.
@@ -415,7 +432,7 @@ are the observations the staged values support, and their limits.
 | Claim | Proved wrong by | Expected value from | Result | Revision |
 |---|---|---|---|---|
 | Each staged root's depth-2 scores, reported order and best move follow from the rules, D73 and the documented exact-mode search at the clock in hand | The two walks differ, the rules proof finds a defence or alternative it missed, a probe the proof relies on fails, or Stockfish 19 disagrees on a value the rules decide | `rules.txt`, `reference.py`/`tables.py` and `minimax.py` (with `branches.txt` for witness 1, and the tables `pinned.py` lists for witness 4), D73; `stockfish.txt` corroborates rules-decided values only | 28 of 28 roots agree in both walks, from the pinned tables alone. Stockfish agrees on every mate distance and draw the rules decide. It witnesses no depth-2 centipawn score and no D73 order; the order it decides is witness 1's at clock 99 | 2f507150 |
-| Today's fisher differs from the staged values in exactly the observed runs, and nowhere else. This is an observation: tracing the cause to the stored score and cutoff is fisher-3awv.2's | A `retained` MultiPV 1 case named above agrees with the staged values, or another form or case differs | `reproduction.txt` against the values in `cases.tsv`, under the strict comparison in `reproduce.py` (well-formed lines, requested final depth, ranks 1 to K once each, exact scores, moves, bestmove); `reproduce.py summarize` | 10 of 140 runs differ at each revision (20 of 280 in all), all `retained` at MultiPV 1, the same 10 at both; every label agrees with its recorded columns; the self-test rejects 24 broken transcripts and 15 tampered records and accepts a future revision with no difference | 2f507150, 783650bb |
+| Today's fisher differs from the staged values in exactly the observed runs, and nowhere else. This is an observation: tracing the cause to the stored score and cutoff is fisher-3awv.2's | A `retained` MultiPV 1 case named above agrees with the staged values, or another form or case differs | `reproduction.txt` against the values in `cases.tsv`, under the strict comparison in `reproduce.py` (well-formed lines, requested final depth, ranks 1 to K once each, exact scores, moves, bestmove); `reproduce.py summarize` | 10 of 140 runs differ at each revision (20 of 280 in all), all `retained` at MultiPV 1, the same 10 at both; every label agrees with its recorded columns; the self-test rejects 32 broken transcripts (31 of them also through their records; the 32nd, two bestmove lines, cannot be recorded) and 22 tampered records, and accepts a future revision with no difference | 2f507150, 783650bb |
 | The staging changes nothing outside this directory and preserves every input it reads | The diff touches another path, or a digest in `sources.sha256` fails | `git diff --stat`, `shasum -c sources.sha256` | Additions here only; all 9 digests match | 2f507150 |
 
 Open:

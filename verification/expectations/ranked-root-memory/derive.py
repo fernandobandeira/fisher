@@ -86,6 +86,11 @@ FORWARD_FIRST_OTHER = ("8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1", 2, ("a5b6",))
 FORWARD_FIRST_SHALLOW = ("8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1", 1, ("b4b3",))
 REVERSE_FIRST = ("8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1", 3, ("b1f5",))
 REVERSE_SECOND = ("8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1", 2, ())
+# C2, found by Fable (Claude Fable 5.2) for the coordinator: a forward case
+# whose second search is unrestricted.
+C2_SHARED = "8/8/1K6/2n5/5k2/5P2/8/8 b - - 0 1"
+C2_FIRST = ("8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1", 2, ("f2f3",))
+C2_SECOND = ("8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1", 2, ())
 
 
 class Probe:
@@ -299,6 +304,14 @@ def derive(probe_path, out):
     if board.fen() != REVERSE_SECOND[0]:
         raise SystemExit(f"b1f5 reaches {board.fen()}, not {REVERSE_SECOND[0]}")
     note(f"b1f5 from {REVERSE_FIRST[0]} reaches {REVERSE_SECOND[0]}, the second root of the reverse case.")
+    c2_routes = []
+    for fen, move in ((C2_FIRST[0], "f2f3"), (C2_SECOND[0], "e2f3")):
+        board = chess.Board(fen)
+        board.push_uci(move)
+        c2_routes.append(board.fen())
+    if c2_routes != [C2_SHARED, C2_SHARED]:
+        raise SystemExit(f"the C2 routes reach {c2_routes}, not {C2_SHARED}")
+    note(f"C2: f2f3 from the first root and e2f3 from the second both reach {C2_SHARED} (halfmove clock 0).")
 
     # The shared position's ordinary score and table result.
     shared = chess.Board(SHARED)
@@ -319,6 +332,8 @@ def derive(probe_path, out):
         ("control-shallow", "first", FORWARD_FIRST_SHALLOW),
         ("reverse", "first", REVERSE_FIRST),
         ("reverse", "second", REVERSE_SECOND),
+        ("c2", "first", C2_FIRST),
+        ("c2", "second", C2_SECOND),
     )
     lines = [
         "# Written for fisher-18i8.1 on 2026-12-19 by derive.py on python-chess "
@@ -343,7 +358,7 @@ def derive(probe_path, out):
                 top = max(r[5] for r in ranks)
                 for move, zeroing, cw, cd, dz, rank, _ in ranks:
                     d154_scores[move.uci()] = d154(rank)
-                    if case in ("forward", "reverse") and not tables_written(ranks_lines, fen, move):
+                    if case in ("forward", "reverse", "c2") and not tables_written(ranks_lines, fen, move):
                         ranks_lines.append(
                             f"{fen}\t{move.uci()}\t{'yes' if zeroing else 'no'}\t{cw}\t{cd}\t{dz}\t{rank}\t"
                             f"{'yes' if rank == top else 'no'}\t{uci(d154(rank))}"
@@ -376,6 +391,18 @@ def derive(probe_path, out):
             scored.append((-ordinary_shared if m.uci() == "c4b3" else s, m.uci()))
         scored.sort(key=lambda r: -r[0])
         note(f"  H1 with {go_text(2, restrict)}: best {scored[0][1]} {uci(scored[0][0])}; expected best is c4b3 cp 0.")
+
+    c2_shared = chess.Board(C2_SHARED)
+    c2_ordinary = reference.negamax(c2_shared, 1, 1, reference.NO_TABLES)[0]
+    wdl, dtz = probe.ask(c2_shared)
+    scored = sorted(
+        ((-c2_ordinary if m.uci() == "e2f3" else s, m.uci()) for s, m, _ in reference.root_scores(chess.Board(C2_SECOND[0]), 2, loaded)),
+        key=lambda r: -r[0],
+    )
+    note(
+        f"C2 shared position: WDL {wdl}, DTZ {dtz}; ordinary score at remaining depth 1 for Black {c2_ordinary}. "
+        f"H1 for C2: e2f3 would score {uci(-c2_ordinary)}, best {scored[0][1]} {uci(scored[0][0])}; expected best is e2f3 cp 0."
+    )
 
     # Hypothesis H2, not an expected value: the reverse case's second root
     # scored with probing below it on, as the first search's entries were made.
@@ -457,6 +484,12 @@ def sessions(results):
     fwd_none = ("forward", "second", False)
     rev_key = ("reverse", "second", True)
     rev_none = ("reverse", "second", False)
+    c2_key = ("c2", "second", True)
+    c2_none = ("c2", "second", False)
+    c1, dc1, rc1 = C2_FIRST
+    c2, dc2, rc2 = C2_SECOND
+    c2_first = [TB_SET, "ucinewgame", position(c1), go_text(dc1, rc1)]
+    c2_second = [position(c2), go_text(dc2, rc2)]
     forms = [
         ("forward-retained", 1, first + second, fwd),
         ("forward-cleared", 1, first + ["ucinewgame"] + second, fwd),
@@ -476,6 +509,13 @@ def sessions(results):
         ("reverse-fresh-multipv2", 2, [TB_SET, "ucinewgame"] + rev_second, rev_key),
         ("reverse-no-tables-retained", 1, ["ucinewgame", position(a), go_text(da, ra)] + rev_second, rev_none),
         ("reverse-no-tables-cleared", 1, ["ucinewgame", position(a), go_text(da, ra), "ucinewgame"] + rev_second, rev_none),
+        ("c2-retained", 1, c2_first + c2_second, c2_key),
+        ("c2-cleared", 1, c2_first + ["ucinewgame"] + c2_second, c2_key),
+        ("c2-fresh", 1, [TB_SET, "ucinewgame"] + c2_second, c2_key),
+        ("c2-retained-multipv2", 2, c2_first + c2_second, c2_key),
+        ("c2-fresh-multipv2", 2, [TB_SET, "ucinewgame"] + c2_second, c2_key),
+        ("c2-no-tables-retained", 1, ["ucinewgame", position(c1), go_text(dc1, rc1)] + c2_second, c2_none),
+        ("c2-no-tables-cleared", 1, ["ucinewgame", position(c1), go_text(dc1, rc1), "ucinewgame"] + c2_second, c2_none),
     ]
     lines = [
         "# Written for fisher-18i8.1 on 2026-12-19 by derive.py. Dormant: not a .uci transcript and registered nowhere.",

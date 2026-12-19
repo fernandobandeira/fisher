@@ -30,6 +30,7 @@ root move's score when the search below it does not pass it (**table-bound**).
 |---|---|---|---|
 | forward | `8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1`, ranked, `go depth 2 searchmoves b4b3` | `8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1`, outside, `go depth 2 searchmoves a5b4 c4b3` | c4b3 cp 0 (table-exact), pv `c4b3`; a5b4 cp -98 |
 | forward-all | the same | the same root, `go depth 2` | c4b3 cp 0, unique best; c4c3 cp -87 next |
+| C2 (forward, found by Fable) | `8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1`, ranked, `go depth 2 searchmoves f2f3` | `8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1`, outside, `go depth 2` | e2f3 cp 0 (table-exact), unique best; e2e3 cp -143 next |
 | reverse | `8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1`, outside, `go depth 3 searchmoves b1f5` | `8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1`, ranked, `go depth 2` | e7e6, unique best below the root (cp -880 ordinary), reported cp -20000 (D154); d6c7 next at cp -886 |
 
 **Forward.** b4b3 from the first root and c4b3 from the second reach the same
@@ -39,6 +40,11 @@ search it lies below a ranked root, so it is not probed. With a remaining
 depth of 1, its ordinary score for White is 139: c2b3 wins the pawn. In the
 second search it lies below a root outside the tables, so it is probed at
 ply 1 and scores 0 exactly. c4b3 is then the best root move.
+
+**C2** is the same direction with an unrestricted second search. Fable
+(Claude Fable 5.2) found it independently and the coordinator passed it on.
+f2f3 and e2f3 both reach `8/8/1K6/2n5/5k2/5P2/8/8 b - - 0 1` at clock 0,
+a table draw. Its ordinary score for Black at remaining depth 1 is 219.
 
 **Reverse.** b1f5 from the first root reaches the second root itself
 (`8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1`, clock 0). In the first search that
@@ -51,7 +57,7 @@ fifty-move rule, and D154 reports each as cp -20000. Nothing below the root is
 probed, so the move played is the one with the best ordinary score: e7e6.
 
 `root-scores.tsv` has every root move at every depth of every search, with
-and without the tables. `ranks.tsv` has the ranks of the two ranked roots.
+and without the tables. `ranks.tsv` has the ranks of the three ranked roots.
 `tables.tsv` has every position probed. `sessions.tsv` gives each form's
 commands and expectation. `derivation.txt` gives the cross-checks and the
 two hypotheses below in numbers.
@@ -60,22 +66,27 @@ two hypotheses below in numbers.
 
 **Facts** (derived here, or reproduced in `discovery.txt` at 2f507150):
 
-- Both forward routes reach one full FEN with clock 0. The reverse route
+- The two routes of each forward case (forward and C2) reach one full FEN
+  with clock 0. The reverse route
   reaches the second root's full FEN.
 - The expected values above hold for plain minimax under D119, D128, D137,
   D141, D142, D151, D154 and D198. The two minimax implementations agree on
-  each of the 64 root-move rows, and the two table witnesses agree on each
-  of the 10 positions asked of the tables.
+  each of the 104 root-move rows, and the two table witnesses agree on each
+  of the 18 positions asked of the tables.
+- The staged forms leave ties, remembered moves and repetition alone. No
+  pinned place is a tie (`{tie}` marks one the rows cannot order). No position
+  repeats in any tree (`derive.py` stops if one does), so the proved
+  repetition exception of D117, D191 and D195 is not involved.
 - D198 changes none of these values. With the exchange filter removed from
   both implementations, every generated file is byte for byte the same.
-- At 2f507150, four forms differ from these values. Forward retained,
+- At 2f507150, five forms differ from these values. Forward retained,
   MultiPV 1: a5b4 cp -98, tbhits 0 at depth 2. Forward-all retained: c4c3
-  cp -87. Reverse retained, MultiPV 1 and MultiPV 2: d6c7 first. In each
-  case, `ucinewgame` before the second position or a fresh process gives the
-  expected value.
-- At 2f507150, forward retained MultiPV 2 gives the expected c4b3 cp 0 first.
-  In one retained session, the first variation therefore depends on MultiPV,
-  against D48. The forward controls without tables, with the first search on
+  cp -87. C2 retained, MultiPV 1: e2e3 cp -143. Reverse retained, MultiPV 1
+  and MultiPV 2: d6c7 first. In each case, `ucinewgame` before the second
+  position or a fresh process gives the expected value.
+- At 2f507150, forward and C2 retained MultiPV 2 give the expected best move
+  first (c4b3 and e2f3 cp 0). In one retained session, the first variation
+  therefore depends on MultiPV, against D48. The forward controls without tables, with the first search on
   a5b6 or at depth 1, and every cleared and fresh form give the expected
   values.
 
@@ -86,7 +97,8 @@ two hypotheses below in numbers.
   second search uses it instead of probing. With that substitution c4b3
   scores cp -139, and the best moves become exactly the observed a5b4
   cp -98 and c4c3 cp -87 (`derivation.txt`). The tbhits 0 at depth 2 fits a
-  probe that never ran.
+  probe that never ran. For C2 the same substitution (cp -219 for e2f3) gives
+  the observed e2e3 cp -143.
 - **H2, reverse.** The first search leaves scores below the second root
   that its probes decided. With probing on below that root, e7e6 and e7e5
   would score cp -19999 and d6c7 cp -886. d6c7 would then be first, as
@@ -106,9 +118,11 @@ distinguish fixes that act on only one side. These consequences are
 |---|---|---|
 | `control-no-tables-retained`, `-cleared` | a5b4 cp -98 both | No probe anywhere, so reuse at one FEN is sound. A fix must not change it. |
 | `reverse-no-tables-retained`, `-cleared` | e7e6 cp -880 both | The same, for the reverse pair. |
+| `c2-no-tables-retained`, `-cleared` | e2e3 cp -143 both | The same, for C2. |
 | `control-other-move` | c4b3 cp 0 | The first search never reaches the shared position. |
 | `control-shallow` | c4b3 cp 0 | At depth 1 the first search meets the shared position only at the horizon. |
 | `forward-retained-multipv2`, `forward-fresh-multipv2` | c4b3 cp 0, a5b4 cp -98 | D48: the same first variation as MultiPV 1. Retained passes at 2f507150. |
+| `c2-retained-multipv2`, `c2-fresh-multipv2` | e2f3 cp 0, e2e3 cp -143 | The same, for C2. |
 
 - A fix that matches the halfmove clock alone leaves both directions failing:
   every clock here is the same.
@@ -125,7 +139,7 @@ For whoever writes the checks, after the coordinator chooses the fix and
 assigns the verifier. That is not this ticket.
 
 1. Rerun `derive.py PROBE --check` from the repository root. It must print
-   `every generated file matches`. Then reproduce `discovery.txt`'s four
+   `every generated file matches`. Then reproduce `discovery.txt`'s five
    differing forms on the retained parent.
 2. Turn each form of `sessions.tsv` into a transcript under the runner's
    rules (`../README.md`) and register it with its ticket. Pin `bestmove`,
@@ -141,7 +155,7 @@ assigns the verifier. That is not this ticket.
    of the check accepts that. `bestmove` and the D154 score do not depend on
    it.
 4. Show each check failing for the intended reason on the retained parent
-   before any fix: the four forms in `discovery.txt`. Then show it passing
+   before any fix: the five forms in `discovery.txt`. Then show it passing
    on the candidate, unchanged. Keep the controls passing on both.
 5. Compare any score below the root with the `root-scores.tsv` row of the
    same case, search, tables and depth. Use `origin` to check that a
@@ -175,9 +189,9 @@ file.
 
 | Claim | Proved wrong by | Expected value from | Result | Revision |
 |---|---|---|---|---|
-| In each staged form, the last finished depth gives the move and score of plain minimax under D128, D137, D154 and D198 | Another score or best move on a row of `root-scores.tsv` when `derive.py` is rerun, or a disagreement between its two implementations | python-chess 1.11.2 and shakmaty-syzygy probes, `../syzygy/search/reference.py` with D198, and `derive.py`'s Minimax | 64 rows agree; 10 table positions agree | 2f507150 |
-| The forward case is not the halfmove-clock reuse of fisher-3awv | The two routes reach different full FENs | python-chess FEN after b4b3 and after c4b3 | Same FEN, clock 0 | 2f507150 |
-| The staged retained forms fail on main for the stated reason | A retained form matches its expectation at 2f507150, or a cleared or fresh form does not | `discovery.txt`, fisher at 2f507150 (discovery only) | 4 retained forms differ; every cleared, fresh and control form matches | 2f507150 |
+| In each staged clock-identical form, the last finished depth gives the move and score of plain minimax under D128, D137, D154 and D198, so no table score is reused where the rules forbid it | Another score or best move on a row of `root-scores.tsv` when `derive.py` is rerun, or a disagreement between its two implementations | python-chess 1.11.2 and shakmaty-syzygy probes, `../syzygy/search/reference.py` with D198, and `derive.py`'s Minimax | 104 rows agree; 18 table positions agree | 2f507150 |
+| The forward case is not the halfmove-clock reuse of fisher-3awv | The two routes reach different full FENs | python-chess FEN after b4b3 and c4b3, and after f2f3 and e2f3 (C2) | Same FEN, clock 0, in both | 2f507150 |
+| The staged retained forms fail on main for the stated reason | A retained form matches its expectation at 2f507150, or a cleared or fresh form does not | `discovery.txt`, fisher at 2f507150 (discovery only) | 5 retained forms differ; every cleared, fresh and control form matches | 2f507150 |
 | The staging changes nothing else | The commit touches a path outside this directory | `git diff --stat origin/main` | One new directory | 2f507150 |
 
 ## Open

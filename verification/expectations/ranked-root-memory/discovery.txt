@@ -6,7 +6,8 @@
 #
 # Origin of the forward case: the coordinator's exploratory randomized UCI
 # differential, reproduced by the coordinator at main 2f507150, at 783650bb
-# and on a scratch build that matches the halfmove clock exactly. The
+# and on a scratch build that matches the halfmove clock exactly. C2: found
+# independently by Fable (Claude Fable 5.2) and passed on by the coordinator. The
 # reverse case: a search for a pair in which a root outside the tables is
 # searched first and a ranked root second. For it, derive.py's reference
 # picked candidate second roots: random-4.tsv rows with a ranked root and
@@ -23,7 +24,8 @@
 # form's expectation in sessions.tsv.
 #
 # Differ from the expectation: forward-retained, forward-all-retained,
-# reverse-retained, reverse-retained-multipv2. Every other form matches.
+# reverse-retained, reverse-retained-multipv2, c2-retained. Every other form
+# matches.
 == forward-retained (multipv 1)
    expect: bestmove c4b3; depth 2 multipv 1 score cp 0 pv c4b3
    > go depth 2 searchmoves a5b4 c4b3
@@ -140,3 +142,49 @@
    info depth 1 seldepth 1 multipv 1 score cp -865 nodes 4 pv d6c6
    info depth 2 seldepth 5 multipv 1 score cp -880 nodes 169 pv e7e6 f5g5
    bestmove e7e6 ponder f5g5
+== c2-retained (multipv 1)
+   expect: bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3
+   > go depth 2
+   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
+   info depth 2 seldepth 4 multipv 1 score cp -143 nodes 58 tbhits 1 pv e2e3 f4e3 b6c5
+   bestmove e2e3 ponder f4e3
+== c2-cleared (multipv 1)
+   expect: bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3
+   > go depth 2
+   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
+   info depth 2 seldepth 4 multipv 1 score cp 0 nodes 58 tbhits 2 pv e2f3
+   bestmove e2f3
+== c2-fresh (multipv 1)
+   expect: bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3
+   > go depth 2
+   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
+   info depth 2 seldepth 4 multipv 1 score cp 0 nodes 58 tbhits 2 pv e2f3
+   bestmove e2f3
+== c2-retained-multipv2 (multipv 2)
+   expect: bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3, depth 2 multipv 2 score cp -143 pv {pv}
+   > go depth 2
+   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
+   info depth 1 seldepth 4 multipv 2 score cp -223 nodes 26 tbhits 0 pv e2f3
+   info depth 2 seldepth 4 multipv 1 score cp 0 nodes 67 tbhits 2 pv e2f3
+   info depth 2 seldepth 4 multipv 2 score cp -143 nodes 67 tbhits 2 pv e2e3 f4e3 b6c5
+   bestmove e2f3
+== c2-fresh-multipv2 (multipv 2)
+   expect: bestmove e2f3; depth 2 multipv 1 score cp 0 pv e2f3, depth 2 multipv 2 score cp -143 pv {pv}
+   > go depth 2
+   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 tbhits 0 pv e2e3 f4e3 b6c5
+   info depth 1 seldepth 4 multipv 2 score cp -223 nodes 26 tbhits 0 pv e2f3
+   info depth 2 seldepth 4 multipv 1 score cp 0 nodes 67 tbhits 2 pv e2f3
+   info depth 2 seldepth 4 multipv 2 score cp -143 nodes 67 tbhits 2 pv e2e3 f4e3 b6c5
+   bestmove e2f3
+== c2-no-tables-retained (multipv 1)
+   expect: bestmove e2e3; depth 2 multipv 1 score cp -143 pv {pv}
+   > go depth 2
+   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 pv e2e3 f4e3 b6c5
+   info depth 2 seldepth 4 multipv 1 score cp -143 nodes 59 pv e2e3 f4e3 b6c5
+   bestmove e2e3 ponder f4e3
+== c2-no-tables-cleared (multipv 1)
+   expect: bestmove e2e3; depth 2 multipv 1 score cp -143 pv {pv}
+   > go depth 2
+   info depth 1 seldepth 4 multipv 1 score cp -143 nodes 26 pv e2e3 f4e3 b6c5
+   info depth 2 seldepth 4 multipv 1 score cp -143 nodes 80 pv e2e3 f4e3 b6c5
+   bestmove e2e3 ponder f4e3

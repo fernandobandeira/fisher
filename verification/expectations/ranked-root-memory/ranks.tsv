@@ -1,0 +1,12 @@
+# Written for fisher-18i8.1 on 2026-12-19 by derive.py: every root move of the ranked roots, with Stockfish 19's root_probe
+# (../syzygy/search/search.py rank_root_moves; rankDTZ false, Syzygy50MoveRule true) on both witnesses, and its D154 score.
+root	move	zeroing	child-wdl	child-dtz	dtz	rank	best	d154
+8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	a5b6	no	0	0	0	0	yes	cp 0
+8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	a5a6	no	0	0	0	0	yes	cp 0
+8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	a5b5	no	0	0	0	0	yes	cp 0
+8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	a5a4	no	0	0	0	0	yes	cp 0
+8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	b4b3	yes	0	0	0	0	yes	cp 0
+8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	d6c7	no	2	3	-4	-262144	yes	cp -20000
+8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	d6c6	no	2	3	-4	-262144	yes	cp -20000
+8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	e7e6	yes	2	9	-1	-262144	yes	cp -20000
+8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	e7e5	yes	2	7	-1	-262144	yes	cp -20000

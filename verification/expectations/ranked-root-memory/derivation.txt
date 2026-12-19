@@ -1,0 +1,11 @@
+python-chess 1.11.2
+b4b3 from the first root and c4b3 from the second both reach 8/8/4K3/k7/8/1p6/2P5/8 w - - 0 2 (halfmove clock 0).
+b1f5 from 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1 reaches 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1, the second root of the reverse case.
+Ordinary score of the shared position at ply 1, remaining depth 0, for White: 139.
+Ordinary score of the shared position at ply 1, remaining depth 1, for White: 139.
+Shared position: WDL 0, DTZ 0 (a draw), so D128 scores it 0 exactly where it is probed.
+H1 (hypothesis, not expected): if the second search reads the ordinary score at remaining depth 1 for the shared position, c4b3 scores cp -139 at depth 2 instead of cp 0.
+  H1 with go depth 2 searchmoves a5b4 c4b3: best a5b4 cp -98; expected best is c4b3 cp 0.
+  H1 with go depth 2: best c4c3 cp -87; expected best is c4b3 cp 0.
+H2 (hypothesis, not expected): below the reverse case's ranked root with probing on, as in the first search, the best-rank moves score d6c7 cp -886, d6c6 cp -963, e7e6 cp -19999, e7e5 cp -19999 at depth 2.
+Probed positions, each asked of both witnesses: 10.

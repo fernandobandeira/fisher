@@ -1,0 +1,34 @@
+# id name Stockfish 19; Threads 1, Hash 64, depth 18. Taken on 2026-12-19.
+root q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 95 1; listed a5a4 d8d5; tables none
+    multipv 1: d8d5 mate -2
+    multipv 2: a5a4 mate -2
+    bestmove d8d5
+root q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 96 1; listed a5a4 d8d5; tables none
+    multipv 1: d8d5 mate -2
+    multipv 2: a5a4 mate -2
+    bestmove d8d5
+root q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 97 1; listed a5a4 d8d5; tables none
+    multipv 1: d8d5 cp 0
+    multipv 2: a5a4 mate -2
+    bestmove d8d5
+root q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 98 1; listed a5a4 d8d5 d8e8; tables none
+    multipv 1: d8d5 cp 0
+    multipv 2: a5a4 mate -2
+    multipv 3: d8e8 mate -1
+    bestmove d8d5
+root q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 99 1; listed a5a4 d8d5; tables none
+    multipv 1: d8d5 cp 0
+    multipv 2: a5a4 mate -2
+    bestmove d8d5
+root 3K4/1k6/8/8/2B2r2/8/8/8 b - - 0 1; listed f4f3 f4h4; tables none
+    multipv 1: f4h4 cp 14
+    multipv 2: f4f3 cp 0
+    bestmove f4h4
+root 1K6/8/1k6/3r4/8/2B5/8/8 b - - 0 1; listed b6b5 d5b5; tables none
+    multipv 1: b6b5 cp 31
+    multipv 2: d5b5 cp 26
+    bestmove b6b5
+root 8/5R2/8/8/6r1/B2K4/k7/8 b - - 0 1; listed g4g3 a2a3; tables verification/fixtures/syzygy
+    multipv 1: g4g3 cp 0
+    multipv 2: a2a3 cp 0
+    bestmove g4g3

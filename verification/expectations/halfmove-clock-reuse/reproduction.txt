@@ -1,0 +1,285 @@
+# Discovery and reproduction only: fisher's own output, never an expected value.
+# Taken on 2026-12-19 by reproduce.py with cargo build --release --locked -p fisher at each revision,
+# default Hash, a fresh process per form, waiting for bestmove after every go.
+revision 2f507150316536277c01e3fe6514d5bb8dd2738b
+w1-97	retained	bestmove a5a4	a5a4 mate -2	DIFFERS
+w1-97	retained-2	bestmove d8d5	d8d5 cp 0, a5a4 mate -2	agrees
+w1-97	cleared	bestmove d8d5	d8d5 cp 0	agrees
+w1-97	fresh	bestmove d8d5	d8d5 cp 0	agrees
+w1-97	fresh-2	bestmove d8d5	d8d5 cp 0, a5a4 mate -2	agrees
+w1-97-mirrored	retained	bestmove a4a5	a4a5 mate -2	DIFFERS
+w1-97-mirrored	retained-2	bestmove d1d4	d1d4 cp 0, a4a5 mate -2	agrees
+w1-97-mirrored	cleared	bestmove d1d4	d1d4 cp 0	agrees
+w1-97-mirrored	fresh	bestmove d1d4	d1d4 cp 0	agrees
+w1-97-mirrored	fresh-2	bestmove d1d4	d1d4 cp 0, a4a5 mate -2	agrees
+w1-98-hundredth-ply	retained	bestmove d8d5	d8d5 cp 0	agrees
+w1-98-hundredth-ply	retained-3	bestmove d8d5	d8d5 cp 0, a5a4 mate -2, d8e8 mate -1	agrees
+w1-98-hundredth-ply	cleared	bestmove d8d5	d8d5 cp 0	agrees
+w1-98-hundredth-ply	fresh	bestmove d8d5	d8d5 cp 0	agrees
+w1-98-hundredth-ply	fresh-3	bestmove d8d5	d8d5 cp 0, a5a4 mate -2, d8e8 mate -1	agrees
+w1-98-hundredth-ply-mirrored	retained	bestmove d1d4	d1d4 cp 0	agrees
+w1-98-hundredth-ply-mirrored	retained-3	bestmove d1d4	d1d4 cp 0, a4a5 mate -2, d1e1 mate -1	agrees
+w1-98-hundredth-ply-mirrored	cleared	bestmove d1d4	d1d4 cp 0	agrees
+w1-98-hundredth-ply-mirrored	fresh	bestmove d1d4	d1d4 cp 0	agrees
+w1-98-hundredth-ply-mirrored	fresh-3	bestmove d1d4	d1d4 cp 0, a4a5 mate -2, d1e1 mate -1	agrees
+w1-99	retained	bestmove d8d5	d8d5 cp 0	agrees
+w1-99	retained-2	bestmove d8d5	d8d5 cp 0, a5a4 mate -2	agrees
+w1-99	cleared	bestmove d8d5	d8d5 cp 0	agrees
+w1-99	fresh	bestmove d8d5	d8d5 cp 0	agrees
+w1-99	fresh-2	bestmove d8d5	d8d5 cp 0, a5a4 mate -2	agrees
+w1-99-mirrored	retained	bestmove d1d4	d1d4 cp 0	agrees
+w1-99-mirrored	retained-2	bestmove d1d4	d1d4 cp 0, a4a5 mate -2	agrees
+w1-99-mirrored	cleared	bestmove d1d4	d1d4 cp 0	agrees
+w1-99-mirrored	fresh	bestmove d1d4	d1d4 cp 0	agrees
+w1-99-mirrored	fresh-2	bestmove d1d4	d1d4 cp 0, a4a5 mate -2	agrees
+w1-96-control	retained	bestmove a5a4	a5a4 mate -2	agrees
+w1-96-control	retained-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-96-control	cleared	bestmove a5a4	a5a4 mate -2	agrees
+w1-96-control	fresh	bestmove a5a4	a5a4 mate -2	agrees
+w1-96-control	fresh-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-96-control-mirrored	retained	bestmove a4a5	a4a5 mate -2	agrees
+w1-96-control-mirrored	retained-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-96-control-mirrored	cleared	bestmove a4a5	a4a5 mate -2	agrees
+w1-96-control-mirrored	fresh	bestmove a4a5	a4a5 mate -2	agrees
+w1-96-control-mirrored	fresh-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-95-control	retained	bestmove a5a4	a5a4 mate -2	agrees
+w1-95-control	retained-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-95-control	cleared	bestmove a5a4	a5a4 mate -2	agrees
+w1-95-control	fresh	bestmove a5a4	a5a4 mate -2	agrees
+w1-95-control	fresh-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-95-control-mirrored	retained	bestmove a4a5	a4a5 mate -2	agrees
+w1-95-control-mirrored	retained-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-95-control-mirrored	cleared	bestmove a4a5	a4a5 mate -2	agrees
+w1-95-control-mirrored	fresh	bestmove a4a5	a4a5 mate -2	agrees
+w1-95-control-mirrored	fresh-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-reverse-96	retained	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-96	retained-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-reverse-96	cleared	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-96	fresh	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-96	fresh-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-reverse-96-mirrored	retained	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-96-mirrored	retained-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-reverse-96-mirrored	cleared	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-96-mirrored	fresh	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-96-mirrored	fresh-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-reverse-95	retained	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-95	retained-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-reverse-95	cleared	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-95	fresh	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-95	fresh-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-reverse-95-mirrored	retained	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-95-mirrored	retained-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-reverse-95-mirrored	cleared	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-95-mirrored	fresh	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-95-mirrored	fresh-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w2-98	retained	bestmove f4f3	f4f3 cp 0	DIFFERS
+w2-98	retained-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-98	cleared	bestmove f4h4	f4h4 cp 199	agrees
+w2-98	fresh	bestmove f4h4	f4h4 cp 199	agrees
+w2-98	fresh-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-98-mirrored	retained	bestmove f5f6	f5f6 cp 0	DIFFERS
+w2-98-mirrored	retained-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w2-98-mirrored	cleared	bestmove f5h5	f5h5 cp 199	agrees
+w2-98-mirrored	fresh	bestmove f5h5	f5h5 cp 199	agrees
+w2-98-mirrored	fresh-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w2-99	retained	bestmove f4h4	f4h4 cp 199	agrees
+w2-99	retained-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-99	cleared	bestmove f4h4	f4h4 cp 199	agrees
+w2-99	fresh	bestmove f4h4	f4h4 cp 199	agrees
+w2-99	fresh-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-99-mirrored	retained	bestmove f5h5	f5h5 cp 199	agrees
+w2-99-mirrored	retained-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w2-99-mirrored	cleared	bestmove f5h5	f5h5 cp 199	agrees
+w2-99-mirrored	fresh	bestmove f5h5	f5h5 cp 199	agrees
+w2-99-mirrored	fresh-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w2-97	retained	bestmove f4h4	f4h4 cp 199	agrees
+w2-97	retained-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-97	cleared	bestmove f4h4	f4h4 cp 199	agrees
+w2-97	fresh	bestmove f4h4	f4h4 cp 199	agrees
+w2-97	fresh-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-97-mirrored	retained	bestmove f5h5	f5h5 cp 199	agrees
+w2-97-mirrored	retained-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w2-97-mirrored	cleared	bestmove f5h5	f5h5 cp 199	agrees
+w2-97-mirrored	fresh	bestmove f5h5	f5h5 cp 199	agrees
+w2-97-mirrored	fresh-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w3-97	retained	bestmove b6b5	b6b5 cp 178	DIFFERS
+w3-97	retained-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-97	cleared	bestmove d5b5	d5b5 cp 197	agrees
+w3-97	fresh	bestmove d5b5	d5b5 cp 197	agrees
+w3-97	fresh-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-97-mirrored	retained	bestmove b3b4	b3b4 cp 178	DIFFERS
+w3-97-mirrored	retained-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w3-97-mirrored	cleared	bestmove d4b4	d4b4 cp 197	agrees
+w3-97-mirrored	fresh	bestmove d4b4	d4b4 cp 197	agrees
+w3-97-mirrored	fresh-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w3-98	retained	bestmove b6b5	b6b5 cp 178	DIFFERS
+w3-98	retained-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-98	cleared	bestmove d5b5	d5b5 cp 197	agrees
+w3-98	fresh	bestmove d5b5	d5b5 cp 197	agrees
+w3-98	fresh-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-98-mirrored	retained	bestmove b3b4	b3b4 cp 178	DIFFERS
+w3-98-mirrored	retained-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w3-98-mirrored	cleared	bestmove d4b4	d4b4 cp 197	agrees
+w3-98-mirrored	fresh	bestmove d4b4	d4b4 cp 197	agrees
+w3-98-mirrored	fresh-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w3-96	retained	bestmove d5b5	d5b5 cp 197	agrees
+w3-96	retained-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-96	cleared	bestmove d5b5	d5b5 cp 197	agrees
+w3-96	fresh	bestmove d5b5	d5b5 cp 197	agrees
+w3-96	fresh-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-96-mirrored	retained	bestmove d4b4	d4b4 cp 197	agrees
+w3-96-mirrored	retained-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w3-96-mirrored	cleared	bestmove d4b4	d4b4 cp 197	agrees
+w3-96-mirrored	fresh	bestmove d4b4	d4b4 cp 197	agrees
+w3-96-mirrored	fresh-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w4-tables	retained	bestmove g4g3	g4g3 cp -15	DIFFERS
+w4-tables	retained-2	bestmove a2a3	a2a3 cp 0, g4g3 cp -15	agrees
+w4-tables	cleared	bestmove a2a3	a2a3 cp 0	agrees
+w4-tables	fresh	bestmove a2a3	a2a3 cp 0	agrees
+w4-tables	fresh-2	bestmove a2a3	a2a3 cp 0, g4g3 cp -15	agrees
+w4-tables-mirrored	retained	bestmove g5g6	g5g6 cp -15	DIFFERS
+w4-tables-mirrored	retained-2	bestmove a7a6	a7a6 cp 0, g5g6 cp -15	agrees
+w4-tables-mirrored	cleared	bestmove a7a6	a7a6 cp 0	agrees
+w4-tables-mirrored	fresh	bestmove a7a6	a7a6 cp 0	agrees
+w4-tables-mirrored	fresh-2	bestmove a7a6	a7a6 cp 0, g5g6 cp -15	agrees
+revision 783650bb2eadcc04ae3305e6cbe5c266b3c80fd1
+w1-97	retained	bestmove a5a4	a5a4 mate -2	DIFFERS
+w1-97	retained-2	bestmove d8d5	d8d5 cp 0, a5a4 mate -2	agrees
+w1-97	cleared	bestmove d8d5	d8d5 cp 0	agrees
+w1-97	fresh	bestmove d8d5	d8d5 cp 0	agrees
+w1-97	fresh-2	bestmove d8d5	d8d5 cp 0, a5a4 mate -2	agrees
+w1-97-mirrored	retained	bestmove a4a5	a4a5 mate -2	DIFFERS
+w1-97-mirrored	retained-2	bestmove d1d4	d1d4 cp 0, a4a5 mate -2	agrees
+w1-97-mirrored	cleared	bestmove d1d4	d1d4 cp 0	agrees
+w1-97-mirrored	fresh	bestmove d1d4	d1d4 cp 0	agrees
+w1-97-mirrored	fresh-2	bestmove d1d4	d1d4 cp 0, a4a5 mate -2	agrees
+w1-98-hundredth-ply	retained	bestmove d8d5	d8d5 cp 0	agrees
+w1-98-hundredth-ply	retained-3	bestmove d8d5	d8d5 cp 0, a5a4 mate -2, d8e8 mate -1	agrees
+w1-98-hundredth-ply	cleared	bestmove d8d5	d8d5 cp 0	agrees
+w1-98-hundredth-ply	fresh	bestmove d8d5	d8d5 cp 0	agrees
+w1-98-hundredth-ply	fresh-3	bestmove d8d5	d8d5 cp 0, a5a4 mate -2, d8e8 mate -1	agrees
+w1-98-hundredth-ply-mirrored	retained	bestmove d1d4	d1d4 cp 0	agrees
+w1-98-hundredth-ply-mirrored	retained-3	bestmove d1d4	d1d4 cp 0, a4a5 mate -2, d1e1 mate -1	agrees
+w1-98-hundredth-ply-mirrored	cleared	bestmove d1d4	d1d4 cp 0	agrees
+w1-98-hundredth-ply-mirrored	fresh	bestmove d1d4	d1d4 cp 0	agrees
+w1-98-hundredth-ply-mirrored	fresh-3	bestmove d1d4	d1d4 cp 0, a4a5 mate -2, d1e1 mate -1	agrees
+w1-99	retained	bestmove d8d5	d8d5 cp 0	agrees
+w1-99	retained-2	bestmove d8d5	d8d5 cp 0, a5a4 mate -2	agrees
+w1-99	cleared	bestmove d8d5	d8d5 cp 0	agrees
+w1-99	fresh	bestmove d8d5	d8d5 cp 0	agrees
+w1-99	fresh-2	bestmove d8d5	d8d5 cp 0, a5a4 mate -2	agrees
+w1-99-mirrored	retained	bestmove d1d4	d1d4 cp 0	agrees
+w1-99-mirrored	retained-2	bestmove d1d4	d1d4 cp 0, a4a5 mate -2	agrees
+w1-99-mirrored	cleared	bestmove d1d4	d1d4 cp 0	agrees
+w1-99-mirrored	fresh	bestmove d1d4	d1d4 cp 0	agrees
+w1-99-mirrored	fresh-2	bestmove d1d4	d1d4 cp 0, a4a5 mate -2	agrees
+w1-96-control	retained	bestmove a5a4	a5a4 mate -2	agrees
+w1-96-control	retained-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-96-control	cleared	bestmove a5a4	a5a4 mate -2	agrees
+w1-96-control	fresh	bestmove a5a4	a5a4 mate -2	agrees
+w1-96-control	fresh-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-96-control-mirrored	retained	bestmove a4a5	a4a5 mate -2	agrees
+w1-96-control-mirrored	retained-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-96-control-mirrored	cleared	bestmove a4a5	a4a5 mate -2	agrees
+w1-96-control-mirrored	fresh	bestmove a4a5	a4a5 mate -2	agrees
+w1-96-control-mirrored	fresh-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-95-control	retained	bestmove a5a4	a5a4 mate -2	agrees
+w1-95-control	retained-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-95-control	cleared	bestmove a5a4	a5a4 mate -2	agrees
+w1-95-control	fresh	bestmove a5a4	a5a4 mate -2	agrees
+w1-95-control	fresh-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-95-control-mirrored	retained	bestmove a4a5	a4a5 mate -2	agrees
+w1-95-control-mirrored	retained-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-95-control-mirrored	cleared	bestmove a4a5	a4a5 mate -2	agrees
+w1-95-control-mirrored	fresh	bestmove a4a5	a4a5 mate -2	agrees
+w1-95-control-mirrored	fresh-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-reverse-96	retained	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-96	retained-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-reverse-96	cleared	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-96	fresh	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-96	fresh-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-reverse-96-mirrored	retained	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-96-mirrored	retained-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-reverse-96-mirrored	cleared	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-96-mirrored	fresh	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-96-mirrored	fresh-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-reverse-95	retained	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-95	retained-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-reverse-95	cleared	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-95	fresh	bestmove a5a4	a5a4 mate -2	agrees
+w1-reverse-95	fresh-2	bestmove a5a4	a5a4 mate -2, d8d5 mate -2	agrees
+w1-reverse-95-mirrored	retained	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-95-mirrored	retained-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w1-reverse-95-mirrored	cleared	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-95-mirrored	fresh	bestmove a4a5	a4a5 mate -2	agrees
+w1-reverse-95-mirrored	fresh-2	bestmove a4a5	a4a5 mate -2, d1d4 mate -2	agrees
+w2-98	retained	bestmove f4f3	f4f3 cp 0	DIFFERS
+w2-98	retained-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-98	cleared	bestmove f4h4	f4h4 cp 199	agrees
+w2-98	fresh	bestmove f4h4	f4h4 cp 199	agrees
+w2-98	fresh-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-98-mirrored	retained	bestmove f5f6	f5f6 cp 0	DIFFERS
+w2-98-mirrored	retained-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w2-98-mirrored	cleared	bestmove f5h5	f5h5 cp 199	agrees
+w2-98-mirrored	fresh	bestmove f5h5	f5h5 cp 199	agrees
+w2-98-mirrored	fresh-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w2-99	retained	bestmove f4h4	f4h4 cp 199	agrees
+w2-99	retained-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-99	cleared	bestmove f4h4	f4h4 cp 199	agrees
+w2-99	fresh	bestmove f4h4	f4h4 cp 199	agrees
+w2-99	fresh-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-99-mirrored	retained	bestmove f5h5	f5h5 cp 199	agrees
+w2-99-mirrored	retained-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w2-99-mirrored	cleared	bestmove f5h5	f5h5 cp 199	agrees
+w2-99-mirrored	fresh	bestmove f5h5	f5h5 cp 199	agrees
+w2-99-mirrored	fresh-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w2-97	retained	bestmove f4h4	f4h4 cp 199	agrees
+w2-97	retained-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-97	cleared	bestmove f4h4	f4h4 cp 199	agrees
+w2-97	fresh	bestmove f4h4	f4h4 cp 199	agrees
+w2-97	fresh-2	bestmove f4h4	f4h4 cp 199, f4f3 cp 0	agrees
+w2-97-mirrored	retained	bestmove f5h5	f5h5 cp 199	agrees
+w2-97-mirrored	retained-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w2-97-mirrored	cleared	bestmove f5h5	f5h5 cp 199	agrees
+w2-97-mirrored	fresh	bestmove f5h5	f5h5 cp 199	agrees
+w2-97-mirrored	fresh-2	bestmove f5h5	f5h5 cp 199, f5f6 cp 0	agrees
+w3-97	retained	bestmove b6b5	b6b5 cp 178	DIFFERS
+w3-97	retained-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-97	cleared	bestmove d5b5	d5b5 cp 197	agrees
+w3-97	fresh	bestmove d5b5	d5b5 cp 197	agrees
+w3-97	fresh-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-97-mirrored	retained	bestmove b3b4	b3b4 cp 178	DIFFERS
+w3-97-mirrored	retained-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w3-97-mirrored	cleared	bestmove d4b4	d4b4 cp 197	agrees
+w3-97-mirrored	fresh	bestmove d4b4	d4b4 cp 197	agrees
+w3-97-mirrored	fresh-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w3-98	retained	bestmove b6b5	b6b5 cp 178	DIFFERS
+w3-98	retained-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-98	cleared	bestmove d5b5	d5b5 cp 197	agrees
+w3-98	fresh	bestmove d5b5	d5b5 cp 197	agrees
+w3-98	fresh-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-98-mirrored	retained	bestmove b3b4	b3b4 cp 178	DIFFERS
+w3-98-mirrored	retained-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w3-98-mirrored	cleared	bestmove d4b4	d4b4 cp 197	agrees
+w3-98-mirrored	fresh	bestmove d4b4	d4b4 cp 197	agrees
+w3-98-mirrored	fresh-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w3-96	retained	bestmove d5b5	d5b5 cp 197	agrees
+w3-96	retained-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-96	cleared	bestmove d5b5	d5b5 cp 197	agrees
+w3-96	fresh	bestmove d5b5	d5b5 cp 197	agrees
+w3-96	fresh-2	bestmove d5b5	d5b5 cp 197, b6b5 cp 178	agrees
+w3-96-mirrored	retained	bestmove d4b4	d4b4 cp 197	agrees
+w3-96-mirrored	retained-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w3-96-mirrored	cleared	bestmove d4b4	d4b4 cp 197	agrees
+w3-96-mirrored	fresh	bestmove d4b4	d4b4 cp 197	agrees
+w3-96-mirrored	fresh-2	bestmove d4b4	d4b4 cp 197, b3b4 cp 178	agrees
+w4-tables	retained	bestmove g4g3	g4g3 cp -15	DIFFERS
+w4-tables	retained-2	bestmove a2a3	a2a3 cp 0, g4g3 cp -15	agrees
+w4-tables	cleared	bestmove a2a3	a2a3 cp 0	agrees
+w4-tables	fresh	bestmove a2a3	a2a3 cp 0	agrees
+w4-tables	fresh-2	bestmove a2a3	a2a3 cp 0, g4g3 cp -15	agrees
+w4-tables-mirrored	retained	bestmove g5g6	g5g6 cp -15	DIFFERS
+w4-tables-mirrored	retained-2	bestmove a7a6	a7a6 cp 0, g5g6 cp -15	agrees
+w4-tables-mirrored	cleared	bestmove a7a6	a7a6 cp 0	agrees
+w4-tables-mirrored	fresh	bestmove a7a6	a7a6 cp 0	agrees
+w4-tables-mirrored	fresh-2	bestmove a7a6	a7a6 cp 0, g5g6 cp -15	agrees

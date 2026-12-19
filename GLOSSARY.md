@@ -139,7 +139,7 @@ The ply at which a search stops trying every legal move. A position there with n
 _Avoid_: frontier, search edge, leaf depth
 
 **Quiescence search**:
-The search fisher makes past the horizon, before it trusts a score. When the side to move is not in check, it may stand pat or try the moves in the group of captures and promotions to a queen, so a quiet move is not tried even when it gives check. When the side to move is in check, it tries every legal move. As at the horizon, a position with no legal move is scored as a checkmate if the side to move is in check, and as a stalemate otherwise.
+The search fisher makes at and past the horizon, before it trusts a score. When the side to move is not in check, it may stand pat or try captures whose static exchange value is zero or higher and promotions to a queen that take nothing. When the side to move is in check, it tries every legal move. A position with no legal move is scored as a checkmate if the side to move is in check, and as a stalemate otherwise.
 _Avoid_: qsearch, quiescent search, capture search, tactical search
 
 **Standing pat**:

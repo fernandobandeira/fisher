@@ -169,8 +169,8 @@ fn broken_references_on_the_small_corpus(expected: &[&str; 4]) -> TestResult {
 
 /// For each broken reference of `Breakage::ALL`, the first case it fails.
 const BROKEN: [&str; 4] = [
-    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
-     depth 2: the search scores b1c3 cp -236, the reference cp -3",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 \
+     earlier positions at depth 2: the search scores b4a4 cp -226, the reference cp -9",
     "7k/q7/8/8/8/8/8/R6K w - - 0 1 after 0 earlier positions at depth 2: \
      the search scores a1b1 cp -499, the reference cp -935",
     "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 1: \

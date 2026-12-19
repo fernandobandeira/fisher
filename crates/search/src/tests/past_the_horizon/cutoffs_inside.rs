@@ -46,7 +46,10 @@ use crate::tests::{
     comparison::{move_text, score_value, visit_comparison_corpus},
     draws::uci_score,
     perft::records,
-    plain_minimax::{CutoffBreakage, Horizon, Rules, chess_position, past_the_horizon_answer},
+    plain_minimax::{
+        CutoffBreakage, Horizon, Rules, chess_position, cutoff_control_answer,
+        past_the_horizon_answer,
+    },
     principal_variation,
     table_rules::COMMITTED,
 };
@@ -71,8 +74,21 @@ pub(super) fn pin(
         position.to_fen(),
         earlier.len()
     );
-    let fast = reference(draws, third, earlier, position, depth);
-    let slow = reference(draws, slower, earlier, position, depth);
+    let answer = |horizon| {
+        if slower == Horizon::LookPastWithCutoffs && matches!(third, Horizon::BrokenCutoffs(_)) {
+            cutoff_control_answer(
+                draws.rules(earlier.len()),
+                horizon,
+                earlier,
+                position,
+                depth,
+            )
+        } else {
+            reference(draws, horizon, earlier, position, depth)
+        }
+    };
+    let fast = answer(third);
+    let slow = answer(slower);
     pin_answers(&case, slower, &fast, &slow, draws, earlier, position, depth)
 }
 
@@ -381,8 +397,8 @@ const BROKEN: [&str; 4] = [
      depth 2: g1h3 scores cp -6, LookPast cp -33",
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
      depth 2: g1h3 scores cp -6, LookPastWithCutoffs cp -33",
-    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
-     depth 2: d2d3 scores cp -278, LookPast cp -23",
-    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
-     depth 2: d2d3 scores cp -278, LookPastWithCutoffs cp -23",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 \
+     earlier positions at depth 2: b4a4 scores cp -226, LookPast cp -9",
+    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 after 0 \
+     earlier positions at depth 1: a1b1 scores cp -410, LookPastWithCutoffs cp -302",
 ];

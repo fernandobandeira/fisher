@@ -1,0 +1,24 @@
+# Unsorted direct plays of the retained search at 9451cc000d6624521a4839b251dd3fcc3e5ae15a.
+# Site and moves, using losing-captures/sites.tsv settings and the test observer.
+alone-quiescence-search	e1e5 d1d6
+alone-inside-the-depth	d1c2 d1b3 d1a4 d1e2 d1f3 d1g4 d1h5 d1c1 d1b1 d1a1 d1d2 d1d3 d1d4 d1d5 e1e2 e1e3 e1e4 e1f1 e1g1 e1h1 a2a3 a2a4 h6g7 h6g6 h6h5 h6h7 b7a6 b7a8 b7c6 b7d5 b7e4 b7f3 b7g2 b7h1 b7c8 e1e5 d1d6
+alone-at-the-root	d1c2 d1b3 d1a4 d1e2 d1f3 d1g4 d1h5 d1c1 d1b1 d1a1 d1d2 d1d3 d1d4 d1d5 e1e2 e1e3 e1e4 e1f1 e1g1 e1h1 a2a3 a2a4 h6g7 h6g6 h6h5 h6h7 b7a6 b7a8 b7c6 b7d5 b7e4 b7f3 b7g2 b7h1 b7c8 e1e5 d1d6
+eligible-quiescence-search	b3a2 b3a4 f1f8 f1b5 c7c8q
+eligible-quiescence-search-in-check	c4b4 a6b7 a6a7 a6b6
+eligible-inside-the-depth	a4c4 e1d2 e1f2 e1e2 e1f1 a2a1 a2a3 a2b2 a4a3 a4a5 a4b4 a6a7 a2c2
+eligible-two-captures-in-check	c4b4 a6a7 a6b7
+equal-alone	c3d2 c6d5 c6e6
+equal-winning-losing	e4e2 e4b4 e4g4
+losing-check	a1c1 f4d2 a1e5 f4e5
+checkmate-by-capture	h1h6 f6g7 g3g7
+pinned-defender	c5f2 f6f5 h3f5
+revealed-defender	c2e2 c2a2
+defended-and-winning	f6h7 d7h7
+queen-promotion-into-attack	e7e8q
+capture-promotions	h7g8q h7g8r h7g8b h7g8n h7h8q
+equal-en-passant	c5b6 a4b5 e5e6
+only-losing-captures	h8f7 h8g6
+losing-capture-that-draws	c3a2
+in-check-losing-alone	b5b4 h4g3 h4g5 h4h3 h4h5 b5c4 d6d4 e7e4
+in-check-only-a-losing-capture	h4f2
+two-plies-past-the-horizon	a5e1 f3g3

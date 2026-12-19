@@ -28,6 +28,8 @@ mod within_class;
 mod draw_policy;
 #[path = "tests/support/draw_rules.rs"]
 mod draw_rules;
+#[path = "tests/support/horizon_eligibility.rs"]
+mod horizon_eligibility;
 #[path = "tests/support/mate_in_two.rs"]
 mod mate_in_two;
 #[path = "tests/support/node_budget.rs"]

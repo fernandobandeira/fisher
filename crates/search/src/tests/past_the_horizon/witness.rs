@@ -40,8 +40,9 @@ use crate::tests::{
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const ROOT_SCORES: &str =
-    include_str!("../../../../../verification/expectations/past-the-horizon/root-scores.tsv");
+const ROOT_SCORES: &str = include_str!(
+    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/root-scores.tsv"
+);
 
 /// The position and depth of every line of `root-scores.tsv` at a depth of
 /// at most `most`: the lines of the default tests, which the mutation job

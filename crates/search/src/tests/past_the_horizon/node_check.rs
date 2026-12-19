@@ -4,23 +4,28 @@
 
 mod attempts;
 mod cases;
+mod excluded;
 mod traces;
 
 use std::{collections::BTreeMap, num::NonZeroU8};
 
 use rules::Position;
-use shakmaty::{CastlingMode, Chess, Position as _, Role, uci::UciMove};
+use shakmaty::{CastlingMode, Chess, Position as _, uci::UciMove};
 
 use super::{
     Draws, FinishedResult, Search, chess_position,
     observer::{self, Record},
 };
-use crate::tests::draw_rules::{fifty_move_rule, insufficient_material, third_occurrence};
+use crate::tests::{
+    draw_rules::{fifty_move_rule, insufficient_material, third_occurrence},
+    horizon_eligibility::eligible_outside_check,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Below {
     Moves,
     OnlyQuietMoves,
+    EveryCaptureLoses,
     Checkmate,
     Stalemate,
     ThirdOccurrence,
@@ -100,10 +105,11 @@ fn walk(
         };
     }
     let in_depth_or_check = remaining > 0 || position.is_check();
-    let mut below = Below::OnlyQuietMoves;
-    for movement in legal.into_iter().filter(|movement| {
-        in_depth_or_check || movement.is_capture() || movement.promotion() == Some(Role::Queen)
-    }) {
+    let mut below = quiet_stop(in_depth_or_check, &legal);
+    for movement in legal
+        .into_iter()
+        .filter(|movement| in_depth_or_check || eligible_outside_check(&position, *movement))
+    {
         below = Below::Moves;
         let text = UciMove::from_move(movement, CastlingMode::Standard);
         let variation = if prefix.is_empty() {
@@ -126,6 +132,14 @@ fn walk(
         found.insert(variation, stop);
     }
     below
+}
+
+fn quiet_stop(in_depth_or_check: bool, legal: &[shakmaty::Move]) -> Below {
+    if !in_depth_or_check && legal.iter().any(|movement| movement.is_capture()) {
+        Below::EveryCaptureLoses
+    } else {
+        Below::OnlyQuietMoves
+    }
 }
 
 pub(super) fn observe(
@@ -168,4 +182,49 @@ fn check(
         variations,
         attempts::SEARCH_RULE,
     )
+}
+
+#[test]
+fn a_forbidden_capture_with_an_allowed_ask_and_charge_is_still_rejected()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::tests::comparison::move_text;
+    // The staged eligible-quiescence-search observation has a legal queen
+    // promotion after the losing f1b5. Replace that one recorded play.
+    let root = Position::from_fen("5b2/2P5/8/1p6/b7/1B6/n7/4KQ1k b - - 0 1")?;
+    let game = Game {
+        draws: Draws::SecondOccurrence,
+        earlier: &[],
+        root: &root,
+    };
+    let requested = NonZeroU8::MIN;
+    let all = variations(game.draws, game.earlier, &root, 1);
+    let (finished, mut record) =
+        observer::observe(&root, || super::exported(&[], &root, 1, requested));
+    let nodes = finished.ok_or("search interrupted")?.nodes;
+    check(&record, nodes, game, 1, requested, &all)?;
+    let index = (0..record.plays.len())
+        .find(|&index| {
+            record
+                .variation(index)
+                .is_some_and(|path| path.into_iter().map(move_text).eq(["h1h2", "c7c8q"]))
+        })
+        .ok_or("retained promotion was never played")?;
+    let (_, position) = crate::tests::draws::game_after(&root.to_fen(), "h1h2")?;
+    let negative = position
+        .legal_moves()
+        .into_iter()
+        .find(|&movement| move_text(movement) == "f1b5")
+        .ok_or("missing legal f1b5")?;
+    let play = record
+        .plays
+        .get_mut(index)
+        .ok_or("missing recorded promotion")?;
+    play.movement = negative;
+    play.hash = crate::play_legal_move(&position, negative).position_hash();
+    observer::check_charges(&record, nodes, nodes)?;
+    assert_eq!(
+        check(&record, nodes, game, 1, requested, &all),
+        Err(format!("play {index}: h1h2 f1b5 outside plain minimax"))
+    );
+    Ok(())
 }

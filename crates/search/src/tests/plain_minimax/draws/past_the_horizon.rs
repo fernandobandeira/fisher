@@ -11,15 +11,11 @@
 //! - A position at the horizon with no legal move is a checkmate or a
 //!   stalemate (D141).
 //! - Otherwise, not in check, the side to move takes the best of standing
-//!   pat on its evaluation and every move of the Capture group:
-//!   shakmaty's captures, en passant included, and every promotion to a
-//!   queen. In check it takes the best of every legal move, and may not stand
+//!   pat on its evaluation, every capture with a nonnegative D196 value,
+//!   and every promotion to a queen that takes nothing (D198). In check it takes the best of every legal move, and may not stand
 //!   pat. The same holds at every position past the horizon, until the side
 //!   to move stands pat, is checkmated or stalemated, or reaches a draw by
 //!   rule (D142).
-//! - A move that gives check and is not in the Capture group is not tried,
-//!   as Stockfish 19 does not try it (`verification/expectations/past-the-horizon/README.md`
-//!   records the lines read).
 //! - Past the horizon no table is probed (D128 asks for a ply of depth) and
 //!   no depth limit applies: captures and promotions run out.
 //! - Nothing is cut off. Every move played counts as a node (D38).
@@ -81,6 +77,7 @@ use crate::{
         draw_policy::{drawn_by_rule_or_second_occurrence, occurred_at_or_after},
         draw_rules::drawn_by_rule,
         draw_rules::sameness,
+        horizon_eligibility::eligible_outside_check,
         table_rules::{Probe, Settings, d128, probes_inside, tables, tables_with, wdl_tables},
     },
 };
@@ -356,6 +353,33 @@ pub(in crate::tests) fn answer(
         .clone()
 }
 
+/// The full root answer for a cutoff control, with a cheaper way to
+/// identify quiet moves and the same stable order in quiescence.
+pub(in crate::tests) fn cutoff_control_answer(
+    rules: Rules,
+    horizon: Horizon,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> PastTheHorizon {
+    let (rule, root): (&Decide<'_>, usize) = match rules {
+        Rules::ByRule => (&by_rule, earlier.len()),
+        Rules::SecondOccurrenceAfter(root) => (&drawn_by_rule_or_second_occurrence, root),
+        Rules::SecondOccurrenceBelowTheRoot => {
+            (&drawn_by_rule_or_second_occurrence_below_the_root, 0)
+        }
+        Rules::Tables(_)
+        | Rules::TablesSecondOccurrenceAfter(..)
+        | Rules::WdlTablesSecondOccurrenceAfter(..)
+        | Rules::TablesWith(..) => {
+            unreachable!("the broken-cutoff corpora have no tables")
+        }
+    };
+    let mut walk = Walk::new(rule, root, None, horizon, earlier, position);
+    walk.precheck_quiescence_moves = true;
+    walk.root_moves(position, depth)
+}
+
 /// The rules, the horizon, the FEN of every earlier position and of the
 /// root, and the depth.
 #[derive(Eq, Hash, PartialEq)]
@@ -394,6 +418,7 @@ struct Walk<'a> {
     tables: Option<&'a TableSearch>,
     horizon: Horizon,
     remembered: Option<HashMap<Since, Scored>>,
+    precheck_quiescence_moves: bool,
     cutoff_moves: Vec<[Option<Squares>; 2]>,
 }
 
@@ -483,6 +508,7 @@ impl<'a> Walk<'a> {
             tables,
             horizon,
             remembered: Some(HashMap::new()),
+            precheck_quiescence_moves: false,
             cutoff_moves: Vec::new(),
         }
     }
@@ -763,7 +789,10 @@ impl<'a> Walk<'a> {
         } else {
             let captures: Vec<_> = legal
                 .into_iter()
-                .filter(|&movement| in_capture_group(newest, movement))
+                .filter(|&movement| {
+                    !self.precheck_quiescence_moves || could_play_at_horizon(position, movement)
+                })
+                .filter(|&movement| eligible_outside_check(newest, chess_move(newest, movement)))
                 .collect();
             let standing_pat = evaluate(position);
             let dropped = self.horizon
@@ -773,7 +802,11 @@ impl<'a> Walk<'a> {
             (((!dropped).then_some(standing_pat), Vec::new()), captures)
         };
         // The order changes no score, only how many moves are played.
-        moves.sort_by_key(|&movement| std::cmp::Reverse(promise(newest, movement)));
+        if self.precheck_quiescence_moves {
+            moves.sort_by_cached_key(|&movement| std::cmp::Reverse(promise(newest, movement)));
+        } else {
+            moves.sort_by_key(|&movement| std::cmp::Reverse(promise(newest, movement)));
+        }
         for movement in moves {
             let bound = best.0.map_or(alpha, |best| best.max(alpha));
             if best.0.is_some_and(|best| best >= beta) {
@@ -877,7 +910,7 @@ impl<'a> Walk<'a> {
         }
         let captures: Vec<_> = legal
             .into_iter()
-            .filter(|&movement| in_capture_group(newest, movement))
+            .filter(|&movement| eligible_outside_check(newest, chess_move(newest, movement)))
             .collect();
         if captures.is_empty() {
             return (standing_pat, Vec::new());
@@ -914,6 +947,14 @@ impl<'a> Walk<'a> {
         }
         best.unwrap_or_else(|| unreachable!("at least one move was played"))
     }
+}
+
+/// Every legal capture has an occupied destination or is en passant.
+/// This avoids translating quiet moves to shakmaty in the cutoff control.
+fn could_play_at_horizon(position: &Position, movement: Move) -> bool {
+    movement.promotion() == Some(Promotion::Queen)
+        || position.piece_at(movement.to()).is_some()
+        || position.en_passant_square() == Some(movement.to())
 }
 
 /// How promising a move looks for the order of `look_past_within`: the

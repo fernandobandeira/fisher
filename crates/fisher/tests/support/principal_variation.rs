@@ -21,9 +21,16 @@
 //! check, as D166 words it). The replay reads `PeSTO`'s tables from the
 //! staged data file (fisher-b2e.2, D162).
 
+#[path = "horizon_eligibility.rs"]
+mod horizon_eligibility;
+
+use horizon_eligibility::eligible_outside_check;
+
 use std::{io, num::NonZeroU32, path::Path};
 
-use shakmaty::{Chess, EnPassantMode, Move, Position as _, Role, Setup, fen::Fen, uci::UciMove};
+use shakmaty::{
+    CastlingMode, Chess, EnPassantMode, Move, Position as _, Setup, fen::Fen, uci::UciMove,
+};
 use shakmaty_syzygy::{SyzygyError, Tablebase, Wdl};
 
 use super::reference_move;
@@ -544,14 +551,15 @@ pub(super) fn verify_under(
         let legal = reference_move(&position, text).ok_or_else(|| {
             format!("{fen}: illegal principal variation move {text} after {ply} plies")
         })?;
+        // Past the horizon a variation may run on; a ply count holds 255.
+        let next_ply = ply
+            .checked_add(1)
+            .ok_or_else(|| format!("{fen}: principal variation runs past {} plies", u8::MAX))?;
         if ply >= depth {
             past_the_horizon_move(horizon, &fen, &position, legal, ply, depth)?;
         }
         position.play_unchecked(legal);
-        // Past the horizon a variation may run on; a ply count holds 255.
-        ply = ply
-            .checked_add(1)
-            .ok_or_else(|| format!("{fen}: principal variation runs past {} plies", u8::MAX))?;
+        ply = next_ply;
         game.push(position.clone());
         drawn = drawn_by_rule(&game);
         repeated = second_occurrence_after_root(&game, earlier.len());
@@ -659,9 +667,13 @@ fn past_the_horizon_move(
     if horizon == Horizon::Stops {
         return Err(format!("{fen}: principal variation exceeds depth {depth}"));
     }
-    let capture_group = legal.is_capture() || legal.promotion() == Some(Role::Queen);
-    if capture_group || position.is_check() {
+    if position.is_check() || eligible_outside_check(position, legal) {
         Ok(())
+    } else if legal.is_capture() {
+        Err(format!(
+            "{fen}: principal variation plays losing capture {} after {ply} plies, past the horizon, out of check",
+            UciMove::from_standard(legal)
+        ))
     } else {
         Err(format!(
             "{fen}: principal variation plays {} after {ply} plies, past the horizon, \
@@ -1158,4 +1170,25 @@ mod piece_square_tables {
         assert!(missed.is_empty(), "{}", missed.join("\n"));
         Ok(())
     }
+}
+
+#[test]
+fn a_score_correct_principal_variation_cannot_use_a_losing_capture_at_the_horizon()
+-> Result<(), String> {
+    // The quiescence row of alone.tsv stages the two scores independently.
+    const FEN: &str = "3q4/8/3p4/4p3/8/2Pk4/1K6/3QR3 b - - 0 1";
+    let root: Chess = FEN
+        .parse::<Fen>()
+        .map_err(|error| error.to_string())?
+        .into_position(CastlingMode::Standard)
+        .map_err(|error| error.to_string())?;
+    assert_eq!(
+        verify_past_the_horizon_after(&[], &root, 1, -494, ["d3c4", "e1e5"]),
+        Err(format!(
+            "{FEN}: principal variation plays losing capture e1e5 after 1 plies, past the horizon, out of check"
+        ))
+    );
+    verify_past_the_horizon_after(&[], &root, 1, -395, ["d3c4"])?;
+    verify_past_the_horizon_after(&[], &root, 2, -494, ["d3c4", "e1e5"])?;
+    Ok(())
 }

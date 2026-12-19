@@ -5,6 +5,8 @@ mod node_budget;
 mod draw_policy;
 #[path = "../src/tests/support/draw_rules.rs"]
 mod draw_rules;
+#[path = "../src/tests/support/horizon_eligibility.rs"]
+mod horizon_eligibility;
 #[path = "../src/tests/support/mate_in_two.rs"]
 mod mate_in_two;
 #[path = "../src/tests/support/perft.rs"]
@@ -224,7 +226,8 @@ fn mate_in_one_scores_as_a_win() -> TestResult {
 }
 
 /// `b5a6` alone is best at depths 1 and 2, cp 935 (verification/expectations/searchmoves/reference.py
-/// `--past-the-horizon --evaluation=tables`, 53 and 209 nodes).
+/// `--past-the-horizon --evaluation=tables`). The retained reference counted
+/// 53 and 209 nodes. Under D198 it counts 46 and 146.
 #[test]
 fn stalemate_on_the_horizon_scores_0_past_it_under_the_tables() -> TestResult {
     stalemate_on_the_horizon(935)
@@ -258,7 +261,8 @@ fn free_capture(score: i32) -> TestResult {
 }
 
 /// At depth 2, d1d4 alone is best at cp 1577 (reference.py `--past-the-horizon
-/// --evaluation=tables`, 2854 nodes).
+/// --evaluation=tables`). The retained reference counted 2,854 nodes.
+/// Under D198 it counts 2,417.
 #[test]
 fn free_knight_capture_keeps_the_remaining_material_under_the_tables() -> TestResult {
     free_knight_capture(1_577)

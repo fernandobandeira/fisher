@@ -186,13 +186,13 @@ fn broken_references_at_the_exchanges(
 /// checkmate changes nothing here. The mates in two catch that error.
 const BROKEN: [[&str; 7]; 4] = [
     [
-        "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1 after 0 earlier positions at depth 1: the search scores d1d4 cp -113, the reference cp 793",
-        "en passant opens a file: the search scores cp 331, not the hand count cp -83",
+        "",
+        "",
         "",
         "",
         "7r/1P6/8/2p5/8/3N4/6K1/k7 w - - 0 1 after 0 earlier positions at depth 1: the search scores d3b4 cp -556, the reference cp -272",
-        "a capture at the second ply taken back: the search scores cp 613, not the hand count cp 718",
-        "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1 after 0 earlier positions at depth 1: the search scores b5c6 cp 0, the reference cp 851",
+        "1k1r4/8/7p/3n4/3R4/3R4/8/2B3K1 w - - 0 1 after 0 earlier positions at depth 2: the search scores g1f2 cp 430, the reference cp 411",
+        "",
     ],
     [
         "",

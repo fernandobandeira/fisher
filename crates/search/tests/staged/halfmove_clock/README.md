@@ -9,7 +9,9 @@ this verifier.
 
 ## Activate in a disposable worktree
 
-From the dormant checkout, using Python 3.11 or newer:
+Start with a clean disposable worktree and activate before editing any of its
+files. Stop if the worktree or a pinned input has drifted. From the dormant
+checkout, use Python 3.11 or newer.
 
 ```sh
 stage="$PWD/crates/search/tests/staged/halfmove_clock"
@@ -48,9 +50,10 @@ on a move-only refresh. Its marker is separate from the replayed plies.
 rows of `verification/expectations/halfmove-clock-reuse/cases.tsv` in every
 specified form. The 140 processes use the default Hash and wait for
 `bestmove` before advancing. The verifier uses Fisher's transcript I/O
-and the independent chess replay. It requires legal moves, exact scores,
-the specified depths, each rank exactly once, and the staged `bestmove`.
-At the final depth it compares only the first move of each variation.
+and the independent chess replay. It requires legal moves and the staged
+`bestmove`. At the requested depth of 2 it requires each rank exactly once
+and compares its first move and exact score. Earlier searched lines, when
+present, are replayed for legality and do not supply expected values.
 A bound, missing depth or missing rank fails the test. The three ranked
 moves in W1 at root clock 98 include the checkmate on the hundredth ply.
 
@@ -93,8 +96,9 @@ Leave the verifier's independent replay unchanged.
 | Field | Source at activation |
 |---|---|
 | `Attempt::plies_before_reset` | Plies in the result of each actual search attempt, before its caller combines attempts. Include the horizon and a score or bound returned by the table. Record none on interruption or error. At the root record each attempt before merging other attempts at the same depth. |
-| `Record::retried_move_plies` | In the order they return, the play index and the plies returned by `search_move` to its caller when both searches of the played position returned. Count from before the move. If the move is a capture or pawn move, it contributes zero. Associate by the observer's play index, even where two moves reach the same position hash. |
+| `Record::retried_move_plies` | In the order they return, the play index and the plies returned by `search_move` to its caller when both searches of the played position returned. Count from before the move. If the move is a capture or pawn move, it contributes zero. The verifier matches each unique play index and rejects missing, duplicate and unexpected records. A nested retry can return before its enclosing retry. |
 | `Record::finished_plies_before_reset` | Plies in the actual finished root result across its attempts. Leave empty when no depth finishes. |
+| `TableEvent::ordinary_eligible` | The decision actually made for a matched ordinary score, before applying the bound to the window. Record both permissions and refusals. Use none for misses, moves alone, and scores from direct probes. The verifier derives the decision from the independently replayed slot and checks it separately from whether the score ends the search. |
 | `TableSlot::clock_and_plies` | Read both fields from the actual ordinary score or bound in the slot. A probe's score and a slot holding only a move have no ordinary metadata. Read stored metadata after a move-only refresh too. |
 
 The independent walk replays each legal edge with shakmaty and determines
@@ -107,18 +111,35 @@ walk with the actual return values and actual physical slots. Refusing a
 real callback leaves no finished root return or root write, while writes
 from finished searches below it remain observable. The old aspiration
 audit keeps its checks of scores, bounds, ranks, positions, geometry and
-move hints. When adapting its read comparison, apply D200's ordinary
-score rule to the source metadata checked by the new replay.
+move hints. The old slot audit uses the same view of the pre-D200 fields before the
+search and after each write. The new audit keeps the original snapshots
+and checks the independent clock and plies for every occupied slot,
+including those carried from an earlier depth or `go`. Its read check
+judges the actual matching slot before the read, the remaining depth, the
+window, the halfmove clocks, the replayed plies and the effective probe
+limit. It keeps the existing read rule for a score from a probe and
+requires the move hint even when it refuses the score. The D190 audit already checks the ordinary clock decision when it is
+supplied and checks the resulting answer at the window. It uses the
+original D117 comparison on the retained search and the populated-slot
+control, which do not supply that decision. Its empty Syzygy directory
+has an effective limit of zero. A drift or unexpected conflict during
+activation must stop the change and be brought to the coordinator.
 
 The controls for safe use require an actual table answer with zero
 replies at the exact clock and at a different clock where the rule
 allows it. Both zero-clock directions are checked inside the effective
-probe limit with the real fixture and with a no-table control. Separate
+probe limit with the real fixture and with a no-table control. The
+positive-to-zero check keeps the same real tables at the write and read.
+A zero-clock seed with those tables can receive a direct probe, so the
+ordinary-score seed for the other direction searches without the tables.
+The separate fresh W4 control verifies the direct clock-0 probe. Positive
+clocks 1 and 2 share an ordinary score with the same tables and probing
+context. An empty Syzygy directory permits a safe zero-to-positive read. Separate
 checks read the real slot after a move-only refresh and assert the D117
 boundary at 99 plus one ply and at `u64::MAX`. The D93 mate reader uses
 the position's actual clock. Its existing assertions cover both signs,
-plies 0 through 3 and both edges of the window, with additional fits and
-refusals at positive clocks.
+plies 0 through 3 and both edges of the window, with additional checks at
+a compatible different positive clock and at a clock which refuses reuse.
 
 The D117, D191 and D195 runs use the named receiving variations in
 fisher-2a6.2 and fisher-6om1. These compare the retained table, zero
@@ -159,15 +180,20 @@ debug profile for overflow, where an unchecked sum must fail visibly.
 
 | Control | Required observation on the disposable build |
 |---|---|
-| Retained search and one-ply margin | 10 retained differences and 10 matching slot reads. The margin alone still misses W3 at 97 and W4 in both colors. |
+| Retained search and one-ply margin | The specified ten retained differences and ten observed score returns must each report their intended diagnostic. Ten missing observer records are rejected. The margin alone still misses W3 at 97 and W4 in both colors. |
 | Exact clock with moves kept | 140 forms and all ten move-hint traces pass. The safe-use test refuses this control at the allowed different clock. |
 | Chosen variation alone | W3-97 still reports b6b5 178, where the staged first rank is d5b5 197. |
 | Fifty-move draw ahead of checkmate | W1 at 98 loses the staged mate at MultiPV 3, in both retained and fresh forms and both colors. |
 | Refuse the hint or suppress the probe | The first reports a missing seed hint. The second reports that the fresh clock-0 child received no D128 answer. |
 | Unchecked sum or wrong mate distance | The sum overflows at `u64::MAX` in debug. The mate-distance copy fails the actual-clock D93 window edge. |
 | Drop the clock or drop the plies during refresh | Each change fails against the intact metadata in the actual slot, even though its score and remaining depth survive. |
-| Drop a search contribution | `tests::aspiration_windows::halfmove_clock::the_aspiration_audit_can_replay_the_observed_legal_moves_and_slots` catches each of fail high, fail low, quiet evasions past the horizon, table returns, the full second attempt of principal variation search and the finished root. These faults each remove one observation on the replay of an actual search. |
+| Drop a search contribution | `tests::aspiration_windows::halfmove_clock::the_aspiration_audit_can_replay_the_observed_legal_moves_and_slots` catches the removal of a distinguishing branch from a fail high and from a fail low, and the loss of a single table return at its parent. It also exercises quiet evasions past the horizon and the full second attempt of principal variation search. The controls for the table return's own field and the finished root's field change the whole field and are separate from these branch omissions. |
+| Wrong, omitted or duplicated nested return | `nested_principal_variation_retries_are_checked_by_play` derives the observations from actual Leave events and legally replayed move clocks with zero table slots. It never copies the expected retry vector. The intact return order passes and each single fault is rejected. |
+| Populated table and occupied cluster | The `metadata` control populates real slots while leaving their reuse rule as on the parent. All existing D190 registrations pass. Altering a different occupied slot's depth fails the original D190 audit. |
+| Probing within the limit | Restricting ordinary scores to the exact clock only when the loaded tables can probe breaks the W4 read from 1 to 2. The same control leaves the permitted zero-to-positive read with the empty directory intact. |
+| Bounds across the rule | The real W1 lower bound is refused at clock 98 and the W2 upper bound is refused at clock 1. A separate W1 control derives each legal boundary from the searched moves and requires a return below 100 and refusal at 100. The unsafe-lower, unsafe-upper and one-ply-conservative read controls fail independently. |
 | Drop an earlier attempt | `tests::halfmove_clock::d139_puzzles_expose_the_loss_of_earlier_attempts` exercises fixture 000mr, where losing the narrow attempt also shortens its parent after b5a4. In 003aS the earlier attempts each reach six plies and the last reaches five. In 00IDw a single earlier attempt reaches six and the last reaches five. The test derives these differences by replay, with zero slots throughout. |
+| Root write after aspiration retries | `four_real_slots_expose_an_earlier_aspiration_attempt_at_the_root_write` repeats 00IDw and 003aS with four real slots and verifies that each root's slot comes from a run with a longer earlier attempt. `a_real_root_slot_carries_the_plies_from_earlier_aspiration_attempts` reads the actual final slot and catches the marker control that changes only the stored plies. No root return is rewritten in that control. |
 | Drop the edge at 100 | `the_search_counts_the_edge_to_a_fifty_move_draw` uses W3 in both colors. `the_search_counts_the_edge_to_checkmate_on_the_hundredth_ply` uses both W1 hundredth-ply positions and legally replays the checkmate. Each first exercises the edge contribution on an observation from the real search. |
 | Repetition | Both repetition registrations pass with each selective read matched by variation and returned value. Only the proved reads are withheld. Case C's other receiving path and E's subsequently corrected bounds can keep their scores. The checks include both review cases, B through E, G and R1 through R3 at MultiPV 1, 2 and 3, and H and I in the 20-go prefix of a26cdca7. |
 
@@ -187,3 +213,28 @@ controls which pass on the retained search.
 | Plies are independently checked across branches, attempts and table returns | A legal path cannot be replayed, or a returned or stored length disagrees | Legal replay of the actual observer, including the D190 audit and D139 puzzle inputs | Structural replay and individual observation controls pass. Reading the actual production metadata is due in fisher-3awv.3 | c5d4f310 plus disposable activation |
 | The stage activates and reverses mechanically | A pinned file differs, a test is missing or a path outside the manifest changes | Exact manifests and the existing coverage fixture | Apply, reverse and reapply verified. The active layout check and coverage self-test under the lock pass | c5d4f310 plus disposable activation |
 | The retained build plays as before | The bench total, a literal session or a D80 game differs | Parent bench, literal tests and D80's 100 openings under conditions 3 | Both release benches give 275187. D80 and the independent reviews are pending with the coordinator | c5d4f310 and the dormant verifier |
+
+
+### Corrections after review of d8f74f42
+
+The first version compared the order of retries entered with the order of
+retried moves returned. A later-entered retry nested inside an earlier one
+can return first. The observations now match by the original play index,
+with a separate legal replay of the actual return stream for the control.
+
+The first D190 slot comparison omitted D200 fields only from the observed
+cluster after a write. A populated starting slot therefore made four
+existing registrations fail without any difference in their original
+fields. Both sides of that comparison now use the D190 fields. The
+separate D200 replay checks the original slot metadata at the start and
+after writes. The populated-slot control keeps the parent lookup behavior
+so it tests the comparison independently of the candidate's eligibility.
+
+The read controls use real table writes from the staged W1 and W2
+positions. The W1 lower and W2 upper answers used on the retained build
+are 99996 and 0. They are reported as observations of the failure.
+Eligibility and the safe boundary come from D200 and the legal replay,
+not from either value. The root-write control likewise uses independently
+replayed attempt lengths as the expected maximum. Its disposable slot
+markers exercise the real field without claiming that the retained
+search already returns or propagates D200 metadata.

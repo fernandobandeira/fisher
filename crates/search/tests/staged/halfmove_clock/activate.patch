@@ -263,31 +263,112 @@ index 70accd964d8a1999d21143c74bac057f0293b124..4cfa72bc2cc7204c445edf7d6501f84e
 +
 +mod halfmove_clock;
 diff --git a/crates/search/src/tests/aspiration_windows/audit.rs b/crates/search/src/tests/aspiration_windows/audit.rs
-index 99042cc583955c7004a130f514485289704bd429..69344f1209df53382e75c04cd69ca7b70bf4e5a7 100644
+index 99042cc583955c7004a130f514485289704bd429..56fd3b8efc5872157a3583b943e5b40e016c2a42 100644
 --- a/crates/search/src/tests/aspiration_windows/audit.rs
 +++ b/crates/search/src/tests/aspiration_windows/audit.rs
-@@ -459,0 +460 @@ fn verify_and_store(
+@@ -8 +8,4 @@ use rules::Position;
+-use super::{Go, ObservedDepth, TestResult, chess_position, table_rules};
++use super::{
++    Go, ObservedDepth, TestResult, chess_position, halfmove_clock::effective_probe_limit,
++    table_rules,
++};
+@@ -12,3 +15,6 @@ use crate::{
+-    tests::observer::{
+-        Outcome, Reached, Record, RootEntry, TableAccess, TableBound, TableImage, TableOffer,
+-        TableSite, TableSlot,
++    tests::{
++        halfmove_clock::replay::reads::ordinary_allowed,
++        observer::{
++            Outcome, Reached, Record, RootEntry, TableAccess, TableBound, TableImage, TableOffer,
++            TableSite, TableSlot,
++        },
+@@ -88,0 +95 @@ fn check_table(go: &Go<'_>, observed: &ObservedDepth, depth: u8, audit: &mut Aud
++        probe_limit: effective_probe_limit(go),
+@@ -147,0 +155 @@ struct AccessCheck<'a> {
++    probe_limit: usize,
+@@ -219,0 +228,4 @@ impl AccessCheck<'_> {
++        let within_limit = event.ordinary_eligible.is_some() && {
++            use shakmaty::Position as _;
++            chess_position(position).board().occupied().count() <= self.probe_limit
++        };
+@@ -234 +246,8 @@ impl AccessCheck<'_> {
+-                let expected = read(image, site, *clock, *bounds);
++                let expected = read(
++                    image,
++                    site,
++                    *clock,
++                    *bounds,
++                    event.ordinary_eligible,
++                    within_limit,
++                )?;
+@@ -373 +392,3 @@ fn read(
+-) -> (Option<crate::move_order::MoveKey>, Option<i32>) {
++    ordinary_eligible: Option<bool>,
++    within_limit: bool,
++) -> TestResult<(Option<crate::move_order::MoveKey>, Option<i32>)> {
+@@ -375 +396 @@ fn read(
+-        return (None, None);
++        return Ok((None, None));
+@@ -378,0 +400,15 @@ fn read(
++    } else if let Some(actual) = ordinary_eligible {
++        let (stored_clock, plies) = slot
++            .clock_and_plies
++            .ok_or("D190 read has no ordinary slot metadata")?;
++        let expected = ordinary_allowed(
++            (slot.entry.depth, stored_clock, plies),
++            site.depth,
++            clock,
++            within_limit,
++        )?;
++        assert_eq!(
++            actual, expected,
++            "wrong ordinary eligibility before the window"
++        );
++        expected
+@@ -395 +431 @@ fn read(
+-    (slot.entry.movement, cutoff)
++    Ok((slot.entry.movement, cutoff))
+@@ -459,0 +496 @@ fn verify_and_store(
 +            clock_and_plies: None,
-@@ -470 +471,6 @@ fn verify_and_store(
+@@ -461,0 +499,8 @@ fn verify_and_store(
++    verify_written_cluster(image, cluster, slots);
++}
++
++fn verify_written_cluster(
++    image: &mut TableImage,
++    cluster: std::ops::Range<usize>,
++    slots: &[Option<TableSlot>],
++) {
+@@ -467,0 +513,6 @@ fn verify_and_store(
++        // Compare all original fields even for neighbours in an occupied
++        // cluster. Only after that comparison carry the observed D200 fields.
++        let structure = |slot: TableSlot| TableSlot {
++            clock_and_plies: None,
++            ..slot
++        };
+@@ -469,2 +520,2 @@ fn verify_and_store(
+-            image.entries.get(&index),
 -            actual.as_ref(),
-+            actual
-+                .map(|slot| TableSlot {
-+                    clock_and_plies: None,
-+                    ..slot
-+                })
-+                .as_ref(),
++            image.entries.get(&index).copied().map(structure),
++            actual.map(structure),
+@@ -472,0 +524,3 @@ fn verify_and_store(
++        if let (Some(expected), Some(actual)) = (image.entries.get_mut(&index), actual) {
++            expected.clock_and_plies = actual.clock_and_plies;
++        }
+@@ -511,0 +566 @@ fn check_probes(go: &Go<'_>, record: &Record, depth: u8, audit: &mut Audit) -> T
++        probe_limit: effective_probe_limit(go),
 diff --git a/crates/search/src/tests/aspiration_windows/halfmove_clock.rs b/crates/search/src/tests/aspiration_windows/halfmove_clock.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8db2ac45ae5fc6448a5c258585fcb615e87f87f6
+index 0000000000000000000000000000000000000000..65c0f98a2ac3457c1533f751459e8f45336a3746
 --- /dev/null
 +++ b/crates/search/src/tests/aspiration_windows/halfmove_clock.rs
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,228 @@
 +#![cfg(test)]
 +//! Replay the D190 positions and attempts and audit what each return carries.
 +
 +use std::collections::{BTreeMap, BTreeSet};
 +
-+use crate::TranspositionTable;
++use crate::{RootTablebase, TranspositionTable};
 +
 +use crate::tests::halfmove_clock::replay::Table;
 +
@@ -366,11 +447,12 @@ index 0000000000000000000000000000000000000000..8db2ac45ae5fc6448a5c258585fcb615
 +    fn check_presence(&self) {
 +        if !self.compare {
 +            for name in [
-+                "fail low",
-+                "fail high",
-+                "transposition table return",
++                "a branch of a fail low",
++                "a branch of a fail high",
++                "transposition table return field",
++                "a parent losing a table return",
 +                "quiet evasions past the horizon",
-+                "finished root",
++                "finished root field",
 +                "second full attempt of principal variation search",
 +            ] {
 +                assert!(
@@ -392,15 +474,17 @@ index 0000000000000000000000000000000000000000..8db2ac45ae5fc6448a5c258585fcb615
 +    report: &mut Report,
 +) -> TestResult<usize> {
 +    let run = go.run;
++    let probe_limit = effective_probe_limit(go);
 +    let mut refused = 0;
 +    for stop in run.interruptions.iter().filter(|stop| stop.depth == depth) {
 +        let initial = table_for(run, tables)?;
 +        let interrupted = refuse(run, initial, observed, stop)?;
 +        refused += 1;
-+        let checked = audit.clone().walk(
++        let checked = audit.clone().walk_with_probes(
 +            &run.root.position,
 +            &interrupted.record,
 +            &interrupted.table_before,
++            probe_limit,
 +        )?;
 +        if report.compare
 +            && let Err(error) = checked.compare(&interrupted.record, run.name)
@@ -411,9 +495,14 @@ index 0000000000000000000000000000000000000000..8db2ac45ae5fc6448a5c258585fcb615
 +        }
 +    }
 +
-+    let mut checked = audit.walk(&run.root.position, &observed.record, &observed.table_before)?;
++    let mut checked = audit.walk_with_probes(
++        &run.root.position,
++        &observed.record,
++        &observed.table_before,
++        probe_limit,
++    )?;
 +    if !report.compare {
-+        checked.exercise_missing_plies(&observed.record, &mut report.found)?;
++        checked.exercise_missing_plies(&run.root.position, &observed.record, &mut report.found)?;
 +    }
 +    if report.compare
 +        && let Err(error) = checked.compare(&observed.record, run.name)
@@ -423,6 +512,17 @@ index 0000000000000000000000000000000000000000..8db2ac45ae5fc6448a5c258585fcb615
 +            .push(format!("{} depth {depth}: {error}", run.name));
 +    }
 +    Ok(refused)
++}
++
++pub(super) fn effective_probe_limit(go: &Go<'_>) -> usize {
++    if matches!(&go.order.root_tablebase, RootTablebase::Ranked(ranked) if !ranked.probes_inside) {
++        return 0;
++    }
++    go.tables.as_ref().map_or(0, |tables| {
++        tables
++            .largest_piece_count()
++            .min(go.order.tablebase_probing.syzygy_probe_limit)
++    })
 +}
 +
 +fn refuse(
@@ -471,12 +571,32 @@ index 0000000000000000000000000000000000000000..8db2ac45ae5fc6448a5c258585fcb615
 +    );
 +    Ok(interrupted)
 +}
++
++#[test]
++fn nested_principal_variation_retries_are_checked_by_play() -> TestResult {
++    let _budget = measured_budget(130_348, 23_324);
++    for run in data::runs()? {
++        let mut go = Go::new(&run, TranspositionTable::with_entries(0))?;
++        for &depth in run.depths.keys() {
++            let observed = go.search(depth, None)?;
++            let checked = Table::default().walk(
++                &run.root.position,
++                &observed.record,
++                &observed.table_before,
++            )?;
++            if checked.exercise_nested_retries(&run.root.position, &observed.record)? {
++                return Ok(());
++            }
++        }
++    }
++    Err("D190 corpus did not exercise nested retries".into())
++}
 diff --git a/crates/search/src/tests/halfmove_clock.rs b/crates/search/src/tests/halfmove_clock.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e0557aa8d1f354853eed3841b4d03bf386ecce8d
+index 0000000000000000000000000000000000000000..8c2a8ae3f1d091ab5b0664d55fb3262b7cbcd130
 --- /dev/null
 +++ b/crates/search/src/tests/halfmove_clock.rs
-@@ -0,0 +1,561 @@
+@@ -0,0 +1,626 @@
 +#![cfg(test)]
 +//! The staged halfmove-clock cases through the actual search and observer.
 +
@@ -899,7 +1019,7 @@ index 0000000000000000000000000000000000000000..e0557aa8d1f354853eed3841b4d03bf3
 +        if let Err(error) = checked.compare(&record, witness.name) {
 +            differences.push(error.to_string());
 +        }
-+        checked.exercise_missing_plies(&record, &mut faults)?;
++        checked.exercise_missing_plies(&witness.seed, &record, &mut faults)?;
 +    }
 +
 +    assert!(
@@ -913,11 +1033,26 @@ index 0000000000000000000000000000000000000000..e0557aa8d1f354853eed3841b4d03bf3
 +    }
 +}
 +
-+fn replay_puzzle_attempts(compare: bool) -> TestResult {
++fn d139_position(id: &str) -> TestResult<Position> {
 +    const PUZZLES: &str = include_str!(concat!(
 +        env!("CARGO_MANIFEST_DIR"),
 +        "/../../verification/expectations/tactical-puzzles/tactical-puzzles.tsv"
 +    ));
++    let fen = PUZZLES
++        .lines()
++        .find_map(|row| {
++            let (found, rest) = row.split_once('\t')?;
++            if found == id {
++                rest.split_once('\t').map(|(fen, _)| fen)
++            } else {
++                None
++            }
++        })
++        .ok_or_else(|| format!("D139 puzzle {id} is absent"))?;
++    Ok(Position::from_fen(fen)?)
++}
++
++fn replay_puzzle_attempts(compare: bool) -> TestResult {
 +    for (id, required) in [
 +        (
 +            "000mr",
@@ -929,18 +1064,7 @@ index 0000000000000000000000000000000000000000..e0557aa8d1f354853eed3841b4d03bf3
 +        ("003aS", &["an aspiration retry"][..]),
 +        ("00IDw", &["an aspiration retry"][..]),
 +    ] {
-+        let fen = PUZZLES
-+            .lines()
-+            .find_map(|row| {
-+                let (found, rest) = row.split_once('\t')?;
-+                if found == id {
-+                    rest.split_once('\t').map(|(fen, _)| fen)
-+                } else {
-+                    None
-+                }
-+            })
-+            .ok_or_else(|| format!("D139 puzzle {id} is absent"))?;
-+        let root = Position::from_fen(fen)?;
++        let root = d139_position(id)?;
 +        let mut table = TranspositionTable::with_entries(0);
 +        let empty = table.observed_image();
 +        let (_, record) = deepen(&root, &[], 5, &mut table, None)?;
@@ -954,7 +1078,7 @@ index 0000000000000000000000000000000000000000..e0557aa8d1f354853eed3841b4d03bf3
 +            checked.compare(&record, id)?;
 +        } else {
 +            let mut caught = std::collections::BTreeSet::new();
-+            checked.exercise_missing_plies(&record, &mut caught)?;
++            checked.exercise_missing_plies(&root, &record, &mut caught)?;
 +            for name in required {
 +                assert!(caught.contains(name), "{id} did not catch losing {name}");
 +            }
@@ -1002,7 +1126,7 @@ index 0000000000000000000000000000000000000000..e0557aa8d1f354853eed3841b4d03bf3
 +        if let Err(error) = checked.compare(&record, name) {
 +            differences.push(error.to_string());
 +        }
-+        checked.exercise_missing_plies(&record, &mut faults)?;
++        checked.exercise_missing_plies(&root, &record, &mut faults)?;
 +    }
 +    assert!(
 +        faults.contains("the edge at a halfmove clock of 100"),
@@ -1038,12 +1162,73 @@ index 0000000000000000000000000000000000000000..e0557aa8d1f354853eed3841b4d03bf3
 +
 +    Ok((root, first, reply))
 +}
++
++#[test]
++fn a_real_root_slot_carries_the_plies_from_earlier_aspiration_attempts() -> TestResult {
++    for id in ["00IDw", "003aS"] {
++        let root = d139_position(id)?;
++        let (slot, length, _) = observe_d139_root_write(&root)?;
++        assert_eq!(
++            slot.clock_and_plies,
++            Some((root.halfmove_clock(), length)),
++            "{id}: actual root slot at depth five lost an earlier aspiration attempt"
++        );
++    }
++    Ok(())
++}
++
++#[test]
++fn four_real_slots_expose_an_earlier_aspiration_attempt_at_the_root_write() -> TestResult {
++    for id in ["00IDw", "003aS"] {
++        let root = d139_position(id)?;
++        let (_, length, final_attempt) = observe_d139_root_write(&root)?;
++        assert!(length > final_attempt, "{id}: no distinguishing root write");
++    }
++    Ok(())
++}
++
++fn observe_d139_root_write(root: &Position) -> TestResult<(TableSlot, usize, usize)> {
++    let _budget = super::node_budget::measured_budget(400_000, 150_000);
++    let mut memory = super::MemoryWithTable::with_table_entries(4);
++    let mut replay = replay::Table::default();
++    let mut write = None;
++    for depth in 1..=5 {
++        let before = memory.table.observed_image();
++        let (result, record) = observer::observe_root(root, || {
++            super::search_depth(
++                root,
++                depth,
++                NonZeroU8::MIN,
++                &mut memory,
++                observer::asking(|| false),
++            )
++        });
++        let result = result.ok_or("D139 interrupted before its root write")?;
++        let checked = replay.walk(root, &record, &before)?;
++        if depth == 5 {
++            let checked = checked.root_write(&record, root.position_hash())?;
++            assert_eq!(checked.0.entry.depth, depth);
++            assert_eq!(
++                checked.0.entry.score,
++                Some((super::root_score(result.score), TableBound::Exact))
++            );
++            let image = memory.table.observed_image();
++            assert_eq!(image.capacity, 4);
++            assert!(
++                image.entries.values().any(|slot| *slot == checked.0),
++                "the root write did not survive in the actual table"
++            );
++            write = Some(checked);
++        }
++    }
++    write.ok_or_else(|| "D139 did not reach the depth-five root write".into())
++}
 diff --git a/crates/search/src/tests/halfmove_clock/entries.rs b/crates/search/src/tests/halfmove_clock/entries.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4db15e206bd17c6b7c7cf9a44c336c62433b3288
+index 0000000000000000000000000000000000000000..a601d5c1f35cf79f1be123a568d66e170bac26ef
 --- /dev/null
 +++ b/crates/search/src/tests/halfmove_clock/entries.rs
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,494 @@
 +#![cfg(test)]
 +
 +use rules::Position;
@@ -1054,7 +1239,7 @@ index 0000000000000000000000000000000000000000..4db15e206bd17c6b7c7cf9a44c336c62
 +    move_order::MoveKey, search, syzygy::Probing,
 +};
 +
-+use super::{TestResult, at_clock, deepen, observer, table_rules, witnesses};
++use super::{TestResult, at_clock, deepen, observer, replay, table_rules, witnesses};
 +
 +const FULL: (i32, i32) = (-i32::MAX, i32::MAX);
 +
@@ -1070,7 +1255,8 @@ index 0000000000000000000000000000000000000000..4db15e206bd17c6b7c7cf9a44c336c62
 +    progress.tablebase = tables.map(|tables| Probing::new(tables, TablebaseProbing::default()));
 +    let (score, record) = observer::observe_root(position, || {
 +        let mut interrupted = observer::asking(|| false);
-+        search(
++        let attempt = observer::enter(position, 1, window, 1, (0, 0));
++        let score = search(
 +            position,
 +            1,
 +            window,
@@ -1084,7 +1270,9 @@ index 0000000000000000000000000000000000000000..4db15e206bd17c6b7c7cf9a44c336c62
 +                    Ok(())
 +                }
 +            },
-+        )
++        );
++        observer::leave(attempt, &score, (progress.nodes, progress.tablebase_hits));
++        score
 +    });
 +    Ok((score.map_err(|_| "inside search failed")?, record))
 +}
@@ -1160,20 +1348,79 @@ index 0000000000000000000000000000000000000000..4db15e206bd17c6b7c7cf9a44c336c62
 +    check_zero_transition(1, 0)
 +}
 +
-+fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
++fn w4_child() -> TestResult<Position> {
 +    let witness = witnesses()?
 +        .into_iter()
 +        .find(|case| case.name == "w4-tables")
 +        .ok_or("missing W4")?;
-+    let child = witness
++    Ok(witness
 +        .root
 +        .play(witness.incoming)
-+        .ok_or("illegal root move")?;
++        .ok_or("illegal root move")?)
++}
++
++#[test]
++fn positive_clocks_can_share_an_ordinary_score_with_probing_enabled() -> TestResult {
++    check_permitted_w4_read(1, 2, table_rules::COMMITTED)
++}
++
++#[test]
++fn an_empty_syzygy_directory_does_not_refuse_a_safe_zero_clock_transition() -> TestResult {
++    check_permitted_w4_read(0, 1, table_rules::EMPTY)
++}
++
++fn check_permitted_w4_read(stored_clock: u64, read_clock: u64, directories: &[&str]) -> TestResult {
++    let child = w4_child()?;
++    let tables = (directories != table_rules::EMPTY)
++        .then(|| Tablebase::open(directories))
++        .transpose()?;
++    let enabled = tables.as_ref();
++    let limit = enabled.map_or(0, probe_limit);
++    let stored = at_clock(&child, stored_clock)?;
++    let position = at_clock(&child, read_clock)?;
++    let (mut table, mut replay) = observe_seed_with_tables(&stored, FULL, enabled)?;
++    let before = table.observed_image();
++    let source = real_slot(&table, &stored)?;
++    let (value, bound) = source.entry.score.ok_or("no ordinary W4 score")?;
++    assert_eq!(bound, observer::TableBound::Exact);
++    assert!(!source.from_probe);
++    let (_, record) = inside(&position, &mut table, enabled, (-i32::MAX, value))?;
++    let (movement, cutoff) = first_read(&record, &position, 1)?;
++    assert!(
++        movement.is_some() && movement == source.entry.movement,
++        "W4 move hint was lost"
++    );
++    assert_eq!(
++        cutoff,
++        Some(value),
++        "safe W4 table answer from clock {stored_clock} to {read_clock} with effective limit {}",
++        limit
++    );
++    assert!(
++        record.plays.is_empty(),
++        "allowed read did not end the search of the position"
++    );
++    replay
++        .walk_with_probes(&position, &record, &before, limit)?
++        .compare_reads("permitted W4 clock transition")
++}
++
++fn probe_limit(tables: &Tablebase) -> usize {
++    tables
++        .largest_piece_count()
++        .min(TablebaseProbing::default().syzygy_probe_limit)
++}
++
++fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
++    let child = w4_child()?;
 +    let tables = Tablebase::open(table_rules::COMMITTED)?;
 +    let stored = at_clock(&child, stored_clock)?;
 +    let position = at_clock(&child, clock)?;
-+    let mut table = TranspositionTable::default();
-+    inside(&stored, &mut table, None, FULL)?;
++    // At zero, a real clock-0 probe would store a probe result instead
++    // of the ordinary score this direction needs. At a positive clock
++    // the seed can keep the same tables and probing context as the read.
++    let (mut table, replay) =
++        observe_seed_with_tables(&stored, FULL, (stored_clock > 0).then_some(&tables))?;
 +    let source = real_slot(&table, &stored)?;
 +    let wide = source
 +        .entry
@@ -1186,6 +1433,7 @@ index 0000000000000000000000000000000000000000..4db15e206bd17c6b7c7cf9a44c336c62
 +        first_read(&baseline, &position, 1)?.1.is_some(),
 +        "safe reuse with no tables"
 +    );
++    let before = table.observed_image();
 +    let (_, observed) = inside(&position, &mut table, Some(&tables), bounds)?;
 +    let (movement, cutoff) = first_read(&observed, &position, 1)?;
 +    assert!(
@@ -1196,6 +1444,10 @@ index 0000000000000000000000000000000000000000..4db15e206bd17c6b7c7cf9a44c336c62
 +        cutoff, None,
 +        "mixed clocks {stored_clock} to {clock} within the probe limit"
 +    );
++    replay
++        .clone()
++        .walk_with_probes(&position, &observed, &before, probe_limit(&tables))?
++        .compare_reads("ordinary score across zero within the probe limit")?;
 +    if clock == 0 {
 +        assert!(
 +            observed
@@ -1304,6 +1556,170 @@ index 0000000000000000000000000000000000000000..4db15e206bd17c6b7c7cf9a44c336c62
 +            cutoff, None,
 +            "read used a score beyond D117 at clock {clock}"
 +        );
++    }
++    Ok(())
++}
++
++fn w1_seed() -> TestResult<Position> {
++    witnesses()?
++        .into_iter()
++        .find(|case| case.name == "w1-97")
++        .map(|case| case.seed)
++        .ok_or_else(|| "missing W1".into())
++}
++
++fn observe_seed(
++    position: &Position,
++    window: (i32, i32),
++) -> TestResult<(TranspositionTable, replay::Table)> {
++    observe_seed_with_tables(position, window, None)
++}
++
++fn observe_seed_with_tables(
++    position: &Position,
++    window: (i32, i32),
++    tables: Option<&Tablebase>,
++) -> TestResult<(TranspositionTable, replay::Table)> {
++    let mut table = TranspositionTable::default();
++    let before = table.observed_image();
++    let (_, record) = inside(position, &mut table, tables, window)?;
++    let mut replay = replay::Table::default();
++    replay
++        .walk_with_probes(position, &record, &before, tables.map_or(0, probe_limit))?
++        .compare_reads("unseeded search")?;
++    Ok((table, replay))
++}
++
++fn read_replay(
++    position: &Position,
++    mut table: TranspositionTable,
++    mut replay: replay::Table,
++    bounds: (i32, i32),
++    label: &str,
++) -> TestResult<i32> {
++    let before = table.observed_image();
++    let (score, record) = inside(position, &mut table, None, bounds)?;
++    let (_, cutoff) = first_read(&record, position, 1)?;
++    replay
++        .walk(position, &record, &before)?
++        .compare_reads(label)?;
++    if let Some(cutoff) = cutoff {
++        assert_eq!(
++            score, cutoff,
++            "{label}: search did not return its table answer"
++        );
++        assert!(
++            record.plays.is_empty(),
++            "{label}: table answer did not end the search"
++        );
++    } else {
++        assert!(
++            !record.plays.is_empty(),
++            "{label}: search did not try a move after refusing the score"
++        );
++    }
++    Ok(score)
++}
++
++#[test]
++fn the_lower_bound_from_w1_cannot_cross_the_fifty_move_rule() -> TestResult {
++    let position = w1_seed()?;
++    let window = (-i32::MAX, crate::CHECKMATE - 4);
++    let (table, replay) = observe_seed(&position, window)?;
++    let source = real_slot(&table, &position)?;
++    assert_eq!(
++        source.entry.score.map(|(_, bound)| bound),
++        Some(observer::TableBound::Lower)
++    );
++    assert!(
++        replay.plies_at(source.hash)? >= 2,
++        "W1 bound must depend on a quiet branch reaching the draw"
++    );
++    let score = read_replay(
++        &at_clock(&position, 98)?,
++        table,
++        replay,
++        window,
++        "unsafe W1 Lower",
++    )?;
++    assert_eq!(score, 0, "W1 independently stages a draw at this clock");
++    Ok(())
++}
++
++#[test]
++fn the_upper_bound_from_w2_cannot_cross_the_fifty_move_rule() -> TestResult {
++    let position = witnesses()?
++        .into_iter()
++        .find(|case| case.name == "w2-98")
++        .ok_or("missing W2")?
++        .seed;
++    let (table, replay) = observe_seed(&position, (0, 1))?;
++    let source = real_slot(&table, &position)?;
++    assert_eq!(
++        source.entry.score.map(|(_, bound)| bound),
++        Some(observer::TableBound::Upper)
++    );
++    assert!(
++        replay.plies_at(source.hash)? >= 2,
++        "W2 bound must depend on a quiet branch reaching the draw"
++    );
++    let score = read_replay(
++        &at_clock(&position, 1)?,
++        table,
++        replay,
++        (0, 1),
++        "unsafe W2 Upper",
++    )?;
++    assert!(
++        score < 0,
++        "W2 independently stages a negative score for the side to move"
++    );
++    Ok(())
++}
++
++#[test]
++fn ordinary_scores_and_bounds_still_answer_just_below_the_fifty_move_rule() -> TestResult {
++    let position = w1_seed()?;
++    let mate = crate::CHECKMATE - 4;
++    for (window, stored_bound, read_window) in [
++        (FULL, observer::TableBound::Exact, (-i32::MAX, mate)),
++        (
++            (-i32::MAX, mate),
++            observer::TableBound::Lower,
++            (-i32::MAX, mate),
++        ),
++        (
++            (mate, mate + 1),
++            observer::TableBound::Upper,
++            (mate, mate + 1),
++        ),
++    ] {
++        let (table, replay) = observe_seed(&position, window)?;
++        let source = real_slot(&table, &position)?;
++        assert_eq!(
++            source.entry.score.map(|(_, bound)| bound),
++            Some(stored_bound)
++        );
++        let length = u64::try_from(replay.plies_at(source.hash)?)?;
++        assert!(
++            (2..99).contains(&length),
++            "the staged occurrence must distinguish D200 from D117"
++        );
++        let clock = 99 - length;
++        read_replay(
++            &at_clock(&position, clock)?,
++            table.clone(),
++            replay.clone(),
++            read_window,
++            "legal before 100",
++        )?;
++        read_replay(
++            &at_clock(&position, clock + 1)?,
++            table,
++            replay,
++            read_window,
++            "reaches 100",
++        )?;
 +    }
 +    Ok(())
 +}
@@ -1791,10 +2207,10 @@ index 0000000000000000000000000000000000000000..3ba85920e6ebf79bc148700c9c1a054a
 +}
 diff --git a/crates/search/src/tests/halfmove_clock/replay.rs b/crates/search/src/tests/halfmove_clock/replay.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376259b852b
+index 0000000000000000000000000000000000000000..134b7955672c955c580ba00ba65548485a3d98d6
 --- /dev/null
 +++ b/crates/search/src/tests/halfmove_clock/replay.rs
-@@ -0,0 +1,441 @@
+@@ -0,0 +1,588 @@
 +#![cfg(test)]
 +//! Read the legal paths, independently of the search's return values.
 +
@@ -1900,7 +2316,7 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +/// Neither this map nor its computation reads the candidate's plies.
 +#[derive(Clone, Default)]
 +pub(in crate::tests) struct Table {
-+    slots: BTreeMap<usize, (u64, Option<(u64, usize)>)>,
++    slots: BTreeMap<usize, Slot>,
 +}
 +
 +fn cluster(capacity: usize, hash: u64) -> TestResult<Range<usize>> {
@@ -1913,6 +2329,8 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +    record: &'a Record,
 +    capacity: usize,
 +    returns: Vec<Returned>,
++    reads: Vec<reads::ReadCheck>,
++    probe_limit: usize,
 +}
 +
 +impl Walk<'_> {
@@ -1982,8 +2400,15 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +    }
 +}
 +
++#[derive(Clone, Copy)]
++struct Slot {
++    seen: TableSlot,
++    derived: Option<(u64, usize)>,
++}
++
++#[derive(Clone, Copy)]
 +struct SlotCheck {
-+    event: usize,
++    event: Option<usize>,
 +    slot: TableSlot,
 +    expected: Option<(u64, usize)>,
 +}
@@ -1992,12 +2417,19 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +    attempts: Vec<Option<usize>>,
 +    losses: Vec<Loss>,
 +    slots: Vec<SlotCheck>,
-+    retried_moves: Vec<(usize, usize)>,
++    reads: Vec<reads::ReadCheck>,
++    retried_moves: BTreeMap<usize, usize>,
 +    finished: Option<usize>,
 +}
 +
 +impl Checked {
 +    pub(in crate::tests) fn compare(&self, record: &Record, name: &str) -> TestResult {
++        self.compare_reads(name)?;
++        self.compare_eligibility(name)?;
++        self.compare_plies(record, name)
++    }
++
++    fn compare_plies(&self, record: &Record, name: &str) -> TestResult {
 +        for (index, (attempt, expected)) in record.attempts.iter().zip(&self.attempts).enumerate() {
 +            if attempt.plies_before_reset != *expected {
 +                return Err(format!(
@@ -2006,22 +2438,97 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +                ).into());
 +            }
 +        }
++        self.compare_slots(name)?;
++        self.compare_retries(&record.retried_move_plies, name)?;
++        if record.finished_plies_before_reset != self.finished {
++            return Err(format!("{name}: finished root return across attempts").into());
++        }
++        Ok(())
++    }
++
++    pub(in crate::tests) fn compare_slots(&self, name: &str) -> TestResult {
 +        for check in &self.slots {
 +            if check.slot.clock_and_plies != check.expected {
 +                return Err(format!(
-+                    "{name}: event {} slot {:016x}: stored clock and plies {:?}, expected {:?}",
++                    "{name}: event {:?} slot {:016x}: stored clock and plies {:?}, expected {:?}",
 +                    check.event, check.slot.hash, check.slot.clock_and_plies, check.expected
 +                )
 +                .into());
 +            }
 +        }
-+        if record.retried_move_plies != self.retried_moves {
-+            return Err(
-+                format!("{name}: principal variation search returns after two attempts").into(),
-+            );
++        Ok(())
++    }
++
++    pub(super) fn root_write(
++        &self,
++        record: &Record,
++        hash: u64,
++    ) -> TestResult<(TableSlot, usize, usize)> {
++        let last = record
++            .roots
++            .last()
++            .ok_or("missing finished root attempt")?
++            .index;
++        let final_attempt = self
++            .attempts
++            .get(last)
++            .copied()
++            .flatten()
++            .ok_or("last root attempt did not finish")?;
++        let finished = self.finished.ok_or("depth did not finish")?;
++        assert!(
++            finished > final_attempt,
++            "no earlier root attempt was longer"
++        );
++        let slot = self
++            .slots
++            .iter()
++            .find(|slot| {
++                slot.slot.hash == hash
++                    && slot.event.is_some_and(|event| {
++                        record
++                            .table
++                            .get(event)
++                            .is_some_and(|event| event.site.hash == hash && event.site.ply == 0)
++                    })
++            })
++            .ok_or("finished root offered no score to an actual slot")?;
++        assert_eq!(
++            slot.slot.entry.score.map(|(_, bound)| bound),
++            Some(super::TableBound::Exact)
++        );
++        assert_eq!(
++            slot.expected.map(|(_, plies)| plies),
++            Some(finished),
++            "root write did not use every attempt in replay"
++        );
++        Ok((slot.slot, finished, final_attempt))
++    }
++
++    fn compare_retries(&self, returns: &[(usize, usize)], name: &str) -> TestResult {
++        let site = "principal variation search returns after two attempts";
++        let mut observed = BTreeMap::new();
++        for &(play, plies) in returns {
++            if observed.insert(play, plies).is_some() {
++                return Err(format!("{name}: {site}: duplicate return for play {play}").into());
++            }
++            let expected = self
++                .retried_moves
++                .get(&play)
++                .ok_or_else(|| format!("{name}: {site}: unexpected return for play {play}"))?;
++            if plies != *expected {
++                return Err(format!(
++                    "{name}: {site}: play {play} returned {plies} plies, expected {expected}"
++                )
++                .into());
++            }
 +        }
-+        if record.finished_plies_before_reset != self.finished {
-+            return Err(format!("{name}: finished root return across attempts").into());
++        if let Some(play) = self
++            .retried_moves
++            .keys()
++            .find(|play| !observed.contains_key(play))
++        {
++            return Err(format!("{name}: {site}: missing return for play {play}").into());
 +        }
 +        Ok(())
 +    }
@@ -2034,31 +2541,65 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +        record: &Record,
 +        before: &TableImage,
 +    ) -> TestResult<Checked> {
++        self.walk_with_probes(root, record, before, 0)
++    }
++
++    pub(in crate::tests) fn walk_with_probes(
++        &mut self,
++        root: &Position,
++        record: &Record,
++        before: &TableImage,
++        probe_limit: usize,
++    ) -> TestResult<Checked> {
 +        let paths = Paths::replay(root, record)?;
 +        let mut walk = Walk {
 +            paths,
 +            record,
 +            capacity: before.capacity,
 +            returns: Vec::new(),
++            reads: Vec::new(),
++            probe_limit,
 +        };
 +        assert_eq!(
 +            self.slots.len(),
 +            before.entries.len(),
 +            "unexpected entries before search"
 +        );
-+        assert!(
-+            before.entries.iter().all(|(index, actual)| {
-+                self.slots
-+                    .get(index)
-+                    .is_some_and(|&(hash, _)| hash == actual.hash)
-+            }),
-+            "real starting slots disagree with preceding writes"
-+        );
-+        let mut checks = Vec::new();
++        let mut checks = self.check_initial_slots(before)?;
 +        for (event, access) in record.table.iter().enumerate() {
 +            self.access(&mut walk, &mut checks, event, access)?;
 +        }
 +        walk.checked(checks)
++    }
++
++    fn check_initial_slots(&self, before: &TableImage) -> TestResult<Vec<SlotCheck>> {
++        before
++            .entries
++            .iter()
++            .map(|(index, actual)| {
++                let source = self
++                    .slots
++                    .get(index)
++                    .ok_or("real starting slot had no earlier write")?;
++                assert_eq!(
++                    source.seen.hash, actual.hash,
++                    "real starting slots disagree with preceding writes"
++                );
++                Ok(SlotCheck {
++                    event: None,
++                    slot: *actual,
++                    expected: source.derived,
++                })
++            })
++            .collect()
++    }
++
++    pub(super) fn plies_at(&self, hash: u64) -> TestResult<usize> {
++        self.slots
++            .values()
++            .find(|slot| slot.seen.hash == hash)
++            .and_then(|slot| slot.derived.map(|(_, plies)| plies))
++            .ok_or("no independently replayed ordinary score in the real slot".into())
 +    }
 +
 +    fn access(
@@ -2073,20 +2614,32 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +        let slots = cluster(walk.capacity, site.hash)?;
 +        match &access.access {
 +            TableAccess::Read {
-+                cutoff: Some(_), ..
++                clock,
++                bounds,
++                movement,
++                cutoff,
 +            } => {
-+                let (_, source) = self
++                let source = self
 +                    .slots
 +                    .range(slots)
-+                    .map(|(_, slot)| slot)
-+                    .find(|(hash, _)| *hash == site.hash)
-+                    .ok_or("table returned a score with no earlier store")?;
-+                walk.returns.push(Returned {
-+                    attempt: index,
-+                    plies: source.map_or(0, |(_, plies)| plies),
-+                });
++                    .map(|(_, slot)| *slot)
++                    .find(|slot| slot.seen.hash == site.hash);
++                walk.check_read(
++                    event,
++                    index,
++                    access,
++                    (*clock, *bounds),
++                    (*movement, *cutoff),
++                    source,
++                )?;
++                if cutoff.is_some() {
++                    let source = source.ok_or("table returned a score with no earlier store")?;
++                    walk.returns.push(Returned {
++                        attempt: index,
++                        plies: source.derived.map_or(0, |(_, plies)| plies),
++                    });
++                }
 +            }
-+            TableAccess::Read { cutoff: None, .. } => {}
 +            TableAccess::Write {
 +                offer,
 +                slots: actual,
@@ -2138,8 +2691,8 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +                    }
 +                    TableOffer::Probe { .. } if actual.hash == hash => None,
 +                    TableOffer::Search { .. } | TableOffer::Probe { .. } => previous
-+                        .filter(|(hash, _)| *hash == actual.hash)
-+                        .and_then(|(_, data)| data),
++                        .filter(|slot| slot.seen.hash == actual.hash)
++                        .and_then(|slot| slot.derived),
 +                };
 +                assert_eq!(
 +                    stored.is_some(),
@@ -2147,11 +2700,17 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +                    "event {event}: ordinary score missing or unexpected in slot {slot}"
 +                );
 +                checks.push(SlotCheck {
-+                    event,
++                    event: Some(event),
 +                    slot: *actual,
 +                    expected: stored,
 +                });
-+                self.slots.insert(slot, (actual.hash, stored));
++                self.slots.insert(
++                    slot,
++                    Slot {
++                        seen: *actual,
++                        derived: stored,
++                    },
++                );
 +            }
 +        }
 +    }
@@ -2172,7 +2731,7 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +                }
 +            })
 +            .collect::<TestResult<Vec<_>>>()?;
-+        let mut retried_moves = Vec::new();
++        let mut retried_moves = BTreeMap::new();
 +        let mut losses = Vec::new();
 +        let mut first_by_play = BTreeMap::new();
 +        for (index, (attempt, length)) in record.attempts.iter().zip(&attempts).enumerate() {
@@ -2187,8 +2746,10 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +                } else {
 +                    1 + first.max(second)
 +                };
-+                let entry = retried_moves.len();
-+                retried_moves.push((play, plies));
++                assert!(
++                    retried_moves.insert(play, plies).is_none(),
++                    "more than two successful attempts for play {play}"
++                );
 +                if plies > 0 && first != second {
 +                    let (name, shortened) = if first > second {
 +                        (
@@ -2201,7 +2762,7 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +                            first + 1,
 +                        )
 +                    };
-+                    losses.push(Loss::Retried(name, entry, shortened));
++                    losses.push(Loss::Retried(name, play, shortened));
 +                    if first > second
 +                        && self.capacity == 0
 +                        && let Some(loss) = self.parent_without_first(first_index)?
@@ -2228,6 +2789,7 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +            losses,
 +            attempts,
 +            slots: checks,
++            reads: self.reads.clone(),
 +            retried_moves,
 +            finished,
 +        })
@@ -2235,22 +2797,27 @@ index 0000000000000000000000000000000000000000..20b01e479ce3f513f753c2a85c190376
 +}
 +
 +mod controls;
++pub(in crate::tests) mod reads;
 +use controls::Loss;
 diff --git a/crates/search/src/tests/halfmove_clock/replay/controls.rs b/crates/search/src/tests/halfmove_clock/replay/controls.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd68231f42cfc
+index 0000000000000000000000000000000000000000..47a6b4bfe5ba50607dc4407a06d1508ad40e693c
 --- /dev/null
 +++ b/crates/search/src/tests/halfmove_clock/replay/controls.rs
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,460 @@
 +#![cfg(test)]
 +//! Exercise each observation check with a single lost contribution on a
 +//! disposable copy of a real observation.
 +
-+use std::collections::BTreeSet;
++use std::collections::{BTreeMap, BTreeSet};
++
++use rules::Position;
 +
 +use shakmaty::Position as _;
 +
-+use super::{Checked, Outcome, Reached, Record, TestResult, Walk};
++use crate::tests::observer::Event;
++
++use super::{Attempt, Checked, Outcome, Reached, Record, TestResult, Walk};
 +
 +pub(super) enum Loss {
 +    Attempt(&'static str, usize, usize),
@@ -2259,6 +2826,14 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +}
 +
 +impl Loss {
++    fn diagnostic(&self) -> String {
++        match *self {
++            Self::Attempt(_, index, _) => format!("attempt {index},"),
++            Self::Retried(_, play, _) => format!("play {play} returned"),
++            Self::Finished(_, _) => "finished root return across attempts".to_owned(),
++        }
++    }
++
 +    fn apply(&self, record: &mut Record) -> TestResult<&'static str> {
 +        match *self {
 +            Self::Attempt(name, index, length) => {
@@ -2269,10 +2844,11 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +                attempt.plies_before_reset = Some(length);
 +                Ok(name)
 +            }
-+            Self::Retried(name, index, length) => {
++            Self::Retried(name, play, length) => {
 +                let outcome = record
 +                    .retried_move_plies
-+                    .get_mut(index)
++                    .iter_mut()
++                    .find(|entry| entry.0 == play)
 +                    .ok_or("missing retried move to break")?;
 +                outcome.1 = length;
 +                Ok(name)
@@ -2306,11 +2882,8 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +            };
 +            let entry = attempt.entry.plays;
 +            let exit = attempt.exit.ok_or("a finished attempt has no exit")?.plays;
-+            if value <= attempt.bounds.0 {
-+                losses.push(Loss::Attempt("fail low", index, 0));
-+            }
-+            if value >= attempt.bounds.1 {
-+                losses.push(Loss::Attempt("fail high", index, 0));
++            if let Some(loss) = self.bound_branch(index, length, value, &losses)? {
++                losses.push(loss);
 +            }
 +            if entry == exit
 +                && self
@@ -2318,9 +2891,9 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +                    .iter()
 +                    .any(|returned| returned.attempt == index)
 +            {
-+                losses.push(Loss::Attempt("transposition table return", index, 0));
++                losses.push(Loss::Attempt("transposition table return field", index, 0));
 +            }
-+            let without_evasions = self.without_edges(index, |play| {
++            let without_evasions = self.without_edges(index, None, |play| {
 +                self.paths
 +                    .depth(play)
 +                    .map(|ply| ply > usize::from(attempt.ply) + attempt.remaining)
@@ -2332,7 +2905,7 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +                    without_evasions,
 +                ));
 +            }
-+            let without_edge = self.without_edges(index, |play| {
++            let without_edge = self.without_edges(index, None, |play| {
 +                self.paths
 +                    .position(play)
 +                    .map(|position| position.halfmoves() == 100)
@@ -2346,7 +2919,7 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +            }
 +        }
 +        if let Some(plies) = finished.filter(|&plies| plies > 0) {
-+            losses.push(Loss::Finished("finished root", 0));
++            losses.push(Loss::Finished("finished root field", 0));
 +            if let Some(last) = self.record.roots.last()
 +                && let Some(last_length) = lengths.get(last.index).copied().flatten()
 +                && last_length < plies
@@ -2354,7 +2927,73 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +                losses.push(Loss::Finished("an aspiration retry", last_length));
 +            }
 +        }
++        if let Some(lost) = self.parent_without_table_return()? {
++            losses.push(lost);
++        }
 +        Ok(losses)
++    }
++
++    fn bound_branch(
++        &self,
++        index: usize,
++        length: usize,
++        value: i32,
++        losses: &[Loss],
++    ) -> TestResult<Option<Loss>> {
++        let attempt = self.attempt(index)?;
++        let label = if value <= attempt.bounds.0 {
++            "a branch of a fail low"
++        } else if value >= attempt.bounds.1 {
++            "a branch of a fail high"
++        } else {
++            return Ok(None);
++        };
++        if losses
++            .iter()
++            .any(|loss| matches!(loss, Loss::Attempt(name, ..) if *name == label))
++        {
++            return Ok(None);
++        }
++        for play in self.record.moves_of(index) {
++            let shortened =
++                self.without_edges(index, None, |reached| self.reached_through(reached, play))?;
++            if shortened < length {
++                return Ok(Some(Loss::Attempt(label, index, shortened)));
++            }
++        }
++        Ok(None)
++    }
++
++    fn reached_through(&self, mut reached: Reached, branch: usize) -> TestResult<bool> {
++        while let Reached::By(index) = reached {
++            if index == branch {
++                return Ok(true);
++            }
++            reached = self
++                .record
++                .plays
++                .get(index)
++                .ok_or("missing branch play")?
++                .from;
++        }
++        Ok(false)
++    }
++
++    fn parent_without_table_return(&self) -> TestResult<Option<Loss>> {
++        for returned in self.returns.iter().filter(|returned| returned.plies > 0) {
++            let Some(parent) = self.attempt(returned.attempt)?.parent else {
++                continue;
++            };
++            let shorter = self.without_edges(parent, Some(returned.attempt), |_| Ok(false))?;
++            if shorter < self.length(parent)? {
++                return Ok(Some(Loss::Attempt(
++                    "a parent losing a table return",
++                    parent,
++                    shorter,
++                )));
++            }
++        }
++        Ok(None)
 +    }
 +
 +    pub(super) fn parent_without_first(&self, first: usize) -> TestResult<Option<Loss>> {
@@ -2365,7 +3004,7 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +        let exit = first.exit.ok_or("a retry followed an unclosed attempt")?;
 +        let discarded = first.entry.plays..exit.plays;
 +        let length = self.length(parent)?;
-+        let shortened = self.without_edges(parent, |play| {
++        let shortened = self.without_edges(parent, None, |play| {
 +            Ok(matches!(play, Reached::By(index) if discarded.contains(&index)))
 +        })?;
 +        Ok((length > shortened).then_some(Loss::Attempt(
@@ -2378,6 +3017,7 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +    fn without_edges(
 +        &self,
 +        index: usize,
++        dropped_return: Option<usize>,
 +        lost: impl Fn(Reached) -> TestResult<bool>,
 +    ) -> TestResult<usize> {
 +        let attempt = self.attempt(index)?;
@@ -2393,9 +3033,11 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +            }
 +        }
 +        for returned in &self.returns {
-+            if self.inside(returned.attempt, index)?
-+                && let Some(quiet) =
-+                    self.quiet_from(depth, self.attempt(returned.attempt)?.reached)?
++            let reached = self.attempt(returned.attempt)?.reached;
++            if Some(returned.attempt) != dropped_return
++                && self.inside(returned.attempt, index)?
++                && !lost(reached)?
++                && let Some(quiet) = self.quiet_from(depth, reached)?
 +            {
 +                longest = longest.max(quiet + returned.plies);
 +            }
@@ -2407,6 +3049,7 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +impl Checked {
 +    pub(in crate::tests) fn exercise_missing_plies(
 +        &mut self,
++        root: &Position,
 +        record: &Record,
 +        found: &mut BTreeSet<&'static str>,
 +    ) -> TestResult {
@@ -2426,19 +3069,27 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +        for slot in &mut self.slots {
 +            slot.slot.clock_and_plies = slot.expected;
 +        }
-+        projected.retried_move_plies.clone_from(&self.retried_moves);
++        projected.retried_move_plies = retry_returns(root, record, |index, _| {
++            self.attempts
++                .get(index)
++                .copied()
++                .ok_or("missing projected attempt".into())
++        })?
++        .into_iter()
++        .map(|(_, play, plies)| (play, plies))
++        .collect();
 +        projected.finished_plies_before_reset = self.finished;
-+        self.compare(&projected, "intact observation control")?;
++        self.compare_plies(&projected, "intact observation control")?;
 +        for loss in &self.losses {
 +            let mut broken = projected.clone();
 +            let name = loss.apply(&mut broken)?;
 +            if !found.contains(name) {
 +                let error = self
-+                    .compare(&broken, name)
++                    .compare_plies(&broken, "single omitted contribution")
 +                    .err()
 +                    .ok_or("a dropped contribution passed")?;
 +                assert!(
-+                    error.to_string().contains(name),
++                    error.to_string().contains(&loss.diagnostic()),
 +                    "wrong diagnostic: {error}"
 +                );
 +                found.insert(name);
@@ -2447,8 +3098,344 @@ index 0000000000000000000000000000000000000000..a19e42d145cb26752b34d52683abd682
 +        Ok(())
 +    }
 +}
++
++// Make observations in the order the real search left its attempts. The
++// clock after the incoming move tells this control whether it was a reset.
++fn retry_returns(
++    root: &Position,
++    record: &Record,
++    length: impl Fn(usize, &Attempt) -> TestResult<Option<usize>>,
++) -> TestResult<Vec<(usize, usize, usize)>> {
++    let positions = played_positions(root, record)?;
++    let mut first_by_play = BTreeMap::new();
++    let mut returns = Vec::new();
++    for event in &record.events {
++        let Event::Leave(index) = *event else {
++            continue;
++        };
++        let attempt = record
++            .attempts
++            .get(index)
++            .ok_or("left an unknown attempt")?;
++        let Reached::By(play) = attempt.reached else {
++            continue;
++        };
++        if let Some(plies) = length(index, attempt)?
++            && let Some(first) = first_by_play.insert(play, plies)
++        {
++            let position = positions.get(play).ok_or("retried an unknown play")?;
++            let plies = if position.halfmove_clock() == 0 {
++                0
++            } else {
++                1 + first.max(plies)
++            };
++            returns.push((index, play, plies));
++        }
++    }
++    Ok(returns)
++}
++
++fn played_positions(root: &Position, record: &Record) -> TestResult<Vec<Position>> {
++    let mut positions = Vec::new();
++    for play in &record.plays {
++        let before = match play.from {
++            Reached::Root => root,
++            Reached::By(index) => positions.get(index).ok_or("missing earlier position")?,
++            Reached::Elsewhere => return Err("play left the observed search".into()),
++        };
++        positions.push(
++            before
++                .play(play.movement)
++                .ok_or("could not replay legal move")?,
++        );
++    }
++    Ok(positions)
++}
++
++// This control has no table entries. Derive the length from actual move
++// clocks and absolute plies while the attempt was open. It never reads the
++// verifier's expected attempts, expected retries, or shakmaty replay.
++fn played_length(
++    record: &Record,
++    positions: &[Position],
++    attempt: &Attempt,
++) -> TestResult<Option<usize>> {
++    if !matches!(attempt.outcome, Some(Outcome::Score(_))) {
++        return Ok(None);
++    }
++    let exit = attempt.exit.ok_or("retry did not leave")?;
++    let mut longest = 0;
++    for play in attempt.entry.plays..exit.plays {
++        let depth = record
++            .plays
++            .get(play)
++            .and_then(|move_| move_.depth)
++            .ok_or("missing play depth")?;
++        let distance = depth
++            .checked_sub(usize::from(attempt.ply))
++            .ok_or("play above retry")?;
++        let clock = positions
++            .get(play)
++            .ok_or("missing position below retry")?
++            .halfmove_clock();
++        if clock >= u64::try_from(distance)? {
++            longest = longest.max(distance);
++        }
++    }
++    Ok(Some(longest))
++}
++
++impl Checked {
++    pub(in crate::tests) fn exercise_nested_retries(
++        &self,
++        root: &Position,
++        record: &Record,
++    ) -> TestResult<bool> {
++        assert!(
++            record.table.iter().all(|event| {
++                !matches!(
++                    event.access,
++                    super::TableAccess::Read {
++                        cutoff: Some(_),
++                        ..
++                    }
++                )
++            }),
++            "nested retry control needs a table of zero entries"
++        );
++        let positions = played_positions(root, record)?;
++        let returns = retry_returns(root, record, |_, attempt| {
++            played_length(record, &positions, attempt)
++        })?;
++        let Some([(outer, play, _), _]) = returns
++            .windows(2)
++            .find(|pair| matches!(pair, [(first, _, _), (second, _, _)] if first > second))
++        else {
++            return Ok(false);
++        };
++        let intact = returns
++            .iter()
++            .map(|&(_, play, plies)| (play, plies))
++            .collect::<Vec<_>>();
++        self.compare_retries(&intact, "nested retry control")?;
++        for (fault, diagnostic) in [
++            (RetryFault::Wrong, "returned"),
++            (RetryFault::Missing, "missing return"),
++            (RetryFault::Duplicated, "duplicate return"),
++        ] {
++            let mut broken = intact.clone();
++            fault.apply(&mut broken, *play)?;
++            let error = self
++                .compare_retries(&broken, "nested retry control")
++                .err()
++                .ok_or("nested retry fault passed")?;
++            assert!(
++                error.to_string().contains(diagnostic),
++                "wrong nested retry diagnostic at attempt {outer}: {error}"
++            );
++        }
++        Ok(true)
++    }
++}
++
++enum RetryFault {
++    Wrong,
++    Missing,
++    Duplicated,
++}
++
++impl RetryFault {
++    fn apply(self, returns: &mut Vec<(usize, usize)>, play: usize) -> TestResult {
++        let index = returns
++            .iter()
++            .position(|&(index, _)| index == play)
++            .ok_or("missing nested return")?;
++        match self {
++            Self::Wrong => {
++                returns.get_mut(index).ok_or("missing nested return")?.1 += 1;
++            }
++            Self::Missing => {
++                returns.remove(index);
++            }
++            Self::Duplicated => {
++                let duplicate = *returns.get(index).ok_or("missing nested return")?;
++                returns.push(duplicate);
++            }
++        }
++        Ok(())
++    }
++}
+diff --git a/crates/search/src/tests/halfmove_clock/replay/reads.rs b/crates/search/src/tests/halfmove_clock/replay/reads.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e6914f0c9c100467e1a3899d85f8ecb6d6216f0d
+--- /dev/null
++++ b/crates/search/src/tests/halfmove_clock/replay/reads.rs
+@@ -0,0 +1,163 @@
++#![cfg(test)]
++//! Judge table answers from an earlier write and its independently replayed plies.
++
++use crate::{
++    CHECKMATE,
++    move_order::MoveKey,
++    syzygy::TABLEBASE_WIN,
++    tests::observer::{TableBound, TableEvent, TableSite},
++};
++
++use super::{Checked, Slot, TestResult, Walk};
++
++type Answer = (Option<MoveKey>, Option<i32>);
++type Window = (i32, i32);
++
++#[derive(Clone, Copy)]
++pub(super) struct ReadCheck {
++    event: usize,
++    site: TableSite,
++    clock: u64,
++    bounds: Window,
++    slot: Option<Slot>,
++    observed: Answer,
++    expected: Answer,
++    observed_eligibility: Option<bool>,
++    expected_eligibility: Option<bool>,
++}
++
++impl Walk<'_> {
++    pub(super) fn check_read(
++        &mut self,
++        event: usize,
++        index: usize,
++        access: &TableEvent,
++        (clock, bounds): (u64, Window),
++        observed: Answer,
++        slot: Option<Slot>,
++    ) -> TestResult {
++        use shakmaty::Position as _;
++
++        let site = access.site;
++        let attempt = self.attempt(index)?;
++        let position = self.paths.position(attempt.reached)?;
++        assert_eq!(
++            clock,
++            u64::from(position.halfmoves()),
++            "event {event}: read clock"
++        );
++        assert_eq!(bounds, attempt.bounds, "event {event}: read bounds");
++        assert_eq!(site.ply, attempt.ply, "event {event}: read ply");
++        assert_eq!(
++            usize::from(site.depth),
++            attempt.remaining,
++            "event {event}: read remaining depth"
++        );
++        let within_limit = position.board().occupied().count() <= self.probe_limit;
++        let (expected, expected_eligibility) = answer(slot, site, clock, bounds, within_limit)?;
++        self.reads.push(ReadCheck {
++            event,
++            site,
++            clock,
++            bounds,
++            slot,
++            observed,
++            expected,
++            observed_eligibility: access.ordinary_eligible,
++            expected_eligibility,
++        });
++        Ok(())
++    }
++}
++
++impl Checked {
++    pub(in crate::tests) fn compare_reads(&self, name: &str) -> TestResult {
++        for read in &self.reads {
++            if read.observed != read.expected {
++                let source = read
++                    .slot
++                    .map(|slot| (slot.seen.entry.depth, slot.seen.entry.score, slot.derived));
++                return Err(format!(
++                    "{name}: table read {} of {:016x} at clock {}, remaining depth {}, bounds {:?}, source {source:?}: cutoff {:?}, expected {:?}; hint matches {}",
++                    read.event, read.site.hash, read.clock, read.site.depth, read.bounds,
++                    read.observed.1, read.expected.1, read.observed.0 == read.expected.0,
++                ).into());
++            }
++        }
++        Ok(())
++    }
++
++    pub(super) fn compare_eligibility(&self, name: &str) -> TestResult {
++        for read in &self.reads {
++            if read.observed_eligibility != read.expected_eligibility {
++                return Err(format!(
++                    "{name}: table read {} ordinary eligibility {:?}, expected {:?}",
++                    read.event, read.observed_eligibility, read.expected_eligibility
++                )
++                .into());
++            }
++        }
++        Ok(())
++    }
++}
++
++fn answer(
++    slot: Option<Slot>,
++    site: TableSite,
++    clock: u64,
++    (alpha, beta): Window,
++    within_limit: bool,
++) -> TestResult<(Answer, Option<bool>)> {
++    let Some(slot) = slot else {
++        return Ok(((None, None), None));
++    };
++    let movement = slot.seen.entry.movement;
++    let Some((score, bound)) = slot.seen.entry.score else {
++        return Ok(((movement, None), None));
++    };
++    let stored_depth = slot.seen.entry.depth;
++    let usable = if slot.seen.from_probe {
++        clock == 0 && stored_depth >= site.depth
++    } else {
++        let (stored_clock, plies) = slot
++            .derived
++            .ok_or("ordinary table read has no replayed source")?;
++        ordinary_allowed(
++            (stored_depth, stored_clock, plies),
++            site.depth,
++            clock,
++            within_limit,
++        )?
++    };
++    // Mate and tablebase distances in a slot are relative to its position.
++    let magnitude = score.abs();
++    let value = if (CHECKMATE - i32::from(u8::MAX)..).contains(&magnitude)
++        || (TABLEBASE_WIN - i32::from(u8::MAX)..=TABLEBASE_WIN).contains(&magnitude)
++    {
++        score - i32::from(site.ply) * score.signum()
++    } else {
++        score
++    };
++    let reaches_edge = match bound {
++        TableBound::Exact => value <= alpha || value >= beta,
++        TableBound::Upper => value <= alpha,
++        TableBound::Lower => value >= beta,
++    };
++    Ok((
++        (movement, (usable && reaches_edge).then_some(value)),
++        (!slot.seen.from_probe).then_some(usable),
++    ))
++}
++
++pub(in crate::tests) fn ordinary_allowed(
++    (stored_depth, stored_clock, plies): (u8, u64, usize),
++    remaining_depth: u8,
++    clock: u64,
++    within_limit: bool,
++) -> TestResult<bool> {
++    Ok(stored_depth == remaining_depth
++        && clock < 100_u64.saturating_sub(u64::from(remaining_depth))
++        && (stored_clock == clock
++            || !(within_limit && (clock == 0 || stored_clock == 0))
++                && u64::try_from(plies)? < 100_u64.saturating_sub(stored_clock.max(clock))))
++}
 diff --git a/crates/search/src/tests/observer.rs b/crates/search/src/tests/observer.rs
-index ea53d46f2b64da45997ac16c72db225b539f149f..a959b930e54ff01929d0fd173538102f1819459b 100644
+index ea53d46f2b64da45997ac16c72db225b539f149f..480c71f2defb74d48dd3f623a7a81538210469a1 100644
 --- a/crates/search/src/tests/observer.rs
 +++ b/crates/search/src/tests/observer.rs
 @@ -111,0 +112,2 @@ pub(crate) struct Attempt {
@@ -2457,19 +3444,25 @@ index ea53d46f2b64da45997ac16c72db225b539f149f..a959b930e54ff01929d0fd173538102f
 @@ -146,0 +149,2 @@ pub(crate) struct TableSlot {
 +    /// From the ordinary score in this physical slot, if any.
 +    pub(crate) clock_and_plies: Option<(u64, usize)>,
-@@ -350,0 +355,6 @@ pub(crate) struct Record {
+@@ -222,0 +227,3 @@ pub(crate) struct TableEvent {
++    /// Actual ordinary score eligibility, before applying the bound to the
++    /// window. Only a read of a matching ordinary score reports a decision.
++    pub(crate) ordinary_eligible: Option<bool>,
+@@ -350,0 +358,8 @@ pub(crate) struct Record {
 +    pub(crate) withheld: Vec<(usize, i32)>,
 +    /// Real `search_move` returns after both attempts at the same played move.
-+    /// Each pair is the play index and the plies from before that move.
++    /// Each pair is the unique play index and the plies from before that move.
++    /// Records are appended on return. A nested retry can return before the
++    /// retry containing it. The verifier matches the pairs by play index.
 +    pub(crate) retried_move_plies: Vec<(usize, usize)>,
 +    /// From the finished root's return value across all its attempts.
 +    pub(crate) finished_plies_before_reset: Option<usize>,
-@@ -424,0 +435 @@ struct Recorder {
+@@ -424,0 +440 @@ struct Recorder {
 +    withheld: Withhold,
-@@ -459 +470 @@ pub(crate) fn observe<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Rec
+@@ -459 +475 @@ pub(crate) fn observe<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Rec
 -    observe_search(root, false, search)
 +    observe_search(root, false, Withhold::None, search)
-@@ -464 +475,51 @@ pub(crate) fn observe_root<T>(root: &Position, search: impl FnOnce() -> T) -> (T
+@@ -464 +480,51 @@ pub(crate) fn observe_root<T>(root: &Position, search: impl FnOnce() -> T) -> (T
 -    observe_search(root, true, search)
 +    observe_search(root, true, Withhold::None, search)
 +}
@@ -2522,12 +3515,14 @@ index ea53d46f2b64da45997ac16c72db225b539f149f..a959b930e54ff01929d0fd173538102f
 +        }
 +    });
 +    withhold
-@@ -469,0 +531 @@ fn observe_search<T>(
+@@ -469,0 +536 @@ fn observe_search<T>(
 +    withheld: Withhold,
-@@ -481,0 +544 @@ fn observe_search<T>(
+@@ -481,0 +549 @@ fn observe_search<T>(
 +            withheld,
-@@ -597,0 +661 @@ pub(crate) fn enter(
+@@ -597,0 +666 @@ pub(crate) fn enter(
 +            plies_before_reset: None,
+@@ -769,0 +839 @@ pub(crate) fn table_access(site: TableSite, access: impl FnOnce() -> TableAccess
++                ordinary_eligible: None,
 diff --git a/crates/search/src/tests/principal_variation_search/traces.rs b/crates/search/src/tests/principal_variation_search/traces.rs
 index cb8502bb0d5b57a7a78602d0df796f275109ad7f..20de7f775e58e713f0a93382306fd4786ac59ddd 100644
 --- a/crates/search/src/tests/principal_variation_search/traces.rs
@@ -2535,7 +3530,7 @@ index cb8502bb0d5b57a7a78602d0df796f275109ad7f..20de7f775e58e713f0a93382306fd478
 @@ -96,0 +97 @@ impl Trace {
 +            plies_before_reset: None,
 diff --git a/crates/search/src/tests/table_positions/table_entries.rs b/crates/search/src/tests/table_positions/table_entries.rs
-index ca9dbbd18f5433730aa7140251d32d0a5e1621b5..1e0db2195b78c05254ab87ff56c80451adc0b168 100644
+index ca9dbbd18f5433730aa7140251d32d0a5e1621b5..11c05ca94d9d84fe9dbe99f1e1c73dca76a6161b 100644
 --- a/crates/search/src/tests/table_positions/table_entries.rs
 +++ b/crates/search/src/tests/table_positions/table_entries.rs
 @@ -29 +29 @@ use super::{
@@ -2549,7 +3544,7 @@ index ca9dbbd18f5433730aa7140251d32d0a5e1621b5..1e0db2195b78c05254ab87ff56c80451
 +            position.halfmove_clock(),
 +            window,
 +        )
-@@ -216,0 +222,33 @@ fn check_a_root_mate(reference: Reference) -> TestResult {
+@@ -216,0 +222,44 @@ fn check_a_root_mate(reference: Reference) -> TestResult {
 +#[test]
 +fn root_mate_distances_at_a_positive_clock_and_a_refused_clock() -> TestResult {
 +    let reference = Reference::PastTheHorizon;
@@ -2567,9 +3562,20 @@ index ca9dbbd18f5433730aa7140251d32d0a5e1621b5..1e0db2195b78c05254ab87ff56c80451
 +        let mut memory = memory(ROOMY);
 +        search_depth(&position, depth, NonZeroU8::MIN, &mut memory, || false)
 +            .ok_or("the mate depth did not finish")?;
++        let compatible = at_clock(&position, 2)?;
 +        let too_late = at_clock(&position, 100 - u64::from(depth))?;
 +        for ply in 0..=3 {
 +            let score = at_ply(mate, ply);
++            assert_eq!(
++                entry_answers(&memory, &compatible, (ply, depth), (score, score + 1)),
++                Some(score),
++                "different safe mate clock did not answer alpha"
++            );
++            assert_eq!(
++                entry_answers(&memory, &compatible, (ply, depth), (score - 1, score)),
++                Some(score),
++                "different safe mate clock did not answer beta"
++            );
 +            assert_eq!(
 +                entry_answers(&memory, &too_late, (ply, depth), (score, score + 1)),
 +                None

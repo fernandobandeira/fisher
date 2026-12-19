@@ -2,6 +2,8 @@
 """Single-fault controls for a disposable tree with the verifier activated."""
 
 import argparse
+import json
+import re
 from contextlib import contextmanager
 from pathlib import Path
 import subprocess
@@ -11,6 +13,8 @@ TABLE = Path("crates/search/src/transposition_table.rs")
 SEARCH = Path("crates/search/src/lib.rs")
 DRAWS = Path("crates/search/src/draws.rs")
 SYZYGY = Path("crates/search/src/syzygy.rs")
+OBSERVER = Path("crates/search/src/tests/observer.rs")
+W4_TEST = Path("crates/search/src/tests/halfmove_clock/entries.rs")
 BASE = "c5d4f31058a474da9d6855a95ef2ad0bace887bd"
 WITNESS = "tests::halfmove_clock::"
 TRANSCRIPT = "halfmove_clock::staged_halfmove_clocks_report_each_exact_rank"
@@ -18,6 +22,47 @@ ENTRIES = WITNESS + "entries::"
 TRACES = WITNESS + "retained_scores_are_refused_but_their_moves_are_kept"
 ZERO_PROBE = WITNESS + "the_clock_zero_child_can_probe_without_a_seed"
 REFRESH = ENTRIES + "a_move_alone_refresh_keeps_the_actual_stored_clock_and_plies"
+
+ROOT_SLOT = WITNESS + "a_real_root_slot_carries_the_plies_from_earlier_aspiration_attempts"
+LOWER = ENTRIES + "the_lower_bound_from_w1_cannot_cross_the_fifty_move_rule"
+UPPER = ENTRIES + "the_upper_bound_from_w2_cannot_cross_the_fifty_move_rule"
+BOUNDARY = ENTRIES + "ordinary_scores_and_bounds_still_answer_just_below_the_fifty_move_rule"
+D190 = "tests::aspiration_windows::candidate_registration::natural_runs_use_the_staged_root_attempts"
+INCOMPATIBLE = {
+    case + suffix
+    for case in ("w1-97", "w2-98", "w3-97", "w3-98", "w4-tables")
+    for suffix in ("", "-mirrored")
+}
+EXACT = "score.plies.is_some() && score.clock == halfmove_clock && "
+BOUND_CONTROLS = ("clock-boundary", "unsafe-lower", "unsafe-upper", "conservative")
+SLOT_CONTROLS = ("metadata", "occupied-cluster", "root-slot-intact", "root-slot-short")
+
+
+def verify_retained(output, diagnostic, traces=False):
+    if traces:
+        errors = re.findall(r"^Error: (.+)$", output, flags=re.MULTILINE)
+        if len(errors) != 1:
+            raise ValueError("expected one native error containing the ten table observations")
+        summary, *rows = json.loads(errors[0]).splitlines()
+        pattern = r"(\S+): incompatible seed score ended the search at hash [0-9a-f]{16}, clock \d+, bounds \(-?\d+, -?\d+\), returned -?\d+; seed ply \d+, clock \d+, slot Some\(\(-?\d+, Exact\)\), hint [a-h][1-8][a-h][1-8]; receiving root move [a-h][1-8][a-h][1-8]"
+        if summary != diagnostic:
+            raise ValueError(f"wrong retained trace summary: {summary}")
+    else:
+        lines = output.splitlines()
+        indices = [idx for idx, line in enumerate(lines) if line == diagnostic]
+        if len(indices) != 1:
+            raise ValueError("expected one exact retained UCI failure summary")
+        rows = []
+        for line in lines[indices[0] + 1:]:
+            if line.startswith("note:") or not line:
+                break
+            rows.append(line)
+        pattern = r"(\S+) Retained: depth 2 \[.+\], bestmove \S+; expected \[.+\], bestmove \S+"
+    matched = [re.fullmatch(pattern, row) for row in rows]
+    if len(rows) != len(INCOMPATIBLE) or any(match is None for match in matched):
+        raise ValueError("retained output did not contain the intended ten observations")
+    if {match.group(1) for match in matched} != INCOMPATIBLE:
+        raise ValueError("retained failures name the wrong cases")
 
 
 def change(text, old, new, count=1):
@@ -77,7 +122,51 @@ def patch(mode, original):
         }[mode]
         return {TABLE: change(original[TABLE], *replacement)}
 
+    if mode == "missing-observer":
+        observer = change(original[OBSERVER], "    with_recorder(|recorder| {\n        if recorder.observe_root {\n            recorder.record.table.push",
+                          "    with_recorder(|recorder| {\n        if recorder.observe_root && !std::hint::black_box(true) {\n            recorder.record.table.push")
+        return {OBSERVER: observer}
     table = exact_clock(original[TABLE])
+    if mode == "exact-while-probing":
+        table = change(table, "use std::mem::size_of;", """use std::mem::size_of;
+
+std::thread_local! {
+    pub(super) static PROBING_FOR_CLOCK_CONTROL: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}""")
+        table = change(table, EXACT, "(score.clock == halfmove_clock || !PROBING_FOR_CLOCK_CONTROL.get()) && ")
+        entries = change(
+            original[W4_TEST],
+            "    progress.tablebase = tables.map(|tables| Probing::new(tables, TablebaseProbing::default()));",
+            """    progress.tablebase = tables.map(|tables| Probing::new(tables, TablebaseProbing::default()));
+    crate::transposition_table::PROBING_FOR_CLOCK_CONTROL.set(tables.is_some_and(|tables| probe_limit(tables) > 0));""",
+        )
+        return {TABLE: table, W4_TEST: entries}
+    if mode in SLOT_CONTROLS:
+        table = change(table, EXACT, "score.plies.is_some() && ")
+        if mode == "occupied-cluster":
+            table = change(table, ".map(|entry| entry.map(Entry::observed_slot))", """
+                .map(|entry| entry.map(|entry| {
+                    let mut slot = entry.observed_slot();
+                    if slot.hash != hash {
+                        slot.entry.depth ^= 1;
+                    }
+                    slot
+                }))""")
+        if mode.startswith("root-slot-"):
+            marker = 6 if mode == "root-slot-intact" else 5
+            table = change(table, "clock: halfmove_clock, plies: Some(1),",
+                           f"clock: halfmove_clock, plies: Some(if ply == 0 && remaining_depth == 5 {{ {marker} }} else {{ 1 }}),")
+        return {TABLE: table}
+    if mode in BOUND_CONTROLS:
+        # This marker is used only by the separately replayed W1 and W2
+        # inside-search controls, which each store two plies.
+        table = change(table, "clock: halfmove_clock, plies: Some(1),", "clock: halfmove_clock, plies: Some(2),")
+        edge = 99 if mode == "conservative" else 100
+        bypass = {"unsafe-lower": "score.bound == Bound::Lower || ",
+                  "unsafe-upper": "score.bound == Bound::Upper || "}.get(mode, "")
+        return {TABLE: change(table, EXACT, f"""({bypass}score.clock == halfmove_clock ||
+                    score.plies.is_some_and(|plies| score.clock.max(halfmove_clock).saturating_add(plies) < {edge})) && """)}
     if mode == "variation-only":
         table, search = variations_only(table, original[SEARCH])
         return {TABLE: table, SEARCH: search}
@@ -100,7 +189,7 @@ def patch(mode, original):
 
 @contextmanager
 def disposable(root, mode):
-    paths = (TABLE, SEARCH, DRAWS, SYZYGY)
+    paths = (TABLE, SEARCH, DRAWS, SYZYGY, OBSERVER, W4_TEST)
     original = {name: (root / name).read_bytes() for name in paths}
     modifications = patch(mode, {name: data.decode("utf-8") for name, data in original.items()})
     try:
@@ -125,15 +214,56 @@ def test(root, name, diagnostic=None, release=True):
             raise ValueError(f"expected exactly one intact pass: {name}")
     elif not result.returncode or result.stdout.count(failure) != 1 or diagnostic not in result.stdout:
         raise ValueError(f"expected one failure of {name} with {diagnostic!r}")
+    return result.stdout
 
 
 def run(root, mode):
     if mode == "retained":
-        test(root, TRANSCRIPT, "10 differences:")
-        test(root, TRACES, "10 incompatible reads:")
+        verify_retained(test(root, TRANSCRIPT, "10 differences:"), "10 differences:")
+        verify_retained(test(root, TRACES, "10 incompatible reads:"), "10 incompatible reads:", traces=True)
         return
     with disposable(root, mode):
-        if mode == "exact":
+        if mode == "missing-observer":
+            output = test(root, TRACES, "seed made no ordinary score write")
+            try:
+                verify_retained(output, "10 incompatible reads:", traces=True)
+            except ValueError as error:
+                if str(error) != "retained output did not contain the intended ten observations":
+                    raise
+                print("Missing observer correctly rejected by retained trace validation")
+            else:
+                raise ValueError("the retained judge accepted missing table observations")
+        elif mode == "metadata":
+            command = [
+                "cargo", "test", "--locked", "--release", "-p", "search", "--lib", "--",
+                "aspiration_windows::", "--skip", "each_aspiration_attempt_and_actual_table_slot_carries_the_replayed_plies",
+            ]
+            result = subprocess.run(command, cwd=root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            print(result.stdout, end="")
+            if result.returncode or "test result: ok. 16 passed; 0 failed;" not in result.stdout:
+                raise ValueError("populated slots broke an existing aspiration registration")
+        elif mode == "occupied-cluster":
+            test(root, D190, "wrong transposition slot after write")
+        elif mode == "root-slot-intact":
+            test(root, ROOT_SLOT)
+        elif mode == "root-slot-short":
+            test(root, ROOT_SLOT, "actual root slot at depth five lost an earlier aspiration attempt")
+        elif mode == "exact-while-probing":
+            test(root, ENTRIES + "an_empty_syzygy_directory_does_not_refuse_a_safe_zero_clock_transition")
+            test(root, ENTRIES + "positive_clocks_can_share_an_ordinary_score_with_probing_enabled",
+                 "safe W4 table answer from clock 1 to 2")
+        elif mode == "clock-boundary":
+            for name in (BOUNDARY, LOWER, UPPER):
+                test(root, name)
+        elif mode == "unsafe-lower":
+            test(root, LOWER, "cutoff Some(99996), expected None; hint matches true")
+            test(root, UPPER)
+        elif mode == "unsafe-upper":
+            test(root, UPPER, "cutoff Some(0), expected None; hint matches true")
+            test(root, LOWER)
+        elif mode == "conservative":
+            test(root, BOUNDARY, "cutoff None, expected Some(99996); hint matches true")
+        elif mode == "exact":
             test(root, TRANSCRIPT)
             test(root, TRACES)
             test(root, REFRESH)
@@ -160,7 +290,8 @@ def run(root, mode):
 
 def main():
     modes = ("retained", "exact", "margin", "variation-only", "draw-first", "no-hint", "no-probe",
-             "overflow", "mate-distance", "refresh-clock", "refresh-plies")
+             "overflow", "mate-distance", "refresh-clock", "refresh-plies",
+             "missing-observer", "exact-while-probing", *SLOT_CONTROLS, *BOUND_CONTROLS)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("modes", nargs="*", choices=(*modes, "all"))

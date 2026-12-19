@@ -9,6 +9,7 @@
 -  crates/search/src/tests/halfmove_clock/repetition.rs
 -  crates/search/src/tests/halfmove_clock/replay.rs
 -  crates/search/src/tests/halfmove_clock/replay/controls.rs
+-  crates/search/src/tests/halfmove_clock/replay/reads.rs
 8ca20437b30540e313ca1b5c5158c677c92c3f550f2d72d11e1c516705590526  crates/search/src/tests/observer.rs
 81431c280b9f7a1e348cc8b7184c7f6c109d8165ed4cf85fcb675e96f060d775  crates/search/src/tests/principal_variation_search/traces.rs
 cecd0d2fad398bf4e5edbd8a40a3b393fe504204ea1a0fc58f5ca6c3996ef2d2  crates/search/src/tests/table_positions/table_entries.rs

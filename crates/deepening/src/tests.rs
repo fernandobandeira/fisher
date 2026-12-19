@@ -192,7 +192,8 @@ fn starting() -> Root {
 /// Under `PeSTO`'s tables (fisher-b2e.3; reference.py `--past-the-horizon
 /// --evaluation=tables`, 2026-12-05) the same moves are best and the counts
 /// are the same: b5a4 alone at cp 337 to depth 1, d8d3 alone at cp 103 to
-/// depth 2, with a4c5 the one reply that holds White to cp -103.
+/// depth 2, with a4c5 the one reply that holds White to cp -103. Under D198,
+/// the unpruned counts are 15 and 557 with the same scores and variation.
 fn fork() -> Result<Position, rules::FenError> {
     Position::from_fen("3r3k/6p1/8/1p4N1/N7/3P4/8/7K b - - 0 1")
 }
@@ -383,7 +384,7 @@ fn assert_fork_depth_two(
     (best_move, ponder_move): (Option<Move>, Option<&Move>),
 ) -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(second.depth, 2);
-    assert!((15 + 15..=15 + 647).contains(&second.nodes), "{second:?}");
+    assert!((15 + 15..=15 + 557).contains(&second.nodes), "{second:?}");
     let [(score, moves)] = second.variations.as_slice() else {
         return Err("expected one variation".into());
     };

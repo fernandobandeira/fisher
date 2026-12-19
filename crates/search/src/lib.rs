@@ -1268,10 +1268,16 @@ fn quiescence(
         None,
         move_order::MoveOrder::Quiescence,
     );
+    let mut loses_exchange = move_order::loses_exchange(position);
     let mut reply = Vec::new();
     for (_, movement, priority, _) in ordered {
-        if !in_check && priority.is_quiet() {
-            break;
+        if !in_check {
+            if priority.is_quiet() {
+                break;
+            }
+            if loses_exchange(movement) {
+                continue;
+            }
         }
         reply.clear();
         let score = -play_move(

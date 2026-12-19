@@ -12,10 +12,12 @@ use super::{
     variations::{Cases, next_depth},
 };
 
-const ROOTS: &str =
-    include_str!("../../../../../verification/expectations/aspiration-windows/roots.tsv");
-const RUNS: &str =
-    include_str!("../../../../../verification/expectations/aspiration-windows/runs.tsv");
+const ROOTS: &str = include_str!(
+    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/aspiration-roots.tsv"
+);
+const RUNS: &str = include_str!(
+    "../../../../../verification/expectations/past-the-horizon/iteration-17/active/aspiration-runs.tsv"
+);
 const VARIATIONS: &str =
     include_str!("../../../../../verification/expectations/aspiration-windows/variations.tsv");
 pub(super) const WORKED: &str =
@@ -358,4 +360,83 @@ fn run(
         interruptions,
         selected_variations: Cases::default(),
     })
+}
+
+#[test]
+fn every_staged_aspiration_root_record_is_present() -> TestResult {
+    let mut roots = std::collections::BTreeSet::new();
+    let mut scored_depths = 0;
+    let mut terminal_depths = 0;
+    let mut root_scores = 0;
+    for fields in data_lines(ROOTS) {
+        match fields.as_slice() {
+            ["root", name, ..] => assert!(roots.insert(*name), "duplicate root {name}"),
+            ["depth", _, _, _, _, _, "-"] => terminal_depths += 1,
+            ["depth", _, _, _, _, _, scores] => {
+                scored_depths += 1;
+                root_scores += scores.split_ascii_whitespace().count();
+            }
+            _ => return Err(format!("invalid staged root fields {fields:?}").into()),
+        }
+    }
+    assert_eq!(
+        (roots.len(), scored_depths, terminal_depths, root_scores),
+        (26, 125, 5, 930)
+    );
+    Ok(())
+}
+
+#[test]
+fn every_staged_aspiration_run_record_is_present() -> TestResult {
+    let runs = runs()?;
+    assert_eq!(runs.len(), 40);
+    assert!(runs.iter().any(|run| run.name == "selected-origin"));
+    assert!(runs.iter().any(|run| run.name == "selected-origin-tie"));
+    assert_eq!(
+        runs.iter()
+            .map(|run| run.interruptions.len())
+            .sum::<usize>(),
+        12
+    );
+    assert_eq!(supplemental_runs()?.len(), 2);
+    let depths: Vec<_> = runs.iter().flat_map(|run| run.depths.values()).collect();
+    check_attempts(&depths);
+    check_finishes(&depths);
+    Ok(())
+}
+
+fn check_attempts(depths: &[&Depth]) {
+    assert_eq!(
+        depths
+            .iter()
+            .map(|depth| depth.attempts.len())
+            .sum::<usize>(),
+        232
+    );
+    assert_eq!(depths.iter().filter(|depth| depth.terminal).count(), 1);
+    assert_eq!(
+        depths.iter().map(|depth| depth.ranks.len()).sum::<usize>(),
+        198
+    );
+}
+
+fn check_finishes(depths: &[&Depth]) {
+    let finishes: Vec<_> = depths
+        .iter()
+        .filter_map(|depth| depth.finish.as_ref())
+        .collect();
+    assert_eq!(
+        finishes
+            .iter()
+            .filter(|finish| finish.score.is_some())
+            .count(),
+        187
+    );
+    assert_eq!(
+        finishes
+            .iter()
+            .filter(|finish| finish.score.is_none())
+            .count(),
+        12
+    );
 }

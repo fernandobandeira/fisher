@@ -1049,8 +1049,8 @@ fn search_to_depth_limit(command_first: bool) -> Session {
 
 /// `FORK`'s depth 2 past the horizon, as `deepening`'s
 /// `the_fork_keeps_the_last_finished_depth_past_the_horizon` reads it: a
-/// total between 15 + 15 and 15 + 647, the moves the reference without
-/// cutoffs plays (D145), cp 100, a variation that starts with d8d3 and one
+/// total between 15 + 15 and 15 + 557, the moves the reference without
+/// cutoffs plays (D145), cp 103, a variation that starts with d8d3 and one
 /// of `fork.replies`, and that reply as the ponder move.
 fn expect_fork_depth_two(session: &Session, fork: ForkScores) -> io::Result<()> {
     let line = session.reply()?;
@@ -1064,7 +1064,7 @@ fn expect_fork_depth_two(session: &Session, fork: ForkScores) -> io::Result<()> 
         )));
     };
     let total = total.parse::<u64>().map_err(io::Error::other)?;
-    assert!((15 + 15..=15 + 647).contains(&total), "{line}");
+    assert!((15 + 15..=15 + 557).contains(&total), "{line}");
     let variation = rest
         .split_once(" pv ")
         .map(|(_, variation)| variation.trim_end())

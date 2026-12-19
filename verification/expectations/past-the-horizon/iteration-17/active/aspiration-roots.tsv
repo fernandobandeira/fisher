@@ -1,0 +1,163 @@
+# Roots and their plain minimax scores for fisher-2a6.3 (aspiration windows).
+# Written by derive.py on python-chess 1.11.2 and Python 3.9.6; see README.md.
+# root  name  FEN  tables  deepest-depth  what
+# depth  name  depth  score  best-moves  union-origin  every-root-move=score/origin
+# Scores are fisher's: centipawns, or +-(100000 - plies) for a mate distance.
+# Moves are in python-chess's legal order. union-origin is the union over every tied best move: an
+# aggregate, not the origin a window reads, which is the kept move's own (rank lines of runs.tsv).
+root	fail-high	8/4p3/1k2P3/4KP2/8/8/8/8 w - - 0 1	none	6	depth 5 fails high once (174 to 265); depth 6 twice (265 to 886)
+depth	fail-high	1	198	f5f6	eval	e5d5=171/eval e5f4=167/eval e5e4=171/eval e5d4=168/eval f5f6=198/eval
+depth	fail-high	2	198	f5f6	eval	e5d5=164/eval e5f4=143/eval e5e4=147/eval e5d4=154/eval f5f6=198/eval
+depth	fail-high	3	198	f5f6	eval	e5d5=164/eval e5f4=147/eval e5e4=146/eval e5d4=157/eval f5f6=198/eval
+depth	fail-high	4	174	f5f6	eval	e5d5=144/eval e5f4=144/eval e5e4=143/eval e5d4=146/eval f5f6=174/eval
+depth	fail-high	5	265	f5f6	eval	e5d5=183/eval e5f4=171/eval e5e4=171/eval e5d4=174/eval f5f6=265/eval
+depth	fail-high	6	886	f5f6	eval	e5d5=184/eval e5f4=174/eval e5e4=174/eval e5d4=174/eval f5f6=886/eval
+root	fail-low	8/8/8/8/3K1p2/6k1/5nP1/8 w - - 0 1	none	5	depth 5 fails low once (-309 to -369)
+depth	fail-low	1	-282	d4e5	eval	d4e5=-282/eval d4d5=-355/eval d4c5=-357/eval d4c4=-361/eval d4c3=-370/eval
+depth	fail-low	2	-314	d4e5	eval	d4e5=-314/eval d4d5=-355/eval d4c5=-357/eval d4c4=-361/eval d4c3=-370/eval
+depth	fail-low	3	-314	d4e5	eval	d4e5=-314/eval d4d5=-356/eval d4c5=-385/eval d4c4=-385/eval d4c3=-388/eval
+depth	fail-low	4	-309	d4e5	eval	d4e5=-309/eval d4d5=-405/eval d4c5=-404/eval d4c4=-404/eval d4c3=-407/eval
+depth	fail-low	5	-369	d4e5	eval	d4e5=-369/eval d4d5=-385/eval d4c5=-404/eval d4c4=-404/eval d4c3=-404/eval
+root	fail-low-twice	8/7k/8/8/p7/2p5/1P5K/8 w - - 0 1	none	5	depth 5 fails low twice (-160 to -827)
+depth	fail-low-twice	1	-38	b2c3	eval	h2h3=-385/eval h2g3=-369/eval h2g2=-381/eval h2h1=-419/eval h2g1=-400/eval b2c3=-38/eval b2b3=-373/eval b2b4=-373/eval
+depth	fail-low-twice	2	-100	b2c3	eval	h2h3=-385/eval h2g3=-369/eval h2g2=-381/eval h2h1=-419/eval h2g1=-400/eval b2c3=-100/eval b2b3=-373/eval b2b4=-373/eval
+depth	fail-low-twice	3	-76	b2c3	eval	h2h3=-1069/eval h2g3=-1060/eval h2g2=-1064/eval h2h1=-1072/eval h2g1=-1068/eval b2c3=-76/eval b2b3=-859/eval b2b4=-975/eval
+depth	fail-low-twice	4	-160	b2c3	eval	h2h3=-1069/eval h2g3=-1060/eval h2g2=-1064/eval h2h1=-1072/eval h2g1=-1068/eval b2c3=-160/eval b2b3=-859/eval b2b4=-975/eval
+depth	fail-low-twice	5	-827	b2c3	eval	h2h3=-1087/eval h2g3=-1087/eval h2g2=-1107/eval h2h1=-1117/eval h2g1=-1113/eval b2c3=-827/eval b2b3=-1114/eval b2b4=-1114/eval
+root	mate-entry	3k4/8/3KP3/7N/8/3p4/8/8 w - - 0 1	none	6	depth 5 fails high twice (1099 to 1264); depth 6 finds a mate after an ordinary score
+depth	mate-entry	1	385	e6e7	eval	d6c6=292/eval d6e5=294/eval d6d5=295/eval d6c5=293/eval h5g7=278/eval h5f6=297/eval h5f4=317/eval h5g3=282/eval e6e7=385/eval
+depth	mate-entry	2	385	e6e7	eval	d6c6=225/eval d6e5=227/eval d6d5=228/eval d6c5=226/eval h5g7=211/eval h5f6=230/eval h5f4=250/eval h5g3=215/eval e6e7=385/eval
+depth	mate-entry	3	842	e6e7	eval	d6c6=51/eval d6e5=53/eval d6d5=54/eval d6c5=52/eval h5g7=372/eval h5f6=391/eval h5f4=351/eval h5g3=316/eval e6e7=842/eval
+depth	mate-entry	4	1099	h5f6	eval	d6c6=51/eval d6e5=53/eval d6d5=54/eval d6c5=52/eval h5g7=1061/eval h5f6=1099/eval h5f4=351/eval h5g3=316/eval e6e7=842/eval
+depth	mate-entry	5	1264	e6e7	eval	d6c6=-469/eval d6e5=-433/eval d6d5=-478/eval d6c5=-471/eval h5g7=1061/eval h5f6=1099/eval h5f4=-406/eval h5g3=-401/eval e6e7=1264/eval
+depth	mate-entry	6	99993	e6e7	mate	d6c6=-490/eval d6e5=-433/eval d6d5=-500/eval d6c5=-492/eval h5g7=1061/eval h5f6=1099/eval h5f4=-406/eval h5g3=-401/eval e6e7=99993/mate
+root	mated-entry	3k4/4P3/3K4/7N/8/3p4/8/8 b - - 0 1	none	6	depth 5 finds the root mated after an ordinary score; depth 6 starts on a mate distance
+depth	mated-entry	1	-385	d8e8	eval	d8e8=-385/eval d8c8=-1136/eval
+depth	mated-entry	2	-842	d8e8	eval	d8e8=-842/eval d8c8=-1136/eval
+depth	mated-entry	3	-842	d8e8	eval	d8e8=-842/eval d8c8=-1160/eval
+depth	mated-entry	4	-1264	d8c8	eval	d8e8=-99996/mate d8c8=-1264/eval
+depth	mated-entry	5	-99994	d8c8	mate	d8e8=-99996/mate d8c8=-99994/mate
+depth	mated-entry	6	-99994	d8c8	mate	d8e8=-99996/mate d8c8=-99994/mate
+root	upper-equality	8/8/8/8/p1p5/5k1K/1P6/8 w - - 0 1	none	5	depth 5 equals the first upper bound (-173 to -141)
+depth	upper-equality	1	-187	h3h4	eval	h3h4=-187/eval h3h2=-193/eval b2b3=-374/eval b2b4=-374/eval
+depth	upper-equality	2	-180	h3h4	eval	h3h4=-180/eval h3h2=-186/eval b2b3=-374/eval b2b4=-374/eval
+depth	upper-equality	3	-161	h3h4	eval	h3h4=-161/eval h3h2=-178/eval b2b3=-376/eval b2b4=-376/eval
+depth	upper-equality	4	-173	h3h4	eval	h3h4=-173/eval h3h2=-185/eval b2b3=-449/eval b2b4=-449/eval
+depth	upper-equality	5	-141	h3h4	eval	h3h4=-141/eval h3h2=-160/eval b2b3=-1104/eval b2b4=-1104/eval
+root	lower-equality	3b4/4k3/3r4/4K3/8/1p6/8/8 w - - 0 1	none	5	depth 5 equals the first lower bound (-1763 to -1795), three moves tied best
+depth	lower-equality	1	-965	e5f5	eval	e5f5=-965/eval e5f4=-976/eval e5e4=-973/eval
+depth	lower-equality	2	-1044	e5f5	eval	e5f5=-1044/eval e5f4=-1056/eval e5e4=-1052/eval
+depth	lower-equality	3	-1763	e5f5,e5f4,e5e4	eval	e5f5=-1763/eval e5f4=-1763/eval e5e4=-1763/eval
+depth	lower-equality	4	-1763	e5f4,e5e4	eval	e5f5=-1768/eval e5f4=-1763/eval e5e4=-1763/eval
+depth	lower-equality	5	-1795	e5f5,e5f4,e5e4	eval	e5f5=-1795/eval e5f4=-1795/eval e5e4=-1795/eval
+root	inside	5K2/6p1/4k2p/7P/8/8/8/8 b - - 0 1	none	6	depths 5 and 6 end inside the first bounds
+depth	inside	1	72	e6f6	eval	e6d7=-35/eval e6f6=72/eval e6d6=-27/eval e6f5=-25/eval e6e5=-21/eval e6d5=-24/eval g7g6=-82/eval g7g5=-82/eval
+depth	inside	2	83	e6f6	eval	e6d7=-35/eval e6f6=83/eval e6d6=-27/eval e6f5=-25/eval e6e5=-21/eval e6d5=-24/eval g7g6=-82/eval g7g5=-82/eval
+depth	inside	3	84	e6f6	eval	e6d7=-101/eval e6f6=84/eval e6d6=-97/eval e6f5=-39/eval e6e5=-91/eval e6d5=-97/eval g7g6=-75/eval g7g5=-75/eval
+depth	inside	4	89	e6f6	eval	e6d7=-101/eval e6f6=89/eval e6d6=-97/eval e6f5=37/eval e6e5=-91/eval e6d5=-97/eval g7g6=-158/eval g7g5=-158/eval
+depth	inside	5	89	e6f6	eval	e6d7=-97/eval e6f6=89/eval e6d6=-91/eval e6f5=37/eval e6e5=-79/eval e6d5=-79/eval g7g6=-851/eval g7g5=-851/eval
+depth	inside	6	78	e6f6	eval	e6d7=-106/eval e6f6=78/eval e6d6=-106/eval e6f5=30/eval e6e5=-106/eval e6d5=-106/eval g7g6=-851/eval g7g5=-851/eval
+root	one-legal-move	8/6k1/8/5q2/7K/6P1/8/8 w - - 0 1	none	6	one legal move; depth 6 fails low once
+depth	one-legal-move	1	-897	g3g4	eval	g3g4=-897/eval
+depth	one-legal-move	2	-917	g3g4	eval	g3g4=-917/eval
+depth	one-legal-move	3	-891	g3g4	eval	g3g4=-891/eval
+depth	one-legal-move	4	-911	g3g4	eval	g3g4=-911/eval
+depth	one-legal-move	5	-916	g3g4	eval	g3g4=-916/eval
+depth	one-legal-move	6	-1004	g3g4	eval	g3g4=-1004/eval
+root	evaluated-one	8/2k5/1p6/1P6/8/2K5/1n6/8 w - - 0 1	none	5	depth 4 is an evaluation of 1
+depth	evaluated-one	1	2	c3b2	eval	c3d4=-239/eval c3b4=-264/eval c3b3=-263/eval c3d2=-250/eval c3c2=-256/eval c3b2=2/eval
+depth	evaluated-one	2	-15	c3b2	eval	c3d4=-253/eval c3b4=-279/eval c3b3=-284/eval c3d2=-273/eval c3c2=-288/eval c3b2=-15/eval
+depth	evaluated-one	3	7	c3b2	eval	c3d4=-251/eval c3b4=-265/eval c3b3=-262/eval c3d2=-273/eval c3c2=-273/eval c3b2=7/eval
+depth	evaluated-one	4	1	c3b2	eval	c3d4=-261/eval c3b4=-266/eval c3b3=-266/eval c3d2=-266/eval c3c2=-266/eval c3b2=1/eval
+depth	evaluated-one	5	-22	c3b2	eval	c3d4=-261/eval c3b4=-261/eval c3b3=-261/eval c3d2=-288/eval c3c2=-288/eval c3b2=-22/eval
+root	drawn-by-rule	8/8/1p6/P7/1k6/4p1K1/8/8 w - - 0 1	none	5	depth 4 is 0 by insufficient material, a draw by rule
+depth	drawn-by-rule	1	29	a5b6	eval	g3h4=-290/eval g3g4=-270/eval g3f4=-124/eval g3h3=-288/eval g3f3=-131/eval g3h2=-296/eval g3g2=-284/eval a5b6=29/eval a5a6=-78/eval
+depth	drawn-by-rule	2	-62	a5b6	eval	g3h4=-290/eval g3g4=-270/eval g3f4=-215/eval g3h3=-288/eval g3f3=-115/eval g3h2=-296/eval g3g2=-284/eval a5b6=-62/eval a5a6=-169/eval
+depth	drawn-by-rule	3	-65	a5b6	eval	g3h4=-802/eval g3g4=-798/eval g3f4=-798/eval g3h3=-819/eval g3f3=-115/eval g3h2=-824/eval g3g2=-263/eval a5b6=-65/eval a5a6=-172/eval
+depth	drawn-by-rule	4	0	a5b6	rule	g3h4=-802/eval g3g4=-798/eval g3f4=-798/eval g3h3=-819/eval g3f3=-125/eval g3h2=-824/eval g3g2=-157/eval a5b6=0/rule a5a6=-74/eval
+depth	drawn-by-rule	5	9	a5b6	eval	g3h4=-802/eval g3g4=-737/eval g3f4=-727/eval g3h3=-751/eval g3f3=-121/eval g3h2=-752/eval g3g2=-157/eval a5b6=9/eval a5a6=-62/eval
+root	mates-next	6k1/8/6K1/8/8/8/8/1R6 w - - 0 1	none	5	the root checkmates at once from depth 1: a mate distance for the root
+depth	mates-next	1	99999	b1b8	mate	g6h6=539/eval g6f6=571/eval g6h5=529/eval g6g5=552/eval g6f5=558/eval b1b8=99999/mate b1b7=585/eval b1b6=579/eval b1b5=573/eval b1b4=573/eval b1b3=569/eval b1b2=564/eval b1h1=550/eval b1g1=571/eval b1f1=559/eval b1e1=568/eval b1d1=571/eval b1c1=574/eval b1a1=561/eval
+depth	mates-next	2	99999	b1b8	mate	g6h6=517/eval g6f6=566/eval g6h5=507/eval g6g5=530/eval g6f5=535/eval b1b8=99999/mate b1b7=581/eval b1b6=574/eval b1b5=568/eval b1b4=568/eval b1b3=564/eval b1b2=559/eval b1h1=545/eval b1g1=567/eval b1f1=578/eval b1e1=563/eval b1d1=566/eval b1c1=569/eval b1a1=556/eval
+depth	mates-next	3	99999	b1b8	mate	g6h6=530/eval g6f6=578/eval g6h5=530/eval g6g5=542/eval g6f5=562/eval b1b8=99999/mate b1b7=583/eval b1b6=581/eval b1b5=581/eval b1b4=581/eval b1b3=581/eval b1b2=581/eval b1h1=572/eval b1g1=569/eval b1f1=99997/mate b1e1=571/eval b1d1=581/eval b1c1=583/eval b1a1=578/eval
+depth	mates-next	4	99999	b1b8	mate	g6h6=517/eval g6f6=575/eval g6h5=515/eval g6g5=532/eval g6f5=562/eval b1b8=99999/mate b1b7=588/eval b1b6=585/eval b1b5=585/eval b1b4=585/eval b1b3=585/eval b1b2=585/eval b1h1=577/eval b1g1=574/eval b1f1=99997/mate b1e1=576/eval b1d1=586/eval b1c1=588/eval b1a1=583/eval
+depth	mates-next	5	99999	b1b8	mate	g6h6=550/eval g6f6=99995/mate g6h5=542/eval g6g5=551/eval g6f5=575/eval b1b8=99999/mate b1b7=593/eval b1b6=99995/mate b1b5=99995/mate b1b4=99995/mate b1b3=99995/mate b1b2=99995/mate b1h1=99995/mate b1g1=99995/mate b1f1=99997/mate b1e1=99995/mate b1d1=99995/mate b1c1=99995/mate b1a1=99995/mate
+root	mated-next	7k/8/6K1/8/8/8/8/1R6 b - - 0 1	none	5	the root is checkmated two plies on from depth 2: a mate distance against the root
+depth	mated-next	1	-572	h8g8	eval	h8g8=-572/eval
+depth	mated-next	2	-99998	h8g8	mate	h8g8=-99998/mate
+depth	mated-next	3	-99998	h8g8	mate	h8g8=-99998/mate
+depth	mated-next	4	-99998	h8g8	mate	h8g8=-99998/mate
+depth	mated-next	5	-99998	h8g8	mate	h8g8=-99998/mate
+root	stalemate	7k/5Q2/6K1/8/8/8/8/8 b - - 0 1	none	5	a terminal root: stalemate
+depth	stalemate	1	-	-	terminal	-
+depth	stalemate	2	-	-	terminal	-
+depth	stalemate	3	-	-	terminal	-
+depth	stalemate	4	-	-	terminal	-
+depth	stalemate	5	-	-	terminal	-
+root	tablebase-loss-entry	8/8/8/8/3K1p2/6k1/5nP1/8 w - - 0 1	syzygy	5	fail-low with the tables: depth 5 enters a table loss (-320 to -19996)
+depth	tablebase-loss-entry	1	-282	d4e5	eval	d4e5=-282/eval d4d5=-355/eval d4c5=-357/eval d4c4=-361/eval d4c3=-370/eval
+depth	tablebase-loss-entry	2	-314	d4e5	eval	d4e5=-314/eval d4d5=-355/eval d4c5=-357/eval d4c4=-361/eval d4c3=-370/eval
+depth	tablebase-loss-entry	3	-314	d4e5	eval	d4e5=-314/eval d4d5=-19998/tb-bound d4c5=-19998/tb-bound d4c4=-19998/tb-bound d4c3=-19998/tb-bound
+depth	tablebase-loss-entry	4	-320	d4e5	eval	d4e5=-320/eval d4d5=-19998/tb-bound d4c5=-19998/tb-bound d4c4=-19998/tb-bound d4c3=-19998/tb-bound
+depth	tablebase-loss-entry	5	-19996	d4e5	tb-bound	d4e5=-19996/tb-bound d4d5=-19998/tb-bound d4c5=-19998/tb-bound d4c4=-19998/tb-bound d4c3=-19998/tb-bound
+root	tablebase-win-entry	8/5k2/8/8/6K1/6p1/5pP1/8 b - - 0 1	syzygy	5	depth 5 enters a table win (1143 to 19996)
+depth	tablebase-win-entry	1	871	f2f1q	eval	f7g8=273/eval f7f8=283/eval f7e8=269/eval f7g7=292/eval f7e7=311/eval f7g6=304/eval f7f6=313/eval f7e6=320/eval f2f1q=871/eval f2f1r=420/eval f2f1b=189/eval f2f1n=325/eval
+depth	tablebase-win-entry	2	882	f7e6	eval	f7g8=854/eval f7f8=854/eval f7e8=848/eval f7g7=868/eval f7e7=875/eval f7g6=874/eval f7f6=879/eval f7e6=882/eval f2f1q=871/eval f2f1r=420/eval f2f1b=189/eval f2f1n=302/eval
+depth	tablebase-win-entry	3	1070	f2f1q	eval	f7g8=854/eval f7f8=854/eval f7e8=848/eval f7g7=868/eval f7e7=875/eval f7g6=874/eval f7f6=879/eval f7e6=882/eval f2f1q=1070/eval f2f1r=435/eval f2f1b=0/tb-exact f2f1n=329/eval
+depth	tablebase-win-entry	4	1143	f2f1q	eval	f7g8=854/eval f7f8=854/eval f7e8=848/eval f7g7=868/eval f7e7=875/eval f7g6=874/eval f7f6=879/eval f7e6=882/eval f2f1q=1143/eval f2f1r=435/eval f2f1b=0/tb-exact f2f1n=325/eval
+depth	tablebase-win-entry	5	19996	f2f1q	tb-bound	f7g8=1053/eval f7f8=1053/eval f7e8=1047/eval f7g7=1066/eval f7e7=1074/eval f7g6=1072/eval f7f6=1077/eval f7e6=1081/eval f2f1q=19996/tb-bound f2f1r=586/eval f2f1b=0/tb-exact f2f1n=317/eval
+root	tablebase-draw	6K1/6p1/3k3p/7P/8/8/8/8 b - - 0 1	syzygy	5	depth 4 is 0 from a table draw
+depth	tablebase-draw	1	-21	d6e5	eval	d6e7=-34/eval d6d7=-35/eval d6c7=-44/eval d6e6=-25/eval d6c6=-37/eval d6e5=-21/eval d6d5=-24/eval d6c5=-27/eval g7g6=-73/eval g7g5=-73/eval
+depth	tablebase-draw	2	-21	d6e5	eval	d6e7=-34/eval d6d7=-35/eval d6c7=-44/eval d6e6=-25/eval d6c6=-37/eval d6e5=-21/eval d6d5=-24/eval d6c5=-27/eval g7g6=-73/eval g7g5=-73/eval
+depth	tablebase-draw	3	0	d6e7,d6e6	tb-exact	d6e7=0/tb-exact d6d7=-27/eval d6c7=-19998/tb-bound d6e6=0/tb-exact d6c6=-19998/tb-bound d6e5=-15/eval d6d5=-21/eval d6c5=-19998/tb-bound g7g6=-19998/tb-bound g7g5=-19998/tb-bound
+depth	tablebase-draw	4	0	d6e7,d6e6	tb-exact	d6e7=0/tb-exact d6d7=-27/eval d6c7=-19998/tb-bound d6e6=0/tb-exact d6c6=-19998/tb-bound d6e5=-15/eval d6d5=-21/eval d6c5=-19998/tb-bound g7g6=-19998/tb-bound g7g5=-19998/tb-bound
+depth	tablebase-draw	5	0	d6e7,d6e6,d6e5	tb-exact	d6e7=0/tb-exact d6d7=-21/eval d6c7=-19998/tb-bound d6e6=0/tb-exact d6c6=-19998/tb-bound d6e5=0/tb-exact d6d5=-3/eval d6c5=-19998/tb-bound g7g6=-19998/tb-bound g7g5=-19998/tb-bound
+root	tablebase-win	8/8/8/8/p1p1k3/7K/1P6/8 b - - 0 1	syzygy	5	depth 4 is a table win, 19997 in centipawns
+depth	tablebase-win	1	185	e4f3	eval	e4f5=163/eval e4e5=167/eval e4d5=164/eval e4f4=173/eval e4d4=167/eval e4f3=185/eval e4e3=160/eval e4d3=155/eval c4c3=73/eval a4a3=44/eval
+depth	tablebase-win	2	187	e4f3	eval	e4f5=147/eval e4e5=149/eval e4d5=146/eval e4f4=169/eval e4d4=149/eval e4f3=187/eval e4e3=142/eval e4d3=137/eval c4c3=73/eval a4a3=44/eval
+depth	tablebase-win	3	408	c4c3	eval	e4f5=151/eval e4e5=149/eval e4d5=149/eval e4f4=163/eval e4d4=149/eval e4f3=180/eval e4e3=151/eval e4d3=149/eval c4c3=408/eval a4a3=391/eval
+depth	tablebase-win	4	19997	c4c3,a4a3	tb-bound	e4f5=148/eval e4e5=131/eval e4d5=132/eval e4f4=150/eval e4d4=140/eval e4f3=161/eval e4e3=136/eval e4d3=217/eval c4c3=19997/tb-bound a4a3=19997/tb-bound
+depth	tablebase-win	5	19997	c4c3,a4a3	tb-bound	e4f5=389/eval e4e5=391/eval e4d5=384/eval e4f4=411/eval e4d4=387/eval e4f3=412/eval e4e3=380/eval e4d3=375/eval c4c3=19997/tb-bound a4a3=19997/tb-bound
+root	drawn-by-rule-with-tables	8/8/k4pPK/8/8/8/4b3/8 w - - 0 1	syzygy	5	depth 4 is 0 by insufficient material with the tables loaded
+depth	drawn-by-rule-with-tables	1	-103	g6g7	eval	h6h7=-185/eval h6g7=-174/eval g6g7=-103/eval
+depth	drawn-by-rule-with-tables	2	-117	g6g7	eval	h6h7=-201/eval h6g7=-171/eval g6g7=-117/eval
+depth	drawn-by-rule-with-tables	3	-86	g6g7	eval	h6h7=-177/eval h6g7=-149/eval g6g7=-86/eval
+depth	drawn-by-rule-with-tables	4	0	g6g7	rule	h6h7=-174/eval h6g7=-160/eval g6g7=0/rule
+depth	drawn-by-rule-with-tables	5	0	g6g7	rule+tb-exact	h6h7=-121/eval h6g7=-84/eval g6g7=0/rule+tb-exact
+root	ambiguous-draw	8/8/2k3P1/5pK1/8/8/8/5b2 w - - 0 1	syzygy	5	depth 4 is 0 both by a draw by rule and by a table draw
+depth	ambiguous-draw	1	-95	g5f5	eval	g5h6=-200/eval g5f6=-168/eval g5h5=-210/eval g5f5=-95/eval g5h4=-224/eval g5f4=-191/eval g6g7=-107/eval
+depth	ambiguous-draw	2	0	g5f5,g6g7	rule+tb-exact	g5h6=-223/eval g5f6=-182/eval g5h5=-233/eval g5f5=0/tb-exact g5h4=-247/eval g5f4=-205/eval g6g7=0/rule
+depth	ambiguous-draw	3	0	g5f5,g6g7	rule+tb-exact	g5h6=-143/eval g5f6=-111/eval g5h5=-196/eval g5f5=0/tb-exact g5h4=-167/eval g5f4=-126/eval g6g7=0/rule
+depth	ambiguous-draw	4	0	g5f5,g5f4,g6g7	rule+tb-exact	g5h6=-155/eval g5f6=-123/eval g5h5=-201/eval g5f5=0/tb-exact g5h4=-179/eval g5f4=0/rule+tb-exact g6g7=0/rule+tb-exact
+depth	ambiguous-draw	5	0	g5f5,g5f4,g6g7	rule+tb-exact	g5h6=-123/eval g5f6=-123/eval g5h5=-123/eval g5f5=0/tb-exact g5h4=-133/eval g5f4=0/rule+tb-exact g6g7=0/tb-exact
+root	unrelated-probes	3b4/4k3/3r4/4K3/8/1p6/8/8 w - - 0 1	syzygy	5	lower-equality with the tables: probes answer, the score is an evaluation
+depth	unrelated-probes	1	-965	e5f5	eval	e5f5=-965/eval e5f4=-976/eval e5e4=-973/eval
+depth	unrelated-probes	2	-1044	e5f5	eval	e5f5=-1044/eval e5f4=-1056/eval e5e4=-1052/eval
+depth	unrelated-probes	3	-1763	e5f5,e5f4,e5e4	eval	e5f5=-1763/eval e5f4=-1763/eval e5e4=-1763/eval
+depth	unrelated-probes	4	-1763	e5f4,e5e4	eval	e5f5=-1768/eval e5f4=-1763/eval e5e4=-1763/eval
+depth	unrelated-probes	5	-1795	e5f5,e5f4,e5e4	eval	e5f5=-1795/eval e5f4=-1795/eval e5e4=-1795/eval
+root	ranked	7k/4R3/5K2/8/8/8/8/8 w - - 0 1	syzygy	6	a root the tables rank
+root	blessed-loss	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	cursed-win	5	depth 4 is -1 from a blessed loss (blessed-capture of ../syzygy/options)
+depth	blessed-loss	1	-283	f3f4	eval	f3f4=-283/eval f3h3=-1081/eval f3g3=-593/eval f3e3=-1115/eval f3d3=-1113/eval f3c3=-1109/eval f3b3=-1099/eval f3a3=-600/eval f3f2=-598/eval f1f2=-571/eval f1g1=-595/eval
+depth	blessed-loss	2	-1	f3f4	tb-exact	f3f4=-1/tb-exact f3h3=-1081/eval f3g3=-622/eval f3e3=-1115/eval f3d3=-1113/eval f3c3=-1109/eval f3b3=-1099/eval f3a3=-629/eval f3f2=-598/eval f1f2=-583/eval f1g1=-607/eval
+depth	blessed-loss	3	-1	f3f4	tb-exact	f3f4=-1/tb-exact f3h3=-1081/eval f3g3=-597/eval f3e3=-1118/eval f3d3=-1094/eval f3c3=-1085/eval f3b3=-1075/eval f3a3=-605/eval f3f2=-593/eval f1f2=-572/eval f1g1=-587/eval
+depth	blessed-loss	4	-1	f3f4	tb-exact	f3f4=-1/tb-exact f3h3=-1106/eval f3g3=-616/eval f3e3=-1145/eval f3d3=-1121/eval f3c3=-1111/eval f3b3=-1101/eval f3a3=-623/eval f3f2=-813/eval f1f2=-595/eval f1g1=-617/eval
+depth	blessed-loss	5	-1	f3f4	tb-exact	f3f4=-1/tb-exact f3h3=-1103/eval f3g3=-611/eval f3e3=-1142/eval f3d3=-1106/eval f3c3=-1102/eval f3b3=-1110/eval f3a3=-609/eval f3f2=-813/eval f1f2=-593/eval f1g1=-611/eval
+root	cursed-win	8/3B2R1/8/6q1/2r5/4K3/8/6k1 w - - 0 1	cursed-win	5	depth 4 is 1 from a cursed win (cursed-capture of ../syzygy/options with a queen for the knight)
+depth	cursed-win	1	289	g7g5	eval	e3f3=-1144/eval e3d3=-928/eval e3e2=-1150/eval g7g5=289/eval
+depth	cursed-win	2	1	g7g5	tb-exact	e3f3=-1144/eval e3d3=-928/eval e3e2=-1150/eval g7g5=1/tb-exact
+depth	cursed-win	3	1	g7g5	tb-exact	e3f3=-1143/eval e3d3=-928/eval e3e2=-1119/eval g7g5=1/tb-exact
+depth	cursed-win	4	1	g7g5	tb-exact	e3f3=-1169/eval e3d3=-928/eval e3e2=-1174/eval g7g5=1/tb-exact
+depth	cursed-win	5	1	g7g5	tb-exact	e3f3=-1172/eval e3d3=-926/eval e3e2=-1179/eval g7g5=1/tb-exact
+root	selected-origin	8/8/8/n7/8/p5k1/1R6/2K5 w - - 0 1	syzygy	5	under searchmoves b2b5 c1b1, b2b5 leads at depth 3 and c1b1 leads at depth 4. They tie at depth 5
+depth	selected-origin	1	18	b2b8	eval	b2b8=18/eval b2b7=-508/eval b2b6=13/eval b2b5=6/eval b2b4=6/eval b2b3=-489/eval b2h2=-477/eval b2g2=-488/eval b2f2=-504/eval b2e2=-3/eval b2d2=5/eval b2c2=2/eval b2a2=-5/eval b2b1=5/eval c1d2=-563/eval c1c2=0/rule c1d1=-586/eval c1b1=-10/eval
+depth	selected-origin	2	-4	b2c2	eval	b2b8=-67/eval b2b7=-508/eval b2b6=-73/eval b2b5=-32/eval b2b4=-80/eval b2b3=-489/eval b2h2=-477/eval b2g2=-488/eval b2f2=-504/eval b2e2=-42/eval b2d2=-219/eval b2c2=-4/eval b2a2=-44/eval b2b1=-81/eval c1d2=-594/eval c1c2=-22/eval c1d1=-586/eval c1b1=-49/eval
+depth	selected-origin	3	0	b2a2,c1c2	eval+rule+tb-exact	b2b8=-59/eval b2b7=-19998/tb-bound b2b6=-65/eval b2b5=-13/eval b2b4=-72/eval b2b3=-19998/tb-bound b2h2=-19998/tb-bound b2g2=-19998/tb-bound b2f2=-19998/tb-bound b2e2=-15/eval b2d2=-219/eval b2c2=-4/eval b2a2=0/rule b2b1=-62/eval c1d2=-19998/tb-bound c1c2=0/eval+tb-exact c1d1=-19998/tb-bound c1b1=-27/eval
+depth	selected-origin	4	0	b2b4,b2a2	rule+tb-exact	b2b8=-17/eval b2b7=-19998/tb-bound b2b6=-27/eval b2b5=-28/eval b2b4=0/rule b2b3=-19998/tb-bound b2h2=-19998/tb-bound b2g2=-19998/tb-bound b2f2=-19998/tb-bound b2e2=-45/eval b2d2=-219/eval b2c2=-40/eval b2a2=0/tb-exact b2b1=-31/eval c1d2=-19998/tb-bound c1c2=-12/eval c1d1=-19998/tb-bound c1b1=-26/eval
+depth	selected-origin	5	34	b2c2	eval	b2b8=1/eval b2b7=-19998/tb-bound b2b6=0/eval+rule b2b5=0/rule b2b4=23/eval b2b3=-19998/tb-bound b2h2=-19998/tb-bound b2g2=-19998/tb-bound b2f2=-19998/tb-bound b2e2=0/rule+tb-exact b2d2=-19996/tb-bound b2c2=34/eval b2a2=0/eval+rule+tb-exact b2b1=-12/eval c1d2=-19998/tb-bound c1c2=0/tb-exact c1d1=-19998/tb-bound c1b1=0/rule+tb-exact
+root	selected-origin-tie	k7/8/8/n7/8/p7/1R6/2K5 w - - 0 1	syzygy	5	depth 4 ties b2b1 and c1b1 under searchmoves. Only the kept move supplies the source for depth 5
+depth	selected-origin-tie	1	102	b2b6	eval	b2b8=-437/eval b2b7=-458/eval b2b6=102/eval b2b5=95/eval b2b4=95/eval b2b3=-395/eval b2h2=82/eval b2g2=84/eval b2f2=87/eval b2e2=86/eval b2d2=95/eval b2c2=91/eval b2a2=83/eval b2b1=94/eval c1d2=-469/eval c1c2=0/rule c1d1=-491/eval c1b1=0/rule
+depth	selected-origin-tie	2	56	b2b5	eval	b2b8=-437/eval b2b7=-458/eval b2b6=16/eval b2b5=56/eval b2b4=9/eval b2b3=-395/eval b2h2=43/eval b2g2=44/eval b2f2=48/eval b2e2=46/eval b2d2=-122/eval b2c2=52/eval b2a2=44/eval b2b1=8/eval c1d2=-500/eval c1c2=0/rule c1d1=-491/eval c1b1=0/rule
+depth	selected-origin-tie	3	76	b2b5	eval	b2b8=-19998/tb-bound b2b7=-19998/tb-bound b2b6=64/eval b2b5=76/eval b2b4=17/eval b2b3=-19998/tb-bound b2h2=63/eval b2g2=65/eval b2f2=68/eval b2e2=66/eval b2d2=-122/eval b2c2=72/eval b2a2=64/eval b2b1=0/rule c1d2=-19998/tb-bound c1c2=0/tb-exact c1d1=-19998/tb-bound c1b1=0/tb-exact
+depth	selected-origin-tie	4	201	b2b4	eval	b2b8=-19998/tb-bound b2b7=-19998/tb-bound b2b6=21/eval b2b5=23/eval b2b4=201/eval b2b3=-19998/tb-bound b2h2=36/eval b2g2=37/eval b2f2=41/eval b2e2=40/eval b2d2=-122/eval b2c2=45/eval b2a2=34/eval b2b1=0/rule c1d2=-19998/tb-bound c1c2=0/tb-exact c1d1=-19998/tb-bound c1b1=0/tb-exact
+depth	selected-origin-tie	5	201	b2b4	eval	b2b8=-19998/tb-bound b2b7=-19998/tb-bound b2b6=51/eval b2b5=110/eval b2b4=201/eval b2b3=-19998/tb-bound b2h2=59/eval b2g2=60/eval b2f2=64/eval b2e2=59/eval b2d2=-19996/tb-bound b2c2=68/eval b2a2=45/eval b2b1=0/rule+tb-exact c1d2=-19998/tb-bound c1c2=0/tb-exact c1d1=-19998/tb-bound c1b1=0/tb-exact

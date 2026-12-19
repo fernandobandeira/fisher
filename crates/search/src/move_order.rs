@@ -145,6 +145,16 @@ pub(super) fn capture_priority(position: &Position, movement: Move) -> MovePrior
     CaptureOrder::Retained.priority(position, movement)
 }
 
+pub(super) fn loses_exchange(position: &Position) -> impl FnMut(Move) -> bool + '_ {
+    let mut captures = CaptureOrder::ByExchange(None);
+    move |movement| {
+        matches!(
+            captures.priority(position, movement),
+            MovePriority::LosingCapture { .. }
+        )
+    }
+}
+
 pub(super) fn priority_without_table(
     position: &Position,
     movement: Move,

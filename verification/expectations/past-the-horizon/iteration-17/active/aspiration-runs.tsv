@@ -1,0 +1,690 @@
+# Runs, their attempts and what each depth finishes, for fisher-2a6.3.
+# Written by derive.py from roots.tsv and rule.py; see README.md.
+# run  name  root  multipv  searchmoves  table  depths  standing  what
+# attempt  run  depth  number  low  high  outcome  exact-score-of-the-depth  reason
+# finish  run  depth  score  best-moves  root-entry
+# interrupt  run  depth  inside-attempt  keeps-depth  its-score  its-best-moves  its-root-entry
+# rank  run  depth  place  move  score  origin-of-this-move  why   (D73, fisher's legal order; place 1 is kept)
+# The root entry is the exact write the search offers for the root, not what a slot holds.
+run	fail-high	fail-high	1	-	none	1-6	settled	one failure at 5, two at 6
+run	fail-high-empty	fail-high	1	-	empty	1-6	settled	the same with an empty table
+run	fail-high-again	fail-high	1	-	after fail-high-empty	1-6	settled	a second go on the table the first left: its root entry (886 at depth 6) does not centre depth 5
+run	fail-high-two-variations	fail-high	2	-	empty	1-6	settled	two variations: full bounds
+run	fail-high-fresh	fail-high	1	-	none	5	settled	depth 5 first in its memory: full bounds
+run	fail-high-gap	fail-high	1	-	none	1-3,5	settled	depth 4 missing: full bounds at 5
+run	fail-high-gap-6	fail-high	1	-	none	1-4,6	settled	depth 5 missing: full bounds at 6
+run	fail-high-restricted	fail-high	1	e5d5,e5d4	empty	1-6	settled	searchmoves e5d5 e5d4: the window is about the eligible score, and no root entry
+run	fail-low	fail-low	1	-	none	1-5	settled	one failure at the lower bound
+run	fail-low-twice	fail-low-twice	1	-	none	1-5	settled	two failures at the lower bound
+run	mate-entry	mate-entry	1	-	none	1-6	settled	into the mate band after an ordinary score
+run	mate-entry-empty	mate-entry	1	-	empty	1-6	settled	the same with an empty table
+run	mated-entry	mated-entry	1	-	none	1-6	settled	the root mated: into the band, then full on the mate
+run	upper-equality	upper-equality	1	-	none	1-5	settled	the result equals the upper bound and fails
+run	lower-equality	lower-equality	1	-	none	1-5	settled	the result equals the lower bound and fails
+run	inside	inside	1	-	none	1-6	settled	one attempt at each windowed depth
+run	one-legal-move	one-legal-move	1	-	none	1-6	settled	one variation requested at a root with one move
+run	one-legal-move-two-variations	one-legal-move	2	-	none	1-6	settled	two requested at a root with one move: read before clipping, full bounds
+run	evaluated-one	evaluated-one	1	-	none	1-5	settled	an evaluation of 1 starts a window
+run	drawn-by-rule	drawn-by-rule	1	-	none	1-5	settled	a draw by rule at 0 starts a window
+run	mates-next	mates-next	1	-	none	1-5	settled	a mate distance for the root: full bounds
+run	mated-next	mated-next	1	-	none	1-5	settled	a mate distance against the root: full bounds
+run	stalemate	stalemate	1	-	none	1-5	settled	a terminal root: nothing is searched
+run	tablebase-loss-entry	tablebase-loss-entry	1	-	none	1-5	settled	into the table band, losing
+run	tablebase-win-entry	tablebase-win-entry	1	-	none	1-5	settled	into the table band, winning
+run	tablebase-draw	tablebase-draw	1	-	none	1-5	settled	a table draw at 0: full bounds
+run	tablebase-win	tablebase-win	1	-	none	1-5	settled	a table win in centipawns: full bounds
+run	drawn-by-rule-with-tables	drawn-by-rule-with-tables	1	-	none	1-5	settled	a draw by rule at 0 with tables loaded starts a window
+run	ambiguous-draw	ambiguous-draw	1	-	none	1-5	settled: 3f90c89e reading 1 (the kept move g5f5 is a table draw)	0 with two origins at depth 4; the kept move's own is a table draw
+run	unrelated-probes	unrelated-probes	1	-	none	1-5	settled: 3f90c89e reading 2 (a probe elsewhere is no reason to bypass a window)	the tables answer probes; the score is an evaluation
+run	ranked	ranked	1	-	none	1-6	settled	a ranked root: full bounds at every depth
+run	blessed-loss	blessed-loss	1	-	none	1-5	settled	-1 from a blessed loss: full bounds
+run	cursed-win	cursed-win	1	-	none	1-5	settled	1 from a cursed win: full bounds
+run	mates-next-restricted	mates-next	1	b1a1,b1b2,b1c1	none	1-5	settled	searchmoves b1a1 b1b2 b1c1: depth 5 ties all three at a mate; D73 keeps b1c1, last in legal order, first; no root entry
+run	mates-next-restricted-two-variations	mates-next	2	b1a1,b1b2,b1c1	none	1-5	settled	the same with two variations: b1c1, then b1a1 first in legal order; b1b2, tied, is third and left out
+run	selected-origin	selected-origin	1	b2b5,c1b1	none	1-5	settled	c1b1 scores -26 by evaluation at depth 4. Depth 5 starts between -58 and 6 and keeps c1b1 on a tie at 0
+run	ambiguous-draw-restricted	ambiguous-draw	1	g6g7,g5f4	none	1-5	conditional: depth 5 follows the source of the variation selected at depth 4 (variations.tsv)	searchmoves g6g7 g5f4: D73 keeps g6g7, whose optimal variations at depth 4 end in a table draw or a draw by rule; depth 5 is full or narrow by the variation selected
+run	ranked-empty	ranked	1	-	empty	1-6	settled	a ranked root with slots: full bounds, and no exact root write at any depth
+run	fail-high-fresh-again	fail-high	1	-	after fail-high-empty	5	settled	depth 5 first in a new go on the table fail-high-empty left: the root entry there (886 at depth 6) never centres it, so full bounds
+run	selected-origin-tie	selected-origin-tie	1	b2b1,c1b1	none	1-5	settled	D73 keeps b2b1 ahead of c1b1. A draw by rule starts depth 5 narrow despite the table draw on the other move
+attempt	fail-high	1	1	-2147483647	2147483647	exact	198	full: depth below 5; no finished depth d-1 in this go
+finish	fail-high	1	198	f5f6	exact 198 at depth 1
+rank	fail-high	1	1	f5f6	198	eval	the only best
+attempt	fail-high	2	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high	2	198	f5f6	exact 198 at depth 2
+rank	fail-high	2	1	f5f6	198	eval	the only best
+attempt	fail-high	3	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high	3	198	f5f6	exact 198 at depth 3
+rank	fail-high	3	1	f5f6	198	eval	the only best
+attempt	fail-high	4	1	-2147483647	2147483647	exact	174	full: depth below 5
+finish	fail-high	4	174	f5f6	exact 174 at depth 4
+rank	fail-high	4	1	f5f6	174	eval	the only best
+attempt	fail-high	5	1	142	206	fail-high	265	narrow start
+attempt	fail-high	5	2	46	302	exact	265	after fail-high
+finish	fail-high	5	265	f5f6	exact 265 at depth 5
+rank	fail-high	5	1	f5f6	265	eval	the only best
+attempt	fail-high	6	1	233	297	fail-high	886	narrow start
+attempt	fail-high	6	2	137	393	fail-high	886	after fail-high
+attempt	fail-high	6	3	-2147483647	2147483647	exact	886	after fail-high, second failure
+finish	fail-high	6	886	f5f6	exact 886 at depth 6
+rank	fail-high	6	1	f5f6	886	eval	the only best
+interrupt	fail-high	5	1	4	174	f5f6	exact 174 at depth 4
+interrupt	fail-high	5	2	4	174	f5f6	exact 174 at depth 4
+interrupt	fail-high	6	2	5	265	f5f6	exact 265 at depth 5
+interrupt	fail-high	6	3	5	265	f5f6	exact 265 at depth 5
+attempt	fail-high-empty	1	1	-2147483647	2147483647	exact	198	full: depth below 5; no finished depth d-1 in this go
+finish	fail-high-empty	1	198	f5f6	exact 198 at depth 1
+rank	fail-high-empty	1	1	f5f6	198	eval	the only best
+attempt	fail-high-empty	2	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high-empty	2	198	f5f6	exact 198 at depth 2
+rank	fail-high-empty	2	1	f5f6	198	eval	the only best
+attempt	fail-high-empty	3	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high-empty	3	198	f5f6	exact 198 at depth 3
+rank	fail-high-empty	3	1	f5f6	198	eval	the only best
+attempt	fail-high-empty	4	1	-2147483647	2147483647	exact	174	full: depth below 5
+finish	fail-high-empty	4	174	f5f6	exact 174 at depth 4
+rank	fail-high-empty	4	1	f5f6	174	eval	the only best
+attempt	fail-high-empty	5	1	142	206	fail-high	265	narrow start
+attempt	fail-high-empty	5	2	46	302	exact	265	after fail-high
+finish	fail-high-empty	5	265	f5f6	exact 265 at depth 5
+rank	fail-high-empty	5	1	f5f6	265	eval	the only best
+attempt	fail-high-empty	6	1	233	297	fail-high	886	narrow start
+attempt	fail-high-empty	6	2	137	393	fail-high	886	after fail-high
+attempt	fail-high-empty	6	3	-2147483647	2147483647	exact	886	after fail-high, second failure
+finish	fail-high-empty	6	886	f5f6	exact 886 at depth 6
+rank	fail-high-empty	6	1	f5f6	886	eval	the only best
+interrupt	fail-high-empty	5	2	4	174	f5f6	exact 174 at depth 4
+interrupt	fail-high-empty	6	3	5	265	f5f6	exact 265 at depth 5
+attempt	fail-high-again	1	1	-2147483647	2147483647	exact	198	full: depth below 5; no finished depth d-1 in this go
+finish	fail-high-again	1	198	f5f6	exact 198 at depth 1
+rank	fail-high-again	1	1	f5f6	198	eval	the only best
+attempt	fail-high-again	2	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high-again	2	198	f5f6	exact 198 at depth 2
+rank	fail-high-again	2	1	f5f6	198	eval	the only best
+attempt	fail-high-again	3	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high-again	3	198	f5f6	exact 198 at depth 3
+rank	fail-high-again	3	1	f5f6	198	eval	the only best
+attempt	fail-high-again	4	1	-2147483647	2147483647	exact	174	full: depth below 5
+finish	fail-high-again	4	174	f5f6	exact 174 at depth 4
+rank	fail-high-again	4	1	f5f6	174	eval	the only best
+attempt	fail-high-again	5	1	142	206	fail-high	265	narrow start
+attempt	fail-high-again	5	2	46	302	exact	265	after fail-high
+finish	fail-high-again	5	265	f5f6	exact 265 at depth 5
+rank	fail-high-again	5	1	f5f6	265	eval	the only best
+attempt	fail-high-again	6	1	233	297	fail-high	886	narrow start
+attempt	fail-high-again	6	2	137	393	fail-high	886	after fail-high
+attempt	fail-high-again	6	3	-2147483647	2147483647	exact	886	after fail-high, second failure
+finish	fail-high-again	6	886	f5f6	exact 886 at depth 6
+rank	fail-high-again	6	1	f5f6	886	eval	the only best
+interrupt	fail-high-again	5	2	4	174	f5f6	exact 174 at depth 4
+interrupt	fail-high-again	6	3	5	265	f5f6	exact 265 at depth 5
+attempt	fail-high-two-variations	1	1	-2147483647	2147483647	exact	198	full: depth below 5; more than one variation requested; no finished depth d-1 in this go
+finish	fail-high-two-variations	1	198	f5f6	exact 198 at depth 1
+rank	fail-high-two-variations	1	1	f5f6	198	eval	the only best
+rank	fail-high-two-variations	1	2	e5d5	171	eval	tied, legal order
+attempt	fail-high-two-variations	2	1	-2147483647	2147483647	exact	198	full: depth below 5; more than one variation requested
+finish	fail-high-two-variations	2	198	f5f6	exact 198 at depth 2
+rank	fail-high-two-variations	2	1	f5f6	198	eval	the only best
+rank	fail-high-two-variations	2	2	e5d5	164	eval	score
+attempt	fail-high-two-variations	3	1	-2147483647	2147483647	exact	198	full: depth below 5; more than one variation requested
+finish	fail-high-two-variations	3	198	f5f6	exact 198 at depth 3
+rank	fail-high-two-variations	3	1	f5f6	198	eval	the only best
+rank	fail-high-two-variations	3	2	e5d5	164	eval	score
+attempt	fail-high-two-variations	4	1	-2147483647	2147483647	exact	174	full: depth below 5; more than one variation requested
+finish	fail-high-two-variations	4	174	f5f6	exact 174 at depth 4
+rank	fail-high-two-variations	4	1	f5f6	174	eval	the only best
+rank	fail-high-two-variations	4	2	e5d4	146	eval	score
+attempt	fail-high-two-variations	5	1	-2147483647	2147483647	exact	265	full: more than one variation requested
+finish	fail-high-two-variations	5	265	f5f6	exact 265 at depth 5
+rank	fail-high-two-variations	5	1	f5f6	265	eval	the only best
+rank	fail-high-two-variations	5	2	e5d5	183	eval	score
+attempt	fail-high-two-variations	6	1	-2147483647	2147483647	exact	886	full: more than one variation requested
+finish	fail-high-two-variations	6	886	f5f6	exact 886 at depth 6
+rank	fail-high-two-variations	6	1	f5f6	886	eval	the only best
+rank	fail-high-two-variations	6	2	e5d5	184	eval	score
+attempt	fail-high-fresh	5	1	-2147483647	2147483647	exact	265	full: no finished depth d-1 in this go
+finish	fail-high-fresh	5	265	f5f6	exact 265 at depth 5
+rank	fail-high-fresh	5	1	f5f6	265	eval	the only best
+attempt	fail-high-gap	1	1	-2147483647	2147483647	exact	198	full: depth below 5; no finished depth d-1 in this go
+finish	fail-high-gap	1	198	f5f6	exact 198 at depth 1
+rank	fail-high-gap	1	1	f5f6	198	eval	the only best
+attempt	fail-high-gap	2	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high-gap	2	198	f5f6	exact 198 at depth 2
+rank	fail-high-gap	2	1	f5f6	198	eval	the only best
+attempt	fail-high-gap	3	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high-gap	3	198	f5f6	exact 198 at depth 3
+rank	fail-high-gap	3	1	f5f6	198	eval	the only best
+attempt	fail-high-gap	5	1	-2147483647	2147483647	exact	265	full: no finished depth d-1 in this go
+finish	fail-high-gap	5	265	f5f6	exact 265 at depth 5
+rank	fail-high-gap	5	1	f5f6	265	eval	the only best
+attempt	fail-high-gap-6	1	1	-2147483647	2147483647	exact	198	full: depth below 5; no finished depth d-1 in this go
+finish	fail-high-gap-6	1	198	f5f6	exact 198 at depth 1
+rank	fail-high-gap-6	1	1	f5f6	198	eval	the only best
+attempt	fail-high-gap-6	2	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high-gap-6	2	198	f5f6	exact 198 at depth 2
+rank	fail-high-gap-6	2	1	f5f6	198	eval	the only best
+attempt	fail-high-gap-6	3	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high-gap-6	3	198	f5f6	exact 198 at depth 3
+rank	fail-high-gap-6	3	1	f5f6	198	eval	the only best
+attempt	fail-high-gap-6	4	1	-2147483647	2147483647	exact	174	full: depth below 5
+finish	fail-high-gap-6	4	174	f5f6	exact 174 at depth 4
+rank	fail-high-gap-6	4	1	f5f6	174	eval	the only best
+attempt	fail-high-gap-6	6	1	-2147483647	2147483647	exact	886	full: no finished depth d-1 in this go
+finish	fail-high-gap-6	6	886	f5f6	exact 886 at depth 6
+rank	fail-high-gap-6	6	1	f5f6	886	eval	the only best
+attempt	fail-high-restricted	1	1	-2147483647	2147483647	exact	171	full: depth below 5; no finished depth d-1 in this go
+finish	fail-high-restricted	1	171	e5d5	none
+rank	fail-high-restricted	1	1	e5d5	171	eval	the only best
+attempt	fail-high-restricted	2	1	-2147483647	2147483647	exact	164	full: depth below 5
+finish	fail-high-restricted	2	164	e5d5	none
+rank	fail-high-restricted	2	1	e5d5	164	eval	the only best
+attempt	fail-high-restricted	3	1	-2147483647	2147483647	exact	164	full: depth below 5
+finish	fail-high-restricted	3	164	e5d5	none
+rank	fail-high-restricted	3	1	e5d5	164	eval	the only best
+attempt	fail-high-restricted	4	1	-2147483647	2147483647	exact	146	full: depth below 5
+finish	fail-high-restricted	4	146	e5d4	none
+rank	fail-high-restricted	4	1	e5d4	146	eval	the only best
+attempt	fail-high-restricted	5	1	114	178	fail-high	183	narrow start
+attempt	fail-high-restricted	5	2	18	274	exact	183	after fail-high
+finish	fail-high-restricted	5	183	e5d5	none
+rank	fail-high-restricted	5	1	e5d5	183	eval	the only best
+attempt	fail-high-restricted	6	1	151	215	exact	184	narrow start
+finish	fail-high-restricted	6	184	e5d5	none
+rank	fail-high-restricted	6	1	e5d5	184	eval	the only best
+attempt	fail-low	1	1	-2147483647	2147483647	exact	-282	full: depth below 5; no finished depth d-1 in this go
+finish	fail-low	1	-282	d4e5	exact -282 at depth 1
+rank	fail-low	1	1	d4e5	-282	eval	the only best
+attempt	fail-low	2	1	-2147483647	2147483647	exact	-314	full: depth below 5
+finish	fail-low	2	-314	d4e5	exact -314 at depth 2
+rank	fail-low	2	1	d4e5	-314	eval	the only best
+attempt	fail-low	3	1	-2147483647	2147483647	exact	-314	full: depth below 5
+finish	fail-low	3	-314	d4e5	exact -314 at depth 3
+rank	fail-low	3	1	d4e5	-314	eval	the only best
+attempt	fail-low	4	1	-2147483647	2147483647	exact	-309	full: depth below 5
+finish	fail-low	4	-309	d4e5	exact -309 at depth 4
+rank	fail-low	4	1	d4e5	-309	eval	the only best
+attempt	fail-low	5	1	-341	-277	fail-low	-369	narrow start
+attempt	fail-low	5	2	-437	-181	exact	-369	after fail-low
+finish	fail-low	5	-369	d4e5	exact -369 at depth 5
+rank	fail-low	5	1	d4e5	-369	eval	the only best
+interrupt	fail-low	5	2	4	-309	d4e5	exact -309 at depth 4
+attempt	fail-low-twice	1	1	-2147483647	2147483647	exact	-38	full: depth below 5; no finished depth d-1 in this go
+finish	fail-low-twice	1	-38	b2c3	exact -38 at depth 1
+rank	fail-low-twice	1	1	b2c3	-38	eval	the only best
+attempt	fail-low-twice	2	1	-2147483647	2147483647	exact	-100	full: depth below 5
+finish	fail-low-twice	2	-100	b2c3	exact -100 at depth 2
+rank	fail-low-twice	2	1	b2c3	-100	eval	the only best
+attempt	fail-low-twice	3	1	-2147483647	2147483647	exact	-76	full: depth below 5
+finish	fail-low-twice	3	-76	b2c3	exact -76 at depth 3
+rank	fail-low-twice	3	1	b2c3	-76	eval	the only best
+attempt	fail-low-twice	4	1	-2147483647	2147483647	exact	-160	full: depth below 5
+finish	fail-low-twice	4	-160	b2c3	exact -160 at depth 4
+rank	fail-low-twice	4	1	b2c3	-160	eval	the only best
+attempt	fail-low-twice	5	1	-192	-128	fail-low	-827	narrow start
+attempt	fail-low-twice	5	2	-288	-32	fail-low	-827	after fail-low
+attempt	fail-low-twice	5	3	-2147483647	2147483647	exact	-827	after fail-low, second failure
+finish	fail-low-twice	5	-827	b2c3	exact -827 at depth 5
+rank	fail-low-twice	5	1	b2c3	-827	eval	the only best
+interrupt	fail-low-twice	5	3	4	-160	b2c3	exact -160 at depth 4
+attempt	mate-entry	1	1	-2147483647	2147483647	exact	385	full: depth below 5; no finished depth d-1 in this go
+finish	mate-entry	1	385	e6e7	exact 385 at depth 1
+rank	mate-entry	1	1	e6e7	385	eval	the only best
+attempt	mate-entry	2	1	-2147483647	2147483647	exact	385	full: depth below 5
+finish	mate-entry	2	385	e6e7	exact 385 at depth 2
+rank	mate-entry	2	1	e6e7	385	eval	the only best
+attempt	mate-entry	3	1	-2147483647	2147483647	exact	842	full: depth below 5
+finish	mate-entry	3	842	e6e7	exact 842 at depth 3
+rank	mate-entry	3	1	e6e7	842	eval	the only best
+attempt	mate-entry	4	1	-2147483647	2147483647	exact	1099	full: depth below 5
+finish	mate-entry	4	1099	h5f6	exact 1099 at depth 4
+rank	mate-entry	4	1	h5f6	1099	eval	the only best
+attempt	mate-entry	5	1	1067	1131	fail-high	1264	narrow start
+attempt	mate-entry	5	2	971	1227	fail-high	1264	after fail-high
+attempt	mate-entry	5	3	-2147483647	2147483647	exact	1264	after fail-high, second failure
+finish	mate-entry	5	1264	e6e7	exact 1264 at depth 5
+rank	mate-entry	5	1	e6e7	1264	eval	the only best
+attempt	mate-entry	6	1	1232	1296	fail-high	99993	narrow start
+attempt	mate-entry	6	2	1136	1392	fail-high	99993	after fail-high
+attempt	mate-entry	6	3	-2147483647	2147483647	exact	99993	after fail-high, second failure
+finish	mate-entry	6	99993	e6e7	exact 99993 at depth 6
+rank	mate-entry	6	1	e6e7	99993	mate	the only best
+interrupt	mate-entry	6	3	5	1264	e6e7	exact 1264 at depth 5
+attempt	mate-entry-empty	1	1	-2147483647	2147483647	exact	385	full: depth below 5; no finished depth d-1 in this go
+finish	mate-entry-empty	1	385	e6e7	exact 385 at depth 1
+rank	mate-entry-empty	1	1	e6e7	385	eval	the only best
+attempt	mate-entry-empty	2	1	-2147483647	2147483647	exact	385	full: depth below 5
+finish	mate-entry-empty	2	385	e6e7	exact 385 at depth 2
+rank	mate-entry-empty	2	1	e6e7	385	eval	the only best
+attempt	mate-entry-empty	3	1	-2147483647	2147483647	exact	842	full: depth below 5
+finish	mate-entry-empty	3	842	e6e7	exact 842 at depth 3
+rank	mate-entry-empty	3	1	e6e7	842	eval	the only best
+attempt	mate-entry-empty	4	1	-2147483647	2147483647	exact	1099	full: depth below 5
+finish	mate-entry-empty	4	1099	h5f6	exact 1099 at depth 4
+rank	mate-entry-empty	4	1	h5f6	1099	eval	the only best
+attempt	mate-entry-empty	5	1	1067	1131	fail-high	1264	narrow start
+attempt	mate-entry-empty	5	2	971	1227	fail-high	1264	after fail-high
+attempt	mate-entry-empty	5	3	-2147483647	2147483647	exact	1264	after fail-high, second failure
+finish	mate-entry-empty	5	1264	e6e7	exact 1264 at depth 5
+rank	mate-entry-empty	5	1	e6e7	1264	eval	the only best
+attempt	mate-entry-empty	6	1	1232	1296	fail-high	99993	narrow start
+attempt	mate-entry-empty	6	2	1136	1392	fail-high	99993	after fail-high
+attempt	mate-entry-empty	6	3	-2147483647	2147483647	exact	99993	after fail-high, second failure
+finish	mate-entry-empty	6	99993	e6e7	exact 99993 at depth 6
+rank	mate-entry-empty	6	1	e6e7	99993	mate	the only best
+attempt	mated-entry	1	1	-2147483647	2147483647	exact	-385	full: depth below 5; no finished depth d-1 in this go
+finish	mated-entry	1	-385	d8e8	exact -385 at depth 1
+rank	mated-entry	1	1	d8e8	-385	eval	the only best
+attempt	mated-entry	2	1	-2147483647	2147483647	exact	-842	full: depth below 5
+finish	mated-entry	2	-842	d8e8	exact -842 at depth 2
+rank	mated-entry	2	1	d8e8	-842	eval	the only best
+attempt	mated-entry	3	1	-2147483647	2147483647	exact	-842	full: depth below 5
+finish	mated-entry	3	-842	d8e8	exact -842 at depth 3
+rank	mated-entry	3	1	d8e8	-842	eval	the only best
+attempt	mated-entry	4	1	-2147483647	2147483647	exact	-1264	full: depth below 5
+finish	mated-entry	4	-1264	d8c8	exact -1264 at depth 4
+rank	mated-entry	4	1	d8c8	-1264	eval	the only best
+attempt	mated-entry	5	1	-1296	-1232	fail-low	-99994	narrow start
+attempt	mated-entry	5	2	-1392	-1136	fail-low	-99994	after fail-low
+attempt	mated-entry	5	3	-2147483647	2147483647	exact	-99994	after fail-low, second failure
+finish	mated-entry	5	-99994	d8c8	exact -99994 at depth 5
+rank	mated-entry	5	1	d8c8	-99994	mate	the only best
+attempt	mated-entry	6	1	-2147483647	2147483647	exact	-99994	full: mate distance at d-1
+finish	mated-entry	6	-99994	d8c8	exact -99994 at depth 6
+rank	mated-entry	6	1	d8c8	-99994	mate	the only best
+attempt	upper-equality	1	1	-2147483647	2147483647	exact	-187	full: depth below 5; no finished depth d-1 in this go
+finish	upper-equality	1	-187	h3h4	exact -187 at depth 1
+rank	upper-equality	1	1	h3h4	-187	eval	the only best
+attempt	upper-equality	2	1	-2147483647	2147483647	exact	-180	full: depth below 5
+finish	upper-equality	2	-180	h3h4	exact -180 at depth 2
+rank	upper-equality	2	1	h3h4	-180	eval	the only best
+attempt	upper-equality	3	1	-2147483647	2147483647	exact	-161	full: depth below 5
+finish	upper-equality	3	-161	h3h4	exact -161 at depth 3
+rank	upper-equality	3	1	h3h4	-161	eval	the only best
+attempt	upper-equality	4	1	-2147483647	2147483647	exact	-173	full: depth below 5
+finish	upper-equality	4	-173	h3h4	exact -173 at depth 4
+rank	upper-equality	4	1	h3h4	-173	eval	the only best
+attempt	upper-equality	5	1	-205	-141	fail-high	-141	narrow start
+attempt	upper-equality	5	2	-301	-45	exact	-141	after fail-high
+finish	upper-equality	5	-141	h3h4	exact -141 at depth 5
+rank	upper-equality	5	1	h3h4	-141	eval	the only best
+attempt	lower-equality	1	1	-2147483647	2147483647	exact	-965	full: depth below 5; no finished depth d-1 in this go
+finish	lower-equality	1	-965	e5f5	exact -965 at depth 1
+rank	lower-equality	1	1	e5f5	-965	eval	the only best
+attempt	lower-equality	2	1	-2147483647	2147483647	exact	-1044	full: depth below 5
+finish	lower-equality	2	-1044	e5f5	exact -1044 at depth 2
+rank	lower-equality	2	1	e5f5	-1044	eval	the only best
+attempt	lower-equality	3	1	-2147483647	2147483647	exact	-1763	full: depth below 5
+finish	lower-equality	3	-1763	e5f5,e5f4,e5e4	exact -1763 at depth 3
+rank	lower-equality	3	1	e5f5	-1763	eval	kept from the last finished depth (D73)
+attempt	lower-equality	4	1	-2147483647	2147483647	exact	-1763	full: depth below 5
+finish	lower-equality	4	-1763	e5f4,e5e4	exact -1763 at depth 4
+rank	lower-equality	4	1	e5f4	-1763	eval	first of the tied in legal order
+attempt	lower-equality	5	1	-1795	-1731	fail-low	-1795	narrow start
+attempt	lower-equality	5	2	-1891	-1635	exact	-1795	after fail-low
+finish	lower-equality	5	-1795	e5f5,e5f4,e5e4	exact -1795 at depth 5
+rank	lower-equality	5	1	e5f4	-1795	eval	kept from the last finished depth (D73)
+attempt	inside	1	1	-2147483647	2147483647	exact	72	full: depth below 5; no finished depth d-1 in this go
+finish	inside	1	72	e6f6	exact 72 at depth 1
+rank	inside	1	1	e6f6	72	eval	the only best
+attempt	inside	2	1	-2147483647	2147483647	exact	83	full: depth below 5
+finish	inside	2	83	e6f6	exact 83 at depth 2
+rank	inside	2	1	e6f6	83	eval	the only best
+attempt	inside	3	1	-2147483647	2147483647	exact	84	full: depth below 5
+finish	inside	3	84	e6f6	exact 84 at depth 3
+rank	inside	3	1	e6f6	84	eval	the only best
+attempt	inside	4	1	-2147483647	2147483647	exact	89	full: depth below 5
+finish	inside	4	89	e6f6	exact 89 at depth 4
+rank	inside	4	1	e6f6	89	eval	the only best
+attempt	inside	5	1	57	121	exact	89	narrow start
+finish	inside	5	89	e6f6	exact 89 at depth 5
+rank	inside	5	1	e6f6	89	eval	the only best
+attempt	inside	6	1	57	121	exact	78	narrow start
+finish	inside	6	78	e6f6	exact 78 at depth 6
+rank	inside	6	1	e6f6	78	eval	the only best
+attempt	one-legal-move	1	1	-2147483647	2147483647	exact	-897	full: depth below 5; no finished depth d-1 in this go
+finish	one-legal-move	1	-897	g3g4	exact -897 at depth 1
+rank	one-legal-move	1	1	g3g4	-897	eval	the only best
+attempt	one-legal-move	2	1	-2147483647	2147483647	exact	-917	full: depth below 5
+finish	one-legal-move	2	-917	g3g4	exact -917 at depth 2
+rank	one-legal-move	2	1	g3g4	-917	eval	the only best
+attempt	one-legal-move	3	1	-2147483647	2147483647	exact	-891	full: depth below 5
+finish	one-legal-move	3	-891	g3g4	exact -891 at depth 3
+rank	one-legal-move	3	1	g3g4	-891	eval	the only best
+attempt	one-legal-move	4	1	-2147483647	2147483647	exact	-911	full: depth below 5
+finish	one-legal-move	4	-911	g3g4	exact -911 at depth 4
+rank	one-legal-move	4	1	g3g4	-911	eval	the only best
+attempt	one-legal-move	5	1	-943	-879	exact	-916	narrow start
+finish	one-legal-move	5	-916	g3g4	exact -916 at depth 5
+rank	one-legal-move	5	1	g3g4	-916	eval	the only best
+attempt	one-legal-move	6	1	-948	-884	fail-low	-1004	narrow start
+attempt	one-legal-move	6	2	-1044	-788	exact	-1004	after fail-low
+finish	one-legal-move	6	-1004	g3g4	exact -1004 at depth 6
+rank	one-legal-move	6	1	g3g4	-1004	eval	the only best
+attempt	one-legal-move-two-variations	1	1	-2147483647	2147483647	exact	-897	full: depth below 5; more than one variation requested; no finished depth d-1 in this go
+finish	one-legal-move-two-variations	1	-897	g3g4	exact -897 at depth 1
+rank	one-legal-move-two-variations	1	1	g3g4	-897	eval	the only best
+attempt	one-legal-move-two-variations	2	1	-2147483647	2147483647	exact	-917	full: depth below 5; more than one variation requested
+finish	one-legal-move-two-variations	2	-917	g3g4	exact -917 at depth 2
+rank	one-legal-move-two-variations	2	1	g3g4	-917	eval	the only best
+attempt	one-legal-move-two-variations	3	1	-2147483647	2147483647	exact	-891	full: depth below 5; more than one variation requested
+finish	one-legal-move-two-variations	3	-891	g3g4	exact -891 at depth 3
+rank	one-legal-move-two-variations	3	1	g3g4	-891	eval	the only best
+attempt	one-legal-move-two-variations	4	1	-2147483647	2147483647	exact	-911	full: depth below 5; more than one variation requested
+finish	one-legal-move-two-variations	4	-911	g3g4	exact -911 at depth 4
+rank	one-legal-move-two-variations	4	1	g3g4	-911	eval	the only best
+attempt	one-legal-move-two-variations	5	1	-2147483647	2147483647	exact	-916	full: more than one variation requested
+finish	one-legal-move-two-variations	5	-916	g3g4	exact -916 at depth 5
+rank	one-legal-move-two-variations	5	1	g3g4	-916	eval	the only best
+attempt	one-legal-move-two-variations	6	1	-2147483647	2147483647	exact	-1004	full: more than one variation requested
+finish	one-legal-move-two-variations	6	-1004	g3g4	exact -1004 at depth 6
+rank	one-legal-move-two-variations	6	1	g3g4	-1004	eval	the only best
+attempt	evaluated-one	1	1	-2147483647	2147483647	exact	2	full: depth below 5; no finished depth d-1 in this go
+finish	evaluated-one	1	2	c3b2	exact 2 at depth 1
+rank	evaluated-one	1	1	c3b2	2	eval	the only best
+attempt	evaluated-one	2	1	-2147483647	2147483647	exact	-15	full: depth below 5
+finish	evaluated-one	2	-15	c3b2	exact -15 at depth 2
+rank	evaluated-one	2	1	c3b2	-15	eval	the only best
+attempt	evaluated-one	3	1	-2147483647	2147483647	exact	7	full: depth below 5
+finish	evaluated-one	3	7	c3b2	exact 7 at depth 3
+rank	evaluated-one	3	1	c3b2	7	eval	the only best
+attempt	evaluated-one	4	1	-2147483647	2147483647	exact	1	full: depth below 5
+finish	evaluated-one	4	1	c3b2	exact 1 at depth 4
+rank	evaluated-one	4	1	c3b2	1	eval	the only best
+attempt	evaluated-one	5	1	-31	33	exact	-22	narrow start
+finish	evaluated-one	5	-22	c3b2	exact -22 at depth 5
+rank	evaluated-one	5	1	c3b2	-22	eval	the only best
+attempt	drawn-by-rule	1	1	-2147483647	2147483647	exact	29	full: depth below 5; no finished depth d-1 in this go
+finish	drawn-by-rule	1	29	a5b6	exact 29 at depth 1
+rank	drawn-by-rule	1	1	a5b6	29	eval	the only best
+attempt	drawn-by-rule	2	1	-2147483647	2147483647	exact	-62	full: depth below 5
+finish	drawn-by-rule	2	-62	a5b6	exact -62 at depth 2
+rank	drawn-by-rule	2	1	a5b6	-62	eval	the only best
+attempt	drawn-by-rule	3	1	-2147483647	2147483647	exact	-65	full: depth below 5
+finish	drawn-by-rule	3	-65	a5b6	exact -65 at depth 3
+rank	drawn-by-rule	3	1	a5b6	-65	eval	the only best
+attempt	drawn-by-rule	4	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	drawn-by-rule	4	0	a5b6	exact 0 at depth 4
+rank	drawn-by-rule	4	1	a5b6	0	rule	the only best
+attempt	drawn-by-rule	5	1	-32	32	exact	9	narrow start
+finish	drawn-by-rule	5	9	a5b6	exact 9 at depth 5
+rank	drawn-by-rule	5	1	a5b6	9	eval	the only best
+attempt	mates-next	1	1	-2147483647	2147483647	exact	99999	full: depth below 5; no finished depth d-1 in this go
+finish	mates-next	1	99999	b1b8	exact 99999 at depth 1
+rank	mates-next	1	1	b1b8	99999	mate	the only best
+attempt	mates-next	2	1	-2147483647	2147483647	exact	99999	full: depth below 5; mate distance at d-1
+finish	mates-next	2	99999	b1b8	exact 99999 at depth 2
+rank	mates-next	2	1	b1b8	99999	mate	the only best
+attempt	mates-next	3	1	-2147483647	2147483647	exact	99999	full: depth below 5; mate distance at d-1
+finish	mates-next	3	99999	b1b8	exact 99999 at depth 3
+rank	mates-next	3	1	b1b8	99999	mate	the only best
+attempt	mates-next	4	1	-2147483647	2147483647	exact	99999	full: depth below 5; mate distance at d-1
+finish	mates-next	4	99999	b1b8	exact 99999 at depth 4
+rank	mates-next	4	1	b1b8	99999	mate	the only best
+attempt	mates-next	5	1	-2147483647	2147483647	exact	99999	full: mate distance at d-1
+finish	mates-next	5	99999	b1b8	exact 99999 at depth 5
+rank	mates-next	5	1	b1b8	99999	mate	the only best
+attempt	mated-next	1	1	-2147483647	2147483647	exact	-572	full: depth below 5; no finished depth d-1 in this go
+finish	mated-next	1	-572	h8g8	exact -572 at depth 1
+rank	mated-next	1	1	h8g8	-572	eval	the only best
+attempt	mated-next	2	1	-2147483647	2147483647	exact	-99998	full: depth below 5
+finish	mated-next	2	-99998	h8g8	exact -99998 at depth 2
+rank	mated-next	2	1	h8g8	-99998	mate	the only best
+attempt	mated-next	3	1	-2147483647	2147483647	exact	-99998	full: depth below 5; mate distance at d-1
+finish	mated-next	3	-99998	h8g8	exact -99998 at depth 3
+rank	mated-next	3	1	h8g8	-99998	mate	the only best
+attempt	mated-next	4	1	-2147483647	2147483647	exact	-99998	full: depth below 5; mate distance at d-1
+finish	mated-next	4	-99998	h8g8	exact -99998 at depth 4
+rank	mated-next	4	1	h8g8	-99998	mate	the only best
+attempt	mated-next	5	1	-2147483647	2147483647	exact	-99998	full: mate distance at d-1
+finish	mated-next	5	-99998	h8g8	exact -99998 at depth 5
+rank	mated-next	5	1	h8g8	-99998	mate	the only best
+terminal	stalemate	-	no depth is searched; depth 0 is reported
+attempt	tablebase-loss-entry	1	1	-2147483647	2147483647	exact	-282	full: depth below 5; no finished depth d-1 in this go
+finish	tablebase-loss-entry	1	-282	d4e5	exact -282 at depth 1
+rank	tablebase-loss-entry	1	1	d4e5	-282	eval	the only best
+attempt	tablebase-loss-entry	2	1	-2147483647	2147483647	exact	-314	full: depth below 5
+finish	tablebase-loss-entry	2	-314	d4e5	exact -314 at depth 2
+rank	tablebase-loss-entry	2	1	d4e5	-314	eval	the only best
+attempt	tablebase-loss-entry	3	1	-2147483647	2147483647	exact	-314	full: depth below 5
+finish	tablebase-loss-entry	3	-314	d4e5	exact -314 at depth 3
+rank	tablebase-loss-entry	3	1	d4e5	-314	eval	the only best
+attempt	tablebase-loss-entry	4	1	-2147483647	2147483647	exact	-320	full: depth below 5
+finish	tablebase-loss-entry	4	-320	d4e5	exact -320 at depth 4
+rank	tablebase-loss-entry	4	1	d4e5	-320	eval	the only best
+attempt	tablebase-loss-entry	5	1	-352	-288	fail-low	-19996	narrow start
+attempt	tablebase-loss-entry	5	2	-448	-192	fail-low	-19996	after fail-low
+attempt	tablebase-loss-entry	5	3	-2147483647	2147483647	exact	-19996	after fail-low, second failure
+finish	tablebase-loss-entry	5	-19996	d4e5	exact -19996 at depth 5
+rank	tablebase-loss-entry	5	1	d4e5	-19996	tb-bound	the only best
+interrupt	tablebase-loss-entry	5	3	4	-320	d4e5	exact -320 at depth 4
+attempt	tablebase-win-entry	1	1	-2147483647	2147483647	exact	871	full: depth below 5; no finished depth d-1 in this go
+finish	tablebase-win-entry	1	871	f2f1q	exact 871 at depth 1
+rank	tablebase-win-entry	1	1	f2f1q	871	eval	the only best
+attempt	tablebase-win-entry	2	1	-2147483647	2147483647	exact	882	full: depth below 5
+finish	tablebase-win-entry	2	882	f7e6	exact 882 at depth 2
+rank	tablebase-win-entry	2	1	f7e6	882	eval	the only best
+attempt	tablebase-win-entry	3	1	-2147483647	2147483647	exact	1070	full: depth below 5
+finish	tablebase-win-entry	3	1070	f2f1q	exact 1070 at depth 3
+rank	tablebase-win-entry	3	1	f2f1q	1070	eval	the only best
+attempt	tablebase-win-entry	4	1	-2147483647	2147483647	exact	1143	full: depth below 5
+finish	tablebase-win-entry	4	1143	f2f1q	exact 1143 at depth 4
+rank	tablebase-win-entry	4	1	f2f1q	1143	eval	the only best
+attempt	tablebase-win-entry	5	1	1111	1175	fail-high	19996	narrow start
+attempt	tablebase-win-entry	5	2	1015	1271	fail-high	19996	after fail-high
+attempt	tablebase-win-entry	5	3	-2147483647	2147483647	exact	19996	after fail-high, second failure
+finish	tablebase-win-entry	5	19996	f2f1q	exact 19996 at depth 5
+rank	tablebase-win-entry	5	1	f2f1q	19996	tb-bound	the only best
+attempt	tablebase-draw	1	1	-2147483647	2147483647	exact	-21	full: depth below 5; no finished depth d-1 in this go
+finish	tablebase-draw	1	-21	d6e5	exact -21 at depth 1
+rank	tablebase-draw	1	1	d6e5	-21	eval	the only best
+attempt	tablebase-draw	2	1	-2147483647	2147483647	exact	-21	full: depth below 5
+finish	tablebase-draw	2	-21	d6e5	exact -21 at depth 2
+rank	tablebase-draw	2	1	d6e5	-21	eval	the only best
+attempt	tablebase-draw	3	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	tablebase-draw	3	0	d6e7,d6e6	exact 0 at depth 3
+rank	tablebase-draw	3	1	d6e7	0	tb-exact	first of the tied in legal order
+attempt	tablebase-draw	4	1	-2147483647	2147483647	exact	0	full: depth below 5; tablebase score at d-1
+finish	tablebase-draw	4	0	d6e7,d6e6	exact 0 at depth 4
+rank	tablebase-draw	4	1	d6e7	0	tb-exact	kept from the last finished depth (D73)
+attempt	tablebase-draw	5	1	-2147483647	2147483647	exact	0	full: tablebase score at d-1
+finish	tablebase-draw	5	0	d6e7,d6e6,d6e5	exact 0 at depth 5
+rank	tablebase-draw	5	1	d6e7	0	tb-exact	kept from the last finished depth (D73)
+attempt	tablebase-win	1	1	-2147483647	2147483647	exact	185	full: depth below 5; no finished depth d-1 in this go
+finish	tablebase-win	1	185	e4f3	exact 185 at depth 1
+rank	tablebase-win	1	1	e4f3	185	eval	the only best
+attempt	tablebase-win	2	1	-2147483647	2147483647	exact	187	full: depth below 5
+finish	tablebase-win	2	187	e4f3	exact 187 at depth 2
+rank	tablebase-win	2	1	e4f3	187	eval	the only best
+attempt	tablebase-win	3	1	-2147483647	2147483647	exact	408	full: depth below 5
+finish	tablebase-win	3	408	c4c3	exact 408 at depth 3
+rank	tablebase-win	3	1	c4c3	408	eval	the only best
+attempt	tablebase-win	4	1	-2147483647	2147483647	exact	19997	full: depth below 5
+finish	tablebase-win	4	19997	c4c3,a4a3	exact 19997 at depth 4
+rank	tablebase-win	4	1	c4c3	19997	tb-bound	kept from the last finished depth (D73)
+attempt	tablebase-win	5	1	-2147483647	2147483647	exact	19997	full: tablebase score at d-1
+finish	tablebase-win	5	19997	c4c3,a4a3	exact 19997 at depth 5
+rank	tablebase-win	5	1	c4c3	19997	tb-bound	kept from the last finished depth (D73)
+attempt	drawn-by-rule-with-tables	1	1	-2147483647	2147483647	exact	-103	full: depth below 5; no finished depth d-1 in this go
+finish	drawn-by-rule-with-tables	1	-103	g6g7	exact -103 at depth 1
+rank	drawn-by-rule-with-tables	1	1	g6g7	-103	eval	the only best
+attempt	drawn-by-rule-with-tables	2	1	-2147483647	2147483647	exact	-117	full: depth below 5
+finish	drawn-by-rule-with-tables	2	-117	g6g7	exact -117 at depth 2
+rank	drawn-by-rule-with-tables	2	1	g6g7	-117	eval	the only best
+attempt	drawn-by-rule-with-tables	3	1	-2147483647	2147483647	exact	-86	full: depth below 5
+finish	drawn-by-rule-with-tables	3	-86	g6g7	exact -86 at depth 3
+rank	drawn-by-rule-with-tables	3	1	g6g7	-86	eval	the only best
+attempt	drawn-by-rule-with-tables	4	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	drawn-by-rule-with-tables	4	0	g6g7	exact 0 at depth 4
+rank	drawn-by-rule-with-tables	4	1	g6g7	0	rule	the only best
+attempt	drawn-by-rule-with-tables	5	1	-32	32	exact	0	narrow start
+finish	drawn-by-rule-with-tables	5	0	g6g7	exact 0 at depth 5
+rank	drawn-by-rule-with-tables	5	1	g6g7	0	rule+tb-exact	the only best
+attempt	ambiguous-draw	1	1	-2147483647	2147483647	exact	-95	full: depth below 5; no finished depth d-1 in this go
+finish	ambiguous-draw	1	-95	g5f5	exact -95 at depth 1
+rank	ambiguous-draw	1	1	g5f5	-95	eval	the only best
+attempt	ambiguous-draw	2	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	ambiguous-draw	2	0	g5f5,g6g7	exact 0 at depth 2
+rank	ambiguous-draw	2	1	g5f5	0	tb-exact	kept from the last finished depth (D73)
+attempt	ambiguous-draw	3	1	-2147483647	2147483647	exact	0	full: depth below 5; tablebase score at d-1
+finish	ambiguous-draw	3	0	g5f5,g6g7	exact 0 at depth 3
+rank	ambiguous-draw	3	1	g5f5	0	tb-exact	kept from the last finished depth (D73)
+attempt	ambiguous-draw	4	1	-2147483647	2147483647	exact	0	full: depth below 5; tablebase score at d-1
+finish	ambiguous-draw	4	0	g5f5,g5f4,g6g7	exact 0 at depth 4
+rank	ambiguous-draw	4	1	g5f5	0	tb-exact	kept from the last finished depth (D73)
+attempt	ambiguous-draw	5	1	-2147483647	2147483647	exact	0	full: tablebase score at d-1
+finish	ambiguous-draw	5	0	g5f5,g5f4,g6g7	exact 0 at depth 5
+rank	ambiguous-draw	5	1	g5f5	0	tb-exact	kept from the last finished depth (D73)
+attempt	unrelated-probes	1	1	-2147483647	2147483647	exact	-965	full: depth below 5; no finished depth d-1 in this go
+finish	unrelated-probes	1	-965	e5f5	exact -965 at depth 1
+rank	unrelated-probes	1	1	e5f5	-965	eval	the only best
+attempt	unrelated-probes	2	1	-2147483647	2147483647	exact	-1044	full: depth below 5
+finish	unrelated-probes	2	-1044	e5f5	exact -1044 at depth 2
+rank	unrelated-probes	2	1	e5f5	-1044	eval	the only best
+attempt	unrelated-probes	3	1	-2147483647	2147483647	exact	-1763	full: depth below 5
+finish	unrelated-probes	3	-1763	e5f5,e5f4,e5e4	exact -1763 at depth 3
+rank	unrelated-probes	3	1	e5f5	-1763	eval	kept from the last finished depth (D73)
+attempt	unrelated-probes	4	1	-2147483647	2147483647	exact	-1763	full: depth below 5
+finish	unrelated-probes	4	-1763	e5f4,e5e4	exact -1763 at depth 4
+rank	unrelated-probes	4	1	e5f4	-1763	eval	first of the tied in legal order
+attempt	unrelated-probes	5	1	-1795	-1731	fail-low	-1795	narrow start
+attempt	unrelated-probes	5	2	-1891	-1635	exact	-1795	after fail-low
+finish	unrelated-probes	5	-1795	e5f5,e5f4,e5e4	exact -1795 at depth 5
+rank	unrelated-probes	5	1	e5f4	-1795	eval	kept from the last finished depth (D73)
+attempt	ranked	1	1	-2147483647	2147483647	exact	-	full: depth below 5; tablebase rank at the root
+finish	ranked	1	-	-	none
+attempt	ranked	2	1	-2147483647	2147483647	exact	-	full: depth below 5; tablebase rank at the root
+finish	ranked	2	-	-	none
+attempt	ranked	3	1	-2147483647	2147483647	exact	-	full: depth below 5; tablebase rank at the root
+finish	ranked	3	-	-	none
+attempt	ranked	4	1	-2147483647	2147483647	exact	-	full: depth below 5; tablebase rank at the root
+finish	ranked	4	-	-	none
+attempt	ranked	5	1	-2147483647	2147483647	exact	-	full: tablebase rank at the root
+finish	ranked	5	-	-	none
+attempt	ranked	6	1	-2147483647	2147483647	exact	-	full: tablebase rank at the root
+finish	ranked	6	-	-	none
+attempt	blessed-loss	1	1	-2147483647	2147483647	exact	-283	full: depth below 5; no finished depth d-1 in this go
+finish	blessed-loss	1	-283	f3f4	exact -283 at depth 1
+rank	blessed-loss	1	1	f3f4	-283	eval	the only best
+attempt	blessed-loss	2	1	-2147483647	2147483647	exact	-1	full: depth below 5
+finish	blessed-loss	2	-1	f3f4	exact -1 at depth 2
+rank	blessed-loss	2	1	f3f4	-1	tb-exact	the only best
+attempt	blessed-loss	3	1	-2147483647	2147483647	exact	-1	full: depth below 5; tablebase score at d-1
+finish	blessed-loss	3	-1	f3f4	exact -1 at depth 3
+rank	blessed-loss	3	1	f3f4	-1	tb-exact	the only best
+attempt	blessed-loss	4	1	-2147483647	2147483647	exact	-1	full: depth below 5; tablebase score at d-1
+finish	blessed-loss	4	-1	f3f4	exact -1 at depth 4
+rank	blessed-loss	4	1	f3f4	-1	tb-exact	the only best
+attempt	blessed-loss	5	1	-2147483647	2147483647	exact	-1	full: tablebase score at d-1
+finish	blessed-loss	5	-1	f3f4	exact -1 at depth 5
+rank	blessed-loss	5	1	f3f4	-1	tb-exact	the only best
+attempt	cursed-win	1	1	-2147483647	2147483647	exact	289	full: depth below 5; no finished depth d-1 in this go
+finish	cursed-win	1	289	g7g5	exact 289 at depth 1
+rank	cursed-win	1	1	g7g5	289	eval	the only best
+attempt	cursed-win	2	1	-2147483647	2147483647	exact	1	full: depth below 5
+finish	cursed-win	2	1	g7g5	exact 1 at depth 2
+rank	cursed-win	2	1	g7g5	1	tb-exact	the only best
+attempt	cursed-win	3	1	-2147483647	2147483647	exact	1	full: depth below 5; tablebase score at d-1
+finish	cursed-win	3	1	g7g5	exact 1 at depth 3
+rank	cursed-win	3	1	g7g5	1	tb-exact	the only best
+attempt	cursed-win	4	1	-2147483647	2147483647	exact	1	full: depth below 5; tablebase score at d-1
+finish	cursed-win	4	1	g7g5	exact 1 at depth 4
+rank	cursed-win	4	1	g7g5	1	tb-exact	the only best
+attempt	cursed-win	5	1	-2147483647	2147483647	exact	1	full: tablebase score at d-1
+finish	cursed-win	5	1	g7g5	exact 1 at depth 5
+rank	cursed-win	5	1	g7g5	1	tb-exact	the only best
+attempt	mates-next-restricted	1	1	-2147483647	2147483647	exact	574	full: depth below 5; no finished depth d-1 in this go
+finish	mates-next-restricted	1	574	b1c1	none
+rank	mates-next-restricted	1	1	b1c1	574	eval	the only best
+attempt	mates-next-restricted	2	1	-2147483647	2147483647	exact	569	full: depth below 5
+finish	mates-next-restricted	2	569	b1c1	none
+rank	mates-next-restricted	2	1	b1c1	569	eval	the only best
+attempt	mates-next-restricted	3	1	-2147483647	2147483647	exact	583	full: depth below 5
+finish	mates-next-restricted	3	583	b1c1	none
+rank	mates-next-restricted	3	1	b1c1	583	eval	the only best
+attempt	mates-next-restricted	4	1	-2147483647	2147483647	exact	588	full: depth below 5
+finish	mates-next-restricted	4	588	b1c1	none
+rank	mates-next-restricted	4	1	b1c1	588	eval	the only best
+attempt	mates-next-restricted	5	1	556	620	fail-high	99995	narrow start
+attempt	mates-next-restricted	5	2	460	716	fail-high	99995	after fail-high
+attempt	mates-next-restricted	5	3	-2147483647	2147483647	exact	99995	after fail-high, second failure
+finish	mates-next-restricted	5	99995	b1b2,b1c1,b1a1	none
+rank	mates-next-restricted	5	1	b1c1	99995	mate	kept from the last finished depth (D73)
+attempt	mates-next-restricted-two-variations	1	1	-2147483647	2147483647	exact	574	full: depth below 5; more than one variation requested; no finished depth d-1 in this go
+finish	mates-next-restricted-two-variations	1	574	b1c1	none
+rank	mates-next-restricted-two-variations	1	1	b1c1	574	eval	the only best
+rank	mates-next-restricted-two-variations	1	2	b1b2	564	eval	score
+attempt	mates-next-restricted-two-variations	2	1	-2147483647	2147483647	exact	569	full: depth below 5; more than one variation requested
+finish	mates-next-restricted-two-variations	2	569	b1c1	none
+rank	mates-next-restricted-two-variations	2	1	b1c1	569	eval	the only best
+rank	mates-next-restricted-two-variations	2	2	b1b2	559	eval	score
+attempt	mates-next-restricted-two-variations	3	1	-2147483647	2147483647	exact	583	full: depth below 5; more than one variation requested
+finish	mates-next-restricted-two-variations	3	583	b1c1	none
+rank	mates-next-restricted-two-variations	3	1	b1c1	583	eval	the only best
+rank	mates-next-restricted-two-variations	3	2	b1b2	581	eval	score
+attempt	mates-next-restricted-two-variations	4	1	-2147483647	2147483647	exact	588	full: depth below 5; more than one variation requested
+finish	mates-next-restricted-two-variations	4	588	b1c1	none
+rank	mates-next-restricted-two-variations	4	1	b1c1	588	eval	the only best
+rank	mates-next-restricted-two-variations	4	2	b1b2	585	eval	score
+attempt	mates-next-restricted-two-variations	5	1	-2147483647	2147483647	exact	99995	full: more than one variation requested
+finish	mates-next-restricted-two-variations	5	99995	b1b2,b1c1,b1a1	none
+rank	mates-next-restricted-two-variations	5	1	b1c1	99995	mate	kept from the last finished depth (D73)
+rank	mates-next-restricted-two-variations	5	2	b1a1	99995	mate	tied, legal order
+attempt	selected-origin	1	1	-2147483647	2147483647	exact	6	full: depth below 5; no finished depth d-1 in this go
+finish	selected-origin	1	6	b2b5	none
+rank	selected-origin	1	1	b2b5	6	eval	the only best
+attempt	selected-origin	2	1	-2147483647	2147483647	exact	-32	full: depth below 5
+finish	selected-origin	2	-32	b2b5	none
+rank	selected-origin	2	1	b2b5	-32	eval	the only best
+attempt	selected-origin	3	1	-2147483647	2147483647	exact	-13	full: depth below 5
+finish	selected-origin	3	-13	b2b5	none
+rank	selected-origin	3	1	b2b5	-13	eval	the only best
+attempt	selected-origin	4	1	-2147483647	2147483647	exact	-26	full: depth below 5
+finish	selected-origin	4	-26	c1b1	none
+rank	selected-origin	4	1	c1b1	-26	eval	the only best
+attempt	selected-origin	5	1	-58	6	exact	0	narrow start
+finish	selected-origin	5	0	b2b5,c1b1	none
+rank	selected-origin	5	1	c1b1	0	rule+tb-exact	kept from the last finished depth (D73)
+attempt	ambiguous-draw-restricted	1	1	-2147483647	2147483647	exact	-107	full: depth below 5; no finished depth d-1 in this go
+finish	ambiguous-draw-restricted	1	-107	g6g7	none
+rank	ambiguous-draw-restricted	1	1	g6g7	-107	eval	the only best
+attempt	ambiguous-draw-restricted	2	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	ambiguous-draw-restricted	2	0	g6g7	none
+rank	ambiguous-draw-restricted	2	1	g6g7	0	rule	the only best
+attempt	ambiguous-draw-restricted	3	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	ambiguous-draw-restricted	3	0	g6g7	none
+rank	ambiguous-draw-restricted	3	1	g6g7	0	rule	the only best
+attempt	ambiguous-draw-restricted	4	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	ambiguous-draw-restricted	4	0	g5f4,g6g7	none
+rank	ambiguous-draw-restricted	4	1	g6g7	0	rule+tb-exact	kept from the last finished depth (D73)
+attempt	ambiguous-draw-restricted	5	1	-2147483647	2147483647	exact	0	full: tablebase score at d-1 (if the variation selected at d-1 ends in tb-exact; variations.tsv)
+finish	ambiguous-draw-restricted	5	0	g5f4,g6g7	none
+rank	ambiguous-draw-restricted	5	1	g6g7	0	tb-exact	kept from the last finished depth (D73)
+attempt	ranked-empty	1	1	-2147483647	2147483647	exact	-	full: depth below 5; tablebase rank at the root
+finish	ranked-empty	1	-	-	none
+attempt	ranked-empty	2	1	-2147483647	2147483647	exact	-	full: depth below 5; tablebase rank at the root
+finish	ranked-empty	2	-	-	none
+attempt	ranked-empty	3	1	-2147483647	2147483647	exact	-	full: depth below 5; tablebase rank at the root
+finish	ranked-empty	3	-	-	none
+attempt	ranked-empty	4	1	-2147483647	2147483647	exact	-	full: depth below 5; tablebase rank at the root
+finish	ranked-empty	4	-	-	none
+attempt	ranked-empty	5	1	-2147483647	2147483647	exact	-	full: tablebase rank at the root
+finish	ranked-empty	5	-	-	none
+attempt	ranked-empty	6	1	-2147483647	2147483647	exact	-	full: tablebase rank at the root
+finish	ranked-empty	6	-	-	none
+attempt	fail-high-fresh-again	5	1	-2147483647	2147483647	exact	265	full: no finished depth d-1 in this go
+finish	fail-high-fresh-again	5	265	f5f6	exact 265 at depth 5
+rank	fail-high-fresh-again	5	1	f5f6	265	eval	the only best
+attempt	selected-origin-tie	1	1	-2147483647	2147483647	exact	94	full: depth below 5; no finished depth d-1 in this go
+finish	selected-origin-tie	1	94	b2b1	none
+rank	selected-origin-tie	1	1	b2b1	94	eval	the only best
+attempt	selected-origin-tie	2	1	-2147483647	2147483647	exact	8	full: depth below 5
+finish	selected-origin-tie	2	8	b2b1	none
+rank	selected-origin-tie	2	1	b2b1	8	eval	the only best
+attempt	selected-origin-tie	3	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	selected-origin-tie	3	0	b2b1,c1b1	none
+rank	selected-origin-tie	3	1	b2b1	0	rule	kept from the last finished depth (D73)
+attempt	selected-origin-tie	4	1	-2147483647	2147483647	exact	0	full: depth below 5
+finish	selected-origin-tie	4	0	b2b1,c1b1	none
+rank	selected-origin-tie	4	1	b2b1	0	rule	kept from the last finished depth (D73)
+attempt	selected-origin-tie	5	1	-32	32	exact	0	narrow start
+finish	selected-origin-tie	5	0	b2b1,c1b1	none
+rank	selected-origin-tie	5	1	b2b1	0	rule+tb-exact	kept from the last finished depth (D73)

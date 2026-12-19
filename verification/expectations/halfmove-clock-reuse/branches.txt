@@ -1,0 +1,68 @@
+# Witness 1: Black's value after each White reply to d8d5, at depth 2. Produced on 2026-12-19
+# by branches.py (python-chess 1.11.2, minimax.py's rules). Nothing here came from fisher.
+root clock 97, d8d5 (clock 98):
+    g6f7: cp 178 for Black; standing pat cp 178
+    g6h6: cp 200 for Black; standing pat cp 200
+    g6f6: cp 170 for Black; standing pat cp 170
+    e6g8: cp 1190 for Black; in check: no standing pat; h8g8 cp 1190; a8g8 cp 1178
+    e6e8: cp 1193 for Black; in check: no standing pat; a8e8 cp 1193
+    e6c8: cp 1179 for Black; in check: no standing pat; a8c8 cp 1179; d5d8 cp 0 (clock 100, draw)
+    e6f7: cp 162 for Black; standing pat cp 162
+    e6e7: cp 178 for Black; standing pat cp 178
+    e6d7: cp 1170 for Black; standing pat cp 179; d5d7 cp 1170
+    e6f6: cp 0 for Black; in check: no standing pat; h8g8 cp 0 (clock 100, draw)
+    e6d6: cp 1177 for Black; standing pat cp 172; d5d6 cp 1177
+    e6c6: cp 1525 for Black; standing pat cp 194; a8c6 cp 1525
+    e6b6: cp 206 for Black; standing pat cp 206
+    e6a6: cp 1194 for Black; standing pat cp 219; a8a6 cp 1194
+    e6f5: cp 682 for Black; standing pat cp 172; d5f5 cp 682
+    e6e5: cp 1170 for Black; in check: no standing pat; h8g8 cp 0 (clock 100, draw); d5e5 cp 1170
+    e6d5: cp 725 for Black; standing pat cp -315; a8d5 cp 725
+    e6g4: cp 179 for Black; standing pat cp 179
+    e6e4: cp 186 for Black; standing pat cp 186
+    e6h3: cp 0 for Black; in check: no standing pat; h8g8 cp 0 (clock 100, draw); d5h5 cp 0 (clock 100, draw)
+    e6e3: cp 199 for Black; standing pat cp 199
+    e6e2: cp 207 for Black; standing pat cp 207
+    e6e1: cp 212 for Black; standing pat cp 212
+    c1h6: cp 143 for Black; standing pat cp 143
+    c1g5: cp 139 for Black; standing pat cp 139
+    c1f4: cp 133 for Black; standing pat cp 133
+    c1e3: cp 131 for Black; standing pat cp 131
+    c1a3: cp 151 for Black; standing pat cp 151
+    c1d2: cp 501 for Black; standing pat cp 145; d5d2 cp 501
+    c1b2: cp 0 for Black; in check: no standing pat; d5e5 cp 0 (clock 100, draw); d5d4 cp 0 (clock 100, draw)
+    minimum over White's replies: cp 0, reached by ['e6f6', 'e6h3', 'c1b2']
+root clock 98, d8d5 (clock 99):
+    g6f7: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    g6h6: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    g6f6: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6g8: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6e8: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6c8: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6f7: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6e7: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6d7: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6f6: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6d6: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6c6: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6b6: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6a6: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6f5: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6e5: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6d5: cp 725 for Black; standing pat cp -315; a8d5 cp 725
+    e6g4: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6e4: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6h3: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6e3: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6e2: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    e6e1: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    c1h6: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    c1g5: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    c1f4: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    c1e3: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    c1a3: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    c1d2: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    c1b2: cp 0 for Black; terminal draw (clock 100, not checkmate)
+    minimum over White's replies: cp 0, reached by ['g6f7', 'g6h6', 'g6f6', 'e6g8', 'e6e8', 'e6c8', 'e6f7', 'e6e7', 'e6d7', 'e6f6', 'e6d6', 'e6c6', 'e6b6', 'e6a6', 'e6f5', 'e6e5', 'e6g4', 'e6e4', 'e6h3', 'e6e3', 'e6e2', 'e6e1', 'c1h6', 'c1g5', 'c1f4', 'c1e3', 'c1a3', 'c1d2', 'c1b2']
+root clock 99, d8d5 (clock 100):
+    terminal draw at ply 1: no reply is played; d8d5 scores cp 0

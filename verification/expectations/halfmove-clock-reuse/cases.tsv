@@ -1,0 +1,32 @@
+# Expected root values for fisher-3awv. Derived on 2026-12-19 by derive.py (python-chess 1.11.2),
+# from reference.py or tables.py and minimax.py, which agree on every root move at depths 1 and 2.
+# Nothing here came from fisher. The seed search runs first in the retained and cleared forms, not in the fresh ones; see README.md.
+name	seed_fen	seed_go	root_fen	root_go	syzygy	depth1	depth2_reported_order	bestmove	discovered_by
+w1-97	q6k/8/4Q1K1/p2r4/8/8/8/2B5 w - - 0 1	go depth 1	q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 97 1	go depth 2 searchmoves a5a4 d8d5	-	a5a4 cp 185, d8d5 cp 163	d8d5 cp 0, a5a4 mate -2	d8d5	coordinator
+w1-97-mirrored	2b5/8/8/8/P2R4/4q1k1/8/Q6K b - - 0 1	go depth 1	2b5/8/8/8/P7/4q1k1/8/Q2R3K w - - 97 1	go depth 2 searchmoves a4a5 d1d4	-	a4a5 cp 185, d1d4 cp 163	d1d4 cp 0, a4a5 mate -2	d1d4	stager
+w1-98-hundredth-ply	q6k/8/4Q1K1/p2r4/8/8/8/2B5 w - - 0 1	go depth 1	q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 98 1	go depth 2 searchmoves a5a4 d8d5 d8e8	-	a5a4 cp 185, d8e8 cp 166, d8d5 cp 163	d8d5 cp 0, a5a4 mate -2, d8e8 mate -1	d8d5	stager
+w1-98-hundredth-ply-mirrored	2b5/8/8/8/P2R4/4q1k1/8/Q6K b - - 0 1	go depth 1	2b5/8/8/8/P7/4q1k1/8/Q2R3K w - - 98 1	go depth 2 searchmoves a4a5 d1d4 d1e1	-	a4a5 cp 185, d1e1 cp 166, d1d4 cp 163	d1d4 cp 0, a4a5 mate -2, d1e1 mate -1	d1d4	stager
+w1-99	q6k/8/4Q1K1/p2r4/8/8/8/2B5 w - - 0 1	go depth 1	q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 99 1	go depth 2 searchmoves a5a4 d8d5	-	a5a4 cp 185, d8d5 cp 0	d8d5 cp 0, a5a4 mate -2	d8d5	stager
+w1-99-mirrored	2b5/8/8/8/P2R4/4q1k1/8/Q6K b - - 0 1	go depth 1	2b5/8/8/8/P7/4q1k1/8/Q2R3K w - - 99 1	go depth 2 searchmoves a4a5 d1d4	-	a4a5 cp 185, d1d4 cp 0	d1d4 cp 0, a4a5 mate -2	d1d4	stager
+w1-96-control	q6k/8/4Q1K1/p2r4/8/8/8/2B5 w - - 0 1	go depth 1	q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 96 1	go depth 2 searchmoves a5a4 d8d5	-	a5a4 cp 185, d8d5 cp 163	a5a4 mate -2, d8d5 mate -2	a5a4	stager
+w1-96-control-mirrored	2b5/8/8/8/P2R4/4q1k1/8/Q6K b - - 0 1	go depth 1	2b5/8/8/8/P7/4q1k1/8/Q2R3K w - - 96 1	go depth 2 searchmoves a4a5 d1d4	-	a4a5 cp 185, d1d4 cp 163	a4a5 mate -2, d1d4 mate -2	a4a5	stager
+w1-95-control	q6k/8/4Q1K1/p2r4/8/8/8/2B5 w - - 0 1	go depth 1	q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 95 1	go depth 2 searchmoves a5a4 d8d5	-	a5a4 cp 185, d8d5 cp 163	a5a4 mate -2, d8d5 mate -2	a5a4	stager
+w1-95-control-mirrored	2b5/8/8/8/P2R4/4q1k1/8/Q6K b - - 0 1	go depth 1	2b5/8/8/8/P7/4q1k1/8/Q2R3K w - - 95 1	go depth 2 searchmoves a4a5 d1d4	-	a4a5 cp 185, d1d4 cp 163	a4a5 mate -2, d1d4 mate -2	a4a5	stager
+w1-reverse-96	q6k/8/4Q1K1/p2r4/8/8/8/2B5 w - - 98 1	go depth 1	q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 96 1	go depth 2 searchmoves a5a4 d8d5	-	a5a4 cp 185, d8d5 cp 163	a5a4 mate -2, d8d5 mate -2	a5a4	stager
+w1-reverse-96-mirrored	2b5/8/8/8/P2R4/4q1k1/8/Q6K b - - 98 1	go depth 1	2b5/8/8/8/P7/4q1k1/8/Q2R3K w - - 96 1	go depth 2 searchmoves a4a5 d1d4	-	a4a5 cp 185, d1d4 cp 163	a4a5 mate -2, d1d4 mate -2	a4a5	stager
+w1-reverse-95	q6k/8/4Q1K1/p2r4/8/8/8/2B5 w - - 97 1	go depth 1	q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 95 1	go depth 2 searchmoves a5a4 d8d5	-	a5a4 cp 185, d8d5 cp 163	a5a4 mate -2, d8d5 mate -2	a5a4	stager
+w1-reverse-95-mirrored	2b5/8/8/8/P2R4/4q1k1/8/Q6K b - - 97 1	go depth 1	2b5/8/8/8/P7/4q1k1/8/Q2R3K w - - 95 1	go depth 2 searchmoves a4a5 d1d4	-	a4a5 cp 185, d1d4 cp 163	a4a5 mate -2, d1d4 mate -2	a4a5	stager
+w2-98	3K4/1k6/8/8/2B4r/8/8/8 w - - 98 1	go depth 1	3K4/1k6/8/8/2B2r2/8/8/8 b - - 0 1	go depth 2 searchmoves f4f3 f4h4	-	f4f3 cp 201, f4h4 cp 197	f4h4 cp 199, f4f3 cp 0	f4h4	coordinator
+w2-98-mirrored	8/8/8/2b4R/8/8/1K6/3k4 b - - 98 1	go depth 1	8/8/8/2b2R2/8/8/1K6/3k4 w - - 0 1	go depth 2 searchmoves f5f6 f5h5	-	f5f6 cp 201, f5h5 cp 197	f5h5 cp 199, f5f6 cp 0	f5h5	stager
+w2-99	3K4/1k6/8/8/2B4r/8/8/8 w - - 99 1	go depth 1	3K4/1k6/8/8/2B2r2/8/8/8 b - - 0 1	go depth 2 searchmoves f4f3 f4h4	-	f4f3 cp 201, f4h4 cp 197	f4h4 cp 199, f4f3 cp 0	f4h4	stager
+w2-99-mirrored	8/8/8/2b4R/8/8/1K6/3k4 b - - 99 1	go depth 1	8/8/8/2b2R2/8/8/1K6/3k4 w - - 0 1	go depth 2 searchmoves f5f6 f5h5	-	f5f6 cp 201, f5h5 cp 197	f5h5 cp 199, f5f6 cp 0	f5h5	stager
+w2-97	3K4/1k6/8/8/2B4r/8/8/8 w - - 97 1	go depth 1	3K4/1k6/8/8/2B2r2/8/8/8 b - - 0 1	go depth 2 searchmoves f4f3 f4h4	-	f4f3 cp 201, f4h4 cp 197	f4h4 cp 199, f4f3 cp 0	f4h4	stager
+w2-97-mirrored	8/8/8/2b4R/8/8/1K6/3k4 b - - 97 1	go depth 1	8/8/8/2b2R2/8/8/1K6/3k4 w - - 0 1	go depth 2 searchmoves f5f6 f5h5	-	f5f6 cp 201, f5h5 cp 197	f5h5 cp 199, f5f6 cp 0	f5h5	stager
+w3-97	1K6/8/1k6/1r6/8/2B5/8/8 w - - 97 1	go depth 1	1K6/8/1k6/3r4/8/2B5/8/8 b - - 0 1	go depth 2 searchmoves b6b5 d5b5	-	b6b5 cp 220, d5b5 cp 217	d5b5 cp 197, b6b5 cp 178	d5b5	coordinator
+w3-97-mirrored	8/8/2b5/8/1R6/1K6/8/1k6 b - - 97 1	go depth 1	8/8/2b5/8/3R4/1K6/8/1k6 w - - 0 1	go depth 2 searchmoves b3b4 d4b4	-	b3b4 cp 220, d4b4 cp 217	d4b4 cp 197, b3b4 cp 178	d4b4	stager
+w3-98	1K6/8/1k6/1r6/8/2B5/8/8 w - - 98 1	go depth 1	1K6/8/1k6/3r4/8/2B5/8/8 b - - 0 1	go depth 2 searchmoves b6b5 d5b5	-	b6b5 cp 220, d5b5 cp 217	d5b5 cp 197, b6b5 cp 178	d5b5	stager
+w3-98-mirrored	8/8/2b5/8/1R6/1K6/8/1k6 b - - 98 1	go depth 1	8/8/2b5/8/3R4/1K6/8/1k6 w - - 0 1	go depth 2 searchmoves b3b4 d4b4	-	b3b4 cp 220, d4b4 cp 217	d4b4 cp 197, b3b4 cp 178	d4b4	stager
+w3-96	1K6/8/1k6/1r6/8/2B5/8/8 w - - 96 1	go depth 1	1K6/8/1k6/3r4/8/2B5/8/8 b - - 0 1	go depth 2 searchmoves b6b5 d5b5	-	b6b5 cp 220, d5b5 cp 217	d5b5 cp 197, b6b5 cp 178	d5b5	stager
+w3-96-mirrored	8/8/2b5/8/1R6/1K6/8/1k6 b - - 96 1	go depth 1	8/8/2b5/8/3R4/1K6/8/1k6 w - - 0 1	go depth 2 searchmoves b3b4 d4b4	-	b3b4 cp 220, d4b4 cp 217	d4b4 cp 197, b3b4 cp 178	d4b4	stager
+w4-tables	8/5R2/8/8/6r1/3K4/k7/8 b - - 0 1	go depth 2 searchmoves a2a3	8/5R2/8/8/6r1/B2K4/k7/8 b - - 0 1	go depth 2 searchmoves g4g3 a2a3	verification/fixtures/syzygy	g4g3 cp -15, a2a3 cp -18	a2a3 cp 0, g4g3 cp -15	a2a3	coordinator
+w4-tables-mirrored	8/K7/3k4/6R1/8/8/5r2/8 w - - 0 1	go depth 2 searchmoves a7a6	8/K7/b2k4/6R1/8/8/5r2/8 w - - 0 1	go depth 2 searchmoves g5g6 a7a6	verification/fixtures/syzygy	g5g6 cp -15, a7a6 cp -18	a7a6 cp 0, g5g6 cp -15	a7a6	stager

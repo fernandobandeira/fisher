@@ -1,6 +1,9 @@
 # Written for fisher-18i8.1 on 2026-12-19 by derive.py on python-chess 1.11.2, from ../syzygy/search/reference.py (with D198) and derive.py's Minimax, which agree on every row.
-# tables: the SyzygyPath of the search, or none. ranked: whether the root has a tablebase rank (D137 turns probing below it off).
-# score: plain minimax in fisher's units, the score of the search below the root. At a ranked root UCI reports d154 instead (D154).
+# tables: the SyzygyPath of the search, or none. ranked: whether the root has a tablebase rank from the moves the search may
+# play (D137 turns probing below it off). score: plain minimax in fisher's units, the score of the search below the root. At a
+# ranked root UCI reports d154 instead (D154). variation: the search's own full line where it is unique, past the horizon
+# included, or {pv}. At a ranked root it is not the reported variation: D154 ends that within the depth, and sessions.tsv gives
+# the cut line where it is proved unique (so b4b3 c2b3 at depth 1 is the search's line, and b4b3 the reported one).
 # origin: ordinary (no probe decides it), table-exact (a draw probed at ply 1), table-bound (a win or loss bound probed at ply 1 decides it).
 case	search	root	go	tables	ranked	depth	move	score	uci	d154	variation	origin
 forward	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 2 searchmoves b4b3	verification/fixtures/syzygy	yes	1	b4b3	-139	cp -139	cp 0	b4b3 c2b3	ordinary

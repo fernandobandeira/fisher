@@ -30,10 +30,12 @@ as ../syzygy/README.md says:
 
 The first writes the generated files into the directory OUT. The second
 writes them into a temporary directory and compares them byte for byte with
-the committed ones. Either stops without writing when a cross-check fails.
+the committed ones. Every cross-check, the sessions' included, runs before the
+first file is written, so either stops without writing when one fails.
 """
 
 import filecmp
+import importlib.util
 import subprocess
 import sys
 import tempfile
@@ -93,14 +95,18 @@ C2_FIRST = ("8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1", 2, ("f2f3",))
 C2_SECOND = ("8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1", 2, ())
 
 
-# Why a table result was read. root-inventory: root ranking (D137, D154)
-# asks after every legal root move, searched or not, as Stockfish 19's
-# root_probe and the staged references do. eligible-walk: a position inside
+# Why a table result was read. root-ranking: the root moves a search may play
+# (after searchmoves), which is what it ranks and what decides whether its
+# root is ranked (D137, D154), as Stockfish 19's root_probe ranks its root
+# moves. root-inventory, supplemental: every legal root move, searched or not,
+# which the shared reference's probes_inside and search.py's rank_root_moves
+# ask (their all-legal limitation); no engine ranks the excluded moves.
+# eligible-walk: a position inside
 # the depth that D128 makes eligible (at most 4 pieces, clock 0, no castling
 # right, a remaining depth of at least 1, below a root that is not ranked), in
 # the walk of a searched root move. fact: a statement of derivation.txt.
 # hypothesis: H1 and H2 only, never an expected value.
-USES = ("root-inventory", "eligible-walk", "fact", "hypothesis")
+USES = ("root-ranking", "root-inventory", "eligible-walk", "fact", "hypothesis")
 LOG = []
 
 
@@ -148,14 +154,73 @@ class Probe:
         self.uses.setdefault(fen, set()).add(use)
         if fen not in self.asked:
             ours = (self.tablebase.probe_wdl(board), self.tablebase.probe_dtz(board))
-            out = subprocess.run(
-                [self.probe, str(FIXTURE)], input=fen + "\n", capture_output=True, text=True, check=True
-            ).stdout.split("\t")
-            theirs = (int(out[1]), int(out[2]))
+            if parse_answer(fen, f"{fen}\t{ours[0]}\t{ours[1]}\n") != ours:
+                fail(f"python-chess gives an invalid answer for {fen}: {ours}")
+            run = subprocess.run([self.probe, str(FIXTURE)], input=fen + "\n", capture_output=True, text=True)
+            if run.returncode != 0:
+                fail(f"shakmaty-probe exits with {run.returncode} on {fen}: {run.stderr.strip()}")
+            theirs = parse_answer(fen, run.stdout)
             if ours != theirs:
-                raise SystemExit(f"the witnesses disagree on {fen}: {ours} and {theirs}; nothing written")
+                fail(f"the witnesses disagree on {fen}: {ours} and {theirs}")
             self.asked[fen] = ours
         return self.asked[fen]
+
+
+def parse_answer(fen, stdout):
+    """shakmaty-probe's answer for one requested FEN, accepted only in the
+    form ../syzygy/shakmaty-probe/src/main.rs writes it: exactly one line of
+    three tab-separated fields, the requested full FEN echoed, a WDL from -2
+    to 2 and an integer DTZ that agrees with it (0 for a draw, otherwise of
+    the WDL's sign)."""
+    lines = stdout.split("\n")
+    if len(lines) != 2 or lines[1] != "":
+        fail(f"shakmaty-probe gives {len(stdout.splitlines())} lines for {fen}, not one")
+    fields = lines[0].split("\t")
+    if len(fields) != 3:
+        fail(f"shakmaty-probe gives {len(fields)} fields for {fen}, not three")
+    if fields[0] != fen:
+        fail(f"shakmaty-probe answers for {fields[0]!r}, not the requested {fen}")
+    try:
+        wdl, dtz = int(fields[1]), int(fields[2])
+    except ValueError:
+        fail(f"shakmaty-probe gives no integer WDL and DTZ for {fen}: {fields[1:]}")
+    if fields[1] != str(wdl) or fields[2] != str(dtz):
+        fail(f"shakmaty-probe spells its numbers for {fen} unusually: {fields[1:]}")
+    if wdl not in (-2, -1, 0, 1, 2):
+        fail(f"shakmaty-probe gives WDL {wdl} for {fen}")
+    if (wdl == 0) != (dtz == 0) or (wdl > 0) != (dtz > 0):
+        fail(f"shakmaty-probe gives WDL {wdl} with DTZ {dtz} for {fen}")
+    return wdl, dtz
+
+
+# Malformed answers that parse_answer must refuse, checked on every run before
+# anything is probed: (what is wrong, the answer to FEN_CONTROL).
+FEN_CONTROL = "8/8/4K3/k7/8/1p6/2P5/8 w - - 0 2"
+MALFORMED = (
+    ("no line", ""),
+    ("two lines", f"{FEN_CONTROL}\t0\t0\n{FEN_CONTROL}\t0\t0\n"),
+    ("no line ending", f"{FEN_CONTROL}\t0\t0"),
+    ("two fields", f"{FEN_CONTROL}\t0\n"),
+    ("four fields", f"{FEN_CONTROL}\t0\t0\t0\n"),
+    ("another FEN echoed", "8/8/4K3/k7/8/1p6/2P5/8 w - - 1 2\t0\t0\n"),
+    ("an error in place of the WDL", f"{FEN_CONTROL}\terror Missing table\t0\n"),
+    ("a WDL out of range", f"{FEN_CONTROL}\t3\t0\n"),
+    ("a padded number", f"{FEN_CONTROL}\t 0\t0\n"),
+    ("a DTZ against the WDL", f"{FEN_CONTROL}\t0\t5\n"),
+    ("a DTZ of the other sign", f"{FEN_CONTROL}\t2\t-3\n"),
+)
+
+
+def check_parse_answer():
+    if parse_answer(FEN_CONTROL, f"{FEN_CONTROL}\t0\t0\n") != (0, 0):
+        raise SystemExit("parse_answer refuses a well-formed answer; nothing written")
+    for what, answer in MALFORMED:
+        try:
+            parse_answer(FEN_CONTROL, answer)
+        except SystemExit:
+            continue
+        raise SystemExit(f"parse_answer accepts {what}; nothing written")
+    return len(MALFORMED)
 
 
 class Minimax:
@@ -243,31 +308,32 @@ def legal(board, restrict):
     return moves
 
 
-def ranked(board, probe):
-    """Whether the root is ranked: reference.probes_inside is False (D137,
-    DTZ files loaded). Both walks take this one decision and one list of
-    best-rank moves; ranked_by_rule decides it again from the rule alone,
-    through both witnesses, and must agree."""
-    theirs = not reference.probes_inside(board.copy(), tables_for("root-inventory"))
-    if ranked_by_rule(board, probe) != theirs:
-        raise SystemExit(f"{board.fen()}: reference.probes_inside and ranked_by_rule disagree")
-    return theirs
+def ranked(board, probe, eligible):
+    """Whether the root is ranked (D137, DTZ files loaded), from the moves the
+    search may play: ranked_by_rule. Both walks take this one decision. The
+    shared reference's probes_inside asks every legal move instead (its
+    all-legal limitation, a supplemental check); here it must agree."""
+    mine = ranked_by_rule(board, probe, eligible)
+    if mine != (not reference.probes_inside(board.copy(), tables_for("root-inventory"))):
+        raise SystemExit(f"{board.fen()}: ranked_by_rule and the all-legal reference.probes_inside disagree")
+    return mine
 
 
-def ranked_by_rule(board, probe):
+def ranked_by_rule(board, probe, eligible):
     """D137 with the DTZ files loaded: the root has at most 4 pieces and no
-    castling right, and after every legal root move the tables answer (WDL
-    after a capture or pawn move, DTZ otherwise, nothing after a draw by the
-    fifty-move rule). The fallback to WDL alone, where a win keeps probing on,
-    needs missing DTZ files and does not arise here."""
+    castling right, and after every root move the search may play the tables
+    answer (WDL after a capture or pawn move, DTZ otherwise, nothing after a
+    draw by the fifty-move rule), as Stockfish 19's root_probe asks of its
+    root moves after searchmoves. The fallback to WDL alone, where a win keeps
+    probing on, needs missing DTZ files and does not arise here."""
     if len(board.piece_map()) > 4 or board.castling_rights:
         return False
-    for move in list(board.legal_moves):
+    for move in eligible:
         board.push(move)
         try:
             if board.halfmove_clock and board.halfmove_clock >= 100 and not board.is_checkmate():
                 continue
-            probe.ask(board, "root-inventory")
+            probe.ask(board, "root-ranking")
         except chess.syzygy.MissingTableError:
             return False
         finally:
@@ -311,47 +377,67 @@ def reference_child(board, move, remaining, loaded):
     return -score, ([move] + below[0] if len(below) == 1 else None)
 
 
+COMPARED = []
+
+
 def root_scores(probe, fen, depth, restrict, tables):
     """Rows of (depth, move, score, variation or {pv}, origin) for every root
     move searched, best first, ties in python-chess's legal order, with both
-    minimax implementations agreeing on every score; and, for each depth, the
-    positions the walks probe. Both walk the searched moves only, and must
-    probe exactly the same positions."""
+    minimax implementations agreeing on every score; for each depth, the
+    positions the walks probe; and for each (depth, move), the positions the
+    walk of that move probes. Both walk the searched moves only, and for every
+    searched move at every depth they must probe exactly the same positions."""
     board = chess.Board(fen)
-    is_ranked = tables and ranked(board, probe)
     rows = []
     searched = legal(board, restrict)
+    is_ranked = tables and ranked(board, probe, searched)
+    rank = {}
     if is_ranked:
+        # search.py ranks every legal move (supplemental); each move's rank is
+        # its own, so the eligible moves' ranks are read from it. These cases
+        # need one rank among the eligible moves: Stockfish 19 fills MultiPV
+        # places rank by rank, which nothing here stages.
         _, ranks = search.rank_root_moves(board, Witnesses(probe))
-        top = max(r[5] for r in ranks if r[0] in searched)
-        searched = [r[0] for r in ranks if r[0] in searched and r[5] == top]
+        rank = {r[0].uci(): r[5] for r in ranks if r[0] in searched}
+        if len(set(rank.values())) != 1:
+            fail(f"{fen}: the eligible root moves have ranks {sorted(set(rank.values()))}, not one rank")
     probed = {}
+    by_move = {}
     for d in range(1, depth + 1):
-        start = len(LOG)
         loaded = tables_for("eligible-walk") if tables and not is_ranked else reference.NO_TABLES
-        theirs = {m: reference_child(board, m, d - 1, loaded) for m in searched}
-        walked = {fen for _, fen, _, _ in LOG[start:]}
         mine = Minimax(probe, tables, not is_ranked)
         scored = []
+        walked = set()
         for move in searched:
+            start = len(LOG)
+            theirs = reference_child(board, move, d - 1, loaded)
+            reads = {f for _, f, _, _ in LOG[start:]}
+            mine.probed = []
             score = mine.child(board, move, d - 1, 0)
-            if theirs[move][0] != score:
-                raise SystemExit(f"{fen} depth {d} {move}: reference {theirs[move][0]}, Minimax {score}; nothing written")
-            variation = " ".join(m.uci() for m in theirs[move][1]) if theirs[move][1] else "{pv}"
+            if theirs[0] != score:
+                raise SystemExit(f"{fen} depth {d} {move}: reference {theirs[0]}, Minimax {score}; nothing written")
+            if reads != set(mine.probed):
+                raise SystemExit(
+                    f"{fen} depth {d} {move}: the walks probe different positions: {sorted(reads ^ set(mine.probed))}"
+                )
+            COMPARED.append((fen, tables, d, move.uci()))
+            by_move[(d, move.uci())] = reads
+            walked |= reads
+            variation = " ".join(m.uci() for m in theirs[1]) if theirs[1] else "{pv}"
             scored.append((score, move, variation))
-        if walked != set(mine.probed):
-            raise SystemExit(f"{fen} depth {d}: the walks probe different positions: {sorted(walked ^ set(mine.probed))}")
         probed[d] = walked
         scored.sort(key=lambda r: -r[0])
         for score, move, variation in scored:
-            rows.append((d, move.uci(), score, variation, origin(board, move, d, tables and not is_ranked, probe, walked)))
-    return is_ranked, rows, probed
+            how = origin(board, move, d, tables and not is_ranked, probe, by_move[(d, move.uci())])
+            rows.append((d, move.uci(), score, variation, how))
+    return is_ranked, rows, probed, by_move, rank
 
 
 def origin(board, move, depth, probing, probe, walked):
     """What decides the score of a root move: `table-exact` when the position
     after it is probed and gives a draw, `table-bound` when its win or loss
-    bound decides the score, `ordinary` otherwise."""
+    bound decides the score, `ordinary` otherwise. `walked` is what the walk
+    of this move alone probes."""
     if not probing or depth < 2:
         return "ordinary"
     board.push(move)
@@ -359,7 +445,7 @@ def origin(board, move, depth, probing, probe, walked):
         if len(board.piece_map()) > 4 or board.halfmove_clock or board.castling_rights:
             return "ordinary"
         if board.fen() not in walked:
-            raise SystemExit(f"{board.fen()} was not probed by the walk")
+            raise SystemExit(f"{board.fen()} was not probed by the walk of {move}")
         wdl, _ = probe.ask(board, "eligible-walk")
         if wdl in (-1, 0, 1):
             return "table-exact"
@@ -378,9 +464,10 @@ def go_text(depth, restrict):
 
 
 def derive(probe_path, out):
-    probe = Probe(probe_path)
     notes = []
     note = notes.append
+    note(f"parse_answer refuses each of {check_parse_answer()} malformed shakmaty-probe answers and accepts a well-formed one.")
+    probe = Probe(probe_path)
 
     # The shared position: both forward routes reach one full FEN.
     routes = []
@@ -401,20 +488,27 @@ def derive(probe_path, out):
     via, root = chess.Board(REVERSE_FIRST[0]), chess.Board(REVERSE_SECOND[0])
     via.push_uci("b1f5")
     compared = 0
+    clocks = {}
     for first in list(root.legal_moves):
         for a, b in ((via, root),):
             a.push(first)
             b.push(first)
             compared += a.fen() == b.fen() or fail(f"after {first}: {a.fen()} and {b.fen()}")
+            clocks[b.halfmove_clock] = clocks.get(b.halfmove_clock, 0) + 1
             for second in list(b.legal_moves):
                 a.push(second)
                 b.push(second)
                 compared += a.fen() == b.fen() or fail(f"after {first} {second}: {a.fen()} and {b.fen()}")
+                clocks[b.halfmove_clock] = clocks.get(b.halfmove_clock, 0) + 1
                 a.pop()
                 b.pop()
             a.pop()
             b.pop()
-    note(f"Reverse: the {compared} positions one and two plies below the second root have the same full FEN on both routes.")
+    note(
+        f"Reverse: the {compared} positions one and two plies below the second root have the same full FEN on both routes, "
+        "clock included; their halfmove clocks: "
+        + ", ".join(f"{clocks[c]} at {c}" for c in sorted(clocks)) + "."
+    )
     c2_routes = []
     for fen, move in ((C2_FIRST[0], "f2f3"), (C2_SECOND[0], "e2f3")):
         board = chess.Board(fen)
@@ -449,22 +543,31 @@ def derive(probe_path, out):
     lines = [
         "# Written for fisher-18i8.1 on 2026-12-19 by derive.py on python-chess "
         f"{chess.__version__}, from ../syzygy/search/reference.py (with D198) and derive.py's Minimax, which agree on every row.",
-        "# tables: the SyzygyPath of the search, or none. ranked: whether the root has a tablebase rank (D137 turns probing below it off).",
-        "# score: plain minimax in fisher's units, the score of the search below the root. At a ranked root UCI reports d154 instead (D154).",
+        "# tables: the SyzygyPath of the search, or none. ranked: whether the root has a tablebase rank from the moves the search may",
+        "# play (D137 turns probing below it off). score: plain minimax in fisher's units, the score of the search below the root. At a",
+        "# ranked root UCI reports d154 instead (D154). variation: the search's own full line where it is unique, past the horizon",
+        "# included, or {pv}. At a ranked root it is not the reported variation: D154 ends that within the depth, and sessions.tsv gives",
+        "# the cut line where it is proved unique (so b4b3 c2b3 at depth 1 is the search's line, and b4b3 the reported one).",
         "# origin: ordinary (no probe decides it), table-exact (a draw probed at ply 1), table-bound (a win or loss bound probed at ply 1 decides it).",
         "case\tsearch\troot\tgo\ttables\tranked\tdepth\tmove\tscore\tuci\td154\tvariation\torigin",
     ]
     ranks_lines = [
-        "# Written for fisher-18i8.1 on 2026-12-19 by derive.py: every root move of the ranked roots, with Stockfish 19's root_probe",
-        "# (../syzygy/search/search.py rank_root_moves; rankDTZ false, Syzygy50MoveRule true) on both witnesses, and its D154 score.",
+        "# Written for fisher-18i8.1 on 2026-12-19 by derive.py: supplemental, every legal root move of the three ranked roots, with",
+        "# Stockfish 19's root_probe arithmetic (../syzygy/search/search.py rank_root_moves; rankDTZ false, Syzygy50MoveRule true) on",
+        "# both witnesses, and its D154 score. A search ranks only the moves it may play: the forward first search ranks b4b3 alone,",
+        "# the C2 first search f2f3 alone, and the reverse second search all four of its legal moves, which share one rank. best: the",
+        "# top rank among every legal move listed here, an inventory no engine ranks when searchmoves leaves moves out.",
         "root\tmove\tzeroing\tchild-wdl\tchild-dtz\tdtz\trank\tbest\td154",
     ]
     results = {}
     walks = {}
     for case, which, (fen, depth, restrict) in cases:
         for tables in (True, False):
-            is_ranked, rows, probed = root_scores(probe, fen, depth, restrict, tables)
-            walks[(case, which, tables)] = (is_ranked, probed)
+            is_ranked, rows, probed, by_move, rank = root_scores(probe, fen, depth, restrict, tables)
+            walks[(case, which, tables)] = {
+                "fen": fen, "tables": tables, "ranked": is_ranked, "probed": probed, "by_move": by_move, "rank": rank,
+                "origin": {(d, move): how for d, move, _, _, how in rows},
+            }
             d154_scores = {}
             if is_ranked:
                 _, ranks = search.rank_root_moves(chess.Board(fen), Witnesses(probe))
@@ -534,6 +637,15 @@ def derive(probe_path, out):
         "the best-rank moves score " + ", ".join(f"{m} {uci(s)}" for s, m in probing_on) + " at depth 2."
     )
 
+    # The sessions, with their own checks, before anything is counted or written.
+    session_notes = []
+    session_lines = sessions(probe, results, walks, session_notes)
+    note("Session lines (sessions.tsv): reported variations at ranked roots, places of equal score, and tbhits after a ranked seed:")
+    notes.extend(dict.fromkeys(session_notes))
+    note(f"Per root move and depth, both walks probe the same positions: {len(COMPARED)} pairs, one for each row of root-scores.tsv.")
+    if len(COMPARED) != len(lines) - sum(1 for line in lines if line.startswith("#")) - 1:
+        raise SystemExit("the per-move comparisons do not cover every row; nothing written")
+
     # Every read reference.py made is asked of both witnesses and must agree.
     for use, fen, kind, value in list(LOG):
         w, d = probe.ask(chess.Board(fen), use)
@@ -544,14 +656,16 @@ def derive(probe_path, out):
         note(f"Table positions read for {use}: {count}.")
     note(f"Table positions read in all, each asked of both witnesses: {len(probe.asked)}.")
     eligible = {fen for fen, uses in probe.uses.items() if "eligible-walk" in uses}
-    walked = set().union(*(p for _, (_, by_depth) in walks.items() for p in by_depth.values()))
+    walked = set().union(*(p for walk in walks.values() for p in walk["probed"].values()))
     if eligible != walked:
         raise SystemExit("the eligible-walk positions differ from the positions the walks probe")
     tables_lines = [
         "# Written for fisher-18i8.1 on 2026-12-19 by derive.py: every position whose table result any part of derive.py read,",
         f"# with python-chess {chess.__version__} and shakmaty-syzygy (../syzygy/shakmaty-probe), which agree on each.",
-        "# uses: root-inventory (root ranking asks after every legal root move, searched or not), eligible-walk (probed inside the",
-        "# depth below a root that is not ranked, on a searched root move, by both minimax walks), fact, hypothesis (H1 and H2 only).",
+        "# uses: root-ranking (after a root move the search may play, which decides and gives its root ranking), root-inventory",
+        "# (supplemental: after every legal root move, as the shared reference's all-legal check asks; no engine ranks the excluded",
+        "# moves), eligible-walk (probed inside the depth below a root that is not ranked, on a searched root move, by both minimax",
+        "# walks), fact, hypothesis (H1 and H2 only). shakmaty-probe's answer is accepted only as parse_answer in derive.py says.",
         "fen\tpieces\twdl\tdtz\tuses",
     ]
     for fen in sorted(probe.asked):
@@ -559,11 +673,17 @@ def derive(probe_path, out):
         uses = ",".join(u for u in USES if u in probe.uses[fen])
         tables_lines.append(f"{fen}\t{len(chess.Board(fen).piece_map())}\t{w}\t{d}\t{uses}")
 
-    write(out, "root-scores.tsv", lines)
-    write(out, "ranks.tsv", ranks_lines)
-    write(out, "tables.tsv", tables_lines)
-    write(out, "sessions.tsv", sessions(results, walks))
-    write(out, "derivation.txt", [f"python-chess {chess.__version__}"] + notes)
+    # Every file is complete, and every check above and in sessions() has
+    # passed, before the first one is written.
+    files = {
+        "root-scores.tsv": lines,
+        "ranks.tsv": ranks_lines,
+        "tables.tsv": tables_lines,
+        "sessions.tsv": session_lines,
+        "derivation.txt": [f"python-chess {chess.__version__}"] + notes,
+    }
+    for name in GENERATED:
+        write(out, name, files[name])
 
 
 def fail(message):
@@ -582,52 +702,188 @@ def position(fen):
     return f"position fen {fen}"
 
 
-# The ranked-root lines whose staged variation is pinned: the reverse
-# second root at depth 2, where every place shown has one variation.
-PINNED_RANKED = {("reverse", "second", True): 2}
+def load_legal_order():
+    """../aspiration-windows/legal_order.py: fisher's legal order, written
+    again from the source of the rules crate by the stager of fisher-2a6.3."""
+    spec = importlib.util.spec_from_file_location("legal_order", EXPECTATIONS / "aspiration-windows" / "legal_order.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def info_lines(results, walks, key, multipv, cleared):
+LEGAL_ORDER = load_legal_order()
+
+
+def order_places(walk, at, previous_best, notes):
+    """The rows of one finished depth in the order of their places. A better
+    score comes first. Among equal scores (at a ranked root, equal tablebase
+    rank and equal score below the root), the root move of the last finished
+    depth of this go keeps the first place if it is among the equal best (D73),
+    and the others keep fisher's legal order (D48, D73), from legal_order.py."""
+    board = chess.Board(walk["fen"])
+    index = {m.uci(): i for m, i in LEGAL_ORDER.index(board).items()}
+    if walk["ranked"] and len({walk["rank"][r[1]] for r in at}) != 1:
+        fail(f"{walk['fen']}: searched root moves of different ranks")
+    best = max(r[2] for r in at)
+
+    def key(row):
+        kept = row[2] == best and row[1] == previous_best
+        return (-row[2], 0 if kept else 1, index[row[1]])
+
+    ordered = sorted(at, key=key)
+    for score in sorted({r[2] for r in at}, reverse=True):
+        group = [r[1] for r in ordered if r[2] == score]
+        if len(group) > 1:
+            rule = "the move of the last finished depth first (D73), then legal order" if (
+                score == best and previous_best in group
+            ) else "legal order (D48, D73)" + ("; no earlier depth in this go" if previous_best is None else "")
+            notes.append(
+                f"  {walk['fen']} ({'ranked' if walk['ranked'] else 'tables' if walk['tables'] else 'no tables'}) "
+                f"depth {at[0][0]}: {', '.join(group)} tie at {uci(score)} below the root"
+                + (f", rank {walk['rank'][group[0]]}" if walk["ranked"] else "")
+                + f"; places {', '.join(str(ordered.index(r) + 1) for r in ordered if r[2] == score)} by {rule}."
+            )
+    return ordered
+
+
+def prefixes(mm, board, remaining, ply):
+    """(score, every best variation cut at the horizon) below a ranked root,
+    where nothing is probed (D137): plain minimax enumerating each move that
+    reaches the best score at every ply inside the depth."""
+    if ply > 0:
+        if board.is_repetition(2):
+            fail(f"a position repeats below a root: {board.fen()}")
+        if (board.halfmove_clock >= 100 and not board.is_checkmate()) or board.is_insufficient_material():
+            return 0, {()}
+    if remaining == 0:
+        return mm.past_the_horizon(board, ply), {()}
+    moves = list(board.legal_moves)
+    if not moves:
+        return (-(MATE - ply) if board.is_check() else 0), {()}
+    best, found = None, set()
+    for move in moves:
+        board.push(move)
+        score, below = prefixes(mm, board, remaining - 1, ply + 1)
+        board.pop()
+        score = -score
+        if best is None or score > best:
+            best, found = score, set()
+        if score == best:
+            found |= {(move.uci(),) + v for v in below}
+    return best, found
+
+
+def ranked_variation(probe, walk, depth, move, score):
+    """The variation fisher reports for a root move of a ranked root, which
+    ends within the depth (D154), when it is proved unique: every best line
+    of plain minimax, cut at the depth, is one line, and reference.py's best
+    lines, cut the same way, are that line. Otherwise None."""
+    board = chess.Board(walk["fen"])
+    root = chess.Move.from_uci(move)
+    board.push(root)
+    try:
+        mine, lines = prefixes(Minimax(probe, True, False), board, depth - 1, 1)
+        theirs, below = reference.negamax(board, depth - 1, 1, reference.NO_TABLES)
+    finally:
+        board.pop()
+    if -mine != score or -theirs != score:
+        fail(f"{walk['fen']} depth {depth} {move}: prefixes {-mine}, reference {-theirs}, rows {score}")
+    if len(lines) != 1:
+        return None
+    (line,) = lines
+    if any(tuple(m.uci() for m in v)[: depth - 1] != line for v in below):
+        fail(f"{walk['fen']} depth {depth} {move}: reference.py's best lines do not begin with {line}")
+    return " ".join((move,) + line)
+
+
+def retained_hits(walks, seed, key, depth, at, notes):
+    """{tbhits} for a finished depth of a go below a root outside the tables
+    that follows `seed` in the same table, where these premises hold and are
+    checked here: the seed's root is ranked with the DTZ files, so nothing
+    inside its search is probed (D137) and it leaves no probe answer and only
+    scores found with probing off, which D200 keeps from this go; root ranking
+    stores no probe answer (Stockfish 19's rank_root_moves writes no table
+    entry; a premise, not checked here); no earlier depth of this go probes
+    anything (depth 1 reaches the horizon); and at this depth the best root
+    move is unique, and its score comes from the probe of the position after
+    it, a value no ordinary search of that position gives. So the go must
+    probe it, and tbhits, which totals the probes since go (D130, as
+    Stockfish), is positive on every line from this depth, at every place."""
+    walk, first = walks[key], walks[seed]
+    why = f"{key[0]} {key[1]} depth {depth} after {seed[0]} {seed[1]}"
+    if not first["ranked"] or any(first["probed"].values()):
+        fail(f"{why}: the seed probes inside its search, so no positive count is derived")
+    if any(walk["probed"][d] for d in walk["probed"] if d < depth):
+        fail(f"{why}: an earlier depth probes, so no positive count is derived")
+    best = max(r[2] for r in at)
+    winners = [r for r in at if r[2] == best]
+    how = walk["origin"][(depth, winners[0][1])]
+    if len(winners) != 1 or how == "ordinary":
+        fail(f"{why}: the best root move is not a unique table result, so no positive count is derived")
+    board = chess.Board(walk["fen"])
+    board.push_uci(winners[0][1])
+    child = board.fen()
+    ordinary = -Minimax(None, False, False).score(board, depth - 1, 1)
+    if child not in walk["by_move"][(depth, winners[0][1])] or ordinary == best:
+        fail(f"{why}: the best score does not need the probe of {child}")
+    notes.append(
+        f"  {why}: the seed is ranked and probes nothing inside; depths below {depth} probe nothing; "
+        f"{winners[0][1]} is the unique best at {uci(best)} ({how}), from the probe of {child}, "
+        f"where an ordinary search gives {uci(ordinary)}: tbhits {{tbhits}}."
+    )
+    return " tbhits {tbhits}"
+
+
+def info_lines(probe, results, walks, key, multipv, seed, notes):
     """The expected info lines of one go, every finished depth and place, and
-    its bestmove, from the rows of root-scores.tsv for `key`: (text, move at
-    that place or {tie})."""
+    its bestmove, from the rows of root-scores.tsv for `key`: (text, the root
+    move at that place). `seed` is the go before it in the same table, or None
+    after ucinewgame."""
     case, which, tables = key
-    is_ranked, probed = walks[key]
+    walk = walks[key]
     rows = results[key]
     lines = []
+    previous_best = None
     for depth in sorted({r[0] for r in rows}):
-        at = [r for r in rows if r[0] == depth]
+        at = order_places(walk, [r for r in rows if r[0] == depth], previous_best, notes)
+        if sum(1 for r in at if r[2] == at[0][2]) > 1:
+            fail(f"{key} depth {depth}: a tie for the best score is not staged")
+        if not tables:
+            hits = ""
+        elif walk["ranked"]:
+            hits = " tbhits {tbhits}"  # D154: the ranked root moves count
+        elif not walk["probed"][depth]:
+            hits = " tbhits 0"  # nothing inside the depth is eligible
+        elif seed is None:
+            hits = " tbhits {tbhits}"  # after ucinewgame, as ../syzygy/search/README.md says
+        else:
+            hits = retained_hits(walks, seed, key, depth, at, notes)
         for place, (_, move, score, text, reported, variation) in enumerate(at[:multipv], start=1):
             tied = sum(1 for r in at if r[2] == score) > 1
-            shown = reported if is_ranked else text
             if tied:
-                pv = "{tie}"
-            elif is_ranked and PINNED_RANKED.get(key) != depth:
-                pv = "{pv}"
+                pv = "{pv}"  # D5, D48: the move at this place is checked apart from the runner
+            elif walk["ranked"]:
+                pv = ranked_variation(probe, walk, depth, move, score) or "{pv}"
+                notes.append(
+                    f"  {walk['fen']} (ranked) depth {depth} {move}: "
+                    + (f"reported variation {pv}, every best line cut at the depth" if pv != "{pv}" else
+                       "more than one best line within the depth: {pv}")
+                    + f" (root-scores.tsv: {variation})."
+                )
             else:
                 pv = variation
-            if not tables:
-                hits = ""
-            elif is_ranked:
-                hits = " tbhits {tbhits}"
-            elif not probed[depth]:
-                hits = " tbhits 0"
-            elif cleared:
-                hits = " tbhits {tbhits}"
-            else:
-                hits = " tbhits {tbhits:open}"
+            shown = reported if walk["ranked"] else text
             lines.append((
                 f"info depth {depth} seldepth {{seldepth}} multipv {place} score {shown} "
                 f"nodes {{nodes}} nps {{nps}}{hits} time {{time}} pv {pv}",
-                "{tie}" if tied else move,
+                move,
             ))
-        last = at
-    best_tied = sum(1 for r in last if r[2] == last[0][2]) > 1
-    lines.append(("bestmove {tie}" if best_tied else f"bestmove {last[0][1]}", "{tie}" if best_tied else last[0][1]))
+        previous_best = at[0][1]
+    lines.append((f"bestmove {previous_best}", previous_best))
     return lines
 
 
-def sessions(results, walks):
+def sessions(probe, results, walks, notes):
     """Every record of each session form, in order: what to send and every line
     fisher must answer, from the rows of root-scores.tsv."""
     def go(key, root):
@@ -685,27 +941,29 @@ def sessions(results, walks):
         "# Written for fisher-18i8.1 on 2026-12-19 by derive.py from root-scores.tsv. Dormant: not a .uci transcript, registered nowhere.",
         "# One fresh fisher process per form, default Hash, from the repository root, after the uci handshake. Every go is waited on",
         "# until bestmove. record: send (a command) or expect (the next line fisher writes). role: witness for the lines of the last go's",
-        "# last finished depth and its bestmove, context for the others. Slots are the runner's ({seldepth}, {nodes}, {nps}, {time},",
-        "# {pv}; {tbhits} is a positive count) except two that no runner slot expresses: {tie}, a place whose move the rows cannot",
-        "# order (defined below), and {tbhits:open}, a count with no independent support (a go that follows another in the same table).",
+        "# last finished depth and its bestmove, context for the others. Every slot is the runner's: {seldepth}, {nodes}, {nps}, {time},",
+        "# {pv}, and {tbhits}, a positive count. tbhits is absent without tables, a literal 0 where nothing inside the depth is eligible,",
+        "# and {tbhits} at a ranked root (D154), in a go after ucinewgame that probes, and in a go after a ranked seed where",
+        "# derivation.txt shows the premises that make the count positive. No count is pinned.",
         f"# `{FOUND}` follows SyzygyPath and every ucinewgame while it is set (found-files.uci).",
-        "# Scores are literal: plain minimax, or D154's table score at a ranked root. A variation is literal where root-scores.tsv has",
-        "# exactly one for that place, and {pv} where it has more. At a ranked root it is literal only on the reverse second root at",
-        "# depth 2 (root-scores.tsv has every other one). move: the root move at that place, for a check outside the runner, or",
-        "# {tie}: at a ranked root equal tablebase rank AND equal score below the root, elsewhere equal score; D154's reported",
-        "# scores alone being equal is not a tie.",
+        "# Scores are literal: plain minimax, or D154's table score at a ranked root. A variation is literal where it is proved unique:",
+        "# below a root outside the tables, root-scores.tsv's line; at a ranked root, the line cut at the depth (D154) when every best",
+        "# line of plain minimax gives it. Otherwise {pv}. move: the root move at each place, for a check apart from the runner. Places",
+        "# with equal scores (at a ranked root, equal rank and equal score below the root) follow D48 and D73 with legal_order.py; such",
+        "# a place has {pv}, and its move is checked against that rule (derivation.txt), not pinned as a variation.",
         "form\tmultipv\tstep\trecord\ttext\trole\tmove",
     ]
     for name, multipv, steps in forms:
         records = [("send", f"setoption name MultiPV value {multipv}", "context", "-")]
-        tables = cleared = False
+        tables = False
+        seed = None
         gos = [i for i, step in enumerate(steps) if step[0] == "go"]
         for index, step in enumerate(steps):
             if step[0] == "tables":
                 tables = True
                 records += [("send", TB_SET, "context", "-"), ("expect", FOUND, "context", "-")]
             elif step[0] == "newgame":
-                cleared = True
+                seed = None
                 records.append(("send", "ucinewgame", "context", "-"))
                 if tables:
                     records.append(("expect", FOUND, "context", "-"))
@@ -716,12 +974,12 @@ def sessions(results, walks):
                 if key[2] != tables:
                     raise SystemExit(f"{name}: rows for {key} in a session with tables {tables}")
                 records.append(("send", step[2], "context", "-"))
-                found = info_lines(results, walks, key, multipv, cleared)
+                found = info_lines(probe, results, walks, key, multipv, seed, notes)
                 last_depth = max(r[0] for r in results[key])
                 for text, move in found:
                     witness = index == gos[-1] and (text.startswith("bestmove") or text.startswith(f"info depth {last_depth} "))
                     records.append(("expect", text, "witness" if witness else "context", move))
-                cleared = False
+                seed = key
         for number, (record, text, role, move) in enumerate(records, start=1):
             lines.append(f"{name}\t{multipv}\t{number}\t{record}\t{text}\t{role}\t{move}")
     return lines

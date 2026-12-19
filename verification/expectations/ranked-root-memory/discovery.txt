@@ -17,18 +17,23 @@
 # has a unique best move.
 #
 # Binary: fisher at 2f507150316536277c01e3fe6514d5bb8dd2738b, built with
-# `cargo build --release --locked -p fisher` on macOS (arm64). One process
-# per form of sessions.tsv (30 forms): `uci`, then every send record of the
-# form in order, each go waited on until bestmove. Each line fisher wrote
-# after the handshake was matched against the next expect record, slots
-# included, and the move column against the move at that place. Shown: every
-# record, with nps and time removed. `>` is a command sent, `!!` marks a line
-# that does not match its record, and each form ends with its verdict and,
-# where it differs, the expected and actual lines.
+# `cargo build --release --locked -p fisher` on macOS (arm64); this branch
+# changes no source the binary is built from. One process per form of
+# sessions.tsv (30 forms, the records of this revision): `uci`, then every
+# send record of the form in order, each go waited on until bestmove. Each
+# line fisher wrote after the handshake was matched against the next expect
+# record with the runner's slots ({tbhits} a positive count), and the move
+# column against the first move of the variation at that place. Shown: every
+# record, with nps and time removed. `>` is a command sent, `!!` marks a
+# line that does not match its record, and each form ends with its verdict
+# and, where it differs, the expected and actual lines.
 #
 # Differ from the expectation, each only on witness lines: forward-retained,
 # forward-all-retained, reverse-retained, reverse-retained-multipv2,
-# c2-retained. The other 25 forms match on every record.
+# c2-retained. The other 25 forms match on every record. In each of the
+# five, the result depends on the earlier go in the same table: the same
+# root after ucinewgame, or in a fresh process, matches. How it depends is
+# not traced here.
 #
    > setoption name MultiPV value 1
    > setoption name SyzygyPath value verification/fixtures/syzygy
@@ -46,7 +51,7 @@
    !! info depth 2 seldepth 5 multipv 1 score cp -98 nodes 35 tbhits 0 pv a5b4 b3c4 b4c4
    !! bestmove a5b4 ponder b3c4
 == forward-retained: differs (witness)
-   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4b3
+   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4b3
    got: info depth 2 seldepth 5 multipv 1 score cp -98 nodes 35 tbhits 0 pv a5b4 b3c4 b4c4
    expected (witness): bestmove c4b3
    got: bestmove a5b4 ponder b3c4
@@ -126,7 +131,7 @@
    !! info depth 2 seldepth 3 multipv 1 score cp -87 nodes 40 tbhits 0 pv c4c3 e6f6
    !! bestmove c4c3 ponder e6f6
 == forward-all-retained: differs (witness)
-   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv c4b3
+   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4b3
    got: info depth 2 seldepth 3 multipv 1 score cp -87 nodes 40 tbhits 0 pv c4c3 e6f6
    expected (witness): bestmove c4b3
    got: bestmove c4c3 ponder e6f6
@@ -409,7 +414,7 @@
    !! info depth 2 seldepth 4 multipv 1 score cp -143 nodes 58 tbhits 1 pv e2e3 f4e3 b6c5
    !! bestmove e2e3 ponder f4e3
 == c2-retained: differs (witness)
-   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits:open} time {time} pv e2f3
+   expected (witness): info depth 2 seldepth {seldepth} multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv e2f3
    got: info depth 2 seldepth 4 multipv 1 score cp -143 nodes 58 tbhits 1 pv e2e3 f4e3 b6c5
    expected (witness): bestmove e2f3
    got: bestmove e2e3 ponder f4e3

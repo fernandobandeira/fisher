@@ -1,5 +1,8 @@
-# Written for fisher-18i8.1 on 2026-12-19 by derive.py: every root move of the ranked roots, with Stockfish 19's root_probe
-# (../syzygy/search/search.py rank_root_moves; rankDTZ false, Syzygy50MoveRule true) on both witnesses, and its D154 score.
+# Written for fisher-18i8.1 on 2026-12-19 by derive.py: supplemental, every legal root move of the three ranked roots, with
+# Stockfish 19's root_probe arithmetic (../syzygy/search/search.py rank_root_moves; rankDTZ false, Syzygy50MoveRule true) on
+# both witnesses, and its D154 score. A search ranks only the moves it may play: the forward first search ranks b4b3 alone,
+# the C2 first search f2f3 alone, and the reverse second search all four of its legal moves, which share one rank. best: the
+# top rank among every legal move listed here, an inventory no engine ranks when searchmoves leaves moves out.
 root	move	zeroing	child-wdl	child-dtz	dtz	rank	best	d154
 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	a5b6	no	0	0	0	0	yes	cp 0
 8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	a5a6	no	0	0	0	0	yes	cp 0

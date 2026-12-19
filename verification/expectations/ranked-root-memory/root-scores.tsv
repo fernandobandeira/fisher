@@ -1,0 +1,112 @@
+# Written for fisher-18i8.1 on 2026-12-19 by derive.py on python-chess 1.11.2, from ../syzygy/search/reference.py (with D198) and derive.py's Minimax, which agree on every row.
+# tables: the SyzygyPath of the search, or none. ranked: whether the root has a tablebase rank from the moves the search may
+# play (D137 turns probing below it off). score: plain minimax in fisher's units, the score of the search below the root. At a
+# ranked root UCI reports d154 instead (D154). variation: the search's own full line where it is unique, past the horizon
+# included, or {pv}. At a ranked root it is not the reported variation: D154 ends that within the depth, and sessions.tsv gives
+# the cut line where it is proved unique (so b4b3 c2b3 at depth 1 is the search's line, and b4b3 the reported one).
+# origin: ordinary (no probe decides it), table-exact (a draw probed at ply 1), table-bound (a win or loss bound probed at ply 1 decides it).
+case	search	root	go	tables	ranked	depth	move	score	uci	d154	variation	origin
+forward	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 2 searchmoves b4b3	verification/fixtures/syzygy	yes	1	b4b3	-139	cp -139	cp 0	b4b3 c2b3	ordinary
+forward	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 2 searchmoves b4b3	verification/fixtures/syzygy	yes	2	b4b3	-139	cp -139	cp 0	b4b3 c2b3	ordinary
+forward	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 2 searchmoves b4b3	none	no	1	b4b3	-139	cp -139	-	b4b3 c2b3	ordinary
+forward	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 2 searchmoves b4b3	none	no	2	b4b3	-139	cp -139	-	b4b3 c2b3	ordinary
+forward	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2 searchmoves a5b4 c4b3	verification/fixtures/syzygy	no	1	a5b4	-98	cp -98	-	a5b4 b3c4 b4c4	ordinary
+forward	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2 searchmoves a5b4 c4b3	verification/fixtures/syzygy	no	1	c4b3	-139	cp -139	-	c4b3 c2b3	ordinary
+forward	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2 searchmoves a5b4 c4b3	verification/fixtures/syzygy	no	2	c4b3	0	cp 0	-	c4b3	table-exact
+forward	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2 searchmoves a5b4 c4b3	verification/fixtures/syzygy	no	2	a5b4	-98	cp -98	-	a5b4 b3c4 b4c4	ordinary
+forward	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2 searchmoves a5b4 c4b3	none	no	1	a5b4	-98	cp -98	-	a5b4 b3c4 b4c4	ordinary
+forward	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2 searchmoves a5b4 c4b3	none	no	1	c4b3	-139	cp -139	-	c4b3 c2b3	ordinary
+forward	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2 searchmoves a5b4 c4b3	none	no	2	a5b4	-98	cp -98	-	a5b4 b3c4 b4c4	ordinary
+forward	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2 searchmoves a5b4 c4b3	none	no	2	c4b3	-139	cp -139	-	c4b3 c2b3	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	c4c3	-62	cp -62	-	c4c3	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	a5b4	-98	cp -98	-	a5b4 b3c4 b4c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	a5b5	-120	cp -120	-	a5b5	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	c4b3	-139	cp -139	-	c4b3 c2b3	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	a5b6	-216	cp -216	-	a5b6 b3c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	a5a6	-232	cp -232	-	a5a6 b3c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	c4b3	0	cp 0	-	c4b3	table-exact
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	c4c3	-87	cp -87	-	c4c3 e6f6	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	a5b4	-98	cp -98	-	a5b4 b3c4 b4c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	a5b5	-145	cp -145	-	a5b5 e6f6	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	a5b6	-216	cp -216	-	a5b6 b3c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	a5a6	-232	cp -232	-	a5a6 b3c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	1	c4c3	-62	cp -62	-	c4c3	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	1	a5b4	-98	cp -98	-	a5b4 b3c4 b4c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	1	a5b5	-120	cp -120	-	a5b5	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	1	c4b3	-139	cp -139	-	c4b3 c2b3	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	1	a5b6	-216	cp -216	-	a5b6 b3c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	1	a5a6	-232	cp -232	-	a5a6 b3c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	2	c4c3	-87	cp -87	-	c4c3 e6f6	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	2	a5b4	-98	cp -98	-	a5b4 b3c4 b4c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	2	c4b3	-139	cp -139	-	c4b3 c2b3	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	2	a5b5	-145	cp -145	-	a5b5 e6f6	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	2	a5b6	-216	cp -216	-	a5b6 b3c4	ordinary
+forward-all	second	8/8/4K3/k7/2p5/1P6/2P5/8 b - - 0 1	go depth 2	none	no	2	a5a6	-232	cp -232	-	a5a6 b3c4	ordinary
+control-other-move	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 2 searchmoves a5b6	verification/fixtures/syzygy	yes	1	a5b6	-7	cp -7	cp 0	a5b6	ordinary
+control-other-move	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 2 searchmoves a5b6	verification/fixtures/syzygy	yes	2	a5b6	-32	cp -32	cp 0	a5b6 e6f6	ordinary
+control-other-move	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 2 searchmoves a5b6	none	no	1	a5b6	-7	cp -7	-	a5b6	ordinary
+control-other-move	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 2 searchmoves a5b6	none	no	2	a5b6	-32	cp -32	-	a5b6 e6f6	ordinary
+control-shallow	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 1 searchmoves b4b3	verification/fixtures/syzygy	yes	1	b4b3	-139	cp -139	cp 0	b4b3 c2b3	ordinary
+control-shallow	first	8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1	go depth 1 searchmoves b4b3	none	no	1	b4b3	-139	cp -139	-	b4b3 c2b3	ordinary
+reverse	first	8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	go depth 3 searchmoves b1f5	verification/fixtures/syzygy	no	1	b1f5	861	cp 861	-	b1f5	ordinary
+reverse	first	8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	go depth 3 searchmoves b1f5	verification/fixtures/syzygy	no	2	b1f5	19999	cp 19999	-	b1f5	table-bound
+reverse	first	8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	go depth 3 searchmoves b1f5	verification/fixtures/syzygy	no	3	b1f5	19999	cp 19999	-	b1f5	table-bound
+reverse	first	8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	go depth 3 searchmoves b1f5	none	no	1	b1f5	861	cp 861	-	b1f5	ordinary
+reverse	first	8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	go depth 3 searchmoves b1f5	none	no	2	b1f5	865	cp 865	-	b1f5 d6c6	ordinary
+reverse	first	8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1	go depth 3 searchmoves b1f5	none	no	3	b1f5	880	cp 880	-	b1f5 e7e6 f5g5	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	verification/fixtures/syzygy	yes	1	d6c6	-865	cp -865	cp -20000	d6c6	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	verification/fixtures/syzygy	yes	1	d6c7	-869	cp -869	cp -20000	d6c7	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	verification/fixtures/syzygy	yes	1	e7e6	-869	cp -869	cp -20000	e7e6	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	verification/fixtures/syzygy	yes	1	e7e5	-872	cp -872	cp -20000	e7e5	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	verification/fixtures/syzygy	yes	2	e7e6	-880	cp -880	cp -20000	e7e6 f5g5	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	verification/fixtures/syzygy	yes	2	d6c7	-886	cp -886	cp -20000	d6c7 c1c2	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	verification/fixtures/syzygy	yes	2	e7e5	-890	cp -890	cp -20000	e7e5 c1c2	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	verification/fixtures/syzygy	yes	2	d6c6	-963	cp -963	cp -20000	{pv}	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	none	no	1	d6c6	-865	cp -865	-	d6c6	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	none	no	1	d6c7	-869	cp -869	-	d6c7	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	none	no	1	e7e6	-869	cp -869	-	e7e6	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	none	no	1	e7e5	-872	cp -872	-	e7e5	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	none	no	2	e7e6	-880	cp -880	-	e7e6 f5g5	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	none	no	2	d6c7	-886	cp -886	-	d6c7 c1c2	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	none	no	2	e7e5	-890	cp -890	-	e7e5 c1c2	ordinary
+reverse	second	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	go depth 2	none	no	2	d6c6	-963	cp -963	-	{pv}	ordinary
+c2	first	8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1	go depth 2 searchmoves f2f3	verification/fixtures/syzygy	yes	1	f2f3	-223	cp -223	cp 0	f2f3	ordinary
+c2	first	8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1	go depth 2 searchmoves f2f3	verification/fixtures/syzygy	yes	2	f2f3	-219	cp -219	cp 0	f2f3 c5d3	ordinary
+c2	first	8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1	go depth 2 searchmoves f2f3	none	no	1	f2f3	-223	cp -223	-	f2f3	ordinary
+c2	first	8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1	go depth 2 searchmoves f2f3	none	no	2	f2f3	-219	cp -219	-	f2f3 c5d3	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	e2e3	-143	cp -143	-	{pv}	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	e2f3	-223	cp -223	-	e2f3	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	b6c5	-250	cp -250	-	b6c5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	e2e4	-465	cp -465	-	e2e4 c5e4	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	b6c6	-545	cp -545	-	b6c6 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	b6b5	-546	cp -546	-	b6b5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	b6c7	-554	cp -554	-	b6c7 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	b6a5	-575	cp -575	-	b6a5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	1	b6a7	-577	cp -577	-	b6a7 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	e2f3	0	cp 0	-	e2f3	table-exact
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	e2e3	-143	cp -143	-	{pv}	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	e2e4	-465	cp -465	-	e2e4 c5e4	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	b6c6	-545	cp -545	-	b6c6 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	b6b5	-546	cp -546	-	b6b5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	b6c7	-554	cp -554	-	b6c7 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	b6a5	-575	cp -575	-	b6a5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	b6a7	-577	cp -577	-	b6a7 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	verification/fixtures/syzygy	no	2	b6c5	-19999	cp -19999	-	b6c5	table-bound
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	1	e2e3	-143	cp -143	-	{pv}	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	1	e2f3	-223	cp -223	-	e2f3	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	1	b6c5	-250	cp -250	-	b6c5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	1	e2e4	-465	cp -465	-	e2e4 c5e4	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	1	b6c6	-545	cp -545	-	b6c6 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	1	b6b5	-546	cp -546	-	b6b5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	1	b6c7	-554	cp -554	-	b6c7 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	1	b6a5	-575	cp -575	-	b6a5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	1	b6a7	-577	cp -577	-	b6a7 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	2	e2e3	-143	cp -143	-	{pv}	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	2	e2f3	-219	cp -219	-	e2f3 c5d3	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	2	b6c5	-250	cp -250	-	b6c5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	2	e2e4	-465	cp -465	-	e2e4 c5e4	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	2	b6c6	-545	cp -545	-	b6c6 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	2	b6b5	-546	cp -546	-	b6b5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	2	b6c7	-554	cp -554	-	b6c7 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	2	b6a5	-575	cp -575	-	b6a5 f3e2	ordinary
+c2	second	8/8/1K6/2n5/5k2/5p2/4P3/8 w - - 0 1	go depth 2	none	no	2	b6a7	-577	cp -577	-	b6a7 f3e2	ordinary

@@ -1,0 +1,38 @@
+python-chess 1.11.2
+parse_answer refuses each of 11 malformed shakmaty-probe answers and accepts a well-formed one.
+b4b3 from the first root and c4b3 from the second both reach 8/8/4K3/k7/8/1p6/2P5/8 w - - 0 2 (halfmove clock 0).
+b1f5 from 8/4p3/3k4/5p2/8/8/8/1QK5 w - - 0 1 reaches 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1, the second root of the reverse case.
+Reverse: the 118 positions one and two plies below the second root have the same full FEN on both routes, clock included; their halfmove clocks: 4 at 0, 54 at 1, 60 at 2.
+C2: f2f3 from the first root and e2f3 from the second both reach 8/8/1K6/2n5/5k2/5P2/8/8 b - - 0 1 (halfmove clock 0).
+Ordinary score of the shared position at ply 1, remaining depth 0, for White: 139.
+Ordinary score of the shared position at ply 1, remaining depth 1, for White: 139.
+Shared position: WDL 0, DTZ 0 (a draw), so D128 scores it 0 exactly where it is probed.
+H1 (hypothesis, not expected): if the second search reads the ordinary score at remaining depth 1 for the shared position, c4b3 scores cp -139 at depth 2 instead of cp 0.
+  H1 with go depth 2 searchmoves a5b4 c4b3: best a5b4 cp -98; expected best is c4b3 cp 0.
+  H1 with go depth 2: best c4c3 cp -87; expected best is c4b3 cp 0.
+C2 shared position: WDL 0, DTZ 0; ordinary score at remaining depth 1 for Black 219. H1 for C2: e2f3 would score cp -219, best e2e3 cp -143; expected best is e2f3 cp 0.
+H2 (hypothesis, not expected): below the reverse case's ranked root with probing on, as in the first search, the best-rank moves score d6c7 cp -886, d6c6 cp -963, e7e6 cp -19999, e7e5 cp -19999 at depth 2.
+Session lines (sessions.tsv): reported variations at ranked roots, places of equal score, and tbhits after a ranked seed:
+  8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 (ranked) depth 1 b4b3: reported variation b4b3, every best line cut at the depth (root-scores.tsv: b4b3 c2b3).
+  8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 (ranked) depth 2 b4b3: reported variation b4b3 c2b3, every best line cut at the depth (root-scores.tsv: b4b3 c2b3).
+  forward second depth 2 after forward first: the seed is ranked and probes nothing inside; depths below 2 probe nothing; c4b3 is the unique best at cp 0 (table-exact), from the probe of 8/8/4K3/k7/8/1p6/2P5/8 w - - 0 2, where an ordinary search gives cp -139: tbhits {tbhits}.
+  forward-all second depth 2 after forward first: the seed is ranked and probes nothing inside; depths below 2 probe nothing; c4b3 is the unique best at cp 0 (table-exact), from the probe of 8/8/4K3/k7/8/1p6/2P5/8 w - - 0 2, where an ordinary search gives cp -139: tbhits {tbhits}.
+  8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 (ranked) depth 1 a5b6: reported variation a5b6, every best line cut at the depth (root-scores.tsv: a5b6).
+  8/8/4K3/k7/1p6/8/2P5/8 b - - 0 1 (ranked) depth 2 a5b6: reported variation a5b6 e6f6, every best line cut at the depth (root-scores.tsv: a5b6 e6f6).
+  forward second depth 2 after control-other-move first: the seed is ranked and probes nothing inside; depths below 2 probe nothing; c4b3 is the unique best at cp 0 (table-exact), from the probe of 8/8/4K3/k7/8/1p6/2P5/8 w - - 0 2, where an ordinary search gives cp -139: tbhits {tbhits}.
+  forward second depth 2 after control-shallow first: the seed is ranked and probes nothing inside; depths below 2 probe nothing; c4b3 is the unique best at cp 0 (table-exact), from the probe of 8/8/4K3/k7/8/1p6/2P5/8 w - - 0 2, where an ordinary search gives cp -139: tbhits {tbhits}.
+  8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 (ranked) depth 1: d6c7, e7e6 tie at cp -869 below the root, rank -262144; places 2, 3 by legal order (D48, D73); no earlier depth in this go.
+  8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 (ranked) depth 1 d6c6: reported variation d6c6, every best line cut at the depth (root-scores.tsv: d6c6).
+  8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 (ranked) depth 2 e7e6: reported variation e7e6 f5g5, every best line cut at the depth (root-scores.tsv: e7e6 f5g5).
+  8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 (ranked) depth 2 d6c7: reported variation d6c7 c1c2, every best line cut at the depth (root-scores.tsv: d6c7 c1c2).
+  8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1 (no tables) depth 1: d6c7, e7e6 tie at cp -869 below the root; places 2, 3 by legal order (D48, D73); no earlier depth in this go.
+  8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1 (ranked) depth 1 f2f3: reported variation f2f3, every best line cut at the depth (root-scores.tsv: f2f3).
+  8/8/1K6/2n5/5k2/8/5P2/8 w - - 0 1 (ranked) depth 2 f2f3: reported variation f2f3 c5d3, every best line cut at the depth (root-scores.tsv: f2f3 c5d3).
+  c2 second depth 2 after c2 first: the seed is ranked and probes nothing inside; depths below 2 probe nothing; e2f3 is the unique best at cp 0 (table-exact), from the probe of 8/8/1K6/2n5/5k2/5P2/8/8 b - - 0 1, where an ordinary search gives cp -219: tbhits {tbhits}.
+Per root move and depth, both walks probe the same positions: 104 pairs, one for each row of root-scores.tsv.
+Table positions read for root-ranking: 7.
+Table positions read for root-inventory: 16.
+Table positions read for eligible-walk: 6.
+Table positions read for fact: 2.
+Table positions read for hypothesis: 4.
+Table positions read in all, each asked of both witnesses: 18.

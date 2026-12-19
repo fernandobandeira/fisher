@@ -1,6 +1,6 @@
 # Expected root values for fisher-3awv. Derived on 2026-12-19 by derive.py (python-chess 1.11.2),
 # from reference.py or tables.py and minimax.py, which agree on every root move at depths 1 and 2.
-# Nothing here came from fisher. The seed is sent first in the retained form only; see README.md.
+# Nothing here came from fisher. The seed search runs first in the retained and cleared forms, not in the fresh ones; see README.md.
 name	seed_fen	seed_go	root_fen	root_go	syzygy	depth1	depth2_reported_order	bestmove	discovered_by
 w1-97	q6k/8/4Q1K1/p2r4/8/8/8/2B5 w - - 0 1	go depth 1	q2r3k/8/4Q1K1/p7/8/8/8/2B5 b - - 97 1	go depth 2 searchmoves a5a4 d8d5	-	a5a4 cp 185, d8d5 cp 163	d8d5 cp 0, a5a4 mate -2	d8d5	coordinator
 w1-97-mirrored	2b5/8/8/8/P2R4/4q1k1/8/Q6K b - - 0 1	go depth 1	2b5/8/8/8/P7/4q1k1/8/Q2R3K w - - 97 1	go depth 2 searchmoves a4a5 d1d4	-	a4a5 cp 185, d1d4 cp 163	d1d4 cp 0, a4a5 mate -2	d1d4	stager

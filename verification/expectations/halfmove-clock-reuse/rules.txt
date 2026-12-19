@@ -1,192 +1,239 @@
 # The rules proof for cases.tsv. Produced on 2026-12-19 by rules.py, python-chess 1.11.2.
 # Nothing here came from fisher.
 ## Witness 1
-clock 95, a5a4: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 95, d8d5: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 95, d8e8: the other color's shortest forced checkmate within 9 plies: 1 (mate -1 for the root side)
-clock 96, a5a4: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 96, d8d5: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 96, d8e8: the other color's shortest forced checkmate within 9 plies: 1 (mate -1 for the root side)
-clock 97, a5a4: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 97, d8d5: the other color's shortest forced checkmate within 9 plies: none
-clock 97, d8e8: the other color's shortest forced checkmate within 9 plies: 1 (mate -1 for the root side)
-clock 98, a5a4: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 98, d8d5: the other color's shortest forced checkmate within 9 plies: none
-clock 98, d8e8: the other color's shortest forced checkmate within 9 plies: 1 (mate -1 for the root side)
-clock 99, a5a4: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 99, d8d5: the other color's shortest forced checkmate within 9 plies: none
-clock 99, d8e8: the other color's shortest forced checkmate within 9 plies: none
-After a5a4 at root clock 97 (clock 0), no reply checkmates at once: True
+Every statement that no forced checkmate exists is bounded: within 9 plies of the root move.
+
+### The root boundary
+root clock 95, a5a4 (clock 0): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 95, d8d5 (clock 96): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 95, d8e8 (clock 96): shortest forced checkmate against the root side within 9 plies: 1 (mate -1)
+root clock 96, a5a4 (clock 0): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 96, d8d5 (clock 97): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 96, d8e8 (clock 97): shortest forced checkmate against the root side within 9 plies: 1 (mate -1)
+root clock 97, a5a4 (clock 0): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 97, d8d5 (clock 98): shortest forced checkmate against the root side within 9 plies: none
+root clock 97, d8e8 (clock 98): shortest forced checkmate against the root side within 9 plies: 1 (mate -1)
+root clock 98, a5a4 (clock 0): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 98, d8d5 (clock 99): shortest forced checkmate against the root side within 9 plies: none
+root clock 98, d8e8 (clock 99): shortest forced checkmate against the root side within 9 plies: 1 (mate -1)
+root clock 99, a5a4 (clock 0): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 99, d8d5 (clock 100): shortest forced checkmate against the root side within 9 plies: none
+root clock 99, d8e8 (clock 100): shortest forced checkmate against the root side within 9 plies: none
+
+### The seed boundary (the placement after d8d5, the other color to move)
+seed clock 95: shortest forced checkmate for the side to move within 9 plies: 3
+    c1b2 (check, clock 96) d5e5: clock 97; checkmating captures ['b2e5']
+    c1b2 (check, clock 96) d5d4: clock 97; checkmating captures ['b2d4']
+seed clock 96: shortest forced checkmate for the side to move within 9 plies: 3
+    c1b2 (check, clock 97) d5e5: clock 98; checkmating captures ['b2e5']
+    c1b2 (check, clock 97) d5d4: clock 98; checkmating captures ['b2d4']
+seed clock 97: shortest forced checkmate for the side to move within 9 plies: 3
+    c1b2 (check, clock 98) d5e5: clock 99; checkmating captures ['b2e5']
+    c1b2 (check, clock 98) d5d4: clock 99; checkmating captures ['b2d4']
+seed clock 98: shortest forced checkmate for the side to move within 9 plies: none
+    c1b2 (check, clock 99) d5e5: clock 100, not checkmate: a draw by the fifty-move rule before any capture
+    c1b2 (check, clock 99) d5d4: clock 100, not checkmate: a draw by the fifty-move rule before any capture
+seed clock 99: shortest forced checkmate for the side to move within 9 plies: none
+    c1b2 (check, clock 100): not checkmate (False), a draw by the fifty-move rule; no reply is played
+
+### The forced lines, every branch
+a5a4 at root clock 97 (clock 0): no reply checkmates at once: True
     c1b2: check True, clock 1; every legal reply: d8d4
         after d8d4 (clock 2): checkmating replies ['b2d4']
-After d8d5 at root clock 96 (clock 97), no reply checkmates at once: True
+d8d5 at root clock 96 (clock 97): no reply checkmates at once: True
     c1b2: check True, clock 98; every legal reply: d5e5 d5d4
         after d5e5 (clock 99): checkmating replies ['b2e5']
         after d5d4 (clock 99): checkmating replies ['b2d4']
-After d8d5 at root clock 97 (clock 98), every reply of the other color, and a reply that holds against it:
-    g6f7: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. h8h7: a draw by the fifty-move rule
-    g6h6: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. a8g8: a draw by the fifty-move rule
-    g6f6: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. h8h7: a draw by the fifty-move rule
-    e6g8: clock 99, in check; no reply reaches clock 100; h8g8 leaves the attacker ['bishop', 'king']; its forced checkmate within 9 plies: False
-    e6e8: clock 99, in check; no reply reaches clock 100; a8e8 leaves the attacker ['bishop', 'king']; its forced checkmate within 9 plies: False
-    e6c8: clock 99, in check; 1 of 2 replies reach clock 100 without checkmate, e.g. d5d8: a draw by the fifty-move rule
-    e6f7: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. a8g8: a draw by the fifty-move rule
-    e6e7: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6d7: clock 99; 22 of 24 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6f6: clock 99, in check; 1 of 1 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6d6: clock 99; 21 of 23 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6c6: clock 99; 23 of 25 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6b6: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6a6: clock 99; 23 of 25 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6f5: clock 99; 21 of 23 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6e5: clock 99, in check; 1 of 2 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6d5: clock 0; no reply reaches clock 100; a8d5 leaves the attacker ['bishop', 'king']; its forced checkmate within 9 plies: False
-    e6g4: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6e4: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6h3: clock 99, in check; 2 of 2 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6e3: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6e2: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    e6e1: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. h8g8: a draw by the fifty-move rule
-    c1h6: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. a8g8: a draw by the fifty-move rule
-    c1g5: clock 99; 21 of 23 replies reach clock 100 without checkmate, e.g. a8g8: a draw by the fifty-move rule
-    c1f4: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. a8g8: a draw by the fifty-move rule
-    c1e3: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. a8g8: a draw by the fifty-move rule
-    c1a3: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. a8g8: a draw by the fifty-move rule
-    c1d2: clock 99; 21 of 23 replies reach clock 100 without checkmate, e.g. a8g8: a draw by the fifty-move rule
-    c1b2: clock 99, in check; 2 of 2 replies reach clock 100 without checkmate, e.g. d5e5: a draw by the fifty-move rule
-After d8d5 at root clock 98 (clock 99), every reply of the other color, and a reply that holds against it:
-    g6f7: clock 100 and not checkmate: a draw by the fifty-move rule
-    g6h6: clock 100 and not checkmate: a draw by the fifty-move rule
-    g6f6: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6g8: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6e8: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6c8: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6f7: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6e7: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6d7: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6f6: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6d6: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6c6: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6b6: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6a6: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6f5: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6e5: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6d5: clock 0; no reply reaches clock 100; a8d5 leaves the attacker ['bishop', 'king']; its forced checkmate within 9 plies: False
-    e6g4: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6e4: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6h3: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6e3: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6e2: clock 100 and not checkmate: a draw by the fifty-move rule
-    e6e1: clock 100 and not checkmate: a draw by the fifty-move rule
-    c1h6: clock 100 and not checkmate: a draw by the fifty-move rule
-    c1g5: clock 100 and not checkmate: a draw by the fifty-move rule
-    c1f4: clock 100 and not checkmate: a draw by the fifty-move rule
-    c1e3: clock 100 and not checkmate: a draw by the fifty-move rule
-    c1a3: clock 100 and not checkmate: a draw by the fifty-move rule
-    c1d2: clock 100 and not checkmate: a draw by the fifty-move rule
-    c1b2: clock 100 and not checkmate: a draw by the fifty-move rule
-After d8d5 at root clock 99 (clock 100), every reply of the other color, and a reply that holds against it:
-    none is played: the position is a draw by the fifty-move rule and not checkmate
-Hundredth ply: after d8e8 c1b2 from clock 98 the clock is 100 and the position is checkmate: True; the checkmate stands.
+
+### d8d5 from root clock 97: every reply of the other color (finite, within 9 plies)
+d8d5 at root clock 97 (clock 98):
+    g6f7: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. h8h7: clock 100 without checkmate, a draw by the fifty-move rule
+    g6h6: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. a8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    g6f6: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. h8h7: clock 100 without checkmate, a draw by the fifty-move rule
+    e6g8: clock 99, in check, no defending reply avoids a capture or pawn move; every reply: h8g8 (attacker left with bishop+king; its forced checkmate within 7 plies: False); a8g8 (attacker left with bishop+king; its forced checkmate within 7 plies: False)
+    e6e8: clock 99, in check, no defending reply avoids a capture or pawn move; every reply: a8e8 (attacker left with bishop+king; its forced checkmate within 7 plies: False)
+    e6c8: clock 99, in check, 1 of 2 defending replies make neither a capture nor a pawn move, e.g. d5d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6f7: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. a8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6e7: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6d7: clock 99, 22 of 24 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6f6: clock 99, in check, 1 of 1 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6d6: clock 99, 21 of 23 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6c6: clock 99, 23 of 25 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6b6: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6a6: clock 99, 23 of 25 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6f5: clock 99, 21 of 23 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6e5: clock 99, in check, 1 of 2 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6d5: clock 0, no defending reply avoids a capture or pawn move; every reply: a8g8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a8f8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8e8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a8d8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8c8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8b8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8b7 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8a7 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8c6 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8a6 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a8d5 (attacker left with bishop+king; its forced checkmate within 7 plies: False); a5a4 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True)
+    e6g4: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6e4: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6h3: clock 99, in check, 2 of 2 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6e3: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6e2: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    e6e1: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. h8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    c1h6: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. a8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    c1g5: clock 99, 21 of 23 defending replies make neither a capture nor a pawn move, e.g. a8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    c1f4: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. a8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    c1e3: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. a8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    c1a3: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. a8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    c1d2: clock 99, 21 of 23 defending replies make neither a capture nor a pawn move, e.g. a8g8: clock 100 without checkmate, a draw by the fifty-move rule
+    c1b2: clock 99, in check, 2 of 2 defending replies make neither a capture nor a pawn move, e.g. d5e5: clock 100 without checkmate, a draw by the fifty-move rule
+d8d5 at root clock 98 (clock 99):
+    g6f7: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    g6h6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    g6f6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e6g8: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 2 legal moves and none is played)
+    e6e8: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 1 legal moves and none is played)
+    e6c8: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 2 legal moves and none is played)
+    e6f7: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    e6e7: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e6d7: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    e6f6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 1 legal moves and none is played)
+    e6d6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 23 legal moves and none is played)
+    e6c6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e6b6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e6a6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e6f5: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 23 legal moves and none is played)
+    e6e5: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 2 legal moves and none is played)
+    e6d5: clock 0, no defending reply avoids a capture or pawn move; every reply: a8g8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a8f8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8e8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a8d8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8c8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8b8 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8b7 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8a7 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8c6 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a8a6 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a8d5 (attacker left with bishop+king; its forced checkmate within 7 plies: False); a5a4 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True)
+    e6g4: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e6e4: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e6h3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 2 legal moves and none is played)
+    e6e3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e6e2: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e6e1: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    c1h6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    c1g5: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 23 legal moves and none is played)
+    c1f4: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    c1e3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    c1a3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    c1d2: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 23 legal moves and none is played)
+    c1b2: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 2 legal moves and none is played)
+d8d5 at root clock 99 (clock 100):
+    terminal: clock 100 and not checkmate (False), a draw by the fifty-move rule; no reply is played
+Hundredth ply: after d8e8 c1b2 from root clock 98 the clock is 100 and the position is checkmate: True; the checkmate stands.
 
 ## Witness 1 (mirrored)
-clock 95, a4a5: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 95, d1d4: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 95, d1e1: the other color's shortest forced checkmate within 9 plies: 1 (mate -1 for the root side)
-clock 96, a4a5: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 96, d1d4: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 96, d1e1: the other color's shortest forced checkmate within 9 plies: 1 (mate -1 for the root side)
-clock 97, a4a5: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 97, d1d4: the other color's shortest forced checkmate within 9 plies: none
-clock 97, d1e1: the other color's shortest forced checkmate within 9 plies: 1 (mate -1 for the root side)
-clock 98, a4a5: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 98, d1d4: the other color's shortest forced checkmate within 9 plies: none
-clock 98, d1e1: the other color's shortest forced checkmate within 9 plies: 1 (mate -1 for the root side)
-clock 99, a4a5: the other color's shortest forced checkmate within 9 plies: 3 (mate -2 for the root side)
-clock 99, d1d4: the other color's shortest forced checkmate within 9 plies: none
-clock 99, d1e1: the other color's shortest forced checkmate within 9 plies: none
-After a4a5 at root clock 97 (clock 0), no reply checkmates at once: True
+Every statement that no forced checkmate exists is bounded: within 9 plies of the root move.
+
+### The root boundary
+root clock 95, a4a5 (clock 0): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 95, d1d4 (clock 96): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 95, d1e1 (clock 96): shortest forced checkmate against the root side within 9 plies: 1 (mate -1)
+root clock 96, a4a5 (clock 0): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 96, d1d4 (clock 97): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 96, d1e1 (clock 97): shortest forced checkmate against the root side within 9 plies: 1 (mate -1)
+root clock 97, a4a5 (clock 0): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 97, d1d4 (clock 98): shortest forced checkmate against the root side within 9 plies: none
+root clock 97, d1e1 (clock 98): shortest forced checkmate against the root side within 9 plies: 1 (mate -1)
+root clock 98, a4a5 (clock 0): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 98, d1d4 (clock 99): shortest forced checkmate against the root side within 9 plies: none
+root clock 98, d1e1 (clock 99): shortest forced checkmate against the root side within 9 plies: 1 (mate -1)
+root clock 99, a4a5 (clock 0): shortest forced checkmate against the root side within 9 plies: 3 (mate -2)
+root clock 99, d1d4 (clock 100): shortest forced checkmate against the root side within 9 plies: none
+root clock 99, d1e1 (clock 100): shortest forced checkmate against the root side within 9 plies: none
+
+### The seed boundary (the placement after d8d5, the other color to move)
+seed clock 95: shortest forced checkmate for the side to move within 9 plies: 3
+    c8b7 (check, clock 96) d4d5: clock 97; checkmating captures ['b7d5']
+    c8b7 (check, clock 96) d4e4: clock 97; checkmating captures ['b7e4']
+seed clock 96: shortest forced checkmate for the side to move within 9 plies: 3
+    c8b7 (check, clock 97) d4d5: clock 98; checkmating captures ['b7d5']
+    c8b7 (check, clock 97) d4e4: clock 98; checkmating captures ['b7e4']
+seed clock 97: shortest forced checkmate for the side to move within 9 plies: 3
+    c8b7 (check, clock 98) d4d5: clock 99; checkmating captures ['b7d5']
+    c8b7 (check, clock 98) d4e4: clock 99; checkmating captures ['b7e4']
+seed clock 98: shortest forced checkmate for the side to move within 9 plies: none
+    c8b7 (check, clock 99) d4d5: clock 100, not checkmate: a draw by the fifty-move rule before any capture
+    c8b7 (check, clock 99) d4e4: clock 100, not checkmate: a draw by the fifty-move rule before any capture
+seed clock 99: shortest forced checkmate for the side to move within 9 plies: none
+    c8b7 (check, clock 100): not checkmate (False), a draw by the fifty-move rule; no reply is played
+
+### The forced lines, every branch
+a4a5 at root clock 97 (clock 0): no reply checkmates at once: True
     c8b7: check True, clock 1; every legal reply: d1d5
         after d1d5 (clock 2): checkmating replies ['b7d5']
-After d1d4 at root clock 96 (clock 97), no reply checkmates at once: True
+d1d4 at root clock 96 (clock 97): no reply checkmates at once: True
     c8b7: check True, clock 98; every legal reply: d4d5 d4e4
         after d4d5 (clock 99): checkmating replies ['b7d5']
         after d4e4 (clock 99): checkmating replies ['b7e4']
-After d1d4 at root clock 97 (clock 98), every reply of the other color, and a reply that holds against it:
-    c8d7: clock 99; 21 of 23 replies reach clock 100 without checkmate, e.g. d4d6: a draw by the fifty-move rule
-    c8b7: clock 99, in check; 2 of 2 replies reach clock 100 without checkmate, e.g. d4d5: a draw by the fifty-move rule
-    c8e6: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    c8a6: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    c8f5: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    c8g4: clock 99; 21 of 23 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    c8h3: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    g3h3: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    g3f3: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    g3f2: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3e8: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3e7: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3h6: clock 99, in check; 2 of 2 replies reach clock 100 without checkmate, e.g. h1g1: a draw by the fifty-move rule
-    e3e6: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3g5: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3e5: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3f4: clock 99; 21 of 23 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3e4: clock 99, in check; 1 of 2 replies reach clock 100 without checkmate, e.g. h1g1: a draw by the fifty-move rule
-    e3d4: clock 0; no reply reaches clock 100; a1d4 leaves the attacker ['bishop', 'king']; its forced checkmate within 9 plies: False
-    e3f3: clock 99, in check; 1 of 1 replies reach clock 100 without checkmate, e.g. h1g1: a draw by the fifty-move rule
-    e3d3: clock 99; 21 of 23 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3c3: clock 99; 23 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3b3: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3a3: clock 99; 23 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3f2: clock 99; 23 of 24 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3e2: clock 99; 24 of 25 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3d2: clock 99; 22 of 24 replies reach clock 100 without checkmate, e.g. d4d8: a draw by the fifty-move rule
-    e3g1: clock 99, in check; no reply reaches clock 100; h1g1 leaves the attacker ['bishop', 'king']; its forced checkmate within 9 plies: False
-    e3e1: clock 99, in check; no reply reaches clock 100; a1e1 leaves the attacker ['bishop', 'king']; its forced checkmate within 9 plies: False
-    e3c1: clock 99, in check; 1 of 2 replies reach clock 100 without checkmate, e.g. d4d1: a draw by the fifty-move rule
-After d1d4 at root clock 98 (clock 99), every reply of the other color, and a reply that holds against it:
-    c8d7: clock 100 and not checkmate: a draw by the fifty-move rule
-    c8b7: clock 100 and not checkmate: a draw by the fifty-move rule
-    c8e6: clock 100 and not checkmate: a draw by the fifty-move rule
-    c8a6: clock 100 and not checkmate: a draw by the fifty-move rule
-    c8f5: clock 100 and not checkmate: a draw by the fifty-move rule
-    c8g4: clock 100 and not checkmate: a draw by the fifty-move rule
-    c8h3: clock 100 and not checkmate: a draw by the fifty-move rule
-    g3h3: clock 100 and not checkmate: a draw by the fifty-move rule
-    g3f3: clock 100 and not checkmate: a draw by the fifty-move rule
-    g3f2: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3e8: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3e7: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3h6: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3e6: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3g5: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3e5: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3f4: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3e4: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3d4: clock 0; no reply reaches clock 100; a1d4 leaves the attacker ['bishop', 'king']; its forced checkmate within 9 plies: False
-    e3f3: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3d3: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3c3: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3b3: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3a3: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3f2: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3e2: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3d2: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3g1: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3e1: clock 100 and not checkmate: a draw by the fifty-move rule
-    e3c1: clock 100 and not checkmate: a draw by the fifty-move rule
-After d1d4 at root clock 99 (clock 100), every reply of the other color, and a reply that holds against it:
-    none is played: the position is a draw by the fifty-move rule and not checkmate
-Hundredth ply: after d1e1 c8b7 from clock 98 the clock is 100 and the position is checkmate: True; the checkmate stands.
+
+### d1d4 from root clock 97: every reply of the other color (finite, within 9 plies)
+d1d4 at root clock 97 (clock 98):
+    c8d7: clock 99, 21 of 23 defending replies make neither a capture nor a pawn move, e.g. d4d6: clock 100 without checkmate, a draw by the fifty-move rule
+    c8b7: clock 99, in check, 2 of 2 defending replies make neither a capture nor a pawn move, e.g. d4d5: clock 100 without checkmate, a draw by the fifty-move rule
+    c8e6: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    c8a6: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    c8f5: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    c8g4: clock 99, 21 of 23 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    c8h3: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    g3h3: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    g3f3: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    g3f2: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3e8: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3e7: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3h6: clock 99, in check, 2 of 2 defending replies make neither a capture nor a pawn move, e.g. h1g1: clock 100 without checkmate, a draw by the fifty-move rule
+    e3e6: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3g5: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3e5: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3f4: clock 99, 21 of 23 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3e4: clock 99, in check, 1 of 2 defending replies make neither a capture nor a pawn move, e.g. h1g1: clock 100 without checkmate, a draw by the fifty-move rule
+    e3d4: clock 0, no defending reply avoids a capture or pawn move; every reply: a1d4 (attacker left with bishop+king; its forced checkmate within 7 plies: False); a1c3 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1a3 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a1b2 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1a2 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1g1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a1f1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1e1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a1d1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1c1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1b1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a4a5 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True)
+    e3f3: clock 99, in check, 1 of 1 defending replies make neither a capture nor a pawn move, e.g. h1g1: clock 100 without checkmate, a draw by the fifty-move rule
+    e3d3: clock 99, 21 of 23 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3c3: clock 99, 23 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3b3: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3a3: clock 99, 23 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3f2: clock 99, 23 of 24 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3e2: clock 99, 24 of 25 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3d2: clock 99, 22 of 24 defending replies make neither a capture nor a pawn move, e.g. d4d8: clock 100 without checkmate, a draw by the fifty-move rule
+    e3g1: clock 99, in check, no defending reply avoids a capture or pawn move; every reply: h1g1 (attacker left with bishop+king; its forced checkmate within 7 plies: False); a1g1 (attacker left with bishop+king; its forced checkmate within 7 plies: False)
+    e3e1: clock 99, in check, no defending reply avoids a capture or pawn move; every reply: a1e1 (attacker left with bishop+king; its forced checkmate within 7 plies: False)
+    e3c1: clock 99, in check, 1 of 2 defending replies make neither a capture nor a pawn move, e.g. d4d1: clock 100 without checkmate, a draw by the fifty-move rule
+d1d4 at root clock 98 (clock 99):
+    c8d7: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 23 legal moves and none is played)
+    c8b7: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 2 legal moves and none is played)
+    c8e6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    c8a6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    c8f5: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    c8g4: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 23 legal moves and none is played)
+    c8h3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    g3h3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    g3f3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    g3f2: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e3e8: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e3e7: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e3h6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 2 legal moves and none is played)
+    e3e6: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e3g5: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e3e5: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e3f4: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 23 legal moves and none is played)
+    e3e4: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 2 legal moves and none is played)
+    e3d4: clock 0, no defending reply avoids a capture or pawn move; every reply: a1d4 (attacker left with bishop+king; its forced checkmate within 7 plies: False); a1c3 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1a3 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a1b2 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1a2 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1g1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a1f1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1e1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: False); a1d1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1c1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a1b1 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True); a4a5 (attacker left with bishop+king+queen; its forced checkmate within 7 plies: True)
+    e3f3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 1 legal moves and none is played)
+    e3d3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 23 legal moves and none is played)
+    e3c3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e3b3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e3a3: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e3f2: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    e3e2: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 25 legal moves and none is played)
+    e3d2: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 24 legal moves and none is played)
+    e3g1: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 2 legal moves and none is played)
+    e3e1: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 1 legal moves and none is played)
+    e3c1: clock 100, not checkmate: a draw by the fifty-move rule at this position (terminal: the defender has 2 legal moves and none is played)
+d1d4 at root clock 99 (clock 100):
+    terminal: clock 100 and not checkmate (False), a draw by the fifty-move rule; no reply is played
+Hundredth ply: after d1e1 c8b7 from root clock 98 the clock is 100 and the position is checkmate: True; the checkmate stands.
 
 ## Witness 2
 After f4f3 c4d5: check True; every legal reply: b7b8 b7a7 b7b6 b7a6
-    after b7b8: d5f3 legal True; then insufficient material True
-    after b7a7: d5f3 legal True; then insufficient material True
-    after b7b6: d5f3 legal True; then insufficient material True
-    after b7a6: d5f3 legal True; then insufficient material True
-Seed at clock 97: 14 White moves, 0 reset the clock; of 239 two-ply sequences, 0 reach clock 100 without a capture or pawn move and 4 end in a Black capture
-Seed at clock 98: 14 White moves, 0 reset the clock; of 239 two-ply sequences, 235 reach clock 100 without a capture or pawn move and 4 end in a Black capture
-Seed at clock 99: 14 White moves, 0 reset the clock; of 239 two-ply sequences, 235 reach clock 100 without a capture or pawn move and 4 end in a Black capture
+    after b7b8: d5f3 legal True; then insufficient material
+    after b7a7: d5f3 legal True; then insufficient material
+    after b7b6: d5f3 legal True; then insufficient material
+    after b7a6: d5f3 legal True; then insufficient material
+The seed's two-ply tree, each sequence stopped at its first terminal position:
+    seed clock 97: 239 sequences: 239 live at ply 2
+    seed clock 98: 239 sequences: 235 fifty-move rule at ply 2, 4 live at ply 2
+    seed clock 99: 14 sequences: 14 fifty-move rule at ply 1
 After f4h4 from the root the clock is 1: the seed's placement at another clock (seed True)
 
 ## Witness 3
@@ -196,30 +243,32 @@ Seed at clock 96:
         b6a6: gives check True, clock 98; White replies without capture or pawn move (to clock 99): ['b8c8', 'b8a8', 'b8c7', 'd4b6']; resetting: []
         b6a5: gives check True, clock 98; White replies without capture or pawn move (to clock 99): ['b8c8', 'b8a8', 'b8c7', 'b8a7', 'd4b6']; resetting: []
         b5c5: gives check False, clock 98; White replies without capture or pawn move (to clock 99): ['b8a8', 'd4h8', 'd4g7', 'd4f6', 'd4e5', 'd4e3', 'd4c3', 'd4f2', 'd4b2', 'd4g1', 'd4a1']; resetting: ['d4c5']
-    whole three-ply tree: 1416 sequences, 0 end in a draw by the fifty-move rule
+    the whole three-ply tree, each sequence stopped at its first terminal position: 1416 sequences: 27 insufficient material at ply 3, 1389 live at ply 3
 Seed at clock 97:
     c3d4: check True, clock 98; every legal reply: b6c6 b6a6 b6a5 b5c5
         b6c6: gives check True, clock 99; White replies without capture or pawn move (to clock 100): ['b8c8', 'b8a8', 'b8a7', 'd4b6']; resetting: []
         b6a6: gives check True, clock 99; White replies without capture or pawn move (to clock 100): ['b8c8', 'b8a8', 'b8c7', 'd4b6']; resetting: []
         b6a5: gives check True, clock 99; White replies without capture or pawn move (to clock 100): ['b8c8', 'b8a8', 'b8c7', 'b8a7', 'd4b6']; resetting: []
         b5c5: gives check False, clock 99; White replies without capture or pawn move (to clock 100): ['b8a8', 'd4h8', 'd4g7', 'd4f6', 'd4e5', 'd4e3', 'd4c3', 'd4f2', 'd4b2', 'd4g1', 'd4a1']; resetting: ['d4c5']
-    whole three-ply tree: 1416 sequences, 1378 end in a draw by the fifty-move rule
+    the whole three-ply tree, each sequence stopped at its first terminal position: 1416 sequences: 1378 fifty-move rule at ply 3, 27 insufficient material at ply 3, 11 live at ply 3
 Seed at clock 98:
     c3d4: check True, clock 99; every legal reply: b6c6 b6a6 b6a5 b5c5
-        b6c6: gives check True, clock 100; White replies without capture or pawn move (to clock 101): ['b8c8', 'b8a8', 'b8a7', 'd4b6']; resetting: []
-        b6a6: gives check True, clock 100; White replies without capture or pawn move (to clock 101): ['b8c8', 'b8a8', 'b8c7', 'd4b6']; resetting: []
-        b6a5: gives check True, clock 100; White replies without capture or pawn move (to clock 101): ['b8c8', 'b8a8', 'b8c7', 'b8a7', 'd4b6']; resetting: []
-        b5c5: gives check False, clock 100; White replies without capture or pawn move (to clock 101): ['b8a8', 'd4h8', 'd4g7', 'd4f6', 'd4e5', 'd4e3', 'd4c3', 'd4f2', 'd4b2', 'd4g1', 'd4a1']; resetting: ['d4c5']
-    whole three-ply tree: 1416 sequences, 1378 end in a draw by the fifty-move rule
+        b6c6: clock 100, fifty-move rule: terminal, no White reply is played
+        b6a6: clock 100, fifty-move rule: terminal, no White reply is played
+        b6a5: clock 100, fifty-move rule: terminal, no White reply is played
+        b5c5: clock 100, fifty-move rule: terminal, no White reply is played
+    the whole three-ply tree, each sequence stopped at its first terminal position: 169 sequences: 158 fifty-move rule at ply 2, 11 live at ply 3
 After d5b5 from the root the clock is 1 and the placement is the seed's: True
 
 ## Witness 4 (tables)
 Largest table in verification/fixtures/syzygy: 4 pieces
-Seed child after a2a3: 8/5R2/8/8/6r1/k2K4/8/8 w - - 1 2 (clock 1)
-Root child after a2a3: 8/5R2/8/8/6r1/k2K4/8/8 w - - 0 2 (clock 0; a capture)
+Seed child after a2a3: 8/5R2/8/8/6r1/k2K4/8/8 w - - 1 2 (clock 1, a quiet king move)
+Root child after a2a3: 8/5R2/8/8/6r1/k2K4/8/8 w - - 0 2 (clock 0, a capture)
 Same placement and side to move: True
 WDL 0, DTZ 0 for the side to move (0: draw)
-Root pieces 5 > 4: the root is not in the tables, so probing below it stays on (D137)
-D128 probes a position inside the depth with a halfmove clock of 0: the root child at clock 0, remaining depth 1, is probed and scores exactly 0; the seed child at clock 1 is not probed.
+Seed root: 4 pieces, no castling right: in the tables. Root probes after each of its 19 moves: g4g8 DTZ 0; g4g7 DTZ 1; g4g6 DTZ 0; g4g5 DTZ 0; g4h4 DTZ 0; g4f4 DTZ 1; g4e4 DTZ 1; g4d4 DTZ 1; g4c4 DTZ 1; g4b4 DTZ 0; g4a4 DTZ 0; g4g3 DTZ 0; g4g2 DTZ 0; g4g1 DTZ 0; a2b3 DTZ 0; a2a3 DTZ 0; a2b2 DTZ 0; a2b1 DTZ 0; a2a1 DTZ 0
+Every root probe succeeds: True. So D137 (rank_root_moves) ranks the seed root by the tables and turns probing below it off: the seed child is searched without the tables, whatever its clock.
+Root: 5 pieces > 4: not in the tables, so probing below it stays on (D137). Its child after a2a3 has a clock of 0, four pieces and a remaining depth of 1: D128 probes it, and the draw scores exactly 0.
+The seed child differs from the root child in two things at once: the probing context (D137 off against on) and the clock (1 against 0). This case cannot isolate the clock.
 After g4g3: clock 1, 5 pieces, check True; replies that reset the clock: none. No position inside the depth below g4g3 has a clock of 0, so no table is probed there (D128); a capture past the horizon is never probed (D142).
 

@@ -97,7 +97,7 @@ def d73(depth1, depth2):
 def main():
     print("# Expected root values for fisher-3awv. Derived on 2026-12-19 by derive.py (python-chess 1.11.2),")
     print("# from reference.py or tables.py and minimax.py, which agree on every root move at depths 1 and 2.")
-    print("# Nothing here came from fisher. The seed is sent first in the retained form only; see README.md.")
+    print("# Nothing here came from fisher. The seed search runs first in the retained and cleared forms, not in the fresh ones; see README.md.")
     print("name\tseed_fen\tseed_go\troot_fen\troot_go\tsyzygy\tdepth1\tdepth2_reported_order\tbestmove\tdiscovered_by")
     rows = []
     for case in CASES:

@@ -6,6 +6,7 @@
 -  crates/search/src/tests/aspiration_windows/halfmove_clock.rs
 -  crates/search/src/tests/halfmove_clock.rs
 -  crates/search/src/tests/halfmove_clock/entries.rs
+-  crates/search/src/tests/halfmove_clock/entries/permitted.rs
 -  crates/search/src/tests/halfmove_clock/repetition.rs
 -  crates/search/src/tests/halfmove_clock/replay.rs
 -  crates/search/src/tests/halfmove_clock/replay/controls.rs

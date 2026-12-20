@@ -1,6 +1,6 @@
 diff --git a/crates/fisher/tests/support/halfmove_clock.rs b/crates/fisher/tests/support/halfmove_clock.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..108ccedea694bc54a9081b0493cd6f1ba5d06c6d
+index 0000000000000000000000000000000000000000..bd70af88b06ec775fde28e040b9c93077e0f2a63
 --- /dev/null
 +++ b/crates/fisher/tests/support/halfmove_clock.rs
 @@ -0,0 +1,237 @@
@@ -28,17 +28,17 @@ index 0000000000000000000000000000000000000000..108ccedea694bc54a9081b0493cd6f1b
 +}
 +
 +fn cases() -> io::Result<Vec<Case<'static>>> {
-+    let mut rows = CASES.lines().filter(|line| !line.starts_with('#'));
++    let mut lines = CASES.lines().filter(|line| !line.starts_with('#'));
 +    assert_eq!(
-+        rows.next(),
++        lines.next(),
 +        Some(
 +            "name\tseed_fen\tseed_go\troot_fen\troot_go\tsyzygy\tdepth1\tdepth2_reported_order\tbestmove\tdiscovered_by"
 +        )
 +    );
 +    let mut names = BTreeSet::new();
-+    let cases = rows
-+        .map(|row| {
-+            let columns = row.split('\t').collect::<Vec<_>>();
++    let cases = lines
++        .map(|line| {
++            let fields = line.split('\t').collect::<Vec<_>>();
 +            let [
 +                name,
 +                seed,
@@ -50,9 +50,9 @@ index 0000000000000000000000000000000000000000..108ccedea694bc54a9081b0493cd6f1b
 +                ranked,
 +                best,
 +                _,
-+            ] = columns[..]
++            ] = fields[..]
 +            else {
-+                return Err(io::Error::other(format!("invalid case fields: {row}")));
++                return Err(io::Error::other(format!("invalid case fields: {line}")));
 +            };
 +            assert!(names.insert(name), "repeated case {name}");
 +            assert!(matches!(syzygy, "-" | "verification/fixtures/syzygy"));
@@ -263,7 +263,7 @@ index 70accd964d8a1999d21143c74bac057f0293b124..4cfa72bc2cc7204c445edf7d6501f84e
 +
 +mod halfmove_clock;
 diff --git a/crates/search/src/tests/aspiration_windows/audit.rs b/crates/search/src/tests/aspiration_windows/audit.rs
-index 99042cc583955c7004a130f514485289704bd429..56fd3b8efc5872157a3583b943e5b40e016c2a42 100644
+index 99042cc583955c7004a130f514485289704bd429..6bf2e26ed320398a827fad37115f053fcb162113 100644
 --- a/crates/search/src/tests/aspiration_windows/audit.rs
 +++ b/crates/search/src/tests/aspiration_windows/audit.rs
 @@ -8 +8,4 @@ use rules::Position;
@@ -291,25 +291,32 @@ index 99042cc583955c7004a130f514485289704bd429..56fd3b8efc5872157a3583b943e5b40e
 +            use shakmaty::Position as _;
 +            chess_position(position).board().occupied().count() <= self.probe_limit
 +        };
-@@ -234 +246,8 @@ impl AccessCheck<'_> {
+@@ -229,0 +242 @@ impl AccessCheck<'_> {
++                matched,
+@@ -234 +247,8 @@ impl AccessCheck<'_> {
 -                let expected = read(image, site, *clock, *bounds);
 +                let expected = read(
-+                    image,
++                    (matching(image, site.hash), *matched),
 +                    site,
 +                    *clock,
 +                    *bounds,
 +                    event.ordinary_eligible,
 +                    within_limit,
 +                )?;
-@@ -373 +392,3 @@ fn read(
+@@ -369 +389 @@ fn read(
+-    image: &TableImage,
++    (source, matched): (Option<TableSlot>, Option<TableSlot>),
+@@ -373,3 +393,6 @@ fn read(
 -) -> (Option<crate::move_order::MoveKey>, Option<i32>) {
+-    let Some(slot) = matching(image, site.hash) else {
+-        return (None, None);
 +    ordinary_eligible: Option<bool>,
 +    within_limit: bool,
 +) -> TestResult<(Option<crate::move_order::MoveKey>, Option<i32>)> {
-@@ -375 +396 @@ fn read(
--        return (None, None);
++    assert_eq!(matched, source, "table read matched the wrong source");
++    let Some(slot) = source else {
 +        return Ok((None, None));
-@@ -378,0 +400,15 @@ fn read(
+@@ -378,0 +402,15 @@ fn read(
 +    } else if let Some(actual) = ordinary_eligible {
 +        let (stored_clock, plies) = slot
 +            .clock_and_plies
@@ -325,12 +332,12 @@ index 99042cc583955c7004a130f514485289704bd429..56fd3b8efc5872157a3583b943e5b40e
 +            "wrong ordinary eligibility before the window"
 +        );
 +        expected
-@@ -395 +431 @@ fn read(
+@@ -395 +433 @@ fn read(
 -    (slot.entry.movement, cutoff)
 +    Ok((slot.entry.movement, cutoff))
-@@ -459,0 +496 @@ fn verify_and_store(
+@@ -459,0 +498 @@ fn verify_and_store(
 +            clock_and_plies: None,
-@@ -461,0 +499,8 @@ fn verify_and_store(
+@@ -461,0 +501,8 @@ fn verify_and_store(
 +    verify_written_cluster(image, cluster, slots);
 +}
 +
@@ -339,23 +346,23 @@ index 99042cc583955c7004a130f514485289704bd429..56fd3b8efc5872157a3583b943e5b40e
 +    cluster: std::ops::Range<usize>,
 +    slots: &[Option<TableSlot>],
 +) {
-@@ -467,0 +513,6 @@ fn verify_and_store(
+@@ -467,0 +515,6 @@ fn verify_and_store(
 +        // Compare all original fields even for neighbours in an occupied
 +        // cluster. Only after that comparison carry the observed D200 fields.
 +        let structure = |slot: TableSlot| TableSlot {
 +            clock_and_plies: None,
 +            ..slot
 +        };
-@@ -469,2 +520,2 @@ fn verify_and_store(
+@@ -469,2 +522,2 @@ fn verify_and_store(
 -            image.entries.get(&index),
 -            actual.as_ref(),
 +            image.entries.get(&index).copied().map(structure),
 +            actual.map(structure),
-@@ -472,0 +524,3 @@ fn verify_and_store(
+@@ -472,0 +526,3 @@ fn verify_and_store(
 +        if let (Some(expected), Some(actual)) = (image.entries.get_mut(&index), actual) {
 +            expected.clock_and_plies = actual.clock_and_plies;
 +        }
-@@ -511,0 +566 @@ fn check_probes(go: &Go<'_>, record: &Record, depth: u8, audit: &mut Audit) -> T
+@@ -511,0 +568 @@ fn check_probes(go: &Go<'_>, record: &Record, depth: u8, audit: &mut Audit) -> T
 +        probe_limit: effective_probe_limit(go),
 diff --git a/crates/search/src/tests/aspiration_windows/halfmove_clock.rs b/crates/search/src/tests/aspiration_windows/halfmove_clock.rs
 new file mode 100644
@@ -593,10 +600,10 @@ index 0000000000000000000000000000000000000000..65c0f98a2ac3457c1533f751459e8f45
 +}
 diff --git a/crates/search/src/tests/halfmove_clock.rs b/crates/search/src/tests/halfmove_clock.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c2a8ae3f1d091ab5b0664d55fb3262b7cbcd130
+index 0000000000000000000000000000000000000000..114a04f7524689979968122e012c002ef11f84c8
 --- /dev/null
 +++ b/crates/search/src/tests/halfmove_clock.rs
-@@ -0,0 +1,626 @@
+@@ -0,0 +1,627 @@
 +#![cfg(test)]
 +//! The staged halfmove-clock cases through the actual search and observer.
 +
@@ -655,10 +662,10 @@ index 0000000000000000000000000000000000000000..8c2a8ae3f1d091ab5b0664d55fb3262b
 +
 +fn witnesses() -> TestResult<Vec<Witness>> {
 +    let mut found = Vec::new();
-+    for row in CASES.lines().filter(|line| !line.starts_with('#')).skip(1) {
-+        let cells = row.split('\t').collect::<Vec<_>>();
-+        let [name, seed, seed_go, root, root_go, tables, _, _, best, _] = cells[..] else {
-+            return Err(format!("invalid staged fields: {row}").into());
++    for line in CASES.lines().filter(|line| !line.starts_with('#')).skip(1) {
++        let fields = line.split('\t').collect::<Vec<_>>();
++        let [name, seed, seed_go, root, root_go, tables, _, _, best, _] = fields[..] else {
++            return Err(format!("invalid staged fields: {line}").into());
 +        };
 +        let stem = name.strip_suffix("-mirrored").unwrap_or(name);
 +        if !matches!(stem, "w1-97" | "w2-98" | "w3-97" | "w3-98" | "w4-tables") {
@@ -916,6 +923,7 @@ index 0000000000000000000000000000000000000000..8c2a8ae3f1d091ab5b0664d55fb3262b
 +                bounds,
 +                movement,
 +                cutoff,
++                ..
 +            } => Some((clock, bounds, movement, cutoff)),
 +            TableAccess::Write { .. } => None,
 +        })
@@ -1040,8 +1048,8 @@ index 0000000000000000000000000000000000000000..8c2a8ae3f1d091ab5b0664d55fb3262b
 +    ));
 +    let fen = PUZZLES
 +        .lines()
-+        .find_map(|row| {
-+            let (found, rest) = row.split_once('\t')?;
++        .find_map(|line| {
++            let (found, rest) = line.split_once('\t')?;
 +            if found == id {
 +                rest.split_once('\t').map(|(fen, _)| fen)
 +            } else {
@@ -1144,14 +1152,14 @@ index 0000000000000000000000000000000000000000..8c2a8ae3f1d091ab5b0664d55fb3262b
 +    first: &str,
 +    second: &str,
 +) -> TestResult<(Position, Move, Move)> {
-+    let row = CASES
++    let fields = CASES
 +        .lines()
-+        .find_map(|row| {
-+            let (id, cells) = row.split_once('\t')?;
-+            (id == name).then_some(cells)
++        .find_map(|line| {
++            let (id, fields) = line.split_once('\t')?;
++            (id == name).then_some(fields)
 +        })
 +        .ok_or("missing hundredth-ply case")?;
-+    let fen = row.split('\t').nth(2).ok_or("missing root FEN")?;
++    let fen = fields.split('\t').nth(2).ok_or("missing root FEN")?;
 +    let root = Position::from_fen(fen)?;
 +    let first = legal_move(&root, first)?;
 +    let checked = root.play(first).ok_or("invalid staged check")?;
@@ -1225,10 +1233,10 @@ index 0000000000000000000000000000000000000000..8c2a8ae3f1d091ab5b0664d55fb3262b
 +}
 diff --git a/crates/search/src/tests/halfmove_clock/entries.rs b/crates/search/src/tests/halfmove_clock/entries.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a601d5c1f35cf79f1be123a568d66e170bac26ef
+index 0000000000000000000000000000000000000000..449fb4915d1ce518ff3c922948d1b263d8852c1e
 --- /dev/null
 +++ b/crates/search/src/tests/halfmove_clock/entries.rs
-@@ -0,0 +1,494 @@
+@@ -0,0 +1,524 @@
 +#![cfg(test)]
 +
 +use rules::Position;
@@ -1243,16 +1251,31 @@ index 0000000000000000000000000000000000000000..a601d5c1f35cf79f1be123a568d66e17
 +
 +const FULL: (i32, i32) = (-i32::MAX, i32::MAX);
 +
++type ProbeSettings<'a> = Option<(&'a Tablebase, TablebaseProbing)>;
++
++fn with_default_probing(tables: Option<&Tablebase>) -> ProbeSettings<'_> {
++    tables.map(|tables| (tables, TablebaseProbing::default()))
++}
++
 +fn inside(
 +    position: &Position,
 +    table: &mut TranspositionTable,
 +    tables: Option<&Tablebase>,
 +    window: (i32, i32),
 +) -> TestResult<(i32, observer::Record)> {
++    inside_with_probes(position, table, with_default_probing(tables), window)
++}
++
++fn inside_with_probes(
++    position: &Position,
++    table: &mut TranspositionTable,
++    probing: ProbeSettings<'_>,
++    window: (i32, i32),
++) -> TestResult<(i32, observer::Record)> {
 +    let mut order = MoveOrderMemory::default();
 +    let mut progress =
 +        SearchProgress::new(&[], position, &mut order.killers, &mut order.history, table);
-+    progress.tablebase = tables.map(|tables| Probing::new(tables, TablebaseProbing::default()));
++    progress.tablebase = probing.map(|(tables, options)| Probing::new(tables, options));
 +    let (score, record) = observer::observe_root(position, || {
 +        let mut interrupted = observer::asking(|| false);
 +        let attempt = observer::enter(position, 1, window, 1, (0, 0));
@@ -1361,20 +1384,21 @@ index 0000000000000000000000000000000000000000..a601d5c1f35cf79f1be123a568d66e17
 +
 +#[test]
 +fn positive_clocks_can_share_an_ordinary_score_with_probing_enabled() -> TestResult {
-+    check_permitted_w4_read(1, 2, table_rules::COMMITTED)
++    let tables = Tablebase::open(table_rules::COMMITTED)?;
++    check_permitted_w4_read(1, 2, Some(&tables))
 +}
 +
 +#[test]
-+fn an_empty_syzygy_directory_does_not_refuse_a_safe_zero_clock_transition() -> TestResult {
-+    check_permitted_w4_read(0, 1, table_rules::EMPTY)
++fn no_loaded_tables_allow_a_safe_zero_clock_transition() -> TestResult {
++    check_permitted_w4_read(0, 1, None)
 +}
 +
-+fn check_permitted_w4_read(stored_clock: u64, read_clock: u64, directories: &[&str]) -> TestResult {
++fn check_permitted_w4_read(
++    stored_clock: u64,
++    read_clock: u64,
++    enabled: Option<&Tablebase>,
++) -> TestResult {
 +    let child = w4_child()?;
-+    let tables = (directories != table_rules::EMPTY)
-+        .then(|| Tablebase::open(directories))
-+        .transpose()?;
-+    let enabled = tables.as_ref();
 +    let limit = enabled.map_or(0, probe_limit);
 +    let stored = at_clock(&child, stored_clock)?;
 +    let position = at_clock(&child, read_clock)?;
@@ -1406,9 +1430,13 @@ index 0000000000000000000000000000000000000000..a601d5c1f35cf79f1be123a568d66e17
 +}
 +
 +fn probe_limit(tables: &Tablebase) -> usize {
-+    tables
-+        .largest_piece_count()
-+        .min(TablebaseProbing::default().syzygy_probe_limit)
++    effective_limit(with_default_probing(Some(tables)))
++}
++
++fn effective_limit(probing: ProbeSettings<'_>) -> usize {
++    probing.map_or(0, |(tables, options)| {
++        tables.largest_piece_count().min(options.syzygy_probe_limit)
++    })
 +}
 +
 +fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
@@ -1580,12 +1608,20 @@ index 0000000000000000000000000000000000000000..a601d5c1f35cf79f1be123a568d66e17
 +    window: (i32, i32),
 +    tables: Option<&Tablebase>,
 +) -> TestResult<(TranspositionTable, replay::Table)> {
++    observe_seed_with_probes(position, window, with_default_probing(tables))
++}
++
++fn observe_seed_with_probes(
++    position: &Position,
++    window: (i32, i32),
++    probing: ProbeSettings<'_>,
++) -> TestResult<(TranspositionTable, replay::Table)> {
 +    let mut table = TranspositionTable::default();
 +    let before = table.observed_image();
-+    let (_, record) = inside(position, &mut table, tables, window)?;
++    let (_, record) = inside_with_probes(position, &mut table, probing, window)?;
 +    let mut replay = replay::Table::default();
 +    replay
-+        .walk_with_probes(position, &record, &before, tables.map_or(0, probe_limit))?
++        .walk_with_probes(position, &record, &before, effective_limit(probing))?
 +        .compare_reads("unseeded search")?;
 +    Ok((table, replay))
 +}
@@ -1722,6 +1758,201 @@ index 0000000000000000000000000000000000000000..a601d5c1f35cf79f1be123a568d66e17
 +        )?;
 +    }
 +    Ok(())
++}
++
++mod permitted;
+diff --git a/crates/search/src/tests/halfmove_clock/entries/permitted.rs b/crates/search/src/tests/halfmove_clock/entries/permitted.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5ac2fcf6cc2204d9849ab5e46e1049f3be0d320e
+--- /dev/null
++++ b/crates/search/src/tests/halfmove_clock/entries/permitted.rs
+@@ -0,0 +1,187 @@
++#![cfg(test)]
++
++use super::{
++    FULL, ProbeSettings, Tablebase, TablebaseProbing, TestResult, at_clock, effective_limit,
++    first_read, inside_with_probes, observe_seed_with_probes, observer, real_slot, table_rules,
++    w1_seed, w4_child, witnesses,
++};
++use crate::{CHECKMATE, syzygy::pieces};
++use observer::TableBound;
++use rules::Position;
++
++#[test]
++fn a_same_clock_upper_bound_can_end_search_at_the_length_boundary() -> TestResult {
++    let w2 = witnesses()?
++        .into_iter()
++        .find(|case| case.name == "w2-98")
++        .ok_or("missing W2")?
++        .seed;
++    assert_eq!(w2.halfmove_clock(), 98);
++    // The W2 draw is at the end of the quiet branch. The ordinary
++    // depth guard sees just one ply, while replay sees the branch to 100.
++    check(
++        &w2,
++        98,
++        None,
++        (0, 1),
++        TableBound::Upper,
++        Some((0, 2)),
++        "W2 same clock at the length boundary",
++    )
++}
++
++#[test]
++fn a_zero_clock_and_a_positive_clock_can_share_a_bound_above_the_loaded_limit() -> TestResult {
++    let w1 = w1_seed()?;
++    let tables = Tablebase::open(table_rules::COMMITTED)?;
++    let probing = Some((&tables, TablebaseProbing::default()));
++    assert_eq!(pieces(&w1).count(), 7);
++    assert_eq!(tables.largest_piece_count(), 4);
++    assert_eq!(effective_limit(probing), 4);
++    for (stored_clock, clock) in [(0, 97), (97, 0)] {
++        // The W1 mate takes three plies from this position, plus one
++        // to reach it. Replay separately verifies the quiet length is two.
++        let mate = CHECKMATE - 4;
++        check(
++            &at_clock(&w1, stored_clock)?,
++            clock,
++            probing,
++            (-i32::MAX, mate),
++            TableBound::Lower,
++            Some((mate, 2)),
++            &format!("W1 above the loaded limit from clock {stored_clock} to {clock}"),
++        )?;
++    }
++    Ok(())
++}
++
++#[test]
++fn a_zero_clock_and_a_positive_clock_can_share_a_score_above_the_configured_limit() -> TestResult {
++    let child = w4_child()?;
++    let tables = Tablebase::open(table_rules::COMMITTED)?;
++    let probing = Some((
++        &tables,
++        TablebaseProbing {
++            syzygy_probe_limit: 3,
++            ..TablebaseProbing::default()
++        },
++    ));
++    assert_eq!(pieces(&child).count(), 4);
++    assert_eq!(tables.largest_piece_count(), 4);
++    assert_eq!(effective_limit(probing), 3);
++    for (stored_clock, clock) in [(0, 1), (1, 0)] {
++        check(
++            &at_clock(&child, stored_clock)?,
++            clock,
++            probing,
++            FULL,
++            TableBound::Exact,
++            None,
++            &format!("W4 above the configured limit from clock {stored_clock} to {clock}"),
++        )?;
++    }
++    Ok(())
++}
++
++fn check(
++    stored: &Position,
++    clock: u64,
++    probing: ProbeSettings<'_>,
++    seed_window: (i32, i32),
++    bound: TableBound,
++    known: Option<(i32, usize)>,
++    label: &str,
++) -> TestResult {
++    let (table, replay) = observe_seed_with_probes(stored, seed_window, probing)?;
++    let source = real_slot(&table, stored)?;
++    let (normalized, stored_bound) = source.entry.score.ok_or("no ordinary score in seed slot")?;
++    assert_eq!(stored_bound, bound);
++    assert_eq!(source.entry.depth, 1);
++    assert!(!source.from_probe);
++    assert!(
++        bound == TableBound::Upper || source.entry.movement.is_some(),
++        "{label}: seed has no move hint"
++    );
++    let value = seed_score(
++        normalized,
++        bound,
++        replay.plies_at(source.hash)?,
++        known,
++        label,
++    );
++    let position = at_clock(stored, clock)?;
++    let before = table.observed_image();
++    let (answers, declines) = windows(bound, value);
++    for (window, expected, kind) in [
++        (answers, Some(value), "cutoff"),
++        (declines, None, "open window"),
++    ] {
++        let label = format!("{label}, {kind}");
++        let (score, record) = inside_with_probes(&position, &mut table.clone(), probing, window)?;
++        let (hint, cutoff) = first_read(&record, &position, 1)?;
++        let checked = replay.clone().walk_with_probes(
++            &position,
++            &record,
++            &before,
++            effective_limit(probing),
++        )?;
++        checked.compare_reads(&label)?;
++        checked.compare_read_observations(&label)?;
++        assert!(
++            hint == source.entry.movement,
++            "{label}: remembered move lost"
++        );
++        assert_eq!(cutoff, expected, "{label}: wrong table answer");
++        check_result(&record, score, expected, &label);
++    }
++    Ok(())
++}
++
++fn seed_score(
++    normalized: i32,
++    bound: TableBound,
++    length: usize,
++    known: Option<(i32, usize)>,
++    label: &str,
++) -> i32 {
++    if let Some((value, plies)) = known {
++        assert_eq!(length, plies, "{label}: quiet length from legal replay");
++        let normalized_expected = value + i32::from(bound == TableBound::Lower);
++        assert_eq!(
++            normalized, normalized_expected,
++            "{label}: score normalized to its stored position"
++        );
++        return value;
++    }
++    // The ordinary W4 score has no mate distance. Check identity
++    // with the remembered score without pinning an evaluation.
++    assert!(normalized.abs() < crate::syzygy::TABLEBASE_WIN - i32::from(u8::MAX));
++    normalized
++}
++
++fn windows(bound: TableBound, value: i32) -> ((i32, i32), (i32, i32)) {
++    match bound {
++        TableBound::Upper => ((value, value + 1), (value - 1, value + 1)),
++        TableBound::Lower => ((-i32::MAX, value), (-i32::MAX, value + 1)),
++        TableBound::Exact => ((-i32::MAX, value), (value - 1, value + 1)),
++    }
++}
++
++fn check_result(record: &observer::Record, score: i32, expected: Option<i32>, label: &str) {
++    if let Some(value) = expected {
++        assert_eq!(score, value, "{label}: wrong result from the search");
++        assert!(
++            record.plays.is_empty(),
++            "{label}: table answer played a move"
++        );
++        assert!(
++            record.probe_calls.is_empty(),
++            "{label}: table answer ran a probe"
++        );
++    } else {
++        assert!(
++            !record.plays.is_empty(),
++            "{label}: window did not allow a cutoff"
++        );
++    }
 +}
 diff --git a/crates/search/src/tests/halfmove_clock/repetition.rs b/crates/search/src/tests/halfmove_clock/repetition.rs
 new file mode 100644
@@ -2207,10 +2438,10 @@ index 0000000000000000000000000000000000000000..3ba85920e6ebf79bc148700c9c1a054a
 +}
 diff --git a/crates/search/src/tests/halfmove_clock/replay.rs b/crates/search/src/tests/halfmove_clock/replay.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..134b7955672c955c580ba00ba65548485a3d98d6
+index 0000000000000000000000000000000000000000..89d57165b3affb513c2c3fe0d0e60e6322a8f429
 --- /dev/null
 +++ b/crates/search/src/tests/halfmove_clock/replay.rs
-@@ -0,0 +1,588 @@
+@@ -0,0 +1,589 @@
 +#![cfg(test)]
 +//! Read the legal paths, independently of the search's return values.
 +
@@ -2425,7 +2656,7 @@ index 0000000000000000000000000000000000000000..134b7955672c955c580ba00ba6554848
 +impl Checked {
 +    pub(in crate::tests) fn compare(&self, record: &Record, name: &str) -> TestResult {
 +        self.compare_reads(name)?;
-+        self.compare_eligibility(name)?;
++        self.compare_read_observations(name)?;
 +        self.compare_plies(record, name)
 +    }
 +
@@ -2618,6 +2849,7 @@ index 0000000000000000000000000000000000000000..134b7955672c955c580ba00ba6554848
 +                bounds,
 +                movement,
 +                cutoff,
++                ..
 +            } => {
 +                let source = self
 +                    .slots
@@ -3267,10 +3499,10 @@ index 0000000000000000000000000000000000000000..47a6b4bfe5ba50607dc4407a06d1508a
 +}
 diff --git a/crates/search/src/tests/halfmove_clock/replay/reads.rs b/crates/search/src/tests/halfmove_clock/replay/reads.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e6914f0c9c100467e1a3899d85f8ecb6d6216f0d
+index 0000000000000000000000000000000000000000..9d59e61a2f01ae3cd94912e3254beffc897b7430
 --- /dev/null
 +++ b/crates/search/src/tests/halfmove_clock/replay/reads.rs
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,185 @@
 +#![cfg(test)]
 +//! Judge table answers from an earlier write and its independently replayed plies.
 +
@@ -3278,7 +3510,7 @@ index 0000000000000000000000000000000000000000..e6914f0c9c100467e1a3899d85f8ecb6
 +    CHECKMATE,
 +    move_order::MoveKey,
 +    syzygy::TABLEBASE_WIN,
-+    tests::observer::{TableBound, TableEvent, TableSite},
++    tests::observer::{TableAccess, TableBound, TableEvent, TableSite, TableSlot},
 +};
 +
 +use super::{Checked, Slot, TestResult, Walk};
@@ -3294,6 +3526,7 @@ index 0000000000000000000000000000000000000000..e6914f0c9c100467e1a3899d85f8ecb6
 +    bounds: Window,
 +    slot: Option<Slot>,
 +    observed: Answer,
++    matched: Option<TableSlot>,
 +    expected: Answer,
 +    observed_eligibility: Option<bool>,
 +    expected_eligibility: Option<bool>,
@@ -3311,6 +3544,9 @@ index 0000000000000000000000000000000000000000..e6914f0c9c100467e1a3899d85f8ecb6
 +    ) -> TestResult {
 +        use shakmaty::Position as _;
 +
++        let TableAccess::Read { matched, .. } = access.access else {
++            return Err("cannot check a write as a read".into());
++        };
 +        let site = access.site;
 +        let attempt = self.attempt(index)?;
 +        let position = self.paths.position(attempt.reached)?;
@@ -3335,6 +3571,7 @@ index 0000000000000000000000000000000000000000..e6914f0c9c100467e1a3899d85f8ecb6
 +            bounds,
 +            slot,
 +            observed,
++            matched,
 +            expected,
 +            observed_eligibility: access.ordinary_eligible,
 +            expected_eligibility,
@@ -3346,6 +3583,15 @@ index 0000000000000000000000000000000000000000..e6914f0c9c100467e1a3899d85f8ecb6
 +impl Checked {
 +    pub(in crate::tests) fn compare_reads(&self, name: &str) -> TestResult {
 +        for read in &self.reads {
++            if read.matched != read.slot.map(|slot| slot.seen) {
++                return Err(format!(
++                    "{name}: table read {} matched source {:?}, expected {:?}",
++                    read.event,
++                    read.matched,
++                    read.slot.map(|slot| slot.seen)
++                )
++                .into());
++            }
 +            if read.observed != read.expected {
 +                let source = read
 +                    .slot
@@ -3360,8 +3606,16 @@ index 0000000000000000000000000000000000000000..e6914f0c9c100467e1a3899d85f8ecb6
 +        Ok(())
 +    }
 +
-+    pub(super) fn compare_eligibility(&self, name: &str) -> TestResult {
++    pub(in crate::tests) fn compare_read_observations(&self, name: &str) -> TestResult {
 +        for read in &self.reads {
++            let metadata = read.matched.and_then(|slot| slot.clock_and_plies);
++            let expected = read.slot.and_then(|slot| slot.derived);
++            if metadata != expected {
++                return Err(format!(
++                    "{name}: table read {} source clock and plies {metadata:?}, expected {expected:?}",
++                    read.event
++                ).into());
++            }
 +            if read.observed_eligibility != read.expected_eligibility {
 +                return Err(format!(
 +                    "{name}: table read {} ordinary eligibility {:?}, expected {:?}",
@@ -3435,7 +3689,7 @@ index 0000000000000000000000000000000000000000..e6914f0c9c100467e1a3899d85f8ecb6
 +                && u64::try_from(plies)? < 100_u64.saturating_sub(stored_clock.max(clock))))
 +}
 diff --git a/crates/search/src/tests/observer.rs b/crates/search/src/tests/observer.rs
-index ea53d46f2b64da45997ac16c72db225b539f149f..480c71f2defb74d48dd3f623a7a81538210469a1 100644
+index ea53d46f2b64da45997ac16c72db225b539f149f..9353ed61f5432cb3be7e16fad02d516ad0ddb7aa 100644
 --- a/crates/search/src/tests/observer.rs
 +++ b/crates/search/src/tests/observer.rs
 @@ -111,0 +112,2 @@ pub(crate) struct Attempt {
@@ -3444,11 +3698,13 @@ index ea53d46f2b64da45997ac16c72db225b539f149f..480c71f2defb74d48dd3f623a7a81538
 @@ -146,0 +149,2 @@ pub(crate) struct TableSlot {
 +    /// From the ordinary score in this physical slot, if any.
 +    pub(crate) clock_and_plies: Option<(u64, usize)>,
-@@ -222,0 +227,3 @@ pub(crate) struct TableEvent {
+@@ -180,0 +185 @@ pub(crate) enum TableAccess {
++        matched: Option<TableSlot>,
+@@ -222,0 +228,3 @@ pub(crate) struct TableEvent {
 +    /// Actual ordinary score eligibility, before applying the bound to the
 +    /// window. Only a read of a matching ordinary score reports a decision.
 +    pub(crate) ordinary_eligible: Option<bool>,
-@@ -350,0 +358,8 @@ pub(crate) struct Record {
+@@ -350,0 +359,8 @@ pub(crate) struct Record {
 +    pub(crate) withheld: Vec<(usize, i32)>,
 +    /// Real `search_move` returns after both attempts at the same played move.
 +    /// Each pair is the unique play index and the plies from before that move.
@@ -3457,12 +3713,12 @@ index ea53d46f2b64da45997ac16c72db225b539f149f..480c71f2defb74d48dd3f623a7a81538
 +    pub(crate) retried_move_plies: Vec<(usize, usize)>,
 +    /// From the finished root's return value across all its attempts.
 +    pub(crate) finished_plies_before_reset: Option<usize>,
-@@ -424,0 +440 @@ struct Recorder {
+@@ -424,0 +441 @@ struct Recorder {
 +    withheld: Withhold,
-@@ -459 +475 @@ pub(crate) fn observe<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Rec
+@@ -459 +476 @@ pub(crate) fn observe<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Rec
 -    observe_search(root, false, search)
 +    observe_search(root, false, Withhold::None, search)
-@@ -464 +480,51 @@ pub(crate) fn observe_root<T>(root: &Position, search: impl FnOnce() -> T) -> (T
+@@ -464 +481,51 @@ pub(crate) fn observe_root<T>(root: &Position, search: impl FnOnce() -> T) -> (T
 -    observe_search(root, true, search)
 +    observe_search(root, true, Withhold::None, search)
 +}
@@ -3515,14 +3771,21 @@ index ea53d46f2b64da45997ac16c72db225b539f149f..480c71f2defb74d48dd3f623a7a81538
 +        }
 +    });
 +    withhold
-@@ -469,0 +536 @@ fn observe_search<T>(
+@@ -469,0 +537 @@ fn observe_search<T>(
 +    withheld: Withhold,
-@@ -481,0 +549 @@ fn observe_search<T>(
+@@ -481,0 +550 @@ fn observe_search<T>(
 +            withheld,
-@@ -597,0 +666 @@ pub(crate) fn enter(
+@@ -597,0 +667 @@ pub(crate) fn enter(
 +            plies_before_reset: None,
-@@ -769,0 +839 @@ pub(crate) fn table_access(site: TableSite, access: impl FnOnce() -> TableAccess
-+                ordinary_eligible: None,
+@@ -764 +834,5 @@ pub(crate) fn successful_probe(probe: crate::syzygy::Probe) {
+-pub(crate) fn table_access(site: TableSite, access: impl FnOnce() -> TableAccess) {
++pub(crate) fn table_access(
++    site: TableSite,
++    ordinary_eligible: Option<bool>,
++    access: impl FnOnce() -> TableAccess,
++) {
+@@ -769,0 +844 @@ pub(crate) fn table_access(site: TableSite, access: impl FnOnce() -> TableAccess
++                ordinary_eligible,
 diff --git a/crates/search/src/tests/principal_variation_search/traces.rs b/crates/search/src/tests/principal_variation_search/traces.rs
 index cb8502bb0d5b57a7a78602d0df796f275109ad7f..20de7f775e58e713f0a93382306fd4786ac59ddd 100644
 --- a/crates/search/src/tests/principal_variation_search/traces.rs
@@ -3590,11 +3853,56 @@ index ca9dbbd18f5433730aa7140251d32d0a5e1621b5..11c05ca94d9d84fe9dbe99f1e1c73dca
 +}
 +
 diff --git a/crates/search/src/transposition_table.rs b/crates/search/src/transposition_table.rs
-index 5208faa1ab92d19ba4a14bb5881d26722db23f09..cb04ea994c52a9ce57cc7dafeca59e8897bcbc6a 100644
+index 5208faa1ab92d19ba4a14bb5881d26722db23f09..e619c90c5a8459a8a5ef082fca7c2075deadb245 100644
 --- a/crates/search/src/transposition_table.rs
 +++ b/crates/search/src/transposition_table.rs
 @@ -52,0 +53 @@ impl Entry {
 +            clock_and_plies: None,
-@@ -223,0 +225,2 @@ impl TranspositionTable {
+@@ -208 +209,2 @@ impl TranspositionTable {
+-                (None, None),
++                (None, None, None),
++                None,
+@@ -223,0 +226,2 @@ impl TranspositionTable {
 +        let cutoff = cutoff.filter(|&score| !crate::tests::observer::withholds_score(score));
 +        #[cfg(test)]
+@@ -229 +233,2 @@ impl TranspositionTable {
+-            (entry.movement(), cutoff),
++            (Some(entry), entry.movement(), cutoff),
++            None,
+@@ -240 +245,2 @@ impl TranspositionTable {
+-        (movement, cutoff): (Option<MoveKey>, Option<i32>),
++        (matched, movement, cutoff): (Option<Entry>, Option<MoveKey>, Option<i32>),
++        ordinary_eligible: Option<bool>,
+@@ -243,5 +249,8 @@ impl TranspositionTable {
+-        table_access(TableSite { hash, ply, depth }, || TableAccess::Read {
+-            clock,
+-            bounds,
+-            movement,
+-            cutoff,
++        table_access(TableSite { hash, ply, depth }, ordinary_eligible, || {
++            TableAccess::Read {
++                clock,
++                bounds,
++                matched: matched.map(Entry::observed_slot),
++                movement,
++                cutoff,
++            }
+@@ -260,8 +269,10 @@ impl TranspositionTable {
+-        table_access(TableSite { hash, ply, depth }, || TableAccess::Write {
+-            offer,
+-            offered,
+-            slots: self
+-                .cluster(hash)
+-                .iter()
+-                .map(|entry| entry.map(Entry::observed_slot))
+-                .collect(),
++        table_access(TableSite { hash, ply, depth }, None, || {
++            TableAccess::Write {
++                offer,
++                offered,
++                slots: self
++                    .cluster(hash)
++                    .iter()
++                    .map(|entry| entry.map(Entry::observed_slot))
++                    .collect(),
++            }

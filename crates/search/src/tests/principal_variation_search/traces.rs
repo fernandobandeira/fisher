@@ -94,6 +94,7 @@ impl Trace {
             entry,
             exit: None,
             outcome: None,
+            plies_before_reset: None,
         });
         self.record.events.push(Event::Enter(index));
         index

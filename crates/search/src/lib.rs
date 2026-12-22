@@ -477,6 +477,7 @@ enum RootSearchResult {
 struct RootAttempt {
     score: i32,
     ranked: Vec<RootVariation>,
+    plies_before_reset: u8,
 }
 
 fn search_root_depth(
@@ -494,6 +495,7 @@ fn search_root_depth(
         !previous.is_empty(),
     );
     let mut window = start.unwrap_or(Window::Full);
+    let mut plies_before_reset = 0;
     #[cfg(test)]
     let mut reason = observed_start(start);
     #[cfg(test)]
@@ -516,15 +518,21 @@ fn search_root_depth(
         let has_variation = searched
             .as_ref()
             .is_ok_and(|attempt| !attempt.ranked.is_empty());
-        let searched = searched.map(|attempt| {
-            if let Some(next) = window.retry(attempt.score) {
+        let searched = searched.map(|mut searched| {
+            #[cfg(test)]
+            tests::observer::returned_root_plies(attempt, searched.plies_before_reset);
+            plies_before_reset = plies_before_reset.max(searched.plies_before_reset);
+            if let Some(next) = window.retry(searched.score) {
                 RootSearchResult::Retry {
                     next,
                     #[cfg(test)]
-                    score: attempt.score,
+                    score: searched.score,
                 }
             } else {
-                let (result, origin) = finish_root(position, root, attempt, progress);
+                searched.plies_before_reset = plies_before_reset;
+                let (result, origin) = finish_root(position, root, searched, progress);
+                #[cfg(test)]
+                tests::observer::finished_root(attempt, plies_before_reset);
                 RootSearchResult::Exact { result, origin }
             }
         });
@@ -595,6 +603,35 @@ struct RootVariation {
     moves: Vec<Move>,
 }
 
+#[derive(Clone, Copy)]
+struct SearchValue {
+    score: i32,
+    plies_before_reset: u8,
+}
+
+impl SearchValue {
+    fn at_position(score: i32) -> Self {
+        Self {
+            score,
+            plies_before_reset: 0,
+        }
+    }
+
+    fn before_move(self, played: &Position) -> Self {
+        // A non-resetting path ends at the fifty-move rule at the latest.
+        // A reused score keeps that limit under its receiving clock.
+        let plies_before_reset = if played.halfmove_clock() == 0 {
+            0
+        } else {
+            self.plies_before_reset + 1
+        };
+        Self {
+            plies_before_reset,
+            ..self
+        }
+    }
+}
+
 struct SearchProgress<'a> {
     nodes: u64,
     selective_depth: u8,
@@ -640,9 +677,9 @@ impl<'a> SearchProgress<'a> {
         }
     }
 
-    fn scored(&mut self, score: i32, origin: ScoreOrigin) -> i32 {
+    fn scored(&mut self, value: SearchValue, origin: ScoreOrigin) -> SearchValue {
         self.score_origin = origin;
-        score
+        value
     }
 
     fn remember_cutoff(
@@ -727,6 +764,7 @@ fn search_root_attempt(
         return Ok(RootAttempt {
             score: evaluate(position),
             ranked: Vec::new(),
+            plies_before_reset: 0,
         });
     }
 
@@ -765,6 +803,7 @@ fn search_root_attempt(
     #[cfg(test)]
     progress.raw_root_scores.clear();
     let mut best_returned = -i32::MAX;
+    let mut plies_before_reset = 0;
     for (legal_index, movement, _, previous_reply) in table_order.into_iter().chain(ordered) {
         let rank = syzygy::rank_at(ranks, legal_index);
         if ranked.len() == count
@@ -775,7 +814,7 @@ fn search_root_attempt(
             break;
         }
         let alpha = root_alpha(&ranked, count, legal_index, previous_best).max(floor);
-        let score = -search_move(
+        let value = search_move(
             (position, movement),
             1,
             ((-beta, -alpha), false),
@@ -784,10 +823,16 @@ fn search_root_attempt(
             previous_reply.unwrap_or_default(),
             before_node,
         )?;
+        let score = -value.score;
+        plies_before_reset = plies_before_reset.max(value.plies_before_reset);
         #[cfg(test)]
         progress.raw_root_scores.push((movement, score));
         if score >= beta {
-            return Ok(RootAttempt { score, ranked });
+            return Ok(RootAttempt {
+                score,
+                ranked,
+                plies_before_reset,
+            });
         }
         best_returned = best_returned.max(score);
         if score <= alpha {
@@ -818,13 +863,21 @@ fn search_root_attempt(
     } else {
         best_returned
     };
-    Ok(RootAttempt { score, ranked })
+    Ok(RootAttempt {
+        score,
+        ranked,
+        plies_before_reset,
+    })
 }
 
 fn finish_root(
     position: &Position,
     root: &RootSearch,
-    RootAttempt { score, ranked }: RootAttempt,
+    RootAttempt {
+        score,
+        ranked,
+        plies_before_reset,
+    }: RootAttempt,
     progress: &mut SearchProgress<'_>,
 ) -> (FinishedResult, ScoreOrigin) {
     let depth = root.depth;
@@ -835,12 +888,18 @@ fn finish_root(
         && !in_tablebase
         && let Some(best) = ranked.first()
     {
-        progress.table.remember(
+        progress.table.remember_value(
             position.position_hash(),
             best.moves.first().map(MoveKey::from),
             (0, depth),
             position.halfmove_clock(),
-            (best.score, (-i32::MAX, i32::MAX)),
+            (
+                SearchValue {
+                    score: best.score,
+                    plies_before_reset,
+                },
+                (-i32::MAX, i32::MAX),
+            ),
         );
     }
     let (reported, origin) = ranked.first().map_or_else(
@@ -950,7 +1009,7 @@ fn mate_within_depth_or_centipawns(score: i32, depth: u8) -> Score {
     }
 }
 
-fn search(
+fn search_position(
     position: &Position,
     ply: u8,
     window @ (_, beta): (i32, i32),
@@ -958,21 +1017,26 @@ fn search(
     variations: &mut [Vec<Move>],
     previous: &[Move],
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
-) -> Result<i32, DepthError> {
+) -> Result<SearchValue, DepthError> {
     let Some((best_variation, replies)) = variations.split_first_mut() else {
         let mut variation = std::mem::take(&mut progress.horizon_variation);
-        let score = quiescence(position, ply, window, progress, &mut variation, before_node);
+        let score = search_horizon(position, ply, window, progress, &mut variation, before_node);
         progress.horizon_variation = variation;
         return score;
     };
     best_variation.clear();
     let hash = position.position_hash();
     let remaining_depth = u8::try_from(1 + replies.len()).unwrap_or(u8::MAX);
-    let (table_move, cutoff) = progress.table.probe(
+    let (table_move, cutoff) = progress.table.probe_value(
         hash,
         (ply, remaining_depth),
         position.halfmove_clock(),
         window,
+        || {
+            progress
+                .tablebase
+                .is_some_and(|probing| probing.within_probe_limit(position))
+        },
     );
     // A score inside the window can put this variation in the result. The
     // probe only supplies cutoffs, so those variations come from the move loop.
@@ -982,7 +1046,7 @@ fn search(
     let moves = position.legal_moves();
     if moves.is_empty() {
         let score = terminal_score(position, ply);
-        return Ok(progress.scored(score, ScoreOrigin::Terminal));
+        return Ok(progress.scored(SearchValue::at_position(score), ScoreOrigin::Terminal));
     }
 
     let probe = progress.probe_tablebase(position, (ply, remaining_depth))?;
@@ -990,7 +1054,10 @@ fn search(
         progress
             .table
             .remember_probe(hash, (ply, remaining_depth), probe);
-        return Ok(progress.scored(probe.value, ScoreOrigin::Tablebase));
+        return Ok(progress.scored(
+            SearchValue::at_position(probe.value),
+            ScoreOrigin::Tablebase,
+        ));
     }
     let lower = probe.filter(|probe| probe.bound == Bound::Lower);
     let upper = probe.filter(|probe| probe.bound == Bound::Upper);
@@ -1013,13 +1080,14 @@ fn search(
     );
     let mut improved_move = None;
     let mut origin = lower.map_or(ScoreOrigin::Unresolved, |_| ScoreOrigin::Tablebase);
+    let mut plies_before_reset = 0;
     let use_principal_variation_search = ply_index + usize::from(remaining_depth) >= 3;
     for (tried, (index, movement, priority, previous_reply)) in ordered.enumerate() {
         let wins_tie = best.wins_tie(alpha, index, priority);
         let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
         let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
         let narrow = use_principal_variation_search && tried > 0 && has_room_to_retry;
-        let score = -search_move(
+        let value = search_move(
             (position, movement),
             ply + 1,
             ((-beta, -reply_alpha), narrow),
@@ -1028,6 +1096,8 @@ fn search(
             previous_reply.unwrap_or_default(),
             before_node,
         )?;
+        let score = -value.score;
+        plies_before_reset = plies_before_reset.max(value.plies_before_reset);
         if score >= beta {
             let cutoff_priority = if priority == MovePriority::Table {
                 capture_priority(position, movement)
@@ -1074,15 +1144,19 @@ fn search(
         origin = ScoreOrigin::Tablebase;
         best_variation.clear();
     }
-    progress.table.remember(
+    let value = SearchValue {
+        score: best.score,
+        plies_before_reset,
+    };
+    progress.table.remember_value(
         hash,
         improved_move,
         (ply, remaining_depth),
         position.halfmove_clock(),
         // A table win raised alpha. If no move beat it, remember an upper bound.
-        (best.score, (alpha, beta)),
+        (value, (alpha, beta)),
     );
-    Ok(progress.scored(best.score, origin))
+    Ok(progress.scored(value, origin))
 }
 
 struct BestReply {
@@ -1126,17 +1200,21 @@ fn search_move(
     replies: &mut [Vec<Move>],
     previous: &[Move],
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
-) -> Result<i32, DepthError> {
+) -> Result<SearchValue, DepthError> {
     replies
         .first_mut()
         .unwrap_or(&mut progress.horizon_variation)
         .clear();
-    play_move(
+    #[cfg(test)]
+    let mut retried_play = None;
+    let value = search_played_move(
         position_and_move,
         ply,
         progress,
         before_node,
         |position, progress, before_node| {
+            #[cfg(test)]
+            let play = tests::observer::last_play();
             let mut ask =
                 |bounds,
                  progress: &mut SearchProgress<'_>,
@@ -1149,7 +1227,7 @@ fn search_move(
                         replies.len(),
                         (progress.nodes, progress.tablebase_hits),
                     );
-                    let score = search(
+                    let value = search_position(
                         position,
                         ply,
                         bounds,
@@ -1159,27 +1237,37 @@ fn search_move(
                         before_node,
                     );
                     #[cfg(test)]
-                    tests::observer::leave(
+                    tests::observer::leave_search(
                         attempt,
-                        &score,
+                        &value,
                         (progress.nodes, progress.tablebase_hits),
                     );
-                    score
+                    value
                 };
             if narrow {
                 // These are the reply's bounds, with the mover's beta negated.
                 let (low, high) = bounds;
-                let score = ask((high - 1, high), progress, before_node)?;
-                if score <= low || score >= high {
-                    return Ok(score);
+                let first = ask((high - 1, high), progress, before_node)?;
+                if first.score <= low || first.score >= high {
+                    return Ok(first);
                 }
+                let mut second = ask(bounds, progress, before_node)?;
+                second.plies_before_reset = first.plies_before_reset.max(second.plies_before_reset);
+                #[cfg(test)]
+                {
+                    retried_play = play;
+                }
+                return Ok(second);
             }
             ask(bounds, progress, before_node)
         },
-    )
+    )?;
+    #[cfg(test)]
+    tests::observer::retried_move(retried_play, value.plies_before_reset);
+    Ok(value)
 }
 
-fn play_move(
+fn search_played_move(
     (position, movement): (&Position, Move),
     ply: u8,
     progress: &mut SearchProgress<'_>,
@@ -1188,8 +1276,8 @@ fn play_move(
         &Position,
         &mut SearchProgress<'_>,
         &mut dyn FnMut() -> Result<(), DepthError>,
-    ) -> Result<i32, DepthError>,
-) -> Result<i32, DepthError> {
+    ) -> Result<SearchValue, DepthError>,
+) -> Result<SearchValue, DepthError> {
     #[cfg(test)]
     tests::observer::before_ask(progress.nodes);
     before_node()?;
@@ -1199,20 +1287,20 @@ fn play_move(
     #[cfg(test)]
     tests::observer::counted(progress.nodes);
     let repetition = progress.earlier.repetition(&position, usize::from(ply));
-    if matches!(repetition, Some(draws::Repetition::Threefold))
+    let result = if matches!(repetition, Some(draws::Repetition::Threefold))
         || fifty_move_draw(&position)
         || position.is_insufficient_material()
     {
-        return Ok(progress.scored(0, ScoreOrigin::DrawByRule));
-    }
-    if matches!(repetition, Some(draws::Repetition::SecondAfterRoot)) {
-        return Ok(progress.scored(0, ScoreOrigin::SecondOccurrence));
-    }
-
-    progress.earlier.push(&position);
-    let score = search(&position, progress, before_node);
-    progress.earlier.pop();
-    score
+        Ok(progress.scored(SearchValue::at_position(0), ScoreOrigin::DrawByRule))
+    } else if matches!(repetition, Some(draws::Repetition::SecondAfterRoot)) {
+        Ok(progress.scored(SearchValue::at_position(0), ScoreOrigin::SecondOccurrence))
+    } else {
+        progress.earlier.push(&position);
+        let result = search(&position, progress, before_node);
+        progress.earlier.pop();
+        result
+    };
+    result.map(|value| value.before_move(&position))
 }
 
 /// For moves generated from this position.
@@ -1225,14 +1313,14 @@ fn play_legal_move(position: &Position, movement: Move) -> Position {
     played
 }
 
-fn quiescence(
+fn search_horizon(
     position: &Position,
     ply: u8,
     (alpha, beta): (i32, i32),
     progress: &mut SearchProgress<'_>,
     variation: &mut Vec<Move>,
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
-) -> Result<i32, DepthError> {
+) -> Result<SearchValue, DepthError> {
     variation.clear();
     // Stockfish 19 (edb0d9db, search.cpp:1694–1695) stops at 246 and draws
     // in check, including checkmate. Otherwise use the evaluation, even when
@@ -1240,15 +1328,18 @@ fn quiescence(
     // mate distance is a u8.
     if ply == u8::MAX {
         return Ok(if position.is_in_check() {
-            progress.scored(0, ScoreOrigin::Unresolved)
+            progress.scored(SearchValue::at_position(0), ScoreOrigin::Unresolved)
         } else {
-            progress.scored(evaluate(position), ScoreOrigin::Evaluation)
+            progress.scored(
+                SearchValue::at_position(evaluate(position)),
+                ScoreOrigin::Evaluation,
+            )
         });
     }
     let moves = position.legal_moves();
     if moves.is_empty() {
         let score = terminal_score(position, ply);
-        return Ok(progress.scored(score, ScoreOrigin::Terminal));
+        return Ok(progress.scored(SearchValue::at_position(score), ScoreOrigin::Terminal));
     }
     let in_check = position.is_in_check();
     let mut best = if in_check {
@@ -1258,7 +1349,7 @@ fn quiescence(
     };
     let mut origin = ScoreOrigin::Evaluation;
     if best >= beta {
-        return Ok(progress.scored(best, origin));
+        return Ok(progress.scored(SearchValue::at_position(best), origin));
     }
     let ordered = ordered_moves(
         position,
@@ -1270,6 +1361,7 @@ fn quiescence(
     );
     let mut loses_exchange = move_order::loses_exchange(position);
     let mut reply = Vec::new();
+    let mut plies_before_reset = 0;
     for (_, movement, priority, _) in ordered {
         if !in_check {
             if priority.is_quiet() {
@@ -1280,13 +1372,13 @@ fn quiescence(
             }
         }
         reply.clear();
-        let score = -play_move(
+        let value = search_played_move(
             (position, movement),
             ply + 1,
             progress,
             before_node,
             |position, progress, before_node| {
-                quiescence(
+                search_horizon(
                     position,
                     ply + 1,
                     (-beta, -alpha.max(best)),
@@ -1296,8 +1388,13 @@ fn quiescence(
                 )
             },
         )?;
+        let score = -value.score;
+        plies_before_reset = plies_before_reset.max(value.plies_before_reset);
         if score >= beta {
-            return Ok(score);
+            return Ok(SearchValue {
+                score,
+                plies_before_reset,
+            });
         }
         if score > best {
             best = score;
@@ -1307,7 +1404,13 @@ fn quiescence(
             variation.extend_from_slice(&reply);
         }
     }
-    Ok(progress.scored(best, origin))
+    Ok(progress.scored(
+        SearchValue {
+            score: best,
+            plies_before_reset,
+        },
+        origin,
+    ))
 }
 
 fn terminal_score(position: &Position, ply: u8) -> i32 {
@@ -1316,6 +1419,68 @@ fn terminal_score(position: &Position, ply: u8) -> i32 {
     } else {
         0
     }
+}
+
+// The score-only test entry points still use the same search paths.
+#[cfg(test)]
+fn search(
+    position: &Position,
+    ply: u8,
+    window: (i32, i32),
+    progress: &mut SearchProgress<'_>,
+    variations: &mut [Vec<Move>],
+    previous: &[Move],
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<i32, DepthError> {
+    search_position(
+        position,
+        ply,
+        window,
+        progress,
+        variations,
+        previous,
+        before_node,
+    )
+    .map(|value| {
+        tests::observer::returned_plies(tests::observer::last_attempt(), value.plies_before_reset);
+        value.score
+    })
+}
+
+#[cfg(test)]
+fn quiescence(
+    position: &Position,
+    ply: u8,
+    window: (i32, i32),
+    progress: &mut SearchProgress<'_>,
+    variation: &mut Vec<Move>,
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<i32, DepthError> {
+    search_horizon(position, ply, window, progress, variation, before_node).map(|value| value.score)
+}
+
+#[cfg(test)]
+fn play_move(
+    position_and_move: (&Position, Move),
+    ply: u8,
+    progress: &mut SearchProgress<'_>,
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+    search: impl FnOnce(
+        &Position,
+        &mut SearchProgress<'_>,
+        &mut dyn FnMut() -> Result<(), DepthError>,
+    ) -> Result<i32, DepthError>,
+) -> Result<i32, DepthError> {
+    search_played_move(
+        position_and_move,
+        ply,
+        progress,
+        before_node,
+        |position, progress, before_node| {
+            search(position, progress, before_node).map(SearchValue::at_position)
+        },
+    )
+    .map(|value| value.score)
 }
 
 #[cfg(test)]

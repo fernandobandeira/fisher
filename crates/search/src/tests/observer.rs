@@ -109,6 +109,8 @@ pub(crate) struct Attempt {
     /// Unset only while the attempt is open.
     pub(crate) exit: Option<Marks>,
     pub(crate) outcome: Option<Outcome>,
+    /// From the return value itself, before any caller combines attempts.
+    pub(crate) plies_before_reset: Option<usize>,
 }
 
 /// A root entry read directly from its slot, or a write offered to the table.
@@ -144,6 +146,8 @@ pub(crate) struct TableSlot {
     pub(crate) generation: u8,
     pub(crate) from_probe: bool,
     pub(crate) entry: RootEntry,
+    /// From the ordinary score in this physical slot, if any.
+    pub(crate) clock_and_plies: Option<(u64, usize)>,
 }
 
 #[derive(Clone)]
@@ -178,6 +182,7 @@ pub(crate) enum TableAccess {
     Read {
         clock: u64,
         bounds: (i32, i32),
+        matched: Option<TableSlot>,
         movement: Option<MoveKey>,
         cutoff: Option<i32>,
     },
@@ -220,6 +225,9 @@ impl std::fmt::Debug for TableAccess {
 pub(crate) struct TableEvent {
     pub(crate) attempt: Option<usize>,
     pub(crate) site: TableSite,
+    /// Actual ordinary score eligibility, before applying the bound to the
+    /// window. Only a read of a matching ordinary score reports a decision.
+    pub(crate) ordinary_eligible: Option<bool>,
     pub(crate) access: TableAccess,
     pub(crate) plays: usize,
 }
@@ -348,6 +356,14 @@ pub(crate) struct Record {
     pub(crate) probe_calls: Vec<ProbeCall>,
     pub(crate) root_writes: Vec<RootWrite>,
     pub(crate) table: Vec<TableEvent>,
+    pub(crate) withheld: Vec<(usize, i32)>,
+    /// Real `search_move` returns after both attempts at the same played move.
+    /// Each pair is the unique play index and the plies from before that move.
+    /// Records are appended on return. A nested retry can return before the
+    /// retry containing it. The verifier matches the pairs by play index.
+    pub(crate) retried_move_plies: Vec<(usize, usize)>,
+    /// From the finished root's return value across all its attempts.
+    pub(crate) finished_plies_before_reset: Option<usize>,
 }
 
 impl Record {
@@ -422,6 +438,7 @@ struct Recorder {
     open: Vec<usize>,
     observe_root: bool,
     ranking: bool,
+    withheld: Withhold,
 }
 
 impl Recorder {
@@ -456,17 +473,68 @@ impl Drop for Scope {
 /// Runs `search` with `root` as the observed root and returns its result
 /// and the record of what it did. Observations do not nest.
 pub(crate) fn observe<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Record) {
-    observe_search(root, false, search)
+    observe_search(root, false, Withhold::None, search)
 }
 
 /// Also records attempts at the root, successful probes and root write calls.
 pub(crate) fn observe_root<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Record) {
-    observe_search(root, true, search)
+    observe_search(root, true, Withhold::None, search)
+}
+
+/// A disposable score control never changes the remembered move or a slot.
+pub(crate) enum Withhold {
+    None,
+    EveryScore,
+    OnVariations(Vec<(Vec<Move>, i32)>),
+}
+
+pub(crate) fn observe_with_score_control<T>(
+    root: &Position,
+    mode: Withhold,
+    search: impl FnOnce() -> T,
+) -> (T, Record) {
+    observe_search(root, true, mode, search)
+}
+
+pub(crate) fn withholds_score(score: i32) -> bool {
+    let mut withhold = false;
+    with_recorder(|recorder| {
+        let Some(index) = recorder.open.last().copied() else {
+            return;
+        };
+        let reached = recorder
+            .record
+            .attempts
+            .get(index)
+            .map(|attempt| attempt.reached);
+        withhold = match &recorder.withheld {
+            Withhold::None => false,
+            Withhold::EveryScore => true,
+            Withhold::OnVariations(paths) => {
+                if let Some(Reached::By(play)) = reached {
+                    recorder
+                        .record
+                        .variation(play)
+                        .is_some_and(|path| paths.contains(&(path, score)))
+                } else {
+                    false
+                }
+            }
+        };
+        if withhold {
+            recorder
+                .record
+                .withheld
+                .push((recorder.record.table.len(), score));
+        }
+    });
+    withhold
 }
 
 fn observe_search<T>(
     root: &Position,
     observe_root: bool,
+    withheld: Withhold,
     search: impl FnOnce() -> T,
 ) -> (T, Record) {
     RECORDER.with(|recorder| {
@@ -479,6 +547,7 @@ fn observe_search<T>(
             open: Vec::new(),
             observe_root,
             ranking: false,
+            withheld,
         });
     });
     let scope = Scope;
@@ -595,6 +664,7 @@ pub(crate) fn enter(
             entry,
             exit: None,
             outcome: None,
+            plies_before_reset: None,
         });
         recorder.open.push(index);
         recorder.record.events.push(Event::Enter(index));
@@ -610,12 +680,84 @@ pub(crate) fn leave(
     result: &Result<i32, DepthError>,
     (nodes, tablebase_hits): (u64, u64),
 ) {
-    let outcome = match result {
-        Ok(score) => Outcome::Score(*score),
+    leave_with_outcome(
+        attempt,
+        search_outcome(result.as_ref().copied()),
+        (nodes, tablebase_hits),
+    );
+}
+
+pub(crate) fn leave_search(
+    attempt: Option<usize>,
+    result: &Result<crate::SearchValue, DepthError>,
+    marks: (u64, u64),
+) {
+    if let Ok(value) = result {
+        returned_plies(attempt, value.plies_before_reset);
+    }
+    leave_with_outcome(
+        attempt,
+        search_outcome(result.as_ref().map(|value| value.score)),
+        marks,
+    );
+}
+
+fn search_outcome(result: Result<i32, &DepthError>) -> Outcome {
+    match result {
+        Ok(score) => Outcome::Score(score),
         Err(DepthError::Interrupted) => Outcome::Interrupted,
         Err(DepthError::Tablebase(_)) => Outcome::Tablebase,
-    };
-    leave_with_outcome(attempt, outcome, (nodes, tablebase_hits));
+    }
+}
+
+pub(crate) fn last_attempt() -> Option<usize> {
+    let mut last = None;
+    with_recorder(|recorder| last = recorder.open.last().copied());
+    last
+}
+
+pub(crate) fn last_play() -> Option<usize> {
+    let mut last = None;
+    with_recorder(|recorder| {
+        if let Some(&Event::Play(index)) = recorder.record.events.last() {
+            last = Some(index);
+        }
+    });
+    last
+}
+
+pub(crate) fn returned_plies(attempt: Option<usize>, plies: u8) {
+    let Some(attempt) = attempt else { return };
+    with_recorder(|recorder| {
+        if let Some(attempt) = recorder.record.attempts.get_mut(attempt) {
+            attempt.plies_before_reset = Some(usize::from(plies));
+        }
+    });
+}
+
+pub(crate) fn returned_root_plies(root: Option<usize>, plies: u8) {
+    let Some(root) = root else { return };
+    let mut attempt = None;
+    with_recorder(|recorder| attempt = recorder.record.roots.get(root).map(|root| root.index));
+    returned_plies(attempt, plies);
+}
+
+pub(crate) fn retried_move(play: Option<usize>, plies: u8) {
+    let Some(play) = play else { return };
+    with_recorder(|recorder| {
+        recorder
+            .record
+            .retried_move_plies
+            .push((play, usize::from(plies)));
+    });
+}
+
+pub(crate) fn finished_root(root: Option<usize>, plies: u8) {
+    if root.is_some() {
+        with_recorder(|recorder| {
+            recorder.record.finished_plies_before_reset = Some(usize::from(plies));
+        });
+    }
 }
 
 fn leave_with_outcome(attempt: Option<usize>, outcome: Outcome, (nodes, hits): (u64, u64)) {
@@ -761,12 +903,17 @@ pub(crate) fn successful_probe(probe: crate::syzygy::Probe) {
     });
 }
 
-pub(crate) fn table_access(site: TableSite, access: impl FnOnce() -> TableAccess) {
+pub(crate) fn table_access(
+    site: TableSite,
+    ordinary_eligible: Option<bool>,
+    access: impl FnOnce() -> TableAccess,
+) {
     with_recorder(|recorder| {
         if recorder.observe_root {
             recorder.record.table.push(TableEvent {
                 attempt: recorder.open.last().copied(),
                 site,
+                ordinary_eligible,
                 access: access(),
                 plays: recorder.record.plays.len(),
             });

@@ -1,0 +1,11 @@
+-  crates/fisher/tests/support/probing_below_root.rs
+e0e891372d99b38628453996f650676df23102f367c67064b351dfc78f42d5f8  crates/fisher/tests/transcripts.rs
+cc20e17013d4d31602dac7a9324652dbecabf6fd31e5a8e016c2be89fe454c18  crates/search/src/lib.rs
+e3c161d7632d6c79d8f777fb0c68500ef621d9b4458213721b538f8e24338985  crates/search/src/syzygy.rs
+59561248757bd401f72f769bd9f73047adb80ed68473e9c53d8eca80837102b6  crates/search/src/tests/aspiration_windows/audit.rs
+f0d9258c069a27b72a23e5a74ca6c0b84c0548c41929829f1e54905fdd11690e  crates/search/src/tests/halfmove_clock/entries.rs
+3a405437ec3148aca861dabacdba5ed2120e26fa23a326c13f2405c0b567e477  crates/search/src/tests/observer.rs
+9f70f6f09b18f1fa6b0d6b0150f2692067ed487a3073ecb8dfecb25c5633e0dd  crates/search/src/tests/principal_variation_search/traces.rs
+4452e36ee6bc5d5604c21d2fb4a58df632373d81403414ff945f627b97eaf5bd  crates/search/src/tests/syzygy.rs
+-  crates/search/src/tests/syzygy/probing_below_root.rs
+feeb23dd4b5f7effcb54eb04198f6ebcc70e908b57a8c26d8f04cbb409b72375  crates/search/src/transposition_table.rs

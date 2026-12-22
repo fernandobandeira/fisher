@@ -522,3 +522,214 @@ fn ordinary_scores_and_bounds_still_answer_just_below_the_fifty_move_rule() -> T
 }
 
 mod permitted;
+
+#[test]
+fn ordinary_bounds_keep_the_storing_clock_when_read_at_a_lower_clock() -> TestResult {
+    let mut differences = Vec::new();
+    let staged = witnesses()?;
+    for name in ["w2-98", "w2-98-mirrored"] {
+        let witness = staged
+            .iter()
+            .find(|case| case.name == name)
+            .ok_or_else(|| format!("missing staged case {name}"))?;
+        if let Err(error) = check_w2_storing_clock(&witness.seed, name) {
+            differences.push(error.to_string());
+        }
+    }
+    if differences.is_empty() {
+        Ok(())
+    } else {
+        Err(differences.join("\n").into())
+    }
+}
+
+fn check_w2_storing_clock(stored: &Position, name: &str) -> TestResult {
+    assert_eq!(stored.halfmove_clock(), 98);
+    let receiving = at_clock(stored, 1)?;
+    for (bounds, bound, read_window) in [
+        ((-1, 0), observer::TableBound::Lower, (-1, 0)),
+        ((0, 1), observer::TableBound::Upper, (0, 1)),
+        (FULL, observer::TableBound::Exact, (-1, 0)),
+    ] {
+        let label = format!("{name} {bound:?} at clocks 98 to 1");
+        let seed = OrdinarySeed::search(stored, None, bounds, bound)?;
+        assert_eq!(seed.value, 0, "{label}: the staged seed draws");
+        assert!(
+            seed.replay.plies_at(seed.source.hash)? >= 2,
+            "{label}: the quiet path must reach the fifty-move rule"
+        );
+        seed.read(stored, None, read_window, Some(seed.value), &label)?;
+        let (score, _) = seed.read(&receiving, None, read_window, None, &label)?;
+        assert!(score < 0, "{label}: the receiving side is behind");
+    }
+    Ok(())
+}
+
+#[test]
+fn ordinary_bounds_yield_to_a_clock_zero_probe_within_the_limit() -> TestResult {
+    let child = w4_child()?;
+    let tables = Tablebase::open(table_rules::COMMITTED)?;
+    let probing = w4_probing(&child, &tables, 1);
+    let stored = at_clock(&child, 1)?;
+    let receiving = at_clock(&child, 0)?;
+    for (bounds, bound) in W4_ORDINARY_BOUNDS {
+        if bound == observer::TableBound::Exact {
+            continue;
+        }
+        let label = format!("W4 {bound:?} at clocks 1 to 0, probe depth 1");
+        let seed = OrdinarySeed::search(&stored, probing, bounds, bound)?;
+        let window = seed.cutoff_window();
+        seed.read(&stored, probing, window, Some(seed.value), &label)?;
+        let (_, record) = seed.read(&receiving, probing, window, None, &label)?;
+        check_w4_probe(&record, Some((0, observer::TableBound::Exact)), &label)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn the_mixed_clock_guard_uses_the_piece_limit_even_below_probe_depth() -> TestResult {
+    let child = w4_child()?;
+    let tables = Tablebase::open(table_rules::COMMITTED)?;
+    let probing = w4_probing(&child, &tables, 2);
+    for (from, to) in [(0, 1), (1, 0)] {
+        check_w4_skipped_probe(&child, probing, from, to)?;
+    }
+    Ok(())
+}
+
+const W4_ORDINARY_BOUNDS: [((i32, i32), observer::TableBound); 3] = [
+    ((14, 15), observer::TableBound::Lower),
+    ((50, 51), observer::TableBound::Upper),
+    (FULL, observer::TableBound::Exact),
+];
+
+fn w4_probing<'a>(child: &Position, tables: &'a Tablebase, depth: u8) -> ProbeSettings<'a> {
+    assert_eq!(crate::syzygy::pieces(child).count(), 4);
+    let settings = TablebaseProbing {
+        syzygy_probe_limit: 4,
+        syzygy_probe_depth: depth,
+        ..TablebaseProbing::default()
+    };
+    let probing = Some((tables, settings));
+    assert_eq!(effective_limit(probing), 4);
+    probing
+}
+
+fn check_w4_skipped_probe(
+    child: &Position,
+    probing: ProbeSettings<'_>,
+    from: u64,
+    to: u64,
+) -> TestResult {
+    let stored = at_clock(child, from)?;
+    let receiving = at_clock(child, to)?;
+    for (bounds, bound) in W4_ORDINARY_BOUNDS {
+        let label = format!("W4 {bound:?} at clocks {from} to {to}, probe depth 2");
+        let seed = OrdinarySeed::search(&stored, probing, bounds, bound)?;
+        let window = seed.cutoff_window();
+        seed.read(&stored, probing, window, Some(seed.value), &label)?;
+        let (_, record) = seed.read(&receiving, probing, window, None, &label)?;
+        check_w4_probe(&record, None, &label)?;
+        // Use a separate seed found without tables for the permitted read.
+        let no_tables = OrdinarySeed::search(&stored, None, bounds, bound)?;
+        no_tables.read(
+            &receiving,
+            None,
+            no_tables.cutoff_window(),
+            Some(no_tables.value),
+            &format!("{label}, no tables at either search"),
+        )?;
+    }
+    Ok(())
+}
+
+fn check_w4_probe(
+    record: &observer::Record,
+    answer: Option<(i32, observer::TableBound)>,
+    label: &str,
+) -> TestResult {
+    let probe = record
+        .probe_calls
+        .iter()
+        .find(|probe| probe.reached == observer::Reached::Root && probe.depth == (1, 1))
+        .ok_or_else(|| format!("{label}: missing probe of the receiving position"))?;
+    assert_eq!(probe.answered, answer, "{label}: probe answer");
+    Ok(())
+}
+
+struct OrdinarySeed {
+    table: TranspositionTable,
+    replay: replay::Table,
+    source: observer::TableSlot,
+    value: i32,
+    bound: observer::TableBound,
+}
+
+impl OrdinarySeed {
+    fn search(
+        position: &Position,
+        probing: ProbeSettings<'_>,
+        bounds: (i32, i32),
+        bound: observer::TableBound,
+    ) -> TestResult<Self> {
+        let (table, replay) = observe_seed_with_probes(position, bounds, probing)?;
+        let source = real_slot(&table, position)?;
+        let (value, stored_bound) = source
+            .entry
+            .score
+            .ok_or("no ordinary score in the seed slot")?;
+        assert_eq!(stored_bound, bound, "seed window {bounds:?}");
+        assert!(!source.from_probe);
+        assert_eq!(source.entry.depth, 1);
+        assert!(value.abs() < crate::syzygy::TABLEBASE_WIN - i32::from(u8::MAX));
+        Ok(Self {
+            table,
+            replay,
+            source,
+            value,
+            bound,
+        })
+    }
+
+    fn cutoff_window(&self) -> (i32, i32) {
+        match self.bound {
+            observer::TableBound::Upper => (self.value, self.value + 1),
+            observer::TableBound::Lower | observer::TableBound::Exact => (-i32::MAX, self.value),
+        }
+    }
+
+    fn read(
+        &self,
+        position: &Position,
+        probing: ProbeSettings<'_>,
+        bounds: (i32, i32),
+        expected_cutoff: Option<i32>,
+        label: &str,
+    ) -> TestResult<(i32, observer::Record)> {
+        let before = self.table.observed_image();
+        let (score, record) =
+            inside_with_probes(position, &mut self.table.clone(), probing, bounds)?;
+        let (hint, cutoff) = first_read(&record, position, 1)?;
+        let checked = self.replay.clone().walk_with_probes(
+            position,
+            &record,
+            &before,
+            effective_limit(probing),
+        )?;
+        checked.compare_reads(label)?;
+        checked.compare_read_observations(label)?;
+        assert!(
+            hint == self.source.entry.movement,
+            "{label}: seed hint lost"
+        );
+        assert_eq!(cutoff, expected_cutoff, "{label}: unexpected table answer");
+        if let Some(cutoff) = cutoff {
+            assert_eq!(score, cutoff, "{label}: table answer was not returned");
+            assert!(
+                record.plays.is_empty(),
+                "{label}: table answer played a move"
+            );
+        }
+        Ok((score, record))
+    }
+}

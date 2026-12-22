@@ -5,13 +5,19 @@ use std::collections::BTreeSet;
 
 use rules::Position;
 
-use super::{Go, ObservedDepth, TestResult, chess_position, table_rules};
+use super::{
+    Go, ObservedDepth, TestResult, chess_position, halfmove_clock::effective_probe_limit,
+    table_rules,
+};
 use crate::{
     CHECKMATE,
     syzygy::TABLEBASE_WIN,
-    tests::observer::{
-        Outcome, Reached, Record, RootEntry, TableAccess, TableBound, TableImage, TableOffer,
-        TableSite, TableSlot,
+    tests::{
+        halfmove_clock::replay::reads::ordinary_allowed,
+        observer::{
+            Outcome, Reached, Record, RootEntry, TableAccess, TableBound, TableImage, TableOffer,
+            TableSite, TableSlot,
+        },
     },
 };
 
@@ -86,6 +92,7 @@ fn check_table(go: &Go<'_>, observed: &ObservedDepth, depth: u8, audit: &mut Aud
         record,
         depth,
         exact_root_write: false,
+        probe_limit: effective_probe_limit(go),
     };
     let mut cursor = 0;
     for (number, attempt) in record.roots.iter().enumerate() {
@@ -145,6 +152,7 @@ struct AccessCheck<'a> {
     record: &'a Record,
     depth: u8,
     exact_root_write: bool,
+    probe_limit: usize,
 }
 
 impl AccessCheck<'_> {
@@ -217,6 +225,10 @@ impl AccessCheck<'_> {
             "table access used the wrong position, ply or depth"
         );
         let halfmove_clock = position.halfmove_clock();
+        let within_limit = event.ordinary_eligible.is_some() && {
+            use shakmaty::Position as _;
+            chess_position(position).board().occupied().count() <= self.probe_limit
+        };
         assert!(site.depth > 0, "table access past the main search horizon");
         let evidence = audit
             .attempts
@@ -227,11 +239,19 @@ impl AccessCheck<'_> {
             TableAccess::Read {
                 clock,
                 bounds,
+                matched,
                 movement,
                 cutoff,
             } => {
                 check_read_site(event, attempt, index, (*clock, *bounds), halfmove_clock);
-                let expected = read(image, site, *clock, *bounds);
+                let expected = read(
+                    (matching(image, site.hash), *matched),
+                    site,
+                    *clock,
+                    *bounds,
+                    event.ordinary_eligible,
+                    within_limit,
+                )?;
                 assert!(
                     expected == (*movement, *cutoff),
                     "table read ignored independently replayed slots"
@@ -366,16 +386,34 @@ fn fits_clock(clock: u64, depth: u8) -> bool {
 }
 
 fn read(
-    image: &TableImage,
+    (source, matched): (Option<TableSlot>, Option<TableSlot>),
     site: TableSite,
     clock: u64,
     (alpha, beta): (i32, i32),
-) -> (Option<crate::move_order::MoveKey>, Option<i32>) {
-    let Some(slot) = matching(image, site.hash) else {
-        return (None, None);
+    ordinary_eligible: Option<bool>,
+    within_limit: bool,
+) -> TestResult<(Option<crate::move_order::MoveKey>, Option<i32>)> {
+    assert_eq!(matched, source, "table read matched the wrong source");
+    let Some(slot) = source else {
+        return Ok((None, None));
     };
     let usable = if slot.from_probe {
         clock == 0 && slot.entry.depth >= site.depth
+    } else if let Some(actual) = ordinary_eligible {
+        let (stored_clock, plies) = slot
+            .clock_and_plies
+            .ok_or("D190 read has no ordinary slot metadata")?;
+        let expected = ordinary_allowed(
+            (slot.entry.depth, stored_clock, plies),
+            site.depth,
+            clock,
+            within_limit,
+        )?;
+        assert_eq!(
+            actual, expected,
+            "wrong ordinary eligibility before the window"
+        );
+        expected
     } else {
         slot.entry.depth == site.depth && fits_clock(clock, site.depth)
     };
@@ -392,7 +430,7 @@ fn read(
             };
             cuts.then_some(score)
         });
-    (slot.entry.movement, cutoff)
+    Ok((slot.entry.movement, cutoff))
 }
 
 fn bound(value: i32, (alpha, beta): (i32, i32)) -> TableBound {
@@ -457,19 +495,37 @@ fn verify_and_store(
             generation: image.generation,
             from_probe,
             entry,
+            clock_and_plies: None,
         },
     );
+    verify_written_cluster(image, cluster, slots);
+}
+
+fn verify_written_cluster(
+    image: &mut TableImage,
+    cluster: std::ops::Range<usize>,
+    slots: &[Option<TableSlot>],
+) {
     assert_eq!(
         cluster.len(),
         slots.len(),
         "wrong transposition cluster size"
     );
     for (index, actual) in cluster.zip(slots) {
+        // Compare all original fields even for neighbours in an occupied
+        // cluster. Only after that comparison carry the observed D200 fields.
+        let structure = |slot: TableSlot| TableSlot {
+            clock_and_plies: None,
+            ..slot
+        };
         assert_eq!(
-            image.entries.get(&index),
-            actual.as_ref(),
+            image.entries.get(&index).copied().map(structure),
+            actual.map(structure),
             "wrong transposition slot after write"
         );
+        if let (Some(expected), Some(actual)) = (image.entries.get_mut(&index), actual) {
+            expected.clock_and_plies = actual.clock_and_plies;
+        }
     }
 }
 
@@ -509,6 +565,7 @@ fn check_probes(go: &Go<'_>, record: &Record, depth: u8, audit: &mut Audit) -> T
         record,
         depth,
         exact_root_write: false,
+        probe_limit: effective_probe_limit(go),
     };
     let tables = table_rules::tables(go.run.root.directories);
     let enabled =

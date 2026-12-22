@@ -1419,3 +1419,5 @@ fn replay_line(earlier: &[Position], last: &Position) -> TestResult<Vec<Move>> {
         })
         .collect()
 }
+
+mod halfmove_clock;

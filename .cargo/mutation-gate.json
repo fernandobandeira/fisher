@@ -19,7 +19,7 @@
         "-.is_some_and(|order| tie_order(index, priority) < order)",
         "+.is_some_and(|order| tie_order(index, priority) <= /* ~ changed by cargo-mutants ~ */ order)"
       ],
-      "proof": "Each stored table order comes from an earlier iteration of search's move loop and includes that move's original legal index. ordered_moves enumerates the legal list once, sorts the entries and yields each index once. Playing a move on the current position does not change the iterator or the index. A child's early score, including a draw by rule or a tablebase probe, finishes that iteration. A cutoff breaks the loop and an interruption or error leaves it. A tablebase bound may return before the loop, initialize the score without a stored order, or cap the result afterward. The current and stored indices therefore differ, so the tie_order tuples cannot be equal and < and <= agree.",
+      "proof": "Each stored table order comes from an earlier iteration of search_position's move loop and includes that move's original legal index. ordered_moves enumerates the legal list once, sorts the entries and yields each index once. Playing a move on the current position does not change the iterator or the index. A child's early score, including a draw by rule or a tablebase probe, finishes that iteration. A cutoff breaks the loop and an interruption or error leaves it. A tablebase bound may return before the loop, initialize the score without a stored order, or cap the result afterward. The current and stored indices therefore differ, so the tie_order tuples cannot be equal and < and <= agree.",
       "function_sha256": "2e2c5575c0bcdf9bb3d1269a1bd24fea732845e5f94e4f3923be04344de7c020",
       "dependencies": [
         {
@@ -29,8 +29,8 @@
         },
         {
           "file": "crates/search/src/lib.rs",
-          "function": "search",
-          "function_sha256": "af6654cc647172df1c6295bde3d2a63990901de3e0b9caaeada0edc782105970"
+          "function": "search_position",
+          "function_sha256": "72c3246638cbeaaecb82d744591c7ab40108a8f6e1de9a9e8bdbbde0cec81bc2"
         },
         {
           "file": "crates/search/src/lib.rs",

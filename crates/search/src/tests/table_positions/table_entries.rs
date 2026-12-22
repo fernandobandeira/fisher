@@ -26,7 +26,7 @@ use super::{
     DEEPER_ENTRY_PAST_THE_HORIZON, DeeperEntry, MateAtTwoPlies, Reference, TWO_CAPTURES, play_all,
     with_table::{FULL_WINDOW, PLY, ROOMY, at_ply, memory, search_to_the_end},
 };
-use crate::tests::{MemoryWithTable, search_depth};
+use crate::tests::{MemoryWithTable, halfmove_clock::at_clock, search_depth};
 use crate::{
     MoveOrderMemory, Score, TablebaseProbing, move_order::MoveKey, tests::comparison::move_text,
     transposition_table::Entry,
@@ -117,7 +117,12 @@ fn entry_answers(
 ) -> Option<i32> {
     memory
         .table
-        .probe(position.position_hash(), at, 0, window)
+        .probe(
+            position.position_hash(),
+            at,
+            position.halfmove_clock(),
+            window,
+        )
         .1
 }
 
@@ -209,6 +214,50 @@ fn check_a_root_mate(reference: Reference) -> TestResult {
         for depth in first..=first + 1 {
             assert_eq!(reference.minimax(&position, depth).score, mate);
             check_root_entry(reference, &position, depth, 1, &[0, 1, 2, 3])?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn root_mate_distances_at_a_positive_clock_and_a_refused_clock() -> TestResult {
+    let reference = Reference::PastTheHorizon;
+    for MateAtTwoPlies {
+        root, fast, mate, ..
+    } in [Reference::mates(), Reference::is_mated()]
+    {
+        let position = play_all(&Position::from_fen(root)?, &fast)?;
+        let Score::Mate { plies, .. } = mate else {
+            return Err("expected a staged mate".into());
+        };
+        let position = at_clock(&position, 1)?;
+        let depth = plies + 1;
+        check_root_entry(reference, &position, depth, 1, &[0, 1, 2, 3])?;
+        let mut memory = memory(ROOMY);
+        search_depth(&position, depth, NonZeroU8::MIN, &mut memory, || false)
+            .ok_or("the mate depth did not finish")?;
+        let compatible = at_clock(&position, 2)?;
+        let too_late = at_clock(&position, 100 - u64::from(depth))?;
+        for ply in 0..=3 {
+            let score = at_ply(mate, ply);
+            assert_eq!(
+                entry_answers(&memory, &compatible, (ply, depth), (score, score + 1)),
+                Some(score),
+                "different safe mate clock did not answer alpha"
+            );
+            assert_eq!(
+                entry_answers(&memory, &compatible, (ply, depth), (score - 1, score)),
+                Some(score),
+                "different safe mate clock did not answer beta"
+            );
+            assert_eq!(
+                entry_answers(&memory, &too_late, (ply, depth), (score, score + 1)),
+                None
+            );
+            assert_eq!(
+                entry_answers(&memory, &too_late, (ply, depth), (score - 1, score)),
+                None
+            );
         }
     }
     Ok(())

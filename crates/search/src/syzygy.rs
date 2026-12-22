@@ -70,6 +70,11 @@ impl<'a> Probing<'a> {
         }
     }
 
+    pub(super) fn within_probe_limit(self, position: &Position) -> bool {
+        let limit = self.settings.probe_limit;
+        limit != 0 && pieces(position).take(limit + 1).count() <= limit
+    }
+
     pub(super) fn probe(
         self,
         position: &Position,

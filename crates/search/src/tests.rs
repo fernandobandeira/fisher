@@ -9,6 +9,8 @@ mod comparison;
 mod draws;
 mod evaluation;
 mod game;
+mod halfmove_clock;
+
 mod killer_moves;
 mod move_order_memory;
 pub(super) mod observer;

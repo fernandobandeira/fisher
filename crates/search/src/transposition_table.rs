@@ -1,7 +1,7 @@
 use std::mem::size_of;
 
 use crate::{
-    CHECKMATE,
+    CHECKMATE, SearchValue,
     draws::FIFTY_MOVE_PLIES,
     move_order::MoveKey,
     syzygy::{Probe, TABLEBASE_WIN},
@@ -50,6 +50,12 @@ impl Entry {
             generation: self.generation,
             from_probe: self.score.is_some_and(|score| score.from_probe),
             entry: self.observed(),
+            clock_and_plies: self.score.filter(|score| !score.from_probe).map(|score| {
+                (
+                    u64::from(score.clock),
+                    usize::from(score.plies_before_reset),
+                )
+            }),
         }
     }
 }
@@ -66,31 +72,58 @@ struct StoredScore {
     value: i32,
     bound: Bound,
     from_probe: bool,
+    clock: u8,
+    plies_before_reset: u8,
 }
 
 impl StoredScore {
-    fn from_search(value: i32, (alpha, beta): (i32, i32), ply: u8) -> Self {
-        let bound = if value <= alpha {
+    fn from_search(
+        SearchValue {
+            score,
+            plies_before_reset,
+        }: SearchValue,
+        (alpha, beta): (i32, i32),
+        ply: u8,
+        clock: u64,
+    ) -> Self {
+        let bound = if score <= alpha {
             Bound::Upper
-        } else if value >= beta {
+        } else if score >= beta {
             Bound::Lower
         } else {
             Bound::Exact
         };
         Self {
-            value: Self::shift_distance(value, i32::from(ply)),
+            value: Self::shift_distance(score, i32::from(ply)),
             bound,
             from_probe: false,
+            // D117 keeps every stored ordinary clock below 100.
+            clock: u8::try_from(clock).unwrap_or(u8::MAX),
+            plies_before_reset,
         }
     }
 
-    fn cutoff_at(self, ply: u8, (alpha, beta): (i32, i32)) -> Option<i32> {
+    fn can_share_clock(self, clock: u64, within_probe_limit: impl FnOnce() -> bool) -> bool {
+        let stored_clock = u64::from(self.clock);
+        stored_clock == clock
+            || (stored_clock
+                .max(clock)
+                .saturating_add(u64::from(self.plies_before_reset))
+                < FIFTY_MOVE_PLIES
+                && ((stored_clock != 0 && clock != 0) || !within_probe_limit()))
+    }
+
+    fn cutoff_at(self, ply: u8, (alpha, beta): (i32, i32)) -> Option<SearchValue> {
         let value = Self::shift_distance(self.value, -i32::from(ply));
-        match self.bound {
-            Bound::Upper => (value <= alpha).then_some(value),
-            Bound::Lower => (value >= beta).then_some(value),
-            Bound::Exact => (value <= alpha || value >= beta).then_some(value),
-        }
+        let reaches_edge = match self.bound {
+            Bound::Upper => value <= alpha,
+            Bound::Lower => value >= beta,
+            Bound::Exact => value <= alpha || value >= beta,
+        };
+        reaches_edge.then_some(SearchValue {
+            score: value,
+            plies_before_reset: self.plies_before_reset,
+        })
     }
 
     fn shift_distance(value: i32, plies: i32) -> i32 {
@@ -191,13 +224,14 @@ impl TranspositionTable {
             .copied()
     }
 
-    pub(super) fn probe(
+    pub(super) fn probe_value(
         &self,
         hash: u64,
         (ply, remaining_depth): (u8, u8),
         halfmove_clock: u64,
         window: (i32, i32),
-    ) -> (Option<MoveKey>, Option<i32>) {
+        within_probe_limit: impl FnOnce() -> bool,
+    ) -> (Option<MoveKey>, Option<SearchValue>) {
         let Some(entry) = self.entry(hash) else {
             #[cfg(test)]
             Self::observe_read(
@@ -205,30 +239,54 @@ impl TranspositionTable {
                 (ply, remaining_depth),
                 halfmove_clock,
                 window,
-                (None, None),
+                (None, None, None),
+                None,
             );
             return (None, None);
         };
+        let ordinary_eligible = entry.score.filter(|score| !score.from_probe).map(|score| {
+            entry.remaining_depth == remaining_depth
+                && score_can_be_reused(halfmove_clock, remaining_depth)
+                && score.can_share_clock(halfmove_clock, within_probe_limit)
+        });
         let cutoff = entry
             .score
             .filter(|score| {
                 if score.from_probe {
                     halfmove_clock == 0 && entry.remaining_depth >= remaining_depth
                 } else {
-                    entry.remaining_depth == remaining_depth
-                        && score_can_be_reused(halfmove_clock, remaining_depth)
+                    ordinary_eligible == Some(true)
                 }
             })
             .and_then(|score| score.cutoff_at(ply, window));
+        #[cfg(test)]
+        let cutoff = cutoff.filter(|value| !crate::tests::observer::withholds_score(value.score));
         #[cfg(test)]
         Self::observe_read(
             hash,
             (ply, remaining_depth),
             halfmove_clock,
             window,
-            (entry.movement(), cutoff),
+            (
+                Some(entry),
+                entry.movement(),
+                cutoff.map(|value| value.score),
+            ),
+            ordinary_eligible,
         );
         (entry.movement(), cutoff)
+    }
+
+    #[cfg(test)]
+    pub(super) fn probe(
+        &self,
+        hash: u64,
+        depth: (u8, u8),
+        clock: u64,
+        window: (i32, i32),
+    ) -> (Option<MoveKey>, Option<i32>) {
+        let (movement, cutoff) = self.probe_value(hash, depth, clock, window, || false);
+        (movement, cutoff.map(|value| value.score))
     }
 
     #[cfg(test)]
@@ -237,14 +295,18 @@ impl TranspositionTable {
         (ply, depth): (u8, u8),
         clock: u64,
         bounds: (i32, i32),
-        (movement, cutoff): (Option<MoveKey>, Option<i32>),
+        (matched, movement, cutoff): (Option<Entry>, Option<MoveKey>, Option<i32>),
+        ordinary_eligible: Option<bool>,
     ) {
         use crate::tests::observer::{TableAccess, TableSite, table_access};
-        table_access(TableSite { hash, ply, depth }, || TableAccess::Read {
-            clock,
-            bounds,
-            movement,
-            cutoff,
+        table_access(TableSite { hash, ply, depth }, ordinary_eligible, || {
+            TableAccess::Read {
+                clock,
+                bounds,
+                matched: matched.map(Entry::observed_slot),
+                movement,
+                cutoff,
+            }
         });
     }
 
@@ -257,32 +319,34 @@ impl TranspositionTable {
         offered: crate::tests::observer::RootEntry,
     ) {
         use crate::tests::observer::{TableAccess, TableSite, table_access};
-        table_access(TableSite { hash, ply, depth }, || TableAccess::Write {
-            offer,
-            offered,
-            slots: self
-                .cluster(hash)
-                .iter()
-                .map(|entry| entry.map(Entry::observed_slot))
-                .collect(),
+        table_access(TableSite { hash, ply, depth }, None, || {
+            TableAccess::Write {
+                offer,
+                offered,
+                slots: self
+                    .cluster(hash)
+                    .iter()
+                    .map(|entry| entry.map(Entry::observed_slot))
+                    .collect(),
+            }
         });
     }
 
-    pub(super) fn remember(
+    pub(super) fn remember_value(
         &mut self,
         hash: u64,
         movement: Option<MoveKey>,
         (ply, remaining_depth): (u8, u8),
         halfmove_clock: u64,
-        (score, window): (i32, (i32, i32)),
+        (value, window): (SearchValue, (i32, i32)),
     ) {
         let stored = score_can_be_reused(halfmove_clock, remaining_depth)
-            .then(|| StoredScore::from_search(score, window, ply));
+            .then(|| StoredScore::from_search(value, window, ply, halfmove_clock));
         self.store(hash, movement, remaining_depth, stored);
         #[cfg(test)]
         {
             use crate::tests::observer::{RootEntry, TableOffer, root_write};
-            let normalized = StoredScore::from_search(score, window, ply);
+            let normalized = StoredScore::from_search(value, window, ply, halfmove_clock);
             let offered = RootEntry {
                 depth: remaining_depth,
                 movement,
@@ -292,7 +356,7 @@ impl TranspositionTable {
                 hash,
                 (ply, remaining_depth),
                 TableOffer::Search {
-                    value: score,
+                    value: value.score,
                     bounds: window,
                     clock: halfmove_clock,
                 },
@@ -304,6 +368,24 @@ impl TranspositionTable {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn remember(
+        &mut self,
+        hash: u64,
+        movement: Option<MoveKey>,
+        depth: (u8, u8),
+        clock: u64,
+        (score, window): (i32, (i32, i32)),
+    ) {
+        self.remember_value(
+            hash,
+            movement,
+            depth,
+            clock,
+            (SearchValue::at_position(score), window),
+        );
+    }
+
     pub(super) fn remember_probe(&mut self, hash: u64, (ply, depth): (u8, u8), probe: Probe) {
         self.store(
             hash,
@@ -313,6 +395,8 @@ impl TranspositionTable {
                 value: StoredScore::shift_distance(probe.value, i32::from(ply)),
                 bound: probe.bound,
                 from_probe: true,
+                clock: 0,
+                plies_before_reset: 0,
             }),
         );
         #[cfg(test)]

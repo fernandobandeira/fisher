@@ -1,0 +1,17 @@
+-  crates/fisher/tests/support/halfmove_clock.rs
+1e0d20086e990435579abfaf8609ad9285cfed821cd3fc7329c272e3555bee2d  crates/fisher/tests/transcripts.rs
+36e3b1532ab686781442decbdb85d795cce0af15a2596f5569ab88e42df92e33  crates/search/src/tests.rs
+22aae941e34a3635c8c8632c9a7ceac5274783b87a345402cc9e4f73615bdfca  crates/search/src/tests/aspiration_windows.rs
+2dee84f813cea5a358013f8778fe6d8a2f820c6dfef73ad83dc8799bb09c7c27  crates/search/src/tests/aspiration_windows/audit.rs
+-  crates/search/src/tests/aspiration_windows/halfmove_clock.rs
+-  crates/search/src/tests/halfmove_clock.rs
+-  crates/search/src/tests/halfmove_clock/entries.rs
+-  crates/search/src/tests/halfmove_clock/entries/permitted.rs
+-  crates/search/src/tests/halfmove_clock/repetition.rs
+-  crates/search/src/tests/halfmove_clock/replay.rs
+-  crates/search/src/tests/halfmove_clock/replay/controls.rs
+-  crates/search/src/tests/halfmove_clock/replay/reads.rs
+8ca20437b30540e313ca1b5c5158c677c92c3f550f2d72d11e1c516705590526  crates/search/src/tests/observer.rs
+81431c280b9f7a1e348cc8b7184c7f6c109d8165ed4cf85fcb675e96f060d775  crates/search/src/tests/principal_variation_search/traces.rs
+cecd0d2fad398bf4e5edbd8a40a3b393fe504204ea1a0fc58f5ca6c3996ef2d2  crates/search/src/tests/table_positions/table_entries.rs
+41fc5b73edcccf4bc681577886ba22c50ea96f67659a0625ca39fcbd2c458e36  crates/search/src/transposition_table.rs

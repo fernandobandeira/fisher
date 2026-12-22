@@ -1,0 +1,15 @@
+# Written for fisher-18i8.2 on 2026-12-22 by derive.py on python-chess 1.11.2 and shakmaty-syzygy
+# 0.28.1. Node 8/4p3/3k4/5Q2/8/8/8/2K5 b - - 1 1, ply 1, remaining depth 2,
+# window (-883, -882), verification/fixtures/syzygy with the default options. Scores are plain minimax's for
+# the side to move, best first. The node line gives the bound the window must leave. README.md explains it.
+probing	move	plain-score	kind
+off	e7e6	-880	ordinary
+off	d6c7	-886	ordinary
+off	e7e5	-890	ordinary
+off	d6c6	-963	ordinary
+off	node	-880	ordinary, Lower >= -882
+on	d6c7	-886	ordinary
+on	d6c6	-963	ordinary
+on	e7e6	-19998	direct probe, Lower 19998
+on	e7e5	-19998	direct probe, Lower 19998
+on	node	-886	ordinary, Upper <= -883

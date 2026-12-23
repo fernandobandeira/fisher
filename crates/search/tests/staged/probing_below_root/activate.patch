@@ -580,10 +580,10 @@ index 3bf6714..4f6683a 100644
 +                .1,
 diff --git a/crates/search/src/tests/syzygy/probing_below_root.rs b/crates/search/src/tests/syzygy/probing_below_root.rs
 new file mode 100644
-index 0000000..96d0ea8
+index 0000000..c4b51b9
 --- /dev/null
 +++ b/crates/search/src/tests/syzygy/probing_below_root.rs
-@@ -0,0 +1,1880 @@
+@@ -0,0 +1,1891 @@
 +#![cfg(test)]
 +
 +use std::{error::Error, num::NonZeroU8};
@@ -2245,6 +2245,17 @@ index 0000000..96d0ea8
 +    assert!(
 +        searched >= window.1,
 +        "on search failed to reach the lower bound"
++    );
++
++    let refreshed_hint = refreshed
++        .entry
++        .movement
++        .ok_or("clock-98 refresh kept no move")?;
++    let read = read_at(&mixed, &position, 2)?;
++    let first = first_read_move(&mixed, read)?;
++    assert!(
++        first.as_ref().map(MoveKey::from) == Some(refreshed_hint),
++        "clock-98 refreshed hint was not tried first"
 +    );
 +
 +    // The actual clock-98 writer can offer the move an empty search tries

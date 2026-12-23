@@ -34,6 +34,7 @@ thread_local! {
     pub(crate) static CONTROL_ZERO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(crate) static CONTROL_RANKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(crate) static CONTROL_DIRECT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static CONTROL_UPPER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(crate) fn control_is(name: &str) -> bool {
@@ -208,13 +209,17 @@ pub(crate) fn probing_below_root(active: bool) {
                 (ordinary_eligible, reported)
             },""")
     replace(root, TABLE, "        let Some(entry) = self.entry(hash) else {", """        #[cfg(test)]
-        crate::tests::observer::CONTROL_DIRECT.set(false);
+        {
+            crate::tests::observer::CONTROL_DIRECT.set(false);
+            crate::tests::observer::CONTROL_UPPER.set(false);
+        }
         let Some(entry) = self.entry(hash) else {""")
     replace(root, TABLE, "        (entry.movement(), cutoff)", """        #[cfg(test)]
         let movement = {
-            use crate::tests::observer::{CONTROL_DIRECT, CONTROL_ON, control_is};
+            use crate::tests::observer::{CONTROL_DIRECT, CONTROL_ON, CONTROL_UPPER, control_is};
             let direct = entry.score.is_some_and(|score| score.from_probe);
             CONTROL_DIRECT.set(direct);
+            CONTROL_UPPER.set(entry.score.is_some_and(|score| matches!(score.bound, Bound::Upper)));
             let lost = match CONTROL_ON.get() {
                 true => (probing_fits == Some(false) && control_is("drop-hint-on"))
                     || (direct && control_is("drop-direct-hint-on")),
@@ -224,6 +229,26 @@ pub(crate) fn probing_below_root(active: bool) {
             movement.filter(|_| !lost)
         };
         (movement, cutoff)""")
+    replace(root, LIB,
+            "    let probe = progress.probe_tablebase(position, (ply, remaining_depth))?;",
+            """    #[cfg(test)]
+    {
+        use crate::tests::observer::{CONTROL_ON, CONTROL_UPPER, control_is};
+        if control_is("upper-without-play")
+            && CONTROL_ON.get()
+            && CONTROL_UPPER.get()
+            && beta.saturating_sub(window.0) == 1
+            && let Some(movement) = moves.iter().copied().find(|movement| {
+                Some(MoveKey::from(movement)) == table_move
+                    && move_order::piece_taken(position, *movement).is_some()
+            })
+        {
+            eprintln!("staged early return before playing {movement:?}");
+            return Ok(progress.scored(SearchValue::at_position(beta), ScoreOrigin::Unresolved));
+        }
+    }
+
+    let probe = progress.probe_tablebase(position, (ply, remaining_depth))?;""")
     replace(root, LIB, """    let ordered = ordered_moves(
         position,
         &moves,
@@ -368,6 +393,8 @@ def test(root, log, name, *, uci=False, setting=None, expected=None):
         good = result.returncode == 0 and "1 passed; 0 failed" in result.stdout
     else:
         good = result.returncode == 101 and "0 passed; 1 failed" in result.stdout and expected in result.stdout
+    if (setting or {}).get("FISHER_STAGED_FAULT") == "upper-without-play":
+        good = good and result.stdout.count("staged early return before playing") == 1
     if not good:
         raise RuntimeError(f"{name}: unexpected status or diagnostic in {log}")
     print(f"{log.stem}: {name}: {expected or 'passed'}", flush=True)
@@ -468,6 +495,7 @@ def run(root, results):
         ("ranked-direct-deny", 23, "ranked direct score with probing on: remembered score"),
         ("ranked-direct-unreported", 23, "ranked direct score with probing on: probing verdict"),
         ("refresh-direct-writer-on", 24, "refresh changed the score's kind"),
+        ("upper-without-play", 20, "clock-98 refreshed hint was not tried first"),
         ("ranked-path", 12, "c6c5: receiving search state"),
     ]
     if {name for _, name, _ in faults} != set(range(len(names))):
@@ -549,15 +577,19 @@ def check_previous_suite(root, results, faults):
     suite = "tests::syzygy::probing_below_root::"
     for mode, passed, failed in faults:
         log = results / f"original-{mode}.log"
+        command = ["cargo", "test", "--locked", "-p", "search", "--lib", suite]
+        if mode == "upper-without-play":
+            command.extend(("--", "--nocapture"))
         result = subprocess.run(
-            ["cargo", "test", "--locked", "-p", "search", "--lib", suite],
-            cwd=root, env={**os.environ, "FISHER_STAGED_FAULT": mode},
+            command, cwd=root, env={**os.environ, "FISHER_STAGED_FAULT": mode},
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
         )
         log.write_text(result.stdout)
         verdict = f"{passed} passed; {failed} failed"
         if result.returncode != (101 if failed else 0) or verdict not in result.stdout:
             raise RuntimeError(f"{mode}: unexpected original suite result in {log}")
+        if mode == "upper-without-play" and result.stdout.count("staged early return before playing") != 1:
+            raise RuntimeError(f"{mode}: expected one early return in {log}")
         print(f"{mode}: {verdict}", flush=True)
 
 
@@ -604,6 +636,7 @@ def main():
     original.add_argument("--original-gaps", action="store_true")
     original.add_argument("--review-gaps", action="store_true")
     original.add_argument("--hint-and-direct-gaps", action="store_true")
+    original.add_argument("--first-play-gap", action="store_true")
     args = parser.parse_args()
     results = args.results.resolve()
     results.mkdir()
@@ -616,6 +649,8 @@ def main():
             reproduce_review_gaps(copy, results)
         elif args.hint_and_direct_gaps:
             reproduce_latest_gaps(copy, results)
+        elif args.first_play_gap:
+            check_previous_suite(copy, results, (("upper-without-play", 25, 0),))
         else:
             run(copy, results)
 

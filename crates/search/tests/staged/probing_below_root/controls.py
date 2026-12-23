@@ -31,6 +31,8 @@ def mark_slots(root):
 thread_local! {
     pub(crate) static CONTROL_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(crate) static CONTROL_PATH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static CONTROL_ZERO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static CONTROL_RANKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(crate) fn control_is(name: &str) -> bool {
@@ -45,16 +47,40 @@ pub(crate) fn control_state() -> bool {
     }
 }
 
+pub(crate) fn control_write_state(ply: u8) -> bool {
+    let mut state = control_state();
+    if (control_is("root-write-off") && ply == 0)
+        || (control_is("ranked-table-write-off") && CONTROL_RANKED.get())
+    {
+        state = false;
+    }
+    if control_is("local-probe-write-off") {
+        with_recorder(|recorder| {
+            if let Some(attempt) = recorder.open.last().copied()
+                && recorder.record.probe_calls.iter().any(|call| {
+                    call.attempt == Some(attempt) && call.answered.is_some()
+                })
+            {
+                state = false;
+            }
+        });
+    }
+    state
+}
+
 pub(crate) fn probing_below_root(active: bool) {
     CONTROL_ON.set(active);""")
     replace(root, OBS, "    RECORDER.with(|recorder| {\n        let mut recorder = recorder.borrow_mut();",
             """    CONTROL_ON.set(false);
     CONTROL_PATH.set(false);
+    CONTROL_ZERO.set(false);
+    CONTROL_RANKED.set(false);
     RECORDER.with(|recorder| {
         let mut recorder = recorder.borrow_mut();""")
     replace(root, LIB, "    progress.observe_probing();",
             """    {
         tests::observer::CONTROL_PATH.set(tables.is_some());
+        tests::observer::CONTROL_RANKED.set(progress.root_ranks.is_some());
         if tests::observer::control_is("ranked-path") && progress.root_ranks.is_some() {
             progress.tablebase = probing;
         }
@@ -62,25 +88,36 @@ pub(crate) fn probing_below_root(active: bool) {
     }""")
     replace(root, INSIDE, "        progress.observe_probing();",
             """        observer::CONTROL_PATH.set(probing.is_some());
+        observer::CONTROL_ZERO.set(probing.is_some_and(|(tables, options)| {
+            options.syzygy_probe_limit.min(tables.largest_piece_count()) == 0
+        }));
         progress.observe_probing();""")
     replace(root, TABLE, "    from_probe: bool,", """    from_probe: bool,
     #[cfg(test)]
-    control_on: Option<bool>,""")
+    control_on: Option<bool>,
+    #[cfg(test)]
+    control_limit_zero: bool,""")
     replace(root, TABLE, "            probes_below_root: None,", """            probes_below_root: self.score.and_then(|score| score.control_on),""")
     replace(root, TABLE, "            from_probe: false,", """            from_probe: false,
             #[cfg(test)]
-            control_on: Some(crate::tests::observer::control_state()),""")
+            control_on: Some(crate::tests::observer::control_write_state(ply)),
+            #[cfg(test)]
+            control_limit_zero: crate::tests::observer::CONTROL_ZERO.get(),""")
     replace(root, TABLE, "                from_probe: true,", """                from_probe: true,
                 #[cfg(test)]
-                control_on: None,""")
+                control_on: None,
+                #[cfg(test)]
+                control_limit_zero: false,""")
     replace(root, TABLE, "                (None, None, None),\n                None,",
-            "                (None, None, None),\n                (None, None),")
+            "                (None, None, None),\n                (None, crate::tests::observer::control_is(\"report-miss\").then_some(false)),")
     replace(root, TABLE, "        let cutoff = entry\n", """        #[cfg(test)]
         let probing_fits = entry.score.map(|score| {
             use crate::tests::observer::{control_is, control_state};
-            let on = control_state();
+            let on = control_state()
+                && !(control_is("ranked-table-read-off") && crate::tests::observer::CONTROL_RANKED.get());
             if score.from_probe {
                 on || control_is("direct-off") || (ply > 1 && control_is("descendant"))
+                    || (control_is("direct-at-zero-limit") && crate::tests::observer::CONTROL_ZERO.get())
             } else {
                 score.control_on == Some(on)
                     || (on && control_is("off-to-on"))
@@ -108,7 +145,17 @@ pub(crate) fn probing_below_root(active: bool) {
                     allowed""")
     replace(root, TABLE, "        let cutoff = cutoff.filter(|value| !crate::tests::observer::withholds_score(value.score));",
             """        let cutoff = cutoff.filter(|value| {
-            probing_fits == Some(true) && !crate::tests::observer::withholds_score(value.score)
+            use crate::tests::observer::{CONTROL_PATH, CONTROL_ZERO, control_is, withholds_score};
+            let denied = entry.generation != self.generation && entry.score.is_some_and(|score| {
+                (score.from_probe && control_is("deny-fitting-probe"))
+                    || (!score.from_probe && control_is("deny-fitting-ordinary")
+                        && !CONTROL_PATH.get() && !score.control_limit_zero)
+                    || (!score.from_probe && control_is("deny-fitting-to-zero-limit")
+                        && CONTROL_ZERO.get() && !score.control_limit_zero)
+                    || (!score.from_probe && control_is("deny-fitting-from-zero-limit")
+                        && !CONTROL_PATH.get() && score.control_limit_zero)
+            });
+            probing_fits == Some(true) && !denied && !withholds_score(value.score)
         });""")
     replace(root, TABLE, """                entry.movement(),
                 cutoff.map(|value| value.score),
@@ -116,7 +163,25 @@ pub(crate) fn probing_below_root(active: bool) {
             ordinary_eligible,""", """                movement,
                 cutoff.map(|value| value.score),
             ),
-            (ordinary_eligible, probing_fits.filter(|_| !crate::tests::observer::control_is("unreported"))),""")
+            {
+                use crate::tests::observer::control_is;
+                let reported = probing_fits.filter(|_| {
+                    let direct = entry.score.is_some_and(|score| score.from_probe);
+                    !(control_is("unreported")
+                        || (direct && control_is("unreported-direct"))
+                        || (!direct && control_is("unreported-ordinary"))
+                        || (control_is("unreported-clock") && halfmove_clock == 99)
+                        || (control_is("unreported-depth") && !direct && entry.remaining_depth != remaining_depth)
+                        || (control_is("unreported-direct-clock") && direct && halfmove_clock != 0)
+                        || (control_is("unreported-direct-depth") && direct && entry.remaining_depth < remaining_depth))
+                });
+                let reported = if control_is("report-move-only") && entry.score.is_none() {
+                    Some(false)
+                } else {
+                    reported
+                };
+                (ordinary_eligible, reported)
+            },""")
     replace(root, TABLE, "        (entry.movement(), cutoff)", "        (movement, cutoff)")
     replace(root, TABLE, """        ordinary_eligible: Option<bool>,
     ) {
@@ -136,6 +201,35 @@ pub(crate) fn probing_below_root(active: bool) {
                     }),
                     ..entry
                 });""")
+
+    table_source = (root / TABLE).read_text()
+    if "fn probe_with_probing(" in table_source:
+        count = 2 if "fn remember_with_probing(" in table_source else 1
+        replace(root, TABLE, "_probes_below_root: bool", "probes_below_root: bool", count=count)
+        replace(root, TABLE,
+                "        let (movement, cutoff) = self.probe_value(hash, depth, clock, window, || false);",
+                """        use crate::tests::observer::{CONTROL_ON, control_is};
+        let previous = CONTROL_ON.replace(probes_below_root && !control_is("legacy-probing-off"));
+        let (movement, cutoff) = self.probe_value(hash, depth, clock, window, || false);
+        CONTROL_ON.set(previous);""")
+
+    if "fn remember_with_probing(" in table_source:
+        replace(root, TABLE, """        self.remember_value(
+            hash,
+            movement,
+            depth,
+            clock,
+            (SearchValue::at_position(score), window),
+        );""", """        use crate::tests::observer::CONTROL_ON;
+        let previous = CONTROL_ON.replace(probes_below_root);
+        self.remember_value(
+            hash,
+            movement,
+            depth,
+            clock,
+            (SearchValue::at_position(score), window),
+        );
+        CONTROL_ON.set(previous);""")
 
 
 def instrument_sessions(root):
@@ -163,6 +257,27 @@ def instrument_sessions(root):
         game.table.clear();
     }
     game.table.next_go();""")
+
+    replace(root, GAME, "    tablebase_probing: TablebaseProbing,",
+            "    tablebase_probing: TablebaseProbing,\n    control_previous_ranked: Option<bool>,")
+    replace(root, GAME, "    pub fn new_game(&mut self) {",
+            "    pub fn new_game(&mut self) {\n        self.control_previous_ranked = None;")
+    replace(root, GAME, "        self.tablebase = tablebase;",
+            "        self.tablebase = tablebase;\n        self.control_previous_ranked = None;")
+    replace(root, GAME, "    let (mut best_move, mut tablebase_hits) = ranked.unwrap_or((fallback, 0));",
+            """    let current = ranked.is_some();
+    let previous = game.control_previous_ranked.replace(current);
+    if let Some(previous) = previous
+        && previous != current
+        && std::env::var("FISHER_STAGED_CLEAR").is_ok_and(|mode| {
+            mode == "ranked-transition"
+                || (mode == "ranked-to-unranked" && previous)
+                || (mode == "unranked-to-ranked" && current)
+        })
+    {
+        game.table.clear();
+    }
+    let (mut best_move, mut tablebase_hits) = ranked.unwrap_or((fallback, 0));""")
 
 
 def test(root, log, name, *, uci=False, setting=None, expected=None):
@@ -203,6 +318,9 @@ def run(root, results):
         "a_move_only_write_keeps_the_state_of_the_score_it_leaves_in_place",
         "probing_fit_is_observed_independently_of_the_clock_depth_and_window",
         "a_later_go_with_tables_uses_a_matching_probe_score",
+        "an_ordinary_write_after_a_non_ending_probe_keeps_its_state",
+        "an_unrestricted_root_write_keeps_its_state_for_an_interior_read",
+        "a_miss_and_a_move_only_slot_have_no_probing_verdict",
     ]
     for index, name in enumerate(names):
         test(root, results / f"search-{index}.log", prefix + name)
@@ -213,18 +331,40 @@ def run(root, results):
         test(root, results / f"w4-{index}.log", "tests::halfmove_clock::entries::" + direction)
     faults = [
         ("path", 0, "forward-retained: remembered score"),
+        ("off-to-on", 1, "forward-all-retained: remembered score"),
+        ("off-to-on", 2, "c2-retained: remembered score"),
+        ("direct-at-zero-limit", 5, "direct probe at effective limit zero: remembered score"),
+        ("deny-fitting-ordinary", 6, "retained compatible score: remembered score"),
+        ("deny-fitting-to-zero-limit", 7, "no tables to limit zero: remembered score"),
+        ("deny-fitting-from-zero-limit", 7, "limit zero to no tables: remembered score"),
+        ("off-to-on", 11, "descendant off to on: remembered score"),
+        ("deny-fitting-probe", 15, "later go did not use the matching probe score"),
         ("off-to-on", 9, "above-limit off to on: remembered score"),
         ("on-to-off", 8, "above-limit on to off: remembered score"),
         ("direct-off", 3, "reverse e7e6, reverse-retained: remembered score"),
         ("direct-off", 4, "reverse e7e5, reverse-retained: remembered score"),
         ("hint", 13, "refreshed open window: remembered move"),
         ("refresh", 13, "refresh changed the score's state"),
-        ("unreported", 14, "probing verdict at open window"),
-        ("direct-clock", 5, "direct probe clock, depth or window"),
-        ("direct-depth", 5, "direct probe clock, depth or window"),
+        ("unreported", 14, "open window: probing verdict"),
+        ("unreported-ordinary", 14, "open window: probing verdict"),
+        ("unreported-direct", 5, "matching direct probe: probing verdict"),
+        ("unreported-clock", 14, "ordinary score at clock 99: probing verdict"),
+        ("unreported-depth", 14, "ordinary score at different depth: probing verdict"),
+        ("unreported-direct-clock", 5, "direct probe at positive clock: probing verdict"),
+        ("unreported-direct-depth", 5, "direct probe beyond stored depth: probing verdict"),
+        ("report-miss", 18, "read without a score: probing verdict"),
+        ("report-move-only", 18, "read without a score: probing verdict"),
+        ("local-probe-write-off", 16, "reverse parent stored probing state"),
+        ("root-write-off", 17, "unrestricted root stored probing state"),
+        ("ranked-table-write-off", 12, "all: c6c5 stored probing state"),
+        ("ranked-table-read-off", 12, "all to all: ranked c6c5 read: probing verdict"),
+        ("direct-clock", 5, "direct probe at positive clock: remembered score"),
+        ("direct-depth", 5, "direct probe beyond stored depth: remembered score"),
         ("descendant", 10, "descendant on to off: accepted an incompatible descendant score"),
-        ("ranked-path", 12, "c6c5: effective D137 probing"),
+        ("ranked-path", 12, "c6c5: receiving search state"),
     ]
+    if {name for _, name, _ in faults} != set(range(len(names))):
+        raise ValueError("every probing registration needs a named fault")
     for index, (mode, name, message) in enumerate(faults):
         test(root, results / f"fault-{index}-{mode}.log", prefix + names[name],
              setting={"FISHER_STAGED_FAULT": mode}, expected=message)
@@ -232,6 +372,8 @@ def run(root, results):
     sessions = prefix + "the_ranked_root_memory_sessions_match_every_record_and_open_move"
     loaded = prefix + "a_go_keeps_compatible_scores_when_tables_are_loaded"
     disabled = prefix + "a_go_keeps_compatible_scores_when_tables_are_disabled"
+    test(root, results / "uci-retained-failures.log", sessions, uci=True,
+         expected="forward-retained.uci:14")
     for mode in ("four", "three"):
         test(root, results / f"uci-{mode}.log", sessions, uci=True,
              setting={"FISHER_STAGED_SESSIONS": mode})
@@ -243,18 +385,72 @@ def run(root, results):
     test(root, results / "uci-loaded-disabled.log", disabled, uci=True,
          setting={"FISHER_STAGED_CLEAR": "loaded"})
 
+    for index, direction in enumerate(("unranked_ranked_unranked", "ranked_unranked_ranked")):
+        name = prefix + "retains_scores_after_an_" + direction + "_sequence"
+        if index == 1:
+            name = prefix + "retains_scores_after_a_" + direction + "_sequence"
+        test(root, results / f"uci-transition-{index}.log", name, uci=True)
+        for mode in ("ranked-transition", "ranked-to-unranked", "unranked-to-ranked"):
+            test(root, results / f"uci-transition-{index}-{mode}.log", name, uci=True,
+                 setting={"FISHER_STAGED_CLEAR": mode}, expected="ranked-root transition retention")
+    for index, name in enumerate((
+        "tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind",
+        "exact_tablebase_scores_keep_their_value_across_plies",
+        "records_probe_write_offers_and_slots_at_the_observed_root",
+        "an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound",
+    )):
+        full_name = "tests::syzygy::" + name
+        test(root, results / f"legacy-{index}.log", full_name)
+        test(root, results / f"legacy-off-{index}.log", full_name,
+             setting={"FISHER_STAGED_FAULT": "legacy-probing-off"}, expected="left: None")
+    prefix = "tests::transposition_table::"
+    for index, name in enumerate((
+        "the_fifty_move_rule_limits_table_scores_but_keeps_move_hints",
+        "a_move_hint_without_a_score_keeps_the_matching_score_at_its_original_depth",
+    )):
+        test(root, results / f"legacy-no-tables-{index}.log", prefix + name)
+    test(root, results / "w4-clock-only.log",
+         "tests::halfmove_clock::entries::ordinary_bounds_yield_to_a_clock_zero_probe_within_the_limit")
+
+
+def reproduce_original_gaps(root, results):
+    """Show what the original activated draft allowed with the same faults."""
+    mark_slots(root)
+    instrument_sessions(root)
+    prefix = "tests::syzygy::probing_below_root::"
+    for mode, name in (
+        ("local-probe-write-off", "reverse_e7e6_refuses_its_direct_probe_score"),
+        ("root-write-off", "a_later_go_with_tables_uses_a_matching_probe_score"),
+        ("unreported-direct", "a_direct_probe_score_still_requires_a_zero_clock_and_sufficient_depth"),
+        ("unreported-ordinary", "an_effective_limit_of_zero_and_no_tables_both_allow_reuse"),
+        ("ranked-table-write-off", "wdl_ranking_decides_probing_from_the_eligible_moves"),
+        ("ranked-table-read-off", "wdl_ranking_decides_probing_from_the_eligible_moves"),
+    ):
+        test(root, results / f"original-{mode}.log", prefix + name, setting={"FISHER_STAGED_FAULT": mode})
+    for name in (
+        "a_go_keeps_compatible_scores_when_tables_are_loaded",
+        "a_go_keeps_compatible_scores_when_tables_are_disabled",
+        "the_ranked_root_memory_sessions_match_every_record_and_open_move",
+    ):
+        test(root, results / f"original-{name}.log", "probing_below_root::" + name, uci=True,
+             setting={"FISHER_STAGED_CLEAR": "ranked-transition", "FISHER_STAGED_SESSIONS": "four"})
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("activated", type=Path)
     parser.add_argument("results", type=Path)
+    parser.add_argument("--original-gaps", action="store_true")
     args = parser.parse_args()
     results = args.results.resolve()
     results.mkdir()
     with tempfile.TemporaryDirectory(prefix="fisher-probing-checks-") as directory:
         copy = Path(directory) / "copy"
         shutil.copytree(args.activated.resolve(), copy, ignore=shutil.ignore_patterns(".git", "target"))
-        run(copy, results)
+        if args.original_gaps:
+            reproduce_original_gaps(copy, results)
+        else:
+            run(copy, results)
 
 
 if __name__ == "__main__":

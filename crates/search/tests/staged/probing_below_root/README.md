@@ -93,6 +93,67 @@ All new test sources begin with `#![cfg(test)]` and use LF.
   checks both clock directions for all three bounds, with independent
   off-to-off controls.
 
+## Review corrections to draft 5bcccd29
+
+- The reverse seed's non-ending local probe leaves an ordinary write with
+  Tablebase reporting origin. Inspect the physical write after b1f5 and
+  its stored on state. Read separate copies at ply 1 and remaining depth 2
+  using a window from the observed score. The compatible read ends search.
+  The other read keeps its hint and searches replies. Any intervening read
+  of a score from the seed must also refuse it. The unrestricted forward-all
+  second go also writes a real ordinary on slot at the root. The interior
+  reads take separate copies at (-1, 0) and use the merged draw evidence.
+- Probing fit is checked separately from clock and depth eligibility on
+  ordinary slots and direct probe slots, including a wide window and an
+  ineligible depth or clock. Both receiver states are exercised. A miss
+  and a move-only slot report no fit. The omission and false-report
+  controls leave actual score use intact, so the observation itself must
+  catch them.
+- After depth 2 each WDL-only eligible list writes an ordinary slot after
+  c6c5. The physical states are on, off and on from `eligible-moves.tsv`.
+  Use fresh copies for matching and mismatching reads of that slot. The
+  open-window interior reads use the same WDL catalog, with its effective
+  limit set to zero for the off side. Ranked receiving searches instead
+  use the eligible lists on the same catalog. The table-only write and
+  read faults leave the observed search state and real probe calls intact.
+  The old actual-probing fault is still checked independently.
+- The additional UCI retention controls run A, B, A, `ucinewgame`, A,
+  then swap A and B in a fresh process. Each seed is the first go of
+  reverse-retained or c2-retained, with its existing replies checked by
+  the transcript runner. The first and cleared searches must agree in
+  work, and the retained one must do less. An actual Game clear at either
+  direction of ranking transition fails both sequences. The repeat-go
+  and no-table controls still run.
+- The four existing Syzygy lookups now supply probing on explicitly via
+  `TranspositionTable::probe_with_probing`. Their clock, depth, window
+  and expected value stay the same. The ordinary `probe` helper supplies
+  off. On the retained engine the receiving state is a placeholder. The
+  disposable controls show the four lookups passing with on and refusing
+  the score when their lookup is forced off.
+
+- The direct-probe slot also gets paired reads on the same loaded catalog,
+  at the same depth, clock and window with a positive limit and with
+  effective limit zero. The positive-limit case uses the remembered score.
+  The zero-limit case matches the same slot, reports fit false and refuses
+  it. Both zero-limit and no-table contexts still permit the ordinary
+  score in either direction. Separate faults deny each permitted read,
+  both no-table and loaded-table reuse across go, or admit the direct
+  score solely at limit zero.
+- The move-only write explicitly passes probing off to
+  `TranspositionTable::remember_with_probing` after a probing-on seed.
+  The refresh fault changes the stored state to that supplied by the
+  writer and fails against the physical slot. The current writer and
+  reader states come from their callers. The missing DTZ results in the
+  WDL-only examples are observations from the independent reference.
+
+To reproduce the gaps on the original activated draft 5bcccd29, use the
+corrected script with `--original-gaps` and give it that original disposable
+checkout and a new results directory. Use the default mode for the corrected
+activated tree. The script tests write and read handoff faults independently,
+runs both transition orders with each direction cleared separately, and
+checks all four explicit legacy lookups. Each fault is confined to its own
+process. Repeat against actual candidate storage and reads at activation.
+
 ## At production activation
 
 Populate the observations with values read from the actual implementation.
@@ -104,13 +165,19 @@ Populate the observations with values read from the actual implementation.
 | `TableEvent::probing_fits` | The actual probing decision on a matched score, independent of clock, depth, and the window. Record both decisions even when a wide window leaves the position to search. A miss or move alone supplies no score decision. |
 | `TableEvent::ordinary_eligible` | Continue reporting the existing clock and depth decision separately. |
 | `Attempt::origin`, `TableAccess::Read` and probe calls | Keep the reported origin, matching slot, move looked up, score returned and actual probe calls. A search returning a table score still reports Unresolved at an ordinary remembered read. |
+| Test-only `TranspositionTable::probe_with_probing` | Forward its explicit receiving state to the real lookup in `transposition_table.rs`. Keep the existing clock guard argument independent of that state. The no-table wrapper supplies false. The four legacy Syzygy calls already supply true. Read the state from the caller even when the matching slot has a score. |
+| Test-only `TranspositionTable::remember_with_probing` | Forward its explicit writing state to the real write in `transposition_table.rs`. The ordinary wrapper and the move-only refresh supply false. The previous score keeps its own state when a move alone is written. |
 
 Repeat the intended failures and intact permits on the actual candidate.
 Exercise a path-only decision, each missing direction, a direct probe
 with probing off or a positive clock or too much remaining depth, a
 dropped hint, a changed state on a move-only write, missing independent
 eligibility, a descendant left unguarded, incorrect D137 selection and
-a whole-table clear. `controls.py` lists the exact registrations and
+a whole-table clear. Repeat both zero-limit permission directions, the
+positive-limit direct permission and zero-limit refusal, and the faults
+that deny a fitting ordinary or direct score. Repeat the refresh with the
+explicit off write and the ranked transition clears in either direction.
+`controls.py` lists the exact registrations and
 diagnostics for the isolated preparation. Re-run the full activated suite
 and the test layout and heavy-check self-tests on that candidate. Recheck
 the existing clock, depth, origin and table audits on the same fixtures.
@@ -128,6 +195,11 @@ main before merge and records the disposition of any changed game.
 | The session checks preserve the independently staged output | A missing form or an undiscovered reply departure, including the move at an open PV | `ranked-root-memory/sessions.tsv` and its derivation | 30 forms, 418 records. Five forms and 11 replies depart on the retained search. All pass when only the seven identified reads are withheld. | 79253639, disposable activation |
 | The observer checks scores, permitted reuse, hints and both probing directions | A missing slot or a deliberate fault that passes the named check | D128, D137, D200 and both independent expectation folders | The retained search exposes the seven reads at four sites. The isolated faults and intact controls run through the live table and observer. The actual candidate still owes these results. | 79253639 and 4af2a680, disposable activation |
 | Reuse survives a go, with or without tables | A clear introduced in Game passes the relevant UCI control, or an observed permitted score plays a reply | D83 and D200 | Unconditional clears fail both UCI controls. Clearing with tables loaded fails the loaded control and leaves the no-tables control passing. | 79253639, disposable activation |
+| Ordinary writes and WDL ranked searches supply the real state to the table | A write marked off after a local probe, a root write flagged off, or a ranked-only write or read fault passes | D137, D200 and the staged reverse, forward-all and WDL-only cases | The original focused tests admitted the faults. The corrected draft rejects each in the physical write or observed match decision. | 5bcccd29, disposable original and corrected activation |
+| Probing fit is independent of ordinary eligibility and of a search ending | A matched score can omit its verdict due to kind, clock or depth, or a miss or move-only slot can report one | D200 and the existing independent clock/depth rules | Each omission and false observation failed in its own process. Separate open-window reads check both receiving states. | 5bcccd29, disposable corrected activation |
+| Ranking transitions preserve Game's table | A clear on either direction passes either A, B, A control | D83, D200 and the merged reverse and C2 seed replies | Both intact orders pass. Clearing on either transition separately restores cleared work and fails both orders. | 79253639, disposable corrected activation |
+| Legacy table lookups receive an explicit probing state | A known permitted Syzygy score fails to return, or no-table lookup behavior changes | Existing four Syzygy cases and no-table tests | All four pass on the activated parent. Forcing off refuses the expected scores in separate runs. | 79253639 and 5bcccd29, disposable corrected activation |
+| Loaded tables with effective limit zero behave as off | A direct score can return at zero limit, ordinary compatible reuse loses either direction, or a denied fitting score passes its focused test | D128 and D200, with the existing direct and ordinary seeds | The direct zero-limit fault and each denied ordinary and direct permission were refused individually. Positive copies and all focused intact cases pass. | 79253639, disposable corrected activation |
 | W4 continues to independently check the clock | The successor accepts a mixed-state score, loses its hint, or refuses the companion score | D200 parts one and two, existing W4 evidence | Activated retained search fails the mixed baseline as intended. Same-state clock checks and the marked successor pass. | 79253639, disposable activation |
 | Dormant files activate and reverse mechanically | A pinned input differs, test layout changes illegally, or reversal changes the original index | Exact manifests and existing static and heavy-check fixtures | See the activation, reversal and gate record on fisher-18i8.2. | Dormant verifier head |
 | Dormant staging preserves the bench | The six-position bench total for the staged head differs from its parent | Existing bench signature | Parent 275187. See the staged-head measurement and D80 status on fisher-18i8.2. | 79253639 and dormant verifier head |

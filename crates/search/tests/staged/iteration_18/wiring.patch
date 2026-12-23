@@ -1,0 +1,145 @@
+diff --git a/crates/deepening/src/tests.rs b/crates/deepening/src/tests.rs
+index c3482ebb..9fd5980f 100644
+--- a/crates/deepening/src/tests.rs
++++ b/crates/deepening/src/tests.rs
+@@ -2,0 +3,3 @@
++#[path = "../tests/staged/iteration_18/mod.rs"]
++mod iteration_18;
++
+@@ -319 +322,3 @@ fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn st
+-    try_search(&mut Game::default(), &request, &mut |report, _| {
++    let mut game = Game::default();
++    game.set_selective_search(false);
++    try_search(&mut game, &request, &mut |report, _| {
+diff --git a/crates/deepening/tests/search.rs b/crates/deepening/tests/search.rs
+index 2c6eda47..89b940c3 100644
+--- a/crates/deepening/tests/search.rs
++++ b/crates/deepening/tests/search.rs
+@@ -22 +22 @@ fn reports_with_limits(position: Position, limits: Limits) -> Vec<SearchReport>
+-    reports_with_setting(position, limits, NonZeroU8::MIN)
++    reports_with_setting(position, limits, NonZeroU8::MIN, false)
+@@ -28,0 +29 @@ fn reports_with_setting(
++    selective: bool,
+@@ -41,3 +42,3 @@ fn reports_with_setting(
+-    search(&mut Game::default(), request, &mut |report| {
+-        reports.push(report)
+-    });
++    let mut game = Game::default();
++    game.set_selective_search(selective);
++    search(&mut game, request, &mut |report| reports.push(report));
+@@ -68 +69 @@ fn first_variation_matches_setting_one_when_root_moves_tie() -> Result<(), Box<d
+-        let several = reports_with_setting(position, limits, setting);
++        let several = reports_with_setting(position, limits.clone(), setting, false);
+@@ -75,0 +77,4 @@ fn first_variation_matches_setting_one_when_root_moves_tie() -> Result<(), Box<d
++        let default_one = reports_with_setting(position, limits.clone(), NonZeroU8::MIN, true);
++        let default_several = reports_with_setting(position, limits, setting, true);
++        first_variation_at_depth_two(&default_one, 1)?;
++        first_variation_at_depth_two(&default_several, count)?;
+diff --git a/crates/deepening/tests/table_age.rs b/crates/deepening/tests/table_age.rs
+index d5360def..b461e52f 100644
+--- a/crates/deepening/tests/table_age.rs
++++ b/crates/deepening/tests/table_age.rs
+@@ -21,0 +22 @@ fn deepening_nodes(position: Position) -> Result<NodeTotals, Box<dyn Error>> {
++    game.set_selective_search(false);
+diff --git a/crates/fisher/tests/transcripts.rs b/crates/fisher/tests/transcripts.rs
+index a5cd1dd2..192d4b81 100644
+--- a/crates/fisher/tests/transcripts.rs
++++ b/crates/fisher/tests/transcripts.rs
+@@ -135,0 +136,12 @@ mod transcript_documents {
++        play_transcript {
++            selective_search_accepted_values => "iteration-18/option-sessions/accepted-values",
++            selective_search_default_after_value => "iteration-18/option-sessions/default-after-value",
++            selective_search_during_search => "iteration-18/option-sessions/during-search",
++            selective_search_empty_value => "iteration-18/option-sessions/empty-value",
++            selective_search_kept_across_new_game_and_hash => "iteration-18/option-sessions/kept-across-new-game-and-hash",
++            selective_search_lowercase_name => "iteration-18/option-sessions/lowercase-name",
++            selective_search_no_value => "iteration-18/option-sessions/no-value",
++            selective_search_not_a_word => "iteration-18/option-sessions/not-a-word",
++            selective_search_number => "iteration-18/option-sessions/number",
++            selective_search_two_values => "iteration-18/option-sessions/two-values",
++        }
+@@ -329,27 +341 @@ mod transcript_documents {
+-    const STAGED_TRANSCRIPTS: &[(&str, &str)] = &[
+-        (
+-            "iteration-18/option-sessions/accepted-values",
+-            "fisher-d4k.2.5",
+-        ),
+-        (
+-            "iteration-18/option-sessions/default-after-value",
+-            "fisher-d4k.2.5",
+-        ),
+-        (
+-            "iteration-18/option-sessions/during-search",
+-            "fisher-d4k.2.5",
+-        ),
+-        ("iteration-18/option-sessions/empty-value", "fisher-d4k.2.5"),
+-        (
+-            "iteration-18/option-sessions/kept-across-new-game-and-hash",
+-            "fisher-d4k.2.5",
+-        ),
+-        (
+-            "iteration-18/option-sessions/lowercase-name",
+-            "fisher-d4k.2.5",
+-        ),
+-        ("iteration-18/option-sessions/no-value", "fisher-d4k.2.5"),
+-        ("iteration-18/option-sessions/not-a-word", "fisher-d4k.2.5"),
+-        ("iteration-18/option-sessions/number", "fisher-d4k.2.5"),
+-        ("iteration-18/option-sessions/two-values", "fisher-d4k.2.5"),
+-    ];
++    const STAGED_TRANSCRIPTS: &[(&str, &str)] = &[];
+@@ -562 +548 @@ mod transcript_documents {
+-    const SELECTIVE_OPTION_ACTIVE: bool = false;
++    const SELECTIVE_OPTION_ACTIVE: bool = true;
+diff --git a/crates/search/src/tests.rs b/crates/search/src/tests.rs
+index 071c7caa..2d92165e 100644
+--- a/crates/search/src/tests.rs
++++ b/crates/search/src/tests.rs
+@@ -28,0 +29,3 @@ mod within_class;
++#[path = "../tests/staged/iteration_18/mode.rs"]
++pub(super) mod iteration_18_mode;
++
+diff --git a/crates/uci/tests/session.rs b/crates/uci/tests/session.rs
+index df1ecafb..93b2a5bd 100644
+--- a/crates/uci/tests/session.rs
++++ b/crates/uci/tests/session.rs
+@@ -209,0 +210 @@ fn answers_the_handshake_and_quits_before_a_later_command() -> io::Result<()> {
++            "option name SelectiveSearch type check default true\n",
+@@ -398 +399 @@ fn reports_a_flush_failure_on_each_protocol_response() -> io::Result<()> {
+-    // Two ID responses, seven option declarations, uciok, readyok, the
++    // Two ID responses, eight option declarations, uciok, readyok, the
+@@ -401 +402 @@ fn reports_a_flush_failure_on_each_protocol_response() -> io::Result<()> {
+-    const RESPONSES: usize = 24;
++    const RESPONSES: usize = 25;
+diff --git a/crates/uci/tests/session_rules.rs b/crates/uci/tests/session_rules.rs
+index f41171f3..e488d7c7 100644
+--- a/crates/uci/tests/session_rules.rs
++++ b/crates/uci/tests/session_rules.rs
+@@ -66,0 +67,3 @@ fn uci_response(hash: bool) -> Vec<Event<'static>> {
++    response.push(Response(
++        "option name SelectiveSearch type check default true\n",
++    ));
+diff --git a/crates/uci/tests/support/session_rules.rs b/crates/uci/tests/support/session_rules.rs
+index b25a611a..e13b3961 100644
+--- a/crates/uci/tests/support/session_rules.rs
++++ b/crates/uci/tests/support/session_rules.rs
+@@ -351,0 +352 @@ enum CommandResponse {
++    SelectiveSearchOption,
+@@ -627,0 +629,3 @@ impl<'a> Session<'a> {
++            ("option name SelectiveSearch type check default true", _) => {
++                CommandResponse::SelectiveSearchOption
++            }
+@@ -737,0 +742 @@ impl<'a> Session<'a> {
++                | CommandResponse::SelectiveSearchOption
+@@ -835,0 +841 @@ fn uci_responses() -> impl Iterator<Item = CommandResponse> {
++    .chain([CommandResponse::SelectiveSearchOption])
+@@ -887,0 +894,3 @@ fn option_response<'a>(
++    if name.eq_ignore_ascii_case("SelectiveSearch") {
++        return busy.then_some(CommandResponse::SetOptionRejected);
++    }
+diff --git a/crates/uci/tests/threaded_session.rs b/crates/uci/tests/threaded_session.rs
+index 93fb9dce..1f4d8487 100644
+--- a/crates/uci/tests/threaded_session.rs
++++ b/crates/uci/tests/threaded_session.rs
+@@ -0,0 +1,2 @@
++#[path = "staged/iteration_18/mod.rs"]
++mod iteration_18;

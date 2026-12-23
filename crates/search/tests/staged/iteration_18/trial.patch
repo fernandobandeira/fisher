@@ -1,0 +1,7 @@
+diff --git a/crates/search/src/tests.rs b/crates/search/src/tests.rs
+index 2d92165e..1b6f630e 100644
+--- a/crates/search/src/tests.rs
++++ b/crates/search/src/tests.rs
+@@ -31,0 +32,2 @@ pub(super) mod iteration_18_mode;
++#[path = "../tests/staged/iteration_18/trial.rs"]
++pub(super) mod iteration_18_trial;

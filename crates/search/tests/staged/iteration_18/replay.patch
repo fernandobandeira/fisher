@@ -151,7 +151,7 @@ index 52f7e95d..f90ff4ae 100644
 -    let mut engine = Engine::start()?;
 +    let mut engine = Engine::start_exact()?;
 diff --git a/crates/fisher/tests/transcripts.rs b/crates/fisher/tests/transcripts.rs
-index f1dceee7..c1c6117e 100644
+index f1dceee7..d5987621 100644
 --- a/crates/fisher/tests/transcripts.rs
 +++ b/crates/fisher/tests/transcripts.rs
 @@ -14,0 +15,3 @@ mod scripted_transcripts;
@@ -331,6 +331,10 @@ index f1dceee7..c1c6117e 100644
 +        if let Some(count) = transcript_replay::playback::changed_multipv(name, option) {
 +            self.requested_variations = count;
 +        }
+@@ -2926,0 +3074 @@ fn multipv_setoption_whitespace([first, second]: [i32; 2]) -> io::Result<()> {
++        run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start_exact)?;
+@@ -3022,0 +3171 @@ fn position_kept_after_a_castling_alias(score: i32) -> io::Result<()> {
++            run_transcript(&fen, &transcript, HANG_TIMEOUT, Engine::start_exact)?;
 diff --git a/crates/search/src/tests.rs b/crates/search/src/tests.rs
 index 69528993..af28b067 100644
 --- a/crates/search/src/tests.rs

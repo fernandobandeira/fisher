@@ -86,7 +86,12 @@ pub(super) fn play_prefix(session: &mut Session<impl TranscriptIo>) -> io::Resul
             session.io.send(command.as_bytes())?;
             session.track_input(command.as_bytes());
         } else if let Some(reply) = line.strip_prefix("< ") {
-            observe(session, Delimiter::Reply(reply), false, None)?;
+            observe(
+                session,
+                Delimiter::Reply(reply),
+                ReportRequirement::None,
+                None,
+            )?;
         } else {
             return Err(io::Error::other("invalid exact-search prefix"));
         }
@@ -218,6 +223,16 @@ pub(super) fn structural_sessions(root: &Path) -> io::Result<()> {
 
 type NodeObservations = std::sync::mpsc::Receiver<io::Result<String>>;
 
+const INTERRUPTED_MATE: &str = "go-mate/sessions/interrupted-depth.uci";
+
+#[derive(Clone, Copy, Default)]
+enum ReportRequirement {
+    #[default]
+    None,
+    Searched,
+    InterruptedMate(u8),
+}
+
 fn structural_engine() -> io::Result<(Engine, Option<NodeObservations>)> {
     use std::{
         io::{BufRead, BufReader},
@@ -254,8 +269,11 @@ fn play(
     nodes: Option<&NodeObservations>,
 ) -> io::Result<()> {
     let mut session = Session::new(engine, HANG_TIMEOUT);
-    let mut input = load_transcript(name, document)?.into_iter().peekable();
-    let mut requires_report = false;
+    let display_name = name.strip_suffix(".uci").unwrap_or(name);
+    let mut input = load_transcript(display_name, document)?
+        .into_iter()
+        .peekable();
+    let mut report = ReportRequirement::None;
     while let Some((index, record)) = input.next() {
         let result = if searched_record(&record) {
             // Keep a report as a synchronization point before a command.
@@ -275,27 +293,24 @@ fn play(
                     let Record::Observe(_, delimiter) = last else {
                         unreachable!()
                     };
-                    observe(&mut session, delimiter, false, nodes)
+                    observe(&mut session, delimiter, ReportRequirement::None, nodes)
                 }
                 Some((_, Record::Observe(..))) | None => {
-                    requires_report = true;
+                    report = required_report(name, &last)?;
                     Ok(())
                 }
             }
         } else {
             match record {
-                Record::Observe(_, delimiter) => observe(
-                    &mut session,
-                    delimiter,
-                    std::mem::take(&mut requires_report),
-                    nodes,
-                ),
+                Record::Observe(_, delimiter) => {
+                    observe(&mut session, delimiter, std::mem::take(&mut report), nodes)
+                }
                 command @ (Record::Send(_) | Record::CloseInput) => {
                     session.play_record(command, &mut |_| {})
                 }
             }
         };
-        result.map_err(|error| record_error(name, index, error))?;
+        result.map_err(|error| record_error(display_name, index, error))?;
     }
     Ok(())
 }
@@ -304,10 +319,24 @@ fn searched_record(record: &Record<'_>) -> bool {
     matches!(record, Record::Observe(None, Delimiter::Reply(line)) if search_info(line).is_some())
 }
 
+fn required_report(name: &str, last: &Record<'_>) -> io::Result<ReportRequirement> {
+    if name != INTERRUPTED_MATE {
+        return Ok(ReportRequirement::Searched);
+    }
+    // This staged search reaches a mate in a depth that the node limit
+    // cannot finish. The literal report marks its last completed depth.
+    let Record::Observe(None, Delimiter::Reply(line)) = last else {
+        unreachable!("expected the staged searched report");
+    };
+    let info = search_info(line).ok_or_else(|| io::Error::other("missing staged report"))?;
+    let depth = info.depth.parse().map_err(io::Error::other)?;
+    Ok(ReportRequirement::InterruptedMate(depth))
+}
+
 fn observe(
     session: &mut Session<impl TranscriptIo>,
     delimiter: Delimiter<'_>,
-    requires_report: bool,
+    report: ReportRequirement,
     nodes: Option<&NodeObservations>,
 ) -> io::Result<()> {
     let deadline = session.io.now() + session.timeout;
@@ -326,7 +355,7 @@ fn observe(
             break actual;
         }
     };
-    if requires_report && session.finished_depth.is_none() {
+    if matches!(report, ReportRequirement::Searched) && session.finished_depth.is_none() {
         return Err(io::Error::other(
             "missing searched report before the next reply",
         ));
@@ -336,7 +365,7 @@ fn observe(
             if bestmove_words(expected).is_some() || expected == super::LEGAL_BESTMOVE =>
         {
             let observed = nodes.map(read_node_count).transpose()?;
-            verify_bestmove(session, actual, observed)
+            verify_observed_bestmove(session, expected, actual, observed, report)
         }
         (Delimiter::Reply(expected), Some(actual)) => session.expect_reply(expected, actual),
         (Delimiter::Exit, None) => session.io.wait_for_success(session.timeout),
@@ -348,6 +377,21 @@ fn observe(
             "unexpected session output {actual:?}"
         ))),
     }
+}
+
+fn verify_observed_bestmove(
+    session: &mut Session<impl TranscriptIo>,
+    expected: &str,
+    actual: &str,
+    observed: Option<u64>,
+    report: ReportRequirement,
+) -> io::Result<()> {
+    if let ReportRequirement::InterruptedMate(depth) = report {
+        playback::verify_interrupted_mate(session, depth, observed)?;
+        playback::verify_end(session, observed)?;
+        return session.expect_bestmove(expected, actual);
+    }
+    verify_bestmove(session, actual, observed)
 }
 
 fn read_node_count(trace: &NodeObservations) -> io::Result<u64> {

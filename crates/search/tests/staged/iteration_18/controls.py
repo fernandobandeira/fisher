@@ -23,6 +23,8 @@ HISTORY = "tests::predecessor_history::replays_all_staged_predecessor_histories"
 LEGAL_EP = "tests::predecessor_history::replay_preserves_a_capturable_en_passant_target"
 STRUCTURAL = "transcript_documents::exact_documents_also_run_at_the_default"
 MATE_COMMANDS = "transcript_replay::commands::mate_commands_stop_at_the_first_qualifying_first_place"
+INTERRUPTED_MATE = "transcript_replay::playback::controls::an_interrupted_mate_cannot_replace_the_last_finished_depth"
+HELD_MATE = "transcript_replay::playback::controls::a_held_mate_finishes_its_group_but_refuses_a_later_depth"
 
 COMPARISONS = (
     "equal_scores",
@@ -119,7 +121,7 @@ def node_trace(text, corrupt=False):
 
 
 def run(root):
-    for name in (CLASSES, COMPARE, FALSE_MATE, PROOF, PREDICATE, BOARD, STRUCTURAL, MATE_COMMANDS, MULTIPV, DTZ, REPETITION, HISTORY, LEGAL_EP):
+    for name in (CLASSES, COMPARE, FALSE_MATE, PROOF, PREDICATE, BOARD, STRUCTURAL, MATE_COMMANDS, MULTIPV, DTZ, REPETITION, HISTORY, LEGAL_EP, INTERRUPTED_MATE, HELD_MATE):
         test(root, name)
         print(f"intact: {name}", flush=True)
     for fault, path, old, new, name, diagnostic in (
@@ -154,6 +156,7 @@ def run(root):
     print(f"lower-place mate stops early: {MATE_COMMANDS}; intact passes", flush=True)
     test_playback_rules(root)
     test_node_counter(root)
+    test_mate_boundaries(root)
 
 
 def test_playback_rules(root):
@@ -215,6 +218,60 @@ def test_node_counter(root):
     with changed(root, deepening, node_trace):
         test(root, STRUCTURAL, environment=environment)
     print(f"actual node observation: {STRUCTURAL}; over-limit report rejected and intact passes", flush=True)
+
+
+def return_interrupted_ranking(text, fen):
+    # Return the real partial ranking if it already contains the mate.
+    start = text.index("fn search_root_attempt(")
+    end = text.index("\nfn finish_root(", start)
+    attempt = text[start:end]
+    attempt = replace_once(attempt, "let value = search_move(", "let value = match search_move(")
+    attempt = replace_once(attempt, "        )?;\n        let score = -value.score;", (
+        "        ) {\n"
+        "            Err(DepthError::Interrupted)\n"
+        f'                if root.depth == 2 && position.to_fen() == "{fen}"\n'
+        "                && ranked.first().is_some_and(|best| best.score >= CHECKMATE - 3) =>\n"
+        "            {\n"
+        "                return Ok(RootAttempt { score: best_returned, ranked, plies_before_reset });\n"
+        "            }\n"
+        "            other => other?,\n"
+        "        };\n"
+        "        let score = -value.score;"
+    ))
+    return text[:start] + attempt + text[end:]
+
+
+def read_late_depth_before_stop(text):
+    # Give the broken worker a chance to report the next depth before stop
+    # can interrupt it. The normal held-move handshake runs after restoration.
+    return replace_once(text, "                    session.play_record(command, &mut |_| {})", (
+        '                    if name == "go-mate/sessions/go-infinite-mate.uci"\n'
+        '                        && matches!(&command, Record::Send(bytes) if bytes == b"stop\\n")\n'
+        '                    {\n'
+        '                        observe(&mut session, Delimiter::Reply("readyok"), ReportRequirement::None, nodes)?;\n'
+        '                    }\n'
+        '                    session.play_record(command, &mut |_| {})'
+    ))
+
+
+def test_mate_boundaries(root):
+    environment = os.environ | {"FISHER_ITERATION_18_NODES": "1"}
+    fixture = root / "verification/expectations/go-mate/sessions/interrupted-depth.uci"
+    fen = next(line.removeprefix("> position fen ") for line in fixture.read_text().splitlines()
+               if line.startswith("> position fen "))
+    with changed(root, "crates/deepening/src/lib.rs", node_trace):
+        with changed(root, "crates/search/src/lib.rs", lambda text: return_interrupted_ranking(text, fen)):
+            test(root, STRUCTURAL, "interrupted mate search reported depth 2, expected only 1", environment)
+        test(root, STRUCTURAL, environment=environment)
+    print("interrupted mate: actual partial ranking rejected at 48 nodes; intact passes", flush=True)
+
+    with changed(root, "crates/uci/src/session.rs", lambda text: replace_once(
+        text, "mate: parameters.mate,", "mate: if parameters.infinite { None } else { parameters.mate },",
+    )):
+        with changed(root, FISHER, read_late_depth_before_stop):
+            test(root, STRUCTURAL, "after a qualifying first-place mate at depth 1")
+    test(root, STRUCTURAL)
+    print("held mate: actual ignored mate limit rejected before stop; intact passes", flush=True)
 
 
 def main():

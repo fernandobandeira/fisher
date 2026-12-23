@@ -121,7 +121,7 @@ index d5360def..b461e52f 100644
 @@ -21,0 +22 @@ fn deepening_nodes(position: Position) -> Result<NodeTotals, Box<dyn Error>> {
 +    game.set_selective_search(false);
 diff --git a/crates/fisher/tests/transcripts.rs b/crates/fisher/tests/transcripts.rs
-index c1c6117e..69bc33b8 100644
+index d5987621..e974bc00 100644
 --- a/crates/fisher/tests/transcripts.rs
 +++ b/crates/fisher/tests/transcripts.rs
 @@ -135,0 +136,12 @@ mod transcript_documents {

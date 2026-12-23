@@ -125,6 +125,12 @@ pub(super) fn before_info(
 fn first_at_depth(search: &Search, finished: Option<&FinishedDepth>, depth: u8) -> io::Result<()> {
     if let Some(finished) = finished {
         complete(search, finished)?;
+        if qualifying_first_place_mate(search) {
+            return Err(io::Error::other(format!(
+                "reported depth {depth} after a qualifying first-place mate at depth {}",
+                finished.depth
+            )));
+        }
     }
     let expected = finished.map_or(1, |last| u16::from(last.depth) + 1);
     if u16::from(depth) != expected {
@@ -182,9 +188,10 @@ pub(super) fn checkpoint(
 }
 
 fn may_end_early(search: &Search, closing: bool) -> bool {
-    if closing || search.stopped || search.limits.time_limited() {
-        return true;
-    }
+    closing || search.stopped || search.limits.time_limited() || qualifying_first_place_mate(search)
+}
+
+fn qualifying_first_place_mate(search: &Search) -> bool {
     search
         .limits
         .mate
@@ -198,6 +205,33 @@ fn may_end_early(search: &Search, closing: bool) -> bool {
                 .div_ceil(2)
                     <= mate
         })
+}
+
+pub(super) fn verify_interrupted_mate(
+    session: &Session<impl TranscriptIo>,
+    expected_depth: u8,
+    observed_nodes: Option<u64>,
+) -> io::Result<()> {
+    let limit = session
+        .searches
+        .front()
+        .and_then(|search| search.limits.nodes)
+        .ok_or_else(|| io::Error::other("missing node limit for the interrupted mate search"))?;
+    if let Some(nodes) = observed_nodes
+        && nodes < limit
+    {
+        return Err(node_limit_not_exhausted(limit, nodes));
+    }
+    let depth = session
+        .finished_depth
+        .as_ref()
+        .map_or(0, |finished| finished.depth);
+    if depth != expected_depth {
+        return Err(io::Error::other(format!(
+            "interrupted mate search reported depth {depth}, expected only {expected_depth}"
+        )));
+    }
+    Ok(())
 }
 
 pub(super) fn verify_end(
@@ -245,16 +279,22 @@ fn verify_stopping_point(
     if let Some(limit) = search.limits.nodes {
         // UCI reports only finished depths. The disposable counter also
         // observes the part of a depth discarded at the limit.
-        if observed_nodes.is_none_or(|actual| actual == limit) {
-            return Ok(());
+        if let Some(actual) = observed_nodes
+            && actual < limit
+        {
+            return Err(node_limit_not_exhausted(limit, actual));
         }
-        return Err(io::Error::other(format!(
-            "node-limited search ended early before {limit} nodes (observed {observed_nodes:?})"
-        )));
+        return Ok(());
     }
     Err(io::Error::other(format!(
         "search ended at depth {depth}, expected {expected}"
     )))
+}
+
+fn node_limit_not_exhausted(limit: u64, actual: u64) -> io::Error {
+    io::Error::other(format!(
+        "node-limited search ended early before {limit} nodes (observed {actual})"
+    ))
 }
 
 #[cfg(test)]
@@ -262,7 +302,7 @@ mod controls {
     use std::{io, time::Instant};
 
     use super::super::super::FakeEngine;
-    use super::super::{NodeObservations, play};
+    use super::super::{INTERRUPTED_MATE, NodeObservations, play};
 
     const SESSION: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -284,6 +324,14 @@ mod controls {
     const EXTRA: &str =
         "info depth 2 seldepth 2 multipv 4 score cp 0 nodes 6 nps 6000 time 1 pv f6e5";
     const BEST: &str = "bestmove g6g7";
+    const INTERRUPTED: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../verification/expectations/go-mate/sessions/interrupted-depth.uci"
+    ));
+    const HELD_MATE: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../verification/expectations/go-mate/sessions/go-infinite-mate.uci"
+    ));
 
     fn fake(replies: impl IntoIterator<Item = Vec<&'static str>>) -> FakeEngine<'static> {
         FakeEngine {
@@ -291,6 +339,107 @@ mod controls {
             stdout: std::collections::VecDeque::new(),
             started: Instant::now(),
         }
+    }
+
+    #[test]
+    fn an_interrupted_mate_cannot_replace_the_last_finished_depth() -> io::Result<()> {
+        const FIRST_REPORT: &str = "info depth 1 seldepth 2 multipv 1 score cp 1306 nodes 40 nps 40000 time 1 pv c6b7 a8a7";
+        const PARTIAL_AT_LIMIT: &str = "info depth 2 seldepth 3 multipv 1 score mate 2 nodes 48 nps 48000 time 1 pv h7c7 a8a7 c7b7";
+        const PARTIAL_EARLY: &str = "info depth 2 seldepth 3 multipv 1 score mate 2 nodes 47 nps 47000 time 1 pv h7c7 a8a7 c7b7";
+        const FINISHED_MOVE: &str = "bestmove c6b7 ponder a8a7";
+        const PARTIAL_MOVE: &str = "bestmove h7c7 ponder a8a7";
+        let replay = |observed, replies| {
+            let (send, receive): (_, NodeObservations) = std::sync::mpsc::channel();
+            send.send(Ok(format!("iteration-18 nodes {observed}")))
+                .map_err(io::Error::other)?;
+            play(
+                INTERRUPTED_MATE,
+                INTERRUPTED,
+                fake([vec![], replies, vec![]]),
+                Some(&receive),
+            )
+        };
+        replay(48, vec![FIRST_REPORT, FINISHED_MOVE])?;
+        for (observed, replies, diagnostic) in [
+            (
+                48,
+                vec![FIRST_REPORT, PARTIAL_AT_LIMIT, PARTIAL_MOVE],
+                "reported depth 2, expected only 1",
+            ),
+            (
+                47,
+                vec![FIRST_REPORT, PARTIAL_EARLY, PARTIAL_MOVE],
+                "ended early before 48 nodes (observed 47)",
+            ),
+            (
+                47,
+                vec![FIRST_REPORT, FINISHED_MOVE],
+                "ended early before 48 nodes (observed 47)",
+            ),
+            (
+                48,
+                vec![FIRST_REPORT, PARTIAL_MOVE],
+                "principal variation starts with c6b7",
+            ),
+        ] {
+            let error = replay(observed, replies).expect_err("fault escaped the structural check");
+            let message = error.to_string();
+            assert!(
+                message.starts_with("go-mate/sessions/interrupted-depth.uci:"),
+                "{error}"
+            );
+            assert!(message.contains(diagnostic), "{error}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_held_mate_finishes_its_group_but_refuses_a_later_depth() -> io::Result<()> {
+        let [first, second, third] = FIRST;
+        let [late, ..] = SECOND;
+        let replay = |document, reports, before_release| {
+            play(
+                "go-infinite-mate",
+                document,
+                fake([
+                    vec![],
+                    reports,
+                    before_release,
+                    vec![BEST],
+                    vec!["readyok"],
+                    vec![],
+                ]),
+                None,
+            )
+        };
+        replay(HELD_MATE, vec![first], vec!["readyok"])?;
+        let error = replay(HELD_MATE, vec![first], vec![late, "readyok"])
+            .expect_err("late depth escaped the structural check");
+        assert!(
+            error
+                .to_string()
+                .contains("after a qualifying first-place mate at depth 1"),
+            "{error}"
+        );
+
+        let multipv = HELD_MATE.replace(
+            "> go infinite mate 1",
+            "> setoption name MultiPV value 3\n> go infinite mate 1",
+        );
+        play(
+            "go-infinite-mate-with-variations",
+            &multipv,
+            fake([
+                vec![],
+                vec![],
+                vec![first, second, third],
+                vec!["readyok"],
+                vec![BEST],
+                vec!["readyok"],
+                vec![],
+            ]),
+            None,
+        )
     }
 
     fn staged_replay(first: &[&'static str], second: &[&'static str]) -> io::Result<()> {

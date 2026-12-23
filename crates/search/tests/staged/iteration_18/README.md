@@ -87,9 +87,12 @@ including moves skipped above a reported rank. The DTZ repetition flag
 comes from the reversible game through the root and is shared across the
 candidate moves. A child's third occurrence is judged separately. A
 disposable KRPvK control checks two equal ranks when only one proposed
-child repeats. It
-uses a tree proof for each mate and requires the variation to reach that
-mate at its reported distance. The 53 default documents keep their literal
+child repeats. Every mate must pass a tree proof and have a variation
+that reaches mate at the reported distance. A qualifying first-place
+mate ends deepening after its complete variation group. A held search
+keeps its move until the protocol releases it. The interrupted mate
+session uses its staged last finished depth and best move in both modes.
+The 53 default documents keep their literal
 checks. The existing platform restriction on colon-separated paths applies
 to both playbacks.
 
@@ -104,10 +107,13 @@ The active handshake still has to reduce to
 `verification/expectations/hash/handshake.uci`. The historical restager
 and its tests read the old document at its original path.
 
-The two D200 binary harnesses, the literal variations and scores in the session
-runner, the played hash and new-game comparisons, the default-versus-direct
-comparisons in `deepening`, and the tied-first-variation comparison in
-`deepening` use exact search. That last test also checks both settings at the
+The exact-class session documents, the two D200 binary harnesses, the
+played hash and new-game comparisons, the default-versus-direct comparisons
+in `deepening`, and the tied-first-variation comparison in `deepening` use
+exact search. The Rust tests for MultiPV whitespace and for a malformed
+castling alias keep their depth-one literal scores in both modes. The
+ranked fallback at depth zero and the mode-independent protocol checks
+continue to use the default. The fallback makes no searched report. That last test also checks both settings at the
 default for finished depths, variation count, best move and ponder move.
 Search tests and release comparisons enter search directly, which stays exact.
 The existing deepening and UCI default rule tests still run in their normal
@@ -190,7 +196,14 @@ decision in the instrumentation would let the relevant fault survive.
   A node limit must be exhausted unless the session permits a competing
   time limit, observes stop or input closure, proves a qualifying
   first-place mate, or finishes the applicable depth cap. The interrupted
-  mate search must use all 48 nodes. The mixed-depth checks include
+  mate search must use all 48 nodes before the mate exception is considered.
+  Scripted replies with a legal partial mate at 48 or 47 nodes fail.
+  The disposable search returning its actual partial ranking at 48 nodes
+  fails, as does the shortened handoff with the correct depth. A scripted
+  held mate also refuses a late report before readiness, while a complete
+  MultiPV group and the held-move handshake pass. The disposable UCI fault
+  drops the infinite search's mate limit and keeps stop from interrupting
+  the second depth before the verifier can observe it. The mixed-depth checks include
   `go depth 1 nodes 497` in both orders and `go depth 2 nodes 20`. The
   disposable faults lower the actual limits of 48, 3276 and 5000 by one
   at the UCI handoff, replace depth 5 with 1, and ignore the depth cap

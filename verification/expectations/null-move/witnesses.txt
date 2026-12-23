@@ -1,0 +1,101 @@
+# Written for fisher-d4k.2.2 on 2026-12-23 by derive.py on python-chess 1.11.2.
+# shakmaty 0.30.3 swap_turn: the fields that agree with after, or refused in check. Stockfish 19
+# do_null_move at edb0d9db6731067ec50ce619ff372b463bc4dd5d: the fields that agree, all but the fullmove
+# number, gamePly before and after, and the fullmove number Position::fen prints. fullmove: the one staged.
+id	shakmaty	stockfish	gamePly	printed	fullmove
+side-start	six fields	five fields	0 0	1	1
+side-start-mirror	six fields	five fields	1 1	1	1
+side-kiwipete	six fields	five fields	0 0	1	1
+side-kiwipete-mirror	six fields	five fields	1 1	1	1
+side-kings	six fields	five fields	78 78	39	40
+side-kings-mirror	six fields	five fields	79 79	40	40
+side-pinned	six fields	five fields	78 78	39	40
+side-pinned-mirror	six fields	five fields	79 79	40	40
+ep-legal	six fields	five fields	4 4	2	3
+ep-legal-mirror	six fields	five fields	5 5	3	3
+ep-legal-two	six fields	five fields	58 58	29	30
+ep-legal-two-mirror	six fields	five fields	59 59	30	30
+ep-legal-a-file	six fields	five fields	58 58	29	30
+ep-legal-a-file-mirror	six fields	five fields	59 59	30	30
+ep-legal-h-file	six fields	five fields	58 58	29	30
+ep-legal-h-file-mirror	six fields	five fields	59 59	30	30
+ep-no-pawn	six fields	five fields	2 2	1	2
+ep-no-pawn-mirror	six fields	five fields	3 3	2	2
+ep-pinned-file	six fields	five fields	58 58	29	30
+ep-pinned-file-mirror	six fields	five fields	59 59	30	30
+ep-pinned-diagonal	six fields	five fields	58 58	29	30
+ep-pinned-diagonal-mirror	six fields	five fields	59 59	30	30
+ep-both-leave-rank	six fields	five fields	58 58	29	30
+ep-both-leave-rank-mirror	six fields	five fields	59 59	30	30
+rights-none	six fields	five fields	78 78	39	40
+rights-none-mirror	six fields	five fields	79 79	40	40
+rights-K	six fields	five fields	78 78	39	40
+rights-K-mirror	six fields	five fields	79 79	40	40
+rights-Q	six fields	five fields	78 78	39	40
+rights-Q-mirror	six fields	five fields	79 79	40	40
+rights-KQ	six fields	five fields	78 78	39	40
+rights-KQ-mirror	six fields	five fields	79 79	40	40
+rights-k	six fields	five fields	78 78	39	40
+rights-k-mirror	six fields	five fields	79 79	40	40
+rights-Kk	six fields	five fields	78 78	39	40
+rights-Kk-mirror	six fields	five fields	79 79	40	40
+rights-Qk	six fields	five fields	78 78	39	40
+rights-Qk-mirror	six fields	five fields	79 79	40	40
+rights-KQk	six fields	five fields	78 78	39	40
+rights-KQk-mirror	six fields	five fields	79 79	40	40
+rights-q	six fields	five fields	78 78	39	40
+rights-q-mirror	six fields	five fields	79 79	40	40
+rights-Kq	six fields	five fields	78 78	39	40
+rights-Kq-mirror	six fields	five fields	79 79	40	40
+rights-Qq	six fields	five fields	78 78	39	40
+rights-Qq-mirror	six fields	five fields	79 79	40	40
+rights-KQq	six fields	five fields	78 78	39	40
+rights-KQq-mirror	six fields	five fields	79 79	40	40
+rights-kq	six fields	five fields	78 78	39	40
+rights-kq-mirror	six fields	five fields	79 79	40	40
+rights-Kkq	six fields	five fields	78 78	39	40
+rights-Kkq-mirror	six fields	five fields	79 79	40	40
+rights-Qkq	six fields	five fields	78 78	39	40
+rights-Qkq-mirror	six fields	five fields	79 79	40	40
+rights-KQkq	six fields	five fields	78 78	39	40
+rights-KQkq-mirror	six fields	five fields	79 79	40	40
+clock-1	six fields	five fields	58 58	29	30
+clock-1-mirror	six fields	five fields	59 59	30	30
+clock-99	six fields	five fields	118 118	59	60
+clock-99-mirror	six fields	five fields	119 119	60	60
+clock-100	six fields	five fields	118 118	59	60
+clock-100-mirror	six fields	five fields	119 119	60	60
+clock-150	six fields	five fields	178 178	89	90
+clock-150-mirror	six fields	five fields	179 179	90	90
+clock-32767	six fields	five fields	39998 39998	19999	20000
+clock-32767-mirror	six fields	five fields	39999 39999	20000	20000
+clock-u32	six fields	unread	-	-	4000000000
+clock-u32-mirror	six fields	unread	-	-	4000000000
+clock-u64	four fields	unread	-	-	18446744073709551615
+clock-u64-mirror	four fields	unread	-	-	18446744073709551615
+number-1	six fields	five fields	0 0	1	1
+number-1-mirror	six fields	five fields	1 1	1	1
+number-2	six fields	five fields	2 2	1	2
+number-2-mirror	six fields	five fields	3 3	2	2
+number-100000	six fields	five fields	199998 199998	99999	100000
+number-100000-mirror	six fields	five fields	199999 199999	100000	100000
+number-u32	six fields	unread	-	-	4294967295
+number-u32-mirror	six fields	unread	-	-	4294967295
+number-u64	four fields	unread	-	-	18446744073709551615
+number-u64-mirror	four fields	unread	-	-	18446744073709551615
+check-rook	refused	in check	-	-	30
+check-rook-mirror	refused	in check	-	-	30
+check-bishop	refused	in check	-	-	30
+check-bishop-mirror	refused	in check	-	-	30
+check-queen	refused	in check	-	-	30
+check-queen-mirror	refused	in check	-	-	30
+check-knight	refused	in check	-	-	30
+check-knight-mirror	refused	in check	-	-	30
+check-pawn	refused	in check	-	-	30
+check-pawn-mirror	refused	in check	-	-	30
+check-ep-answers	refused	in check	-	-	30
+check-ep-answers-mirror	refused	in check	-	-	30
+check-double	refused	in check	-	-	30
+check-double-mirror	refused	in check	-	-	30
+check-mate	refused	in check	-	-	3
+check-mate-mirror	refused	in check	-	-	3

@@ -1,0 +1,40 @@
+# Written for fisher-d4k.2.2 on 2026-12-23 by derive.py on python-chess 1.11.2.
+# Positions: a wrong rule, the rows with White and with Black to move that differ, the first three.
+# Endgames: a wrong reading, the rows it gets wrong, the first three. Three readings say better, same or
+# worse. The three that start with not moving say only whether it helps. Last, a wrong transcription.
+fault	rows
+the side to move is kept	40	40	side-start, side-start-mirror, side-kiwipete
+the en passant target is kept	8	8	ep-legal, ep-legal-mirror, ep-legal-two
+the target is kept where a capture was legal	4	4	ep-legal, ep-legal-mirror, ep-legal-two
+the target is kept where no capture was legal	4	4	ep-no-pawn, ep-no-pawn-mirror, ep-pinned-file
+the castling right K is dropped	12	12	side-start, side-start-mirror, side-kiwipete
+the castling right Q is dropped	12	12	side-start, side-start-mirror, side-kiwipete
+the castling right k is dropped	12	12	side-start, side-start-mirror, side-kiwipete
+the castling right q is dropped	12	12	side-start, side-start-mirror, side-kiwipete
+the mover's castling rights are dropped	16	16	side-start, side-start-mirror, side-kiwipete
+the halfmove clock advances	40	40	side-start, side-start-mirror, side-kiwipete
+the halfmove clock returns to 0	25	25	side-kings, side-kings-mirror, side-pinned
+the halfmove clock stops at 100	4	4	clock-150, clock-150-mirror, clock-32767
+the halfmove clock keeps 16 bits	2	2	clock-u32, clock-u32-mirror, clock-u64
+the halfmove clock keeps 32 bits	1	1	clock-u64, clock-u64-mirror
+the fullmove number advances after Black	0	40	side-start-mirror, side-kiwipete-mirror, side-kings-mirror
+the fullmove number advances after White	40	0	side-start, side-kiwipete, side-kings
+the fullmove number is the one Stockfish prints	37	0	side-kings, side-pinned, ep-legal
+the fullmove number keeps 16 bits	5	5	clock-u32, clock-u32-mirror, clock-u64
+the fullmove number keeps 32 bits	2	2	clock-u64, clock-u64-mirror, number-u64
+only White can make a null move	0	48	side-start-mirror, side-kiwipete-mirror, side-kings-mirror
+only Black can make a null move	48	0	side-start, side-kiwipete, side-kings
+a null move is answered in check	8	8	check-rook, check-rook-mirror, check-bishop
+a null move is answered in a single check	7	7	check-rook, check-rook-mirror, check-bishop
+a null move is answered in a double check	1	1	check-double, check-double-mirror
+a pinned piece is taken for a check	3	3	side-pinned, side-pinned-mirror, ep-pinned-file
+the position before is overwritten and never restored	40	40	side-start, side-start-mirror, side-kiwipete
+taking back restores the side to move alone	8	8	ep-legal, ep-legal-mirror, ep-legal-two
+a refused null move still changes the side to move	8	8	check-rook, check-rook-mirror, check-bishop
+the contrast is read from its own side to move	20	kpk-hooper-w, kpk-z01-w, kpkp-trebuchet-w
+the two positions are exchanged	32	kpk-hooper-w, kpk-hooper-b, kpk-z01-w
+both are read from White's side	13	kpk-hooper-b, kpkp-trebuchet-b, krkp-b
+not moving always helps	14	kqkr-philidor-b, kbpkn-taimanov-b, kppkp-n09-w
+not moving never helps	25	kpk-hooper-w, kpk-hooper-b, kpk-z01-w
+not moving helps exactly when the mover has no piece	24	kbkp-z02-w, knkp-ww-w, knkp-bw-w
+the white king of kbpkn-taimanov-b stands on g6, not f6, with the same WDL and DTZ	1	kbpkn-taimanov-b

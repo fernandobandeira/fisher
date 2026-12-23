@@ -1,5 +1,6 @@
-"""A second derivation of the rows in cutoff.tsv, nodes.tsv, eligibility.tsv
-and mate-scores.tsv, written apart from rule.py and derive.py.
+"""A second derivation of the rows in cutoff.tsv, mate-behind-a-null-move.tsv,
+nodes.tsv, eligibility.tsv, mate-scores.tsv, mate-commands.tsv and
+endgame-scores.tsv, written apart from rule.py and derive.py.
 
     python3 -I -B witness.py           # exit 1 at the first disagreement
 
@@ -10,13 +11,17 @@ the FEN's side to move and en passant field. Exact scores are those of
 where the remaining depth is at most 3 (4 with few moves). Deeper ones are
 bracketed: the answer is at least S and not at least S + 1.
 
-An answer here is the set of answers the rule allows. The rule takes only an
-ordinary fail high from a null move, and whether a search below one returns the
-ordinary bound or the mate behind it depends on the order it tries moves in.
-Where it could be either, the set has both. No row may rest on such a set.
+Below a null move `returned` gives every score a search can bring back, for all
+orders of the moves at once. A null move whose scores are all ordinary cuts off,
+one whose scores are all mates does not, and one that has both is in doubt: the
+answer is then the set of both, and no row of cutoff.tsv may rest on such a set.
+
+The node rows are counted by a walk that yields each node as it enters it, so a
+limit stops the walk itself.
 """
 
 from pathlib import Path
+from itertools import islice
 import random
 import sys
 
@@ -65,9 +70,13 @@ class Answers:
     """Which answers "at least beta" can have, for one-centipawn windows. Mate
     scores count plies from the position asked about, along the path."""
 
-    def __init__(self, selective, sooner=4):
-        # A position whose halfmove clock is under `sooner` cannot rest on the
-        # moves before it, so its answers are kept.
+    def __init__(self, selective, sooner=4, takes_mates=False):
+        # `takes_mates` is the wrong rule that mate_alone() asks about.
+        self.takes_mates = takes_mates
+        # Answers are kept for a position whose halfmove clock is under
+        # `sooner`. With 1, nothing before it can repeat. With 4, only a third
+        # occurrence that needs five more reversible plies could, and derive.py,
+        # which keeps nothing that depends on the path, agrees on every row.
         self.selective, self.sooner, self.known = selective, sooner, {}
 
     def at(self, board, remaining, beta, ply=0, below=False, asked=True, tries=True):
@@ -92,13 +101,13 @@ class Answers:
             pieces, has_piece = counted(board.fen())
             if pieces >= 8 and has_piece and REFERENCE.evaluation(board) >= beta:
                 other = chess.Board(after_null_move(board.fen()))
-                replies = self.at(other, remaining - 3, 1 - beta, ply, True)
-                if replies == NO:
-                    # Below a null move no other is tried, so this is exact.
-                    behind = -(REFERENCE.past_the_horizon(other, ply)[0] if remaining == 3 else self.exact(other, remaining - 3, ply))
-                    if behind <= 12_751:
+                scores = {-score for score in returned(other, remaining - 3, 1 - beta, ply)}
+                if max(scores) >= beta:
+                    ordinary = {score <= 12_751 or self.takes_mates for score in scores}
+                    if ordinary == {True}:
                         return YES
-                    possible = EITHER
+                    if len(ordinary) == 2:
+                        possible = EITHER
         for move in moves:
             board.push(move)
             reply = self.at(board, remaining - 1, 1 - beta, ply + 1, below, False)
@@ -109,16 +118,52 @@ class Answers:
                 possible = EITHER
         return possible
 
-    def exact(self, board, remaining, ply):
-        """The exact score, by halving the range the answers leave."""
-        low, high = -MATE, MATE
-        while low < high:
-            middle = (low + high + 1) // 2
-            if self.at(board, remaining, middle, ply, True, True) == YES:
-                low = middle
-            else:
-                high = middle - 1
-        return low
+
+RETURNED = {}
+
+
+def returned(board, remaining, beta, ply, below_root=True):
+    """Every score that a search of the window (beta - 1, beta), which keeps the
+    best score found and stops at beta, can return for some order of the moves.
+    Exact search, with the draws of D119."""
+    if below_root and REFERENCE.drawn_by_rule(board):
+        return {0}
+    key = (board.fen(), remaining, beta, ply)
+    if board.halfmove_clock < 4 and key in RETURNED:
+        return RETURNED[key]
+    found = _returned(board, remaining, beta, ply)
+    if board.halfmove_clock < 4:
+        RETURNED[key] = found
+    return found
+
+
+def _returned(board, remaining, beta, ply):
+    check, moves = board.is_check(), list(board.legal_moves)
+    if not moves:
+        return {ply - MATE if check else 0}
+    floor = None
+    if remaining == 0 and not check:
+        floor = REFERENCE.evaluation(board)
+        if floor >= beta:
+            return {floor}
+        moves = [
+            move for move in moves if REFERENCE.in_capture_group(board, move)
+            and (not board.is_capture(move) or REFERENCE.exchange.value(board, move) >= 0)
+        ]
+    low, high = [] if floor is None else [{floor}], set()
+    for move in moves:
+        board.push(move)
+        scores = {-score for score in returned(board, max(0, remaining - 1), 1 - beta, ply + 1)}
+        board.pop()
+        if min(scores) >= beta:
+            high |= scores
+        elif max(scores) < beta:
+            low.append(scores)
+        else:
+            raise SystemExit(f"{board.fen()}: {move} is on both sides of {beta}")
+    if high:  # the first of them tried comes back
+        return high
+    return {top for top in set().union(*low) if all(min(scores) <= top for scores in low)}
 
 
 def cutoffs():
@@ -143,7 +188,11 @@ def cutoffs():
         else:
             within(row, plain, board, remaining, exact)
         if not board.is_check():
-            within(row, plain, chess.Board(after_null_move(row["fen"])), max(0, remaining - 3), -number(row["null-move-score"]))
+            other = chess.Board(after_null_move(row["fen"]))
+            if REFERENCE.drawn_by_rule(other):
+                same(row, "null-move-score", "0")
+            else:
+                within(row, plain, other, max(0, remaining - 3), -number(row["null-move-score"]))
         expected = str(exact) if alpha < exact < beta else "at least" if exact >= beta else "below"
         same(row, "exact-search", expected)
         if beta - alpha == 1:
@@ -158,6 +207,34 @@ def cutoffs():
         same(row, "cutoff-score", row["beta"] if row["null-move"] == "cuts off" else "-")
         asked += 1
     return asked
+
+
+def hidden_mates():
+    """Every answer after the only reply, and what can come back."""
+    asked, wrong = 0, set()
+    for row in rows("mate-behind-a-null-move.tsv"):
+        board, beta = chess.Board(row["fen"]), int(row["beta"])
+        same(row, "evaluation", str(REFERENCE.evaluation(board)))
+        same(row, "after-null-move", after_null_move(row["fen"]))
+        after = chess.Board(row["after-null-move"])
+        same(row, "only-reply", " ".join(move.uci() for move in after.legal_moves))
+        after.push_uci(row["only-reply"])
+        listed = {other["answer"] for other in rows("mate-behind-a-null-move.tsv") if other["fen"] == row["fen"]}
+        if listed != {move.uci() for move in after.legal_moves}:
+            raise SystemExit(f"{row['id']}: the answers are {listed}")
+        after.push_uci(row["answer"])
+        score = -REFERENCE.negamax(after, 0, 2)[0]
+        same(row, "score", str(score) if abs(score) <= 12_751 else f"mates-in-{MATE - score}-plies")
+        same(row, "reaches-beta", "yes" if score >= beta else "no")
+        within(row, Answers(False), board, 5, int(row["exact-score"]))
+        scores = {-found for found in returned(chess.Board(row["after-null-move"]), 2, 1 - beta, 0)}
+        same(row, "comes-back", ",".join(sorted({"ordinary" if found <= 12_751 else "mate" for found in scores})))
+        found = Answers(True).at(board, 5, beta)
+        same(row, "selective-search", {YES: "at least", NO: "below"}.get(found, "either"))
+        if row["selective-search"] == "below" and Answers(True, takes_mates=True).at(board, 5, beta) == YES:
+            wrong.add(row["id"])
+        asked += 1
+    return asked, wrong
 
 
 def within(row, plain, board, remaining, score):
@@ -178,6 +255,13 @@ def same(row, column, found):
 def eligibility():
     asked = 0
     for row in rows("eligibility.tsv"):
+        if row["start"] != "-":
+            board = chess.Board(row["start"])
+            for move in row["earlier-moves"].split():
+                board.push_uci(move)
+            same(row, "fen", board.fen())
+        terminal = {"yes": "checkmate", "no": "stalemate"}[row["in-check"]] if row["legal-moves"] == "0" else "no"
+        same(row, "terminal", terminal)
         pieces, has_piece = counted(row["fen"])
         same(row, "side", row["fen"].split()[1])
         same(row, "pieces", str(pieces))
@@ -190,47 +274,66 @@ def eligibility():
     return asked
 
 
+def entered(board, remaining, beta, ply, shuffled):
+    """Yields the ply of each node as it is entered, and returns whether the
+    score is at least beta."""
+    quiet = remaining == 0 and not board.is_check()
+    if quiet and REFERENCE.evaluation(board) >= beta:
+        return True
+    moves = [move for move in board.legal_moves if not quiet or REFERENCE.in_capture_group(board, move)]
+    shuffled.shuffle(moves)
+    for move in moves:
+        yield ply + 1
+        board.push(move)
+        reached = yield from entered(board, max(0, remaining - 1), 1 - beta, ply + 1, shuffled)
+        board.pop()
+        if not reached:
+            return True
+    return False
+
+
 def nodes():
-    """Plays the replies in 200 shuffled orders and counts what is entered."""
+    """Walks the replies in 50 shuffled orders for each limit and each way to
+    count the null move, and stops the walk at the limit."""
     asked, shuffled = 0, random.Random(18)
+    kinds = {"": (0, 0), "extra-ply-": (0, 1), "extra-node-": (1, 0), "as-a-move-": (1, 1)}
 
-    def enter(board, remaining, beta, ply):
-        """(at least beta, nodes, deepest ply) of a search that stops at beta."""
-        if remaining == 0 and not board.is_check() and REFERENCE.evaluation(board) >= beta:
-            return True, 0, ply
-        moves = list(board.legal_moves)
-        if remaining == 0 and not board.is_check():
-            moves = [move for move in moves if REFERENCE.in_capture_group(board, move)]
-        shuffled.shuffle(moves)
-        count, deepest = 0, ply
-        for move in moves:
-            board.push(move)
-            reached, below, deep = enter(board, max(0, remaining - 1), 1 - beta, ply + 1)
-            board.pop()
-            count, deepest = count + 1 + below, max(deepest, deep)
-            if not reached:
-                return True, count, deepest
-        return False, count, deepest
+    def walk(row, limit, node, ply):
+        def steps():
+            if node:
+                yield ply
+            board = chess.Board(row["after-null-move"])
+            if (yield from entered(board, int(row["remaining"]) - 3, 1 - int(row["beta"]), ply, shuffled)):
+                raise SystemExit(f"{row['id']}: a reply refutes the null move")
 
+        going = steps()
+        plies = list(islice(going, limit))
+        # With the limit spent, one more node is asked for and refused.
+        finishes = next(going, None) is None
+        return str(len(plies)), "yes" if finishes else "no", f"+{max(plies, default=0)}"
+
+    limits = {}
     for row in rows("nodes.tsv"):
-        remaining, beta = int(row["remaining"]), int(row["beta"])
         same(row, "after-null-move", after_null_move(row["fen"]))
-        seen = {enter(chess.Board(row["after-null-move"]), remaining - 3, 1 - beta, 0) for _ in range(200)}
-        if len(seen) != 1:
-            raise SystemExit(f"{row['id']}: the orders give {seen}")
-        reached, count, deepest = seen.pop()
-        if reached:
-            raise SystemExit(f"{row['id']}: a reply refutes the null move")
         limit = None if row["node-limit"] == "none" else int(row["node-limit"])
-        for columns, all_nodes, extra in (
-            (("nodes", "finishes", "deepest-ply"), count, 0),
-            (("null-move-charged-nodes", "null-move-charged-finishes", "null-move-counted-deepest-ply"), count + 1, 1),
-        ):
-            same(row, columns[0], str(all_nodes if limit is None or limit > all_nodes else limit))
-            same(row, columns[1], "no" if limit is not None and limit < all_nodes else "yes")
-            same(row, columns[2], f"+{deepest + extra}")
-        same(row, "replies", str(count))
+        limits.setdefault((row["id"], int(row["replies"])), []).append(limit)
+        found = {}
+        for kind, (node, ply) in kinds.items():
+            seen = {walk(row, limit, node, ply) for _ in range(50)}
+            if len(seen) != 1:
+                raise SystemExit(f"{row['id']}: the orders give {seen}")
+            found[kind] = seen.pop()
+            for column, value in zip(("nodes", "finishes", "deepest-ply"), found[kind]):
+                same(row, kind + column, value)
+            if kind:
+                shows = [column for column, right, wrong in zip(("nodes", "finishes", "deepest-ply"), found[""], found[kind]) if right != wrong]
+                same(row, kind + "shows-in", ",".join(shows) or "-")
+        if limit is None:
+            same(row, "replies", found[""][0])
         asked += 1
+    for (name, replies), given in limits.items():
+        if given != [None, *range(replies + 2)]:
+            raise SystemExit(f"{name}: the limits are {given}")
     return asked
 
 
@@ -249,10 +352,41 @@ def mate_scores(deepest):
     return asked
 
 
-def deeper_mate_scores(deepest):
-    """The rest, each between two answers, with the second occurrence after the
-    root scored as a draw (D121), which the reference leaves out."""
-    fens, asked = {row["id"]: row["fen"] for row in rows("mates.tsv")}, 0
+def mate_commands():
+    """Every go mate row from the scores of mate-scores.tsv: a search ends after
+    the first finished depth whose first variation has a mate within the limit."""
+    scores, asked, sooner = {}, 0, set()
+    for row in rows("mate-scores.tsv"):
+        scores.setdefault(row["id"], {}).setdefault(int(row["depth"]), []).append((row["move"], row["score"]))
+    for row in rows("mate-commands.tsv"):
+        words = row["command"].split()
+        if words[1] != "mate":
+            continue
+        limit, last = int(words[2]), int(words[4]) if "depth" in words else 99
+        within = {
+            depth: [score for _, score in listed if score.startswith("mate") and abs(int(score.split()[1])) <= limit]
+            for depth, listed in scores[row["id"]].items() if depth <= last
+        }
+        first = [depth for depth in within if scores[row["id"]][depth][0][1] in within[depth]]
+        same(row, "last-depth", str(first[0] if first else last))
+        same(row, "report", scores[row["id"]][first[0]][0][1] if first else "-")
+        if row["multipv"] != "1":
+            same(row, "multipv", str(len(scores[row["id"]][1])))
+            at_any = next(depth for depth in within if within[depth])
+            same(row, "any-place-would-stop-at", str(at_any))
+            listed = [f"{move} {score}" for move, score in scores[row["id"]][at_any] if score in within[at_any]]
+            same(row, "lower-mate", ",".join(listed))
+            if at_any >= int(row["last-depth"]):
+                raise SystemExit(f"{row['id']}: a lower place stops no sooner")
+            sooner.add(row["id"])
+        asked += 1
+    return asked, len(sooner)
+
+
+def second_occurrences(ask):
+    """Runs `ask` with the second occurrence after the root scored as a draw
+    (D121), which the reference leaves out. Returns its result and how many
+    repeated positions were met."""
     by_rule, repeated = REFERENCE.drawn_by_rule, []
 
     def drawn(board):
@@ -269,29 +403,62 @@ def deeper_mate_scores(deepest):
 
     REFERENCE.drawn_by_rule = drawn
     try:
-        for row in rows("mate-scores.tsv"):
-            depth = int(row["depth"])
-            if depth <= deepest:
-                continue
-            board = chess.Board(fens[row["id"]])
-            board.push_uci(row["move"])
-            kind, value = row["score"].split()
-            plain, value = Answers(False, sooner=1), int(value)
-            if kind == "mate":
-                value = MATE - (2 * value - 1) if value > 0 else -MATE - 2 * value
-            # The reply's side to move asks, one ply below the root.
-            if (plain.at(board, depth - 1, -value, 1, False, False), plain.at(board, depth - 1, 1 - value, 1, False, False)) != (YES, NO):
-                raise SystemExit(f"{row['id']}: {row['move']} at depth {depth} is not {row['score']}")
-            asked += 1
+        return ask(), len(repeated)
     finally:
         REFERENCE.drawn_by_rule = by_rule
-    return asked, len(repeated)
+
+
+def at_least(plain, fen, move, depth, value):
+    """Is the exact score of a root move `value` or more? The reply's side to
+    move is asked, one ply below the root."""
+    board = chess.Board(fen)
+    board.push_uci(move)
+    return plain.at(board, depth - 1, 1 - value, 1, False, False) == NO
+
+
+def deeper_mate_scores(deepest):
+    """The rest, each between two answers."""
+    fens, asked = {row["id"]: row["fen"] for row in rows("mates.tsv")}, 0
+    for row in rows("mate-scores.tsv"):
+        depth = int(row["depth"])
+        if depth <= deepest:
+            continue
+        kind, value = row["score"].split()
+        plain, value = Answers(False, sooner=1), int(value)
+        if kind == "mate":
+            value = MATE - (2 * value - 1) if value > 0 else -MATE - 2 * value
+        if [at_least(plain, fens[row["id"]], row["move"], depth, value + more) for more in (0, 1)] != [True, False]:
+            raise SystemExit(f"{row['id']}: {row['move']} at depth {depth} is not {row['score']}")
+        asked += 1
+    return asked
+
+
+def endgame_scores():
+    """The best move's score, and the best of the others, between answers.
+    With the draws of D119 alone, so that D121 is seen to change none."""
+    fens, asked = {row["id"]: row["fen"] for row in rows("endgames.tsv")}, 0
+    for row in rows("endgame-scores.tsv"):
+        fen, depth, plain = fens[row["id"]], int(row["depth"]), Answers(False)
+        best, others = number(row["score"]), number(row["next-best-score"])
+        moves = [move.uci() for move in chess.Board(fen).legal_moves if move.uci() != row["best-move"]]
+        reached = [at_least(plain, fen, move, depth, others) for move in moves]
+        above = [at_least(plain, fen, move, depth, others + 1) for move in moves]
+        first = [at_least(plain, fen, row["best-move"], depth, best + more) for more in (0, 1)]
+        if best <= others or first != [True, False] or not any(reached) or any(above):
+            raise SystemExit(f"{row['id']}: not so at depth {depth}")
+        asked += 1
+    return asked
 
 
 if __name__ == "__main__":
     print(f"python-chess {chess.__version__}, Python {sys.version.split()[0]}")
     print(f"eligibility.tsv: {eligibility()} rows agree")
-    print(f"nodes.tsv: {nodes()} rows agree, each in 200 orders")
+    print(f"nodes.tsv: {nodes()} rows agree, each in 50 orders")
+    asked, wrong = hidden_mates()
+    print(f"mate-behind-a-null-move.tsv: {asked} rows agree. Taking the mate changes {', '.join(sorted(wrong))}")
     print(f"cutoff.tsv: {cutoffs()} rows agree", flush=True)
     print(f"mate-scores.tsv: {mate_scores(3)} rows agree, at depths 1 to 3", flush=True)
-    print("mate-scores.tsv: {} deeper rows agree, with {} repeated positions met".format(*deeper_mate_scores(3)))
+    asked, repeated = second_occurrences(lambda: deeper_mate_scores(3))
+    print(f"mate-scores.tsv: {asked} deeper rows agree, with {repeated} repeated positions met", flush=True)
+    print("mate-commands.tsv: {} go mate rows agree, and at {} roots a lower place would stop sooner".format(*mate_commands()), flush=True)
+    print(f"endgame-scores.tsv: {endgame_scores()} rows agree")

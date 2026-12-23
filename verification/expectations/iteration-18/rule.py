@@ -4,18 +4,28 @@ Written for fisher-d4k.2.3 on 2026-12-23, from the decisions quoted in
 README.md, the glossary and the staged references it names, on python-chess
 1.11.2. Nothing here came from fisher, whose search the author did not read
 for it. It is an expectation's derivation, not a model of fisher's move order
-or windows: every question below has one answer whatever order the moves are
-tried in.
+or windows.
 
 Two questions are asked of a position, always from its side to move's view:
 
-- `score(board, remaining)`: plain minimax. Nothing is pruned but by bounds,
-  which cannot change the answer. This is exact search.
-- `Selective.reaches(board, remaining, beta)`: with the window (beta - 1,
-  beta), is the answer beta or more when null moves are tried by the rule?
-  Every window below a one-centipawn window is one centipawn wide, so each
-  position asks the same yes-or-no question of every reply, and the answer
-  does not depend on their order.
+- `score(board, remaining)`: plain minimax to a finite depth. Nothing is pruned
+  but by bounds, which cannot change the answer. This is exact search. It is not
+  the game's result.
+- `Selective.reaches(board, remaining, beta)`: in the window (beta - 1, beta),
+  is the answer beta or more when null moves are tried by the rule?
+
+The second question has one answer for every order of the moves only while no
+null move is in doubt. One is in doubt when the search after it fails high for
+the mover both by a mate, which the rule refuses, and by an ordinary score, which
+it takes: the first move tried that is good enough decides which comes back.
+`_kinds` finds what can come back. `answer` asks twice, with every doubt settled
+for one color and then for the other. A cutoff for a color can only raise its
+own answers, so when the two agree every order gives that answer. When they do
+not, it says so.
+
+All of this assumes that a search returns the best score it found, and that no
+score comes from the transposition table, which may hold one from another depth
+or path.
 
 The positions scored are at ply 1 or deeper of a search. A mate score is
 MATE less the plies from the position itself, so it is a distance, not a UCI
@@ -141,22 +151,25 @@ def quiescence(board, low=-MATE - 1, high=MATE + 1, since=0, second=True):
     return best
 
 
-def answer(board, remaining, alpha, beta, ply=1, below_null=False, **options):
+def answer(board, remaining, alpha, beta, ply=1, below_null=False, second=True):
     """Selective search's answer: "beta" when a null move cuts off, otherwise
-    "at least" or "below" beta, or the exact score in a wider window."""
+    "at least" or "below" beta, or the exact score in a wider window. "either"
+    when the order of moves decides."""
     if ply and drawn(board, 0):
         return "at least" if beta <= 0 else "below"
-    search = Selective(**options)
-    if not refusals(board, remaining, alpha, beta, ply, below_null):
-        if search._null_cuts(board, remaining, beta):
-            return "beta"
     if beta - alpha != 1:
         if remaining > LEAST_REMAINING:
             raise ValueError("a wider window is asked only where no reply can try a null move")
         found = score(board, remaining)
         return str(found) if alpha < found < beta else "at least" if found >= beta else "below"
-    reached = search.reaches(board, remaining, beta, 0, below_null, ply)
-    return "at least" if reached else "below"
+    answers = set()
+    for favored in chess.COLORS:
+        search = Selective(favored, second)
+        if not refusals(board, remaining, alpha, beta, ply, below_null) and search.null_cuts(board, remaining, beta):
+            answers.add("beta")
+        else:
+            answers.add("at least" if search.reaches(board, remaining, beta, 0, below_null, ply) else "below")
+    return answers.pop() if len(answers) == 1 else "either"
 
 
 def score(board, remaining, low=-MATE - 1, high=MATE + 1, since=0, second=True):
@@ -197,19 +210,24 @@ def refusals(board, remaining, alpha, beta, ply=1, below_null=False):
 
 
 def null_score(board, remaining):
-    """What a null move leaves its side by exact search: minus the score of
-    the position after it at the remaining depth less 3."""
+    """What a null move leaves its side by exact search: minus the score of the
+    position after it at the remaining depth less 3. That position is below the
+    root, so the draws by rule come first there too."""
     if board.is_check():
         return None
-    return -score(switched(board), max(0, remaining - REDUCTION))
+    after = switched(board)
+    return 0 if drawn(after, 0) else -score(after, max(0, remaining - REDUCTION))
+
+
+ORDINARY_SCORE, MATE_SCORE = "ordinary", "mate"
 
 
 class Selective:
-    """`reaches` with null moves, for one-centipawn windows. `mates_count`
-    takes a forced mate after a null move for a cutoff. The rule refuses it."""
+    """`reaches` with null moves, for one-centipawn windows. A null move in doubt
+    cuts off for the color `favored` and not for the other."""
 
-    def __init__(self, mates_count=False, second=True):
-        self.mates_count, self.second = mates_count, second
+    def __init__(self, favored, second=True):
+        self.favored, self.second = favored, second
         self.known = {}
 
     def reaches(self, board, remaining, beta, since=0, below_null=False, ply=1):
@@ -227,24 +245,64 @@ class Selective:
         return answer
 
     def _search(self, board, remaining, beta, since, below_null, ply):
-        if not refusals(board, remaining, beta - 1, beta, ply, below_null) and self._null_cuts(board, remaining, beta):
+        if not refusals(board, remaining, beta - 1, beta, ply, below_null) and self.null_cuts(board, remaining, beta):
             return True
         moves = ordered(board)
         for move in moves:
-            board.push(move)
-            if drawn(board, since + 1 if self.second else 0):
-                reached = 0 >= beta
-            else:
-                reached = not self.reaches(board, remaining - 1, nearer(1 - beta), since + 1, below_null, ply + 1)
-            board.pop()
-            if reached:
+            if self._move_reaches(board, move, remaining, beta, since, below_null, ply):
                 return True
         if moves:
             return False
         return (-MATE if board.is_check() else 0) >= beta
 
-    def _null_cuts(self, board, remaining, beta):
+    def _move_reaches(self, board, move, remaining, beta, since, below_null, ply):
+        board.push(move)
+        if drawn(board, since + 1 if self.second else 0):
+            reached = 0 >= beta
+        else:
+            reached = not self.reaches(board, remaining - 1, nearer(1 - beta), since + 1, below_null, ply + 1)
+        board.pop()
+        return reached
+
+    def null_cuts(self, board, remaining, beta):
+        """Does a null move cut off? Only an ordinary fail high counts."""
+        kinds = self.null_kinds(board, remaining, beta)
+        return ORDINARY_SCORE in kinds and (len(kinds) == 1 or board.turn == self.favored)
+
+    def null_kinds(self, board, remaining, beta):
+        """The kinds of score of beta or more a null move can bring back, or
+        none when it brings back less."""
         after, left = switched(board), remaining - REDUCTION
+        if drawn(after, 0):
+            return {ORDINARY_SCORE} if 0 >= beta else set()
         if self.reaches(after, left, 1 - beta, 0, True):
-            return False
-        return self.mates_count or score(after, left, -MATES - 1, -MATES) > -MATES
+            return set()
+        return self._kinds(after, left, 1 - beta, 0, False)
+
+    def _kinds(self, board, remaining, beta, since, reached):
+        """Whether the best score a search returns here can be a mate, an
+        ordinary score or either, given that it does or does not reach beta. No
+        null move is tried here, below one."""
+        moves = list(board.legal_moves)
+        if not moves:
+            return {MATE_SCORE if board.is_check() else ORDINARY_SCORE}
+        if remaining <= 0 and not board.is_check():
+            # Standing pat comes first. It cuts off, or is a floor under the rest.
+            if not reached or pesto.evaluate(board) >= beta:
+                return {ORDINARY_SCORE}
+            moves = [move for move in moves if in_capture_group(board, move)]
+        found = []
+        for move in moves:
+            if reached and not self._move_reaches(board, move, remaining, beta, since, True, 1):
+                continue
+            board.push(move)
+            if drawn(board, since + 1 if self.second else 0):
+                found.append({ORDINARY_SCORE})
+            else:
+                found.append(self._kinds(board, remaining - 1, nearer(1 - beta), since + 1, not reached))
+            board.pop()
+        if reached:  # the first good enough move tried decides
+            return set().union(*found)
+        # Every move is tried and the best is kept. Being mated is the worst.
+        kinds = {ORDINARY_SCORE} if any(ORDINARY_SCORE in one for one in found) else set()
+        return kinds | ({MATE_SCORE} if all(MATE_SCORE in one for one in found) else set())

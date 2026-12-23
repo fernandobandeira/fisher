@@ -2,112 +2,126 @@
 # test or production code in iteration 18. Dormant: nothing reads this file.
 # Written by derive.py on python-chess 1.11.2. README.md gives the sources and
 # says what each column means. No value came from fisher.
-id	command	multipv	holds-for	last-depth	report
-mate-in-two-00Bse	go mate 1 depth 3	1	both	3	-
-mate-in-two-00Bse	go mate 2	1	both	3	mate 2
-mate-in-two-00Bse	go mate 3	1	both	3	mate 2
-mate-in-two-00Bse	go nodes 1	21	both	-	-
-mate-in-two-00Bse	go nodes 100	21	both	-	-
-mate-in-two-00Bse	go nodes 5000	21	both	-	-
-mate-in-two-00Bse-mirrored	go mate 1 depth 3	1	both	3	-
-mate-in-two-00Bse-mirrored	go mate 2	1	both	3	mate 2
-mate-in-two-00Bse-mirrored	go mate 3	1	both	3	mate 2
-mate-in-two-00Bse-mirrored	go nodes 1	21	both	-	-
-mate-in-two-00Bse-mirrored	go nodes 100	21	both	-	-
-mate-in-two-00Bse-mirrored	go nodes 5000	21	both	-	-
-mate-in-two-00PvX	go mate 1 depth 3	1	both	3	-
-mate-in-two-00PvX	go mate 2	1	both	3	mate 2
-mate-in-two-00PvX	go mate 3	1	both	3	mate 2
-mate-in-two-00PvX	go nodes 1	11	both	-	-
-mate-in-two-00PvX	go nodes 100	11	both	-	-
-mate-in-two-00PvX	go nodes 5000	11	both	-	-
-mate-in-two-00PvX-mirrored	go mate 1 depth 3	1	both	3	-
-mate-in-two-00PvX-mirrored	go mate 2	1	both	3	mate 2
-mate-in-two-00PvX-mirrored	go mate 3	1	both	3	mate 2
-mate-in-two-00PvX-mirrored	go nodes 1	11	both	-	-
-mate-in-two-00PvX-mirrored	go nodes 100	11	both	-	-
-mate-in-two-00PvX-mirrored	go nodes 5000	11	both	-	-
-mate-in-three	go mate 1 depth 5	1	both	5	-
-mate-in-three	go mate 2 depth 5	1	both	5	-
-mate-in-three	go mate 3	1	exact	4	mate 3
-mate-in-three	go nodes 1	9	both	-	-
-mate-in-three	go nodes 100	9	both	-	-
-mate-in-three	go nodes 5000	9	both	-	-
-mate-in-three-mirrored	go mate 1 depth 5	1	both	5	-
-mate-in-three-mirrored	go mate 2 depth 5	1	both	5	-
-mate-in-three-mirrored	go mate 3	1	exact	4	mate 3
-mate-in-three-mirrored	go nodes 1	9	both	-	-
-mate-in-three-mirrored	go nodes 100	9	both	-	-
-mate-in-three-mirrored	go nodes 5000	9	both	-	-
-mates-in-one-two-and-three	go mate 1	1	both	1	mate 1
-mates-in-one-two-and-three	go mate 2	1	both	1	mate 1
-mates-in-one-two-and-three	go mate 3	1	both	1	mate 1
-mates-in-one-two-and-three	go nodes 1	16	both	-	-
-mates-in-one-two-and-three	go nodes 100	16	both	-	-
-mates-in-one-two-and-three	go nodes 5000	16	both	-	-
-mates-in-one-two-and-three-mirrored	go mate 1	1	both	1	mate 1
-mates-in-one-two-and-three-mirrored	go mate 2	1	both	1	mate 1
-mates-in-one-two-and-three-mirrored	go mate 3	1	both	1	mate 1
-mates-in-one-two-and-three-mirrored	go nodes 1	16	both	-	-
-mates-in-one-two-and-three-mirrored	go nodes 100	16	both	-	-
-mates-in-one-two-and-three-mirrored	go nodes 5000	16	both	-	-
-mated-in-two	go mate 1 depth 5	1	both	5	-
-mated-in-two	go mate 2	1	exact	4	mate -2
-mated-in-two	go mate 3	1	exact	4	mate -2
-mated-in-two	go nodes 1	3	both	-	-
-mated-in-two	go nodes 100	3	both	-	-
-mated-in-two	go nodes 5000	3	both	-	-
-mated-in-two-mirrored	go mate 1 depth 5	1	both	5	-
-mated-in-two-mirrored	go mate 2	1	exact	4	mate -2
-mated-in-two-mirrored	go mate 3	1	exact	4	mate -2
-mated-in-two-mirrored	go nodes 1	3	both	-	-
-mated-in-two-mirrored	go nodes 100	3	both	-	-
-mated-in-two-mirrored	go nodes 5000	3	both	-	-
-mated-below-the-first-place	go mate 1 depth 4	1	both	4	-
-mated-below-the-first-place	go mate 2 depth 4	1	both	4	-
-mated-below-the-first-place	go mate 3 depth 4	1	exact	4	-
-mated-below-the-first-place	go nodes 1	3	both	-	-
-mated-below-the-first-place	go nodes 100	3	both	-	-
-mated-below-the-first-place	go nodes 5000	3	both	-	-
-mated-below-the-first-place-mirrored	go mate 1 depth 4	1	both	4	-
-mated-below-the-first-place-mirrored	go mate 2 depth 4	1	both	4	-
-mated-below-the-first-place-mirrored	go mate 3 depth 4	1	exact	4	-
-mated-below-the-first-place-mirrored	go nodes 1	3	both	-	-
-mated-below-the-first-place-mirrored	go nodes 100	3	both	-	-
-mated-below-the-first-place-mirrored	go nodes 5000	3	both	-	-
-mates-and-mated	go mate 1 depth 4	1	both	4	-
-mates-and-mated	go mate 2	1	both	1	mate 2
-mates-and-mated	go mate 3	1	both	1	mate 2
-mates-and-mated	go nodes 1	13	both	-	-
-mates-and-mated	go nodes 100	13	both	-	-
-mates-and-mated	go nodes 5000	13	both	-	-
-mates-and-mated-mirrored	go mate 1 depth 4	1	both	4	-
-mates-and-mated-mirrored	go mate 2	1	both	1	mate 2
-mates-and-mated-mirrored	go mate 3	1	both	1	mate 2
-mates-and-mated-mirrored	go nodes 1	13	both	-	-
-mates-and-mated-mirrored	go nodes 100	13	both	-	-
-mates-and-mated-mirrored	go nodes 5000	13	both	-	-
-no-mate-after-a-null-move	go mate 1 depth 5	1	both	5	-
-no-mate-after-a-null-move	go mate 2 depth 5	1	both	5	-
-no-mate-after-a-null-move	go mate 3 depth 5	1	exact	5	-
-no-mate-after-a-null-move	go nodes 1	6	both	-	-
-no-mate-after-a-null-move	go nodes 100	6	both	-	-
-no-mate-after-a-null-move	go nodes 5000	6	both	-	-
-no-mate-after-a-null-move-mirrored	go mate 1 depth 5	1	both	5	-
-no-mate-after-a-null-move-mirrored	go mate 2 depth 5	1	both	5	-
-no-mate-after-a-null-move-mirrored	go mate 3 depth 5	1	exact	5	-
-no-mate-after-a-null-move-mirrored	go nodes 1	6	both	-	-
-no-mate-after-a-null-move-mirrored	go nodes 100	6	both	-	-
-no-mate-after-a-null-move-mirrored	go nodes 5000	6	both	-	-
-longer-mate-after-a-null-move	go mate 1 depth 5	1	both	5	-
-longer-mate-after-a-null-move	go mate 2 depth 5	1	both	5	-
-longer-mate-after-a-null-move	go mate 3	1	exact	5	mate 3
-longer-mate-after-a-null-move	go nodes 1	9	both	-	-
-longer-mate-after-a-null-move	go nodes 100	9	both	-	-
-longer-mate-after-a-null-move	go nodes 5000	9	both	-	-
-longer-mate-after-a-null-move-mirrored	go mate 1 depth 5	1	both	5	-
-longer-mate-after-a-null-move-mirrored	go mate 2 depth 5	1	both	5	-
-longer-mate-after-a-null-move-mirrored	go mate 3	1	exact	5	mate 3
-longer-mate-after-a-null-move-mirrored	go nodes 1	9	both	-	-
-longer-mate-after-a-null-move-mirrored	go nodes 100	9	both	-	-
-longer-mate-after-a-null-move-mirrored	go nodes 5000	9	both	-	-
+id	command	multipv	holds-for	last-depth	report	lower-mate	any-place-would-stop-at
+mate-in-two-00Bse	go mate 1 depth 3	1	both	3	-	-	-
+mate-in-two-00Bse	go mate 2	1	both	3	mate 2	-	-
+mate-in-two-00Bse	go mate 3	1	both	3	mate 2	-	-
+mate-in-two-00Bse	go nodes 1	21	both	-	-	-	-
+mate-in-two-00Bse	go nodes 100	21	both	-	-	-	-
+mate-in-two-00Bse	go nodes 5000	21	both	-	-	-	-
+mate-in-two-00Bse-mirrored	go mate 1 depth 3	1	both	3	-	-	-
+mate-in-two-00Bse-mirrored	go mate 2	1	both	3	mate 2	-	-
+mate-in-two-00Bse-mirrored	go mate 3	1	both	3	mate 2	-	-
+mate-in-two-00Bse-mirrored	go nodes 1	21	both	-	-	-	-
+mate-in-two-00Bse-mirrored	go nodes 100	21	both	-	-	-	-
+mate-in-two-00Bse-mirrored	go nodes 5000	21	both	-	-	-	-
+mate-in-two-00PvX	go mate 1 depth 3	1	both	3	-	-	-
+mate-in-two-00PvX	go mate 2	1	both	3	mate 2	-	-
+mate-in-two-00PvX	go mate 3	1	both	3	mate 2	-	-
+mate-in-two-00PvX	go nodes 1	11	both	-	-	-	-
+mate-in-two-00PvX	go nodes 100	11	both	-	-	-	-
+mate-in-two-00PvX	go nodes 5000	11	both	-	-	-	-
+mate-in-two-00PvX-mirrored	go mate 1 depth 3	1	both	3	-	-	-
+mate-in-two-00PvX-mirrored	go mate 2	1	both	3	mate 2	-	-
+mate-in-two-00PvX-mirrored	go mate 3	1	both	3	mate 2	-	-
+mate-in-two-00PvX-mirrored	go nodes 1	11	both	-	-	-	-
+mate-in-two-00PvX-mirrored	go nodes 100	11	both	-	-	-	-
+mate-in-two-00PvX-mirrored	go nodes 5000	11	both	-	-	-	-
+mate-in-three	go mate 1 depth 5	1	both	5	-	-	-
+mate-in-three	go mate 2 depth 5	1	both	5	-	-	-
+mate-in-three	go mate 3	1	exact	4	mate 3	-	-
+mate-in-three	go nodes 1	9	both	-	-	-	-
+mate-in-three	go nodes 100	9	both	-	-	-	-
+mate-in-three	go nodes 5000	9	both	-	-	-	-
+mate-in-three-mirrored	go mate 1 depth 5	1	both	5	-	-	-
+mate-in-three-mirrored	go mate 2 depth 5	1	both	5	-	-	-
+mate-in-three-mirrored	go mate 3	1	exact	4	mate 3	-	-
+mate-in-three-mirrored	go nodes 1	9	both	-	-	-	-
+mate-in-three-mirrored	go nodes 100	9	both	-	-	-	-
+mate-in-three-mirrored	go nodes 5000	9	both	-	-	-	-
+mates-in-one-two-and-three	go mate 1	1	both	1	mate 1	-	-
+mates-in-one-two-and-three	go mate 2	1	both	1	mate 1	-	-
+mates-in-one-two-and-three	go mate 3	1	both	1	mate 1	-	-
+mates-in-one-two-and-three	go nodes 1	16	both	-	-	-	-
+mates-in-one-two-and-three	go nodes 100	16	both	-	-	-	-
+mates-in-one-two-and-three	go nodes 5000	16	both	-	-	-	-
+mates-in-one-two-and-three-mirrored	go mate 1	1	both	1	mate 1	-	-
+mates-in-one-two-and-three-mirrored	go mate 2	1	both	1	mate 1	-	-
+mates-in-one-two-and-three-mirrored	go mate 3	1	both	1	mate 1	-	-
+mates-in-one-two-and-three-mirrored	go nodes 1	16	both	-	-	-	-
+mates-in-one-two-and-three-mirrored	go nodes 100	16	both	-	-	-	-
+mates-in-one-two-and-three-mirrored	go nodes 5000	16	both	-	-	-	-
+mated-in-two	go mate 1 depth 5	1	both	5	-	-	-
+mated-in-two	go mate 2	1	exact	4	mate -2	-	-
+mated-in-two	go mate 3	1	exact	4	mate -2	-	-
+mated-in-two	go mate 1 depth 3	3	both	3	-	a1a2 mate -1,c5d4 mate -1	2
+mated-in-two	go mate 2 depth 3	3	both	3	-	a1a2 mate -1,c5d4 mate -1	2
+mated-in-two	go mate 3 depth 3	3	both	3	-	a1a2 mate -1,c5d4 mate -1	2
+mated-in-two	go nodes 1	3	both	-	-	-	-
+mated-in-two	go nodes 100	3	both	-	-	-	-
+mated-in-two	go nodes 5000	3	both	-	-	-	-
+mated-in-two-mirrored	go mate 1 depth 5	1	both	5	-	-	-
+mated-in-two-mirrored	go mate 2	1	exact	4	mate -2	-	-
+mated-in-two-mirrored	go mate 3	1	exact	4	mate -2	-	-
+mated-in-two-mirrored	go mate 1 depth 3	3	both	3	-	a8a7 mate -1,c4d5 mate -1	2
+mated-in-two-mirrored	go mate 2 depth 3	3	both	3	-	a8a7 mate -1,c4d5 mate -1	2
+mated-in-two-mirrored	go mate 3 depth 3	3	both	3	-	a8a7 mate -1,c4d5 mate -1	2
+mated-in-two-mirrored	go nodes 1	3	both	-	-	-	-
+mated-in-two-mirrored	go nodes 100	3	both	-	-	-	-
+mated-in-two-mirrored	go nodes 5000	3	both	-	-	-	-
+mated-below-the-first-place	go mate 1 depth 6	1	both	6	-	-	-
+mated-below-the-first-place	go mate 2 depth 6	1	both	6	-	-	-
+mated-below-the-first-place	go mate 3	1	exact	6	mate -3	-	-
+mated-below-the-first-place	go mate 1 depth 3	3	both	3	-	h7h6 mate -1	2
+mated-below-the-first-place	go mate 2 depth 3	3	both	3	-	h7h6 mate -1	2
+mated-below-the-first-place	go mate 3 depth 3	3	both	3	-	h7h6 mate -1	2
+mated-below-the-first-place	go nodes 1	3	both	-	-	-	-
+mated-below-the-first-place	go nodes 100	3	both	-	-	-	-
+mated-below-the-first-place	go nodes 5000	3	both	-	-	-	-
+mated-below-the-first-place-mirrored	go mate 1 depth 6	1	both	6	-	-	-
+mated-below-the-first-place-mirrored	go mate 2 depth 6	1	both	6	-	-	-
+mated-below-the-first-place-mirrored	go mate 3	1	exact	6	mate -3	-	-
+mated-below-the-first-place-mirrored	go mate 1 depth 3	3	both	3	-	h2h3 mate -1	2
+mated-below-the-first-place-mirrored	go mate 2 depth 3	3	both	3	-	h2h3 mate -1	2
+mated-below-the-first-place-mirrored	go mate 3 depth 3	3	both	3	-	h2h3 mate -1	2
+mated-below-the-first-place-mirrored	go nodes 1	3	both	-	-	-	-
+mated-below-the-first-place-mirrored	go nodes 100	3	both	-	-	-	-
+mated-below-the-first-place-mirrored	go nodes 5000	3	both	-	-	-	-
+mates-and-mated	go mate 1 depth 4	1	both	4	-	-	-
+mates-and-mated	go mate 2	1	both	1	mate 2	-	-
+mates-and-mated	go mate 3	1	both	1	mate 2	-	-
+mates-and-mated	go mate 1 depth 3	13	both	3	-	d2d4 mate -1,d2d5 mate -1,d2d6 mate -1,d2d7 mate -1,d2d8 mate -1,d2e2 mate -1,d2f2 mate -1,d2g2 mate -1,d2h2 mate -1	2
+mates-and-mated	go nodes 1	13	both	-	-	-	-
+mates-and-mated	go nodes 100	13	both	-	-	-	-
+mates-and-mated	go nodes 5000	13	both	-	-	-	-
+mates-and-mated-mirrored	go mate 1 depth 4	1	both	4	-	-	-
+mates-and-mated-mirrored	go mate 2	1	both	1	mate 2	-	-
+mates-and-mated-mirrored	go mate 3	1	both	1	mate 2	-	-
+mates-and-mated-mirrored	go mate 1 depth 3	13	both	3	-	d7d1 mate -1,d7d2 mate -1,d7d3 mate -1,d7d4 mate -1,d7d5 mate -1,d7e7 mate -1,d7f7 mate -1,d7g7 mate -1,d7h7 mate -1	2
+mates-and-mated-mirrored	go nodes 1	13	both	-	-	-	-
+mates-and-mated-mirrored	go nodes 100	13	both	-	-	-	-
+mates-and-mated-mirrored	go nodes 5000	13	both	-	-	-	-
+no-mate-in-seven-plies	go mate 1 depth 5	1	both	5	-	-	-
+no-mate-in-seven-plies	go mate 2 depth 5	1	both	5	-	-	-
+no-mate-in-seven-plies	go mate 3 depth 5	1	both	5	-	-	-
+no-mate-in-seven-plies	go nodes 1	6	both	-	-	-	-
+no-mate-in-seven-plies	go nodes 100	6	both	-	-	-	-
+no-mate-in-seven-plies	go nodes 5000	6	both	-	-	-	-
+no-mate-in-seven-plies-mirrored	go mate 1 depth 5	1	both	5	-	-	-
+no-mate-in-seven-plies-mirrored	go mate 2 depth 5	1	both	5	-	-	-
+no-mate-in-seven-plies-mirrored	go mate 3 depth 5	1	both	5	-	-	-
+no-mate-in-seven-plies-mirrored	go nodes 1	6	both	-	-	-	-
+no-mate-in-seven-plies-mirrored	go nodes 100	6	both	-	-	-	-
+no-mate-in-seven-plies-mirrored	go nodes 5000	6	both	-	-	-	-
+mate-in-three-sooner-after-a-null-move	go mate 1 depth 5	1	both	5	-	-	-
+mate-in-three-sooner-after-a-null-move	go mate 2 depth 5	1	both	5	-	-	-
+mate-in-three-sooner-after-a-null-move	go mate 3	1	exact	5	mate 3	-	-
+mate-in-three-sooner-after-a-null-move	go nodes 1	9	both	-	-	-	-
+mate-in-three-sooner-after-a-null-move	go nodes 100	9	both	-	-	-	-
+mate-in-three-sooner-after-a-null-move	go nodes 5000	9	both	-	-	-	-
+mate-in-three-sooner-after-a-null-move-mirrored	go mate 1 depth 5	1	both	5	-	-	-
+mate-in-three-sooner-after-a-null-move-mirrored	go mate 2 depth 5	1	both	5	-	-	-
+mate-in-three-sooner-after-a-null-move-mirrored	go mate 3	1	exact	5	mate 3	-	-
+mate-in-three-sooner-after-a-null-move-mirrored	go nodes 1	9	both	-	-	-	-
+mate-in-three-sooner-after-a-null-move-mirrored	go nodes 100	9	both	-	-	-	-
+mate-in-three-sooner-after-a-null-move-mirrored	go nodes 5000	9	both	-	-	-	-

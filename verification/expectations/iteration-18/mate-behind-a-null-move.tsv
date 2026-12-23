@@ -1,0 +1,47 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. Dormant: nothing reads this file.
+# Written by derive.py on python-chess 1.11.2. README.md gives the sources and
+# says what each column means. No value came from fisher.
+id	fen	beta	evaluation	exact-score	after-null-move	only-reply	answer	score	reaches-beta	comes-back	selective-search
+only-a-mate-reaches-beta	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 w - - 99 80	250	295	208	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 b - - 99 80	a7b8	d7f8	15	no	mate	below
+only-a-mate-reaches-beta	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 w - - 99 80	250	295	208	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 b - - 99 80	a7b8	d7b8	150	no	mate	below
+only-a-mate-reaches-beta	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 w - - 99 80	250	295	208	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 b - - 99 80	a7b8	d7f6	51	no	mate	below
+only-a-mate-reaches-beta	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 w - - 99 80	250	295	208	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 b - - 99 80	a7b8	d7b6	mates-in-2-plies	yes	mate	below
+only-a-mate-reaches-beta	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 w - - 99 80	250	295	208	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 b - - 99 80	a7b8	d7e5	-222	no	mate	below
+only-a-mate-reaches-beta	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 w - - 99 80	250	295	208	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 b - - 99 80	a7b8	d7c5	-222	no	mate	below
+only-a-mate-reaches-beta	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 w - - 99 80	250	295	208	kN6/b2N4/Kp6/1P6/2p5/2P5/8/8 b - - 99 80	a7b8	a6b6	157	no	mate	below
+only-a-mate-reaches-beta-mirrored	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 b - - 99 80	250	295	208	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	a3b3	157	no	mate	below
+only-a-mate-reaches-beta-mirrored	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 b - - 99 80	250	295	208	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2e4	-222	no	mate	below
+only-a-mate-reaches-beta-mirrored	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 b - - 99 80	250	295	208	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2c4	-222	no	mate	below
+only-a-mate-reaches-beta-mirrored	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 b - - 99 80	250	295	208	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2f3	51	no	mate	below
+only-a-mate-reaches-beta-mirrored	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 b - - 99 80	250	295	208	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2b3	mates-in-2-plies	yes	mate	below
+only-a-mate-reaches-beta-mirrored	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 b - - 99 80	250	295	208	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2f1	15	no	mate	below
+only-a-mate-reaches-beta-mirrored	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 b - - 99 80	250	295	208	8/8/2p5/2P5/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2b1	150	no	mate	below
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d7f8	321	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d7b8	454	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d7f6	365	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d7b6	mates-in-2-plies	yes	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d7e5	163	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d7c5	81	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	a6b6	468	yes	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d4e6	346	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d4c6	349	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d4f5	354	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d4f3	336	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d4b3	332	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d4e2	334	no	mate,ordinary	either
+mate-or-an-ordinary-score	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 w - - 99 80	468	607	466	kN6/b2N4/Kp6/1P6/2pN4/2P5/8/8 b - - 99 80	a7b8	d4c2	326	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d5e7	334	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d5c7	326	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d5f6	336	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d5b6	332	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d5f4	354	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d5e3	346	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d5c3	349	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	a3b3	468	yes	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2e4	163	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2c4	81	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2f3	365	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2b3	mates-in-2-plies	yes	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2f1	321	no	mate,ordinary	either
+mate-or-an-ordinary-score-mirrored	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 b - - 99 80	468	607	466	8/8/2p5/2Pn4/1p6/kP6/B2n4/Kn6 w - - 99 80	a2b1	d2b1	454	no	mate,ordinary	either

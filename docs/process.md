@@ -285,6 +285,28 @@ Run `fisher bench` for a change to search, evaluation or time management. Put `B
 
 A change that claims to preserve behaviour must keep the signature unchanged. A change intended to alter the search reports the old and new totals and explains why they differ.
 
+### Requiring an unchanged bench signature
+
+Before the work starts, the ticket's author picks one row by what the change does to the nodes the search reaches and the moves the engine plays.
+
+| The change | Bench signature | The ticket also names |
+|---|---|---|
+| Cannot alter either. Nothing the `fisher` binary is built from changes: documentation, and tests, expected values or staged checks that are not built into it. Or the binary changes only where neither can be affected, such as UCI identification text alone. | No requirement and no report. `scripts/check` runs the signature test on every commit. | No identical games check. The tier and the checks of what does change still apply, such as the UCI transcripts. |
+| Changes search, evaluation, time management, pondering or code they run on, and intends the same nodes and the same moves: a refactor, a faster representation of the position | Must stay unchanged | The [identical games check](#testing-that-a-change-preserves-behaviour) |
+| Intends a difference in the nodes or the moves. A new move order, or a new rule for reusing transposition table scores that is meant to save nodes, belongs here even when it should keep the score at every finished depth: it changes the node counts, so its games under a node limit differ by design (D80). A refactor of the same code that intends the same nodes and moves is in the second row. | Report the old and new totals and explain them, also when they are equal | Evidence from outside the implementer for each intended difference: the [ordering sample](../strength/README.md#measuring-move-order-d64) for a change that should only save nodes (D64), a [gain or no-loss test](#testing-a-claim-of-strength) when the claim is strength. No identical games check, except as below. |
+
+What the change does decides the row, not a label, a tier, a title, or a file's name or folder. The binary embeds the bench positions from a file under `verification/`, and a test hook, a dependency or a build setting can end up in it. A change to the binary takes the first row only for a stated reason a reviewer can check, such as a diff confined to the identification strings. When it is unclear whether a change can alter the nodes or the moves, use the second row. Before landing, compare the actual diff with the row and add any evidence it then lacks. A change to the bench depth still follows D63.
+
+The bench searches six positions to a fixed depth, and the identical games are played under a node limit with default options. Neither uses a clock, pondering, Syzygy tables or a non-default option. In any row, a change to one of those paths also names evidence that exercises it: for time management, the `deepening` tests on a controlled clock and the real-clock match; for pondering, the ponder match and the pondering model; the Syzygy comparisons; or UCI transcripts that set the option. The [guardrails](verification/guardrails/README.md) and the [evidence rules](verification/evidence.md#what-is-worth-its-cost-here) say where each runs. A refactor of such a path stays in the second row.
+
+Split a change that both preserves and alters play. The part that preserves it lands first under the second row, and the intended difference follows under the third. A change that cannot be split takes the third row, and its claims table names a separate observation for what it claims to leave alone.
+
+A ticket in the third row also requires an unchanged signature only when three things hold: the bench total should not move, the identical games exercise code the change touches, and the ticket states why the intended difference cannot arise in them. A change to which remembered scores a search that probes Syzygy tables may use is an example: the games run the same transposition table code and load no tables. The identical games check then applies in full.
+
+The two observations are different, and neither stands in for the other: the signature totals the nodes of six positions, and the identical games check compares the moves of 200 games. Both are samples. A pass does not show that an intended difference left everything else alone. Once a ticket names the identical games check, run all 100 opening pairs and record the verdict, pass or fail. Never mask a changed game: landing stops until its cause and disposition are recorded on the ticket. After the work starts, dropping a named check changes which claims matter, and that is the owner's decision.
+
+These rows are the default for a new ticket. They change no ticket already written, which keeps every check it names.
+
 ## Testing that a change preserves behaviour
 
 When a ticket requires the bench signature to stay the same, also name the
@@ -294,7 +316,10 @@ changed revision and the revision it is based on. Selecting `main` runs the
 reviewed judge independently of the branch under test. Ten jobs play the
 opening ranges in parallel, then one job validates all 200 games and compares
 every pair. Put the verdict and workflow run link in the claims table. GitHub
-does not require this check on every pull request.
+does not require this check on every pull request, and neither does the
+process: only a ticket that
+[requires an unchanged signature](#requiring-an-unchanged-bench-signature)
+carries it.
 
 ## What the human reads, in order
 

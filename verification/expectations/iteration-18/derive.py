@@ -349,7 +349,7 @@ def nodes():
 # ---------------------------------------------------------------------------
 # Mates. (id, source, FEN, the most depths scored)
 SUITE = "../mate-in-two/mate-in-two.tsv"
-PROVED = 7  # plies from the root: longer than any mate a row here reports
+PROVED = 7  # plies from the root, the seventh included: no mate a row here reports is longer
 MATES = [
     ("mate-in-two-00Bse", SUITE + " 00Bse", "8/5p2/1R6/6pk/8/3r2PP/5K2/8 w - - 4 41", 3),
     ("mate-in-two-00PvX", SUITE + " 00PvX", "8/n7/P7/K2k4/P7/7P/5PP1/8 b - - 1 53", 3),

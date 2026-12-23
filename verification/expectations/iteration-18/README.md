@@ -51,12 +51,17 @@ Each row is one question, asked alone. Its values hold only with all of this:
 
 - **An empty transposition table for every question.** It is emptied again
   before the next row, the next node limit, and the same row in the other search.
-  It is read before a null move is tried, so a score left by another
-  question can answer first. `evaluation-one-below` and then `control` are such a
-  pair: the same position and remaining depth at two values of beta.
+  Otherwise a search that looks a score up before it tries a null move can answer
+  from another question. `wider-window` and then `control`, both in selective
+  search, are such a pair: the same position, remaining depth and clock. The first
+  scores exactly -53, inside its window. That is below the beta of `control`, whose
+  own answer is `at least`, by a null move.
 - **Only the earlier positions the row gives.** With `-` under `start` there are
   none. Otherwise the game is `start` and `earlier-moves`, and its last move is
   the one that leads from the root to the position asked about at ply 1.
+  A row with `-` puts its question at `ply` directly. It does not claim that a
+  root or a game leads there, and four positions have no possible last move
+  ([below](#columns), under `mate-behind-a-null-move.tsv`).
 - **Syzygy probing off.** No row uses a Syzygy table's score. This matters where seven
   pieces or fewer are left, `endgame-scores.tsv` above all.
 - **An empty history, no killer moves.** They change the order of moves alone, so
@@ -145,6 +150,14 @@ search after the null move can return, over all its orders. The table lists ever
 answer, so it is the proof: with only the mate at beta or more, no order brings
 back anything else.
 
+Its four positions are composed, and so are the two rows of `cutoff.tsv` that
+share one. No legal move leads to any of them. Their halfmove clock of 99 rules out
+a pawn move and a capture, there is no rook to castle with, and the one move left,
+b7a8 (b2a1 in the mirror), starts with the kings side by side. python-chess's
+`is_valid()` accepts them, because it reads the position alone. They are questions
+put directly at ply 1. They show what a search does with the mate there, and not
+that any root or game reaches it.
+
 **nodes.tsv.** In each case a null move cuts off, every reply is played and every
 reply ends at once, so the values hold for every order. The counts are those
 below the position asked about, and its own node is not among them. The limit is
@@ -186,14 +199,16 @@ these are results of the game under the fifty-move rule. Where it is `mate` they
 are distances only: in `morphy` the side to move is mated in 2 plies when it has
 to move, and the other color has no mate in 1 when it moves instead. That does
 not say how the game would end. In `endgame-moves.tsv` the result and the DTZ of
-a root move are for the root's side to move.
+a root move are for the root's side to move. The DTZ is what the probes give, with
+the rounding the tables store: n can mean a capture or pawn move in n + 1 plies
+([../syzygy/](../syzygy/README.md#the-witnesses)). It is no exact distance.
 
 **mates.tsv and mate-moves.tsv.** Distances are in plies from the root, with
 UCI's spelling beside them. They are exact: every line was walked, without an
-evaluation, up to `plies-looked-at`. `none` means that neither color can force a
-mate within that many plies of the root. It says nothing about a longer mate, for
-or against. `null-move-would-claim` is what a search would find if it took a mate
-from below a null move at that position.
+evaluation, up to and including `plies-looked-at`. `none` means that neither color
+can force a mate in that many plies of the root or fewer. It says nothing about a
+longer mate, for or against. `null-move-would-claim` is what a search would find
+if it took a mate from below a null move at that position.
 
 **endgame-scores.tsv.** The exact score of the best move and of the next best at
 each depth, in centipawns or as a mate. They come from minimax with probing off,
@@ -220,9 +235,18 @@ mate -1 at the third place from depth 2, while the first place is cp -756 there
 and cp -831 at depth 3. It ends at depth 3. A search that heeds the lower place
 ends at depth 2. These rows stay within depth 3, where both searches agree.
 
+22 `go mate` rows marked `both`, all with MultiPV 1, end at a depth above 3, where
+statement 2 does not reach. They test that nothing ends the search before its
+depth limit, and rest on something else. A mate at the first place says that one
+color can force mate from the root. In these rows neither can within the number of
+moves asked for: that is 6 plies at most, and the walk to 7 plies settles it. A
+reported mate is proved in both searches (D143, and D202 for selective search), so
+neither can have one there that stops it. The rows do not say that the two
+searches give the same scores, order or best move at those depths.
+
 **Judging a reported mate.** A mate in N is right when the color it names can
-force mate within N moves. It need not be the shortest (D143). The table settles it when it has a mate for that move:
-the color must be the same and the report no shorter. When the table says `none`,
+force mate within N moves. It need not be the shortest (D143). The table settles it
+when it has a mate for that move: the color must be the same and the report no shorter. When the table says `none`,
 a report within `plies-looked-at` is false, and a longer one is **not** settled
 here. It needs its own proof, a walk over every defence to the distance reported.
 That it is not shorter than the table allows is no such proof, and neither is a
@@ -230,12 +254,16 @@ variation that ends in checkmate.
 
 ## Each wrong rule and the rows that notice it
 
-Each wrong rule was one change to a disposable copy of `rule.py`, which is not
-committed. The copy answered every row of `cutoff.tsv`, and the rows named here
-are those whose answer or score changed. Run on 2026-12-23. The mirrored rows
-notice the same ones.
+Each wrong rule was a change to a disposable copy of `rule.py`, which is not
+committed. The copy was asked every row of `cutoff.tsv`. Run on 2026-12-23. The
+mirrored rows notice the same ones.
 
-| Wrong rule | Rows that change |
+**A changed answer.** Each of these 24 gives another answer in the rows named:
+`at least` for `below`, `below` for `at least`, or `at least` for the score in
+`wider-window`. No copy scored a position after a null move where the king could be
+taken.
+
+| Wrong rule | Rows whose answer changes |
 |---|---|
 | Tries a null move at a remaining depth of 2 | `remaining-depth-2`, `evaluation-below-beta`, `less-3-not-2-refuted` |
 | Tries a null move only from a remaining depth of 4 | `control`, `control-lower-beta`, `beta-12751`, `one-ply-before-the-draw` |
@@ -254,7 +282,6 @@ notice the same ones.
 | Has no rule on the number of pieces | `seven-pieces`, `capture-leaves-seven`, `zugzwang.002-reached`, `morphy-reached` |
 | Tries a null move for a side with only its king and pawns | `king-and-pawns` |
 | Forbids a null move when the other color has only its king and pawns | `control`, `control-lower-beta`, `control-deeper`, `one-ply-before-the-draw`, `less-3-not-2` |
-| Tries a null move in check | `in-check` |
 | Tries a null move below an earlier null move | `below-a-null-move`, `no-second-null-move-after-a-reply` |
 | Forbids one only directly after another null move | `no-second-null-move-after-a-reply` |
 | Tries a null move at the root | `root` |
@@ -262,10 +289,36 @@ notice the same ones.
 | Adds a ply to the halfmove clock on a null move | `one-ply-before-the-draw` |
 | Takes a mate from below a null move | `only-a-mate-reaches-beta` |
 | Takes a mate from below a null move, whatever beta and the evaluation are | `evaluation-below-beta`, `beta-12752`, `only-a-mate-reaches-beta`, `no-mate-within-three-plies`, `mate-that-is-farther` |
-| Scores what the search after the null move returns instead of beta | `control-lower-beta`, `beta-12751` |
-| Counts the null move as a node, a ply or both | `nodes.tsv`, in the rows its `shows-in` columns name |
 
-A row that no wrong rule changes still holds. It has two reasons for its answer,
+**A changed score.** A search that scores what comes back from the null move,
+instead of beta, still answers `at least`. Only `cutoff-score` tells it apart: 145
+for 100 in `control-lower-beta`, and -210 for -12,751 in `beta-12751`.
+
+**An attempt, and no changed answer.** A search that tries a null move in check is
+told apart in `in-check` and its mirror by the attempt alone. The position with the
+other color to move is illegal there, because the king could be taken (c6h1, and
+c3h8 in the mirror). It has no score, so this rule has no wrong answer to state.
+The copy left out the condition `in-check` and nothing else, and a detector stood
+before the point where the switched position is made:
+
+- In those two rows no condition was left, and the copy asked for a null move at
+  the position itself. The detector recorded it. No other row asked for one in
+  check, at its position or below it.
+- Where the copy stopped at the attempt, the two rows had no answer. Where it
+  recorded the attempt and went on without a null move, all 72 answers were the
+  staged ones.
+- The right rule made no such attempt in any row. A copy of `witness.py` with the
+  same condition left out made the same two, and gave the staged answer in all 68
+  rows whose window is one centipawn wide.
+
+So a check of this safeguard has to observe whether a null move is asked for. The
+answer `below` does not show that none was, and neither does an exception by
+itself.
+
+**Wrong counts.** `nodes.tsv` works out what a null move counted as a node, a ply
+or both gives, in the rows its `shows-in` columns name. No copy ran for these.
+
+A row that no wrong rule notices still holds. It has two reasons for its answer,
 or shows a null move that is tried and fails. `checkmated` is one: its side to
 move is in check and has no legal move.
 
@@ -324,7 +377,7 @@ What each one witnesses, all on 2026-12-23 and with no difference left:
 |---|---|---|
 | witness.py | python-chess, PeSTO's tables, exchange values | Eligibility from the FEN's text; every score and answer of `cutoff.tsv` and `mate-behind-a-null-move.tsv`; `nodes.tsv` by a walk that the limit itself stops, in 50 shuffled orders; every row of `mate-scores.tsv` and `endgame-scores.tsv`; the `go mate` rows from those scores |
 | stockfish.py | nothing | Check, legal moves, checkmate and stalemate in every eligibility row; every mate distance; the mates after a null move; that a mate at the third place does not end `go mate`. For a `none` it reports no mate that short, which supports the walk and does not prove it |
-| syzygy.py | the table files | Every result and DTZ that tables prove. No score |
+| syzygy.py | the table files | Every result that tables prove, and the DTZ as the tables round it. No score |
 
 **What rests on one derivation.** That a `none` in `mate-moves.tsv` holds to 7
 plies rests on the walk of `derive.py`. The `go mate` rows are worked out twice,
@@ -361,6 +414,12 @@ it was merged:
   `witness.py` now does.
 - Every `go mate` row had MultiPV 1, so none showed which place counts. Review
   found it.
+- The list of wrong rules said that a null move tried in check changes an answer.
+  The copy had made up a score for an illegal position. `evaluation-one-below` and
+  then `control` were named as a pair that a kept table would mix up. The first
+  finds 145, an upper bound, which does not answer a question whose alpha is 144.
+  Review found both, and that `mate-behind-a-null-move.tsv` has positions no move
+  leads to.
 - A position with one escape was named `checkmate`, and mates were looked for up
   to 5 plies while a score reported one at 7. Review found both.
 

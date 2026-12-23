@@ -1,19 +1,21 @@
 """Derives the null move examples and the endgame contrasts of fisher-d4k.2.2 without running fisher.
 
 Written on 2026-12-23 by an author who writes no verifier, test or production code in iteration 18
-(fisher-r6y D192), on python-chess 1.11.2. README.md says what the values mean and how to build the
-witnesses. From the repository root:
+(fisher-r6y D192), on python-chess 1.11.2. README.md says what the values mean, how to build the witnesses
+and where the sources are. From the repository root:
 
-    python3 -I verification/expectations/null-move/derive.py SWAP STOCKFISH PROBE TABLES --check
-    python3 -I verification/expectations/null-move/derive.py SWAP STOCKFISH PROBE TABLES OUT
+    python3 -I verification/expectations/null-move/derive.py SWAP STOCKFISH PROBE TABLES SOURCES --check
+    python3 -I verification/expectations/null-move/derive.py SWAP STOCKFISH PROBE TABLES SOURCES OUT
 
-SWAP is witnesses/shakmaty, STOCKFISH is witnesses/stockfish.cpp, PROBE is ../syzygy/shakmaty-probe and
-TABLES holds the 5-piece tables. The first compares the four generated files with the committed ones byte
-for byte. The second writes them into the directory OUT. Every check runs before anything is written.
+SWAP is witnesses/shakmaty, STOCKFISH is witnesses/stockfish.cpp, PROBE is ../syzygy/shakmaty-probe,
+TABLES holds the 5-piece tables and SOURCES the published sources, whose PDFs are read with pdftotext. The
+first compares the bytes of the four generated files with the committed ones. The second writes them into
+the directory OUT. Every check runs before anything is written.
 """
 
 import hashlib
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -385,7 +387,7 @@ ENDGAMES = [
     # Boundaries: a source discusses the obligation to move, or the pieces are those of a gain, and not moving
     # does not help.
     ("boundary", "kqkr-philidor-b", "1k6/1r6/2K5/Q7/8/8/8/8 b - -", "pawnless", "loss", "loss"),
-    ("boundary", "kbpkn-taimanov-b", "8/8/6K1/5BnP/5k2/8/8/8 b - -", "taimanov", "loss", "?"),
+    ("boundary", "kbpkn-taimanov-b", "8/8/5K2/5BnP/5k2/8/8/8 b - -", "taimanov", "loss", "?"),
     ("boundary", "kppkp-n09-w", "8/8/8/3k2P1/4pKP1/8/8/8 w - -", "zugzwangs N09", "win", "win"),
     ("boundary", "kppkp-n10-b", "8/8/3k4/1K1p4/1P6/1P6/8/8 b - -", "zugzwangs N10", "draw", "draw"),
     ("boundary", "kppkp-n02-ep-b", "3K4/8/3k4/8/3Pp3/4P3/8/8 b - d3", "zugzwangs N02", "?", "?"),
@@ -401,6 +403,131 @@ ENDGAMES = [
     ("control", "kqkr-philidor-w", "1k6/1r6/2K5/Q7/8/8/8/8 w - -", "pawnless", "win", "win"),
 ]
 RESULT = {2: "win", 0: "draw", -2: "loss"}
+
+# --- What the sources print. Every published placement above is compared with this. ---
+
+SOURCES = {
+    "zugzwang.wiki": "969ff447e17924dce25637cbbb7ef9458489ef8ccf09e3cdef56b7c489beda0c",
+    "rook-and-pawn.wiki": "208cb839e19e2621425d198023640bb78f1bcf2dad4d5f7fec0c144a1dc0b729",
+    "king-and-pawn.wiki": "bcb1fd336a891fa6589999c7aa39ae679f38de818ed1b09d0e7268ca8f85def8",
+    "pawnless.wiki": "bfbf60be04e04d25bf23183b6a46a9a0836e418488c84f5ee7bb2a11f4874dab",
+    "mzugs.pdf": "3f0112edd3a6a4abd0797ddfa97269f2f07c73d5b66a955056f88d27b910f9f8",
+    "zugzwangs.pdf": "215a1cf01de482c32676adcadeee08274a2d316685849c1e1914a009aa43c896",
+}
+# The article and the whole caption of each diagram: the text above the board, then the text below it.
+DIAGRAMS = {
+    "hooper": ("zugzwang.wiki", "Hooper 1970, p. 21 / Reciprocal zugzwang, White to move draws, Black to move loses."),
+    "flear-13": ("zugzwang.wiki",
+                 "Flear 2004, p. 13 / ''Trébuchet'' (extreme mutual zugzwang), whoever moves loses."),
+    "katai": ("zugzwang.wiki", "Katai, 9th century / White to move and win"),
+    "taimanov": ("zugzwang.wiki",
+                 "Fischer vs. Taimanov, 1971, game 2 / Position after 85.Bf5, Black is in zugzwang."),
+    "krpkr-25": ("rook-and-pawn.wiki", "Easy-to-understand zugzwang <br />(Haworth № KRPKR-00025)"
+                 " / White to move draws, Black to move loses."),
+    "krpkr-karpov": ("rook-and-pawn.wiki", "Kalashnikov vs. Karpov <br />(analysis position) / After alternate 49th"
+                     " move for Black. Mutual zugzwang: White to move draws, Black to move loses."),
+    "ece": ("king-and-pawn.wiki", "''ECE'' vol 1, #17 (reversed) / King in front of pawn, White to move draws"),
+    "marshall": ("king-and-pawn.wiki", "Maróczy vs. Marshall, 1903 / Black to move wins"),
+    "sixth-rank": ("king-and-pawn.wiki", "White wins with either side to move"),
+    "pawnless": ("pawnless.wiki", "Philidor, 1777 / White wins with either side to move"),
+}
+# The row is the position after these moves from the diagram, which the article prints in this form.
+KATAI = ":'''1. Re3 Ng1'''\n:'''2. Kf5 Kd4'''\n:'''3. Kf4'''\nputs Black in zugzwang"
+# What the 2001 paper says of its three types (page 226): the mover's result, and the other side's turn.
+TYPES = {("ww", "w"): ("draw", "win"), ("ww", "b"): ("loss", "draw"), ("bw", "w"): ("loss", "draw"),
+         ("bw", "b"): ("draw", "win"), ("fp", "w"): ("loss", "win"), ("fp", "b"): ("loss", "win")}
+
+
+def diagrams(text):
+    """{caption: placement} for the chess diagrams of an article's wikitext. A repeated caption gives None."""
+    found = {}
+    for part in text.split("{{Chess diagram")[1:]:
+        ranks, caption = [], []
+        for line in part.split("\n")[1:]:
+            cells = [cell.strip() for cell in line.replace("}}", "").split("|")[1:]]
+            if len(cells) >= 8 and all(re.fullmatch("([kqrbnp][ld])?", cell) for cell in cells):
+                # A letter names the piece, then l is White and d is Black.
+                rank = "".join("1" if not c else c[0].upper() if c[1] == "l" else c[0] for c in cells[:8])
+                ranks.append(re.sub("1+", lambda run: str(len(run[0])), rank))
+            else:
+                caption.append("|".join(cells))
+            if "}}" in line:
+                break
+        caption = " / ".join(text for text in caption if text and not text.startswith("float"))
+        found[caption] = None if caption in found else "/".join(ranks)
+    return found
+
+
+def printed_rows(directory):
+    """{source: (placement, side, target, moves, stays)} as printed. None where the source does not say."""
+    for name, digest in SOURCES.items():
+        need(hashlib.sha256((directory / name).read_bytes()).hexdigest() == digest, f"{name} is another source")
+    text = {name: (directory / name).read_text(encoding="utf-8") if name.endswith(".wiki") else subprocess.run(
+        ["pdftotext", "-layout", "-enc", "UTF-8", str(directory / name), "-"], capture_output=True, check=True,
+        ).stdout.decode() for name in SOURCES}
+    printed = {}
+    for source, (article, caption) in DIAGRAMS.items():
+        placement = diagrams(text[article]).get(caption)
+        need(placement, f"{article} has no single diagram with the caption: {caption}")
+        printed[source] = (placement, None, None, None, None)
+    need(KATAI in text["zugzwang.wiki"], "the moves after the diagram of katai are others")
+    board = chess.Board(printed["katai"][0] + " w - - 0 1")
+    for move in "Re3 Ng1 Kf5 Kd4 Kf4".split():
+        board.push_san(move)
+    printed["katai"] = (board.board_fen(), "b", None, None, None)
+    # Table 2 of the 2001 paper: cm marks a position that is maximal in both of its metrics. The pieces of the
+    # FEN name the endgame, White's first. pdftotext puts a space after each P, inside the FENs too.
+    entry = re.compile(r"\bcm +(ww|bw|fp) +[\d+]+ +[\d+]+ +((?:[1-8KQRBNPkqrbnp ]+/){7}(?:[1-8KQRBNPkqrbnp]+ ?)+)")
+    for kind, placement in entry.findall(text["mzugs.pdf"]):
+        placement = placement.replace(" ", "")
+        pieces = sorted((c for c in placement if c.isalpha()), key=lambda c: (c.islower(), "KQRBNP".index(c.upper())))
+        name = f"mzugs {''.join(pieces).upper()} {kind}"
+        need(name not in printed and len(squares(placement)) == len(pieces), f"{name} is printed twice")
+        printed[name] = (placement, None, None, None, None)
+    # Tables 1 and 5 of the 2010 paper value p1 and p2 for the player who moves first in p1.
+    entry = re.compile(r"([ZNS]\d\d) +\S+ +(\S+/\S+) ([wb])(?: - (-|[a-h][36]))?(?: +(?:[AB]\d(?: \d{3})?|C) +(\S+)"
+                       r" +(\S+))?(?= |$)")
+    word = {"-": "loss", "=": "draw", "+": "win"}
+    for line in text["zugzwangs.pdf"].splitlines():
+        if found := entry.match(line):
+            name, placement, side, target, *values = found.groups()
+            printed[f"zugzwangs {name}"] = (placement, side, target or "-", *(value and word.get(value[0])
+                                                                            for value in values))
+    return printed
+
+
+def disagreement(row, printed):
+    """How a row of ENDGAMES differs from what its source prints, or None."""
+    _, name, fen, source, says, says_not = row
+    if source == "none":
+        return None
+    placement, side, _, target = fen.split()
+    if source not in printed:
+        return f"{name}: {source} is not in the sources"
+    there = printed[source]
+    if source.startswith("mzugs"):
+        there = (there[0], None, None, *TYPES[source.split()[2], side])
+    if name == "kppkp-n02-ep-b":
+        # The paper prints this position without a target and says that an added one ends the zugzwang.
+        there = (*there[:2], None, None, None)
+    for what, ours, theirs in zip(("placement", "side", "target", "result", "result of the contrast"),
+                                  (placement, side, target, says, says_not), there):
+        if theirs is not None and ours != theirs:
+            return f"{name}: the {what} is {ours}, {source} prints {theirs}"
+    return None
+
+
+def source_control(printed, program, directory):
+    """The first transcription of kbpkn-taimanov-b. Its results are right, so only its source refuses it."""
+    row = next(row for row in ENDGAMES if row[1] == "kbpkn-taimanov-b")
+    wrong = (*row[:2], "8/8/6K1/5BnP/5k2/8/8/8 b - -", *row[3:])
+    pairs = [(f"{fen} 0 1", null_move(f"{fen} 0 1")) for fen in (row[2], wrong[2])]
+    values = probe([fen for pair in pairs for fen in pair], program, directory)
+    need(values[:2] == values[2:], "the probe tells the first transcription from the source")
+    need(disagreement(wrong, printed), "no source refuses the first transcription of kbpkn-taimanov-b")
+    return ["the white king of kbpkn-taimanov-b stands on g6, not f6, with the same WDL and DTZ\t1\t" + row[1]]
+
+
 ORDER = ("loss", "draw", "win")
 
 
@@ -434,8 +561,10 @@ def probe(fens, program, directory):
     return ours
 
 
-def endgames(program, directory):
+def endgames(program, directory, printed):
     check_tables(directory)
+    for row in ENDGAMES:
+        need(not (wrong := disagreement(row, printed)), wrong)
     fens = [f"{row[2]} 0 1" for row in ENDGAMES]
     contrasts = [null_move(fen) for fen in fens]
     for fen, contrast in zip(fens, contrasts):
@@ -468,7 +597,11 @@ def endgames(program, directory):
 
 
 def endgame_controls(rows):
-    """Wrong readings of the same probes. Each must change the `gain` of a named row."""
+    """Wrong readings of the same probes. Each must differ on a named row.
+
+    The first three give better, same or worse, and are compared with `gain`. The others only say whether not
+    moving helps, and are compared with whether `gain` is better.
+    """
     def gain(moves, stays):
         return "better" if stays > moves else "worse" if stays < moves else "same"
     def from_white(row):
@@ -478,12 +611,12 @@ def endgame_controls(rows):
         ("the contrast is read from its own side to move", lambda r: gain(int(r[5]), int(r[7]))),
         ("the two positions are exchanged", lambda r: gain(-int(r[7]), int(r[5]))),
         ("both are read from White's side", from_white),
-        ("not moving always helps", lambda r: "better"),
-        ("not moving never helps", lambda r: "same"),
-        ("not moving helps exactly when the mover has no piece", lambda r: "same" if r[2] == "a piece" else "better"),
+        ("not moving always helps", lambda r: True),
+        ("not moving never helps", lambda r: False),
+        ("not moving helps exactly when the mover has no piece", lambda r: r[2] != "a piece"),
     ]
     for text, reading in readings:
-        caught = [row[0] for row in rows if reading(row) != row[11]]
+        caught = [row[0] for row in rows if reading(row) not in (row[11], row[11] == "better")]
         need(caught, f"no endgame catches: {text}")
         lines.append(f"{text}\t{len(caught)}\t{', '.join(caught[:3])}")
     return lines
@@ -493,11 +626,12 @@ def table_text(notes, header, rows):
     return "".join([f"# {note}\n" for note in notes] + ["\t".join(row) + "\n" for row in [header, *rows]])
 
 
-def derive(swap, stockfish, program, directory):
+def derive(swap, stockfish, program, directory, sources):
     rows = positions()
     seen = witnesses(rows, swap, stockfish)
-    endings = endgames(program, directory)
-    faults = position_controls(rows) + endgame_controls(endings)
+    printed = printed_rows(sources)
+    endings = endgames(program, directory, printed)
+    faults = position_controls(rows) + endgame_controls(endings) + source_control(printed, program, directory)
     return {
         "positions.tsv": table_text(
             [MADE + ". README.md has the rule and the sources.",
@@ -508,6 +642,7 @@ def derive(swap, stockfish, program, directory):
             [(name, target, before, after or "rejected") for name, target, before, after in rows]),
         "endgames.tsv": table_text(
             [MADE + ", with shakmaty-syzygy 0.28.1.",
+             "dtz and contrast-dtz are the signed values the tables store, with Syzygy's rounding.",
              "wdl and dtz are for the side to move of fen, contrast-wdl and contrast-dtz for the side to move of",
              "contrast. moves and stays are both for the side to move of fen: its result when it moves, and its",
              "result when the other color moves instead. gain compares stays with moves. source-moves and",
@@ -524,23 +659,25 @@ def derive(swap, stockfish, program, directory):
         "controls.txt": table_text(
             [MADE + ".",
              "Positions: a wrong rule, the rows with White and with Black to move that differ, the first three.",
-             "Endgames: a wrong reading, the rows whose gain differs, the first three."],
+             "Endgames: a wrong reading, the rows it gets wrong, the first three. Three readings say better, same or",
+             "worse. The three that start with not moving say only whether it helps. Last, a wrong transcription."],
             ("fault", "rows"), [line.split("\t") for line in faults]),
     }
 
 
 def main():
-    need(len(sys.argv) == 6, "usage: derive.py SWAP STOCKFISH PROBE TABLES --check|OUT")
+    need(len(sys.argv) == 7, "usage: derive.py SWAP STOCKFISH PROBE TABLES SOURCES --check|OUT")
     need(chess.__version__ == "1.11.2", f"python-chess {chess.__version__}")
-    swap, stockfish, program, directory, out = sys.argv[1:]
-    files = derive(swap, stockfish, program, Path(directory))
+    swap, stockfish, program, directory, sources, out = sys.argv[1:]
+    files = {name: text.encode() for name, text in
+             derive(swap, stockfish, program, Path(directory), Path(sources)).items()}
     if out == "--check":
         for name in GENERATED:
-            need((HERE / name).read_text() == files[name], f"{name} differs from the derivation")
+            need((HERE / name).read_bytes() == files[name], f"{name} differs from the derivation")
         print(f"{len(GENERATED)} files match the derivation byte for byte")
         return
     for name in GENERATED:
-        (Path(out) / name).write_text(files[name])
+        (Path(out) / name).write_bytes(files[name])
 
 
 if __name__ == "__main__":

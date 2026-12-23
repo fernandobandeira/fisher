@@ -1,4 +1,5 @@
 # Written for fisher-d4k.2.2 on 2026-12-23 by derive.py on python-chess 1.11.2, with shakmaty-syzygy 0.28.1.
+# dtz and contrast-dtz are the signed values the tables store, with Syzygy's rounding.
 # wdl and dtz are for the side to move of fen, contrast-wdl and contrast-dtz for the side to move of
 # contrast. moves and stays are both for the side to move of fen: its result when it moves, and its
 # result when the other color moves instead. gain compares stays with moves. source-moves and
@@ -30,7 +31,7 @@ krpkr-25-b	gain	a piece	2k5/2P5/rRK5/8/8/8/8/8 b - - 0 1	2k5/2P5/rRK5/8/8/8/8/8 
 krpkr-karpov-b	gain	a piece	8/3k4/8/4R1P1/4K3/8/8/5r2 b - - 0 1	8/3k4/8/4R1P1/4K3/8/8/5r2 w - - 0 1	-2	-18	0	0	loss	draw	better	KRPvKR	fetched	krpkr-karpov	loss	draw
 knpkn-s08-b	gain	a piece	8/8/8/5KPk/8/8/8/5N1n b - - 0 1	8/8/8/5KPk/8/8/8/5N1n w - - 0 1	-2	-4	0	0	loss	draw	better	KNPvKN	fetched	zugzwangs S08	loss	draw
 kqkr-philidor-b	boundary	a piece	1k6/1r6/2K5/Q7/8/8/8/8 b - - 0 1	1k6/1r6/2K5/Q7/8/8/8/8 w - - 0 1	-2	-10	2	15	loss	loss	same	KQvKR	committed	pawnless	loss	loss
-kbpkn-taimanov-b	boundary	a piece	8/8/6K1/5BnP/5k2/8/8/8 b - - 0 1	8/8/6K1/5BnP/5k2/8/8/8 w - - 0 1	-2	-2	2	1	loss	loss	same	KBPvKN	fetched	taimanov	loss	?
+kbpkn-taimanov-b	boundary	a piece	8/8/5K2/5BnP/5k2/8/8/8 b - - 0 1	8/8/5K2/5BnP/5k2/8/8/8 w - - 0 1	-2	-2	2	1	loss	loss	same	KBPvKN	fetched	taimanov	loss	?
 kppkp-n09-w	boundary	king and pawns	8/8/8/3k2P1/4pKP1/8/8/8 w - - 0 1	8/8/8/3k2P1/4pKP1/8/8/8 b - - 0 1	2	1	-2	-2	win	win	same	KPPvKP	fetched	zugzwangs N09	win	win
 kppkp-n10-b	boundary	king and pawns	8/8/3k4/1K1p4/1P6/1P6/8/8 b - - 0 1	8/8/3k4/1K1p4/1P6/1P6/8/8 w - - 0 1	0	0	0	0	draw	draw	same	KPPvKP	fetched	zugzwangs N10	draw	draw
 kppkp-n02-ep-b	boundary	king and pawns	3K4/8/3k4/8/3Pp3/4P3/8/8 b - d3 0 1	3K4/8/3k4/8/3Pp3/4P3/8/8 w - - 0 1	2	1	0	0	win	draw	worse	KPPvKP	fetched	zugzwangs N02	?	?

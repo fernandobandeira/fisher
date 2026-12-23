@@ -13,7 +13,7 @@ moves. It is never a legal move, and it is not standing pat.
 | [`positions.tsv`](positions.tsv) | 96 positions, each with the position after a null move, or `rejected` |
 | [`endgames.tsv`](endgames.tsv) | 39 endgames, each with the same placement and the other side to move, and the result of both |
 | [`witnesses.txt`](witnesses.txt) | Which fields shakmaty and Stockfish 19 agree on, row by row |
-| [`controls.txt`](controls.txt) | 34 wrong rules or readings, and rows that catch each |
+| [`controls.txt`](controls.txt) | 34 wrong rules or readings and one wrong transcription, and the rows that catch each |
 | [`derive.py`](derive.py) | The derivation, its checks and its controls |
 | [`witnesses/`](witnesses/) | The two small programs that ask shakmaty and Stockfish |
 
@@ -86,6 +86,10 @@ Every value is read for the side to move of `fen`:
   `contrast-wdl` for that other color, so the sign is turned.
 - **`gain`** is `better` when `stays` beats `moves`, then `same` or `worse`.
 
+`wdl` is 2 for a win, 0 for a draw and -2 for a loss. `dtz` and `contrast-dtz`
+are the signed values the tables store, with Syzygy's rounding, and are not
+necessarily exact distances ([details](../syzygy/README.md#the-witnesses)).
+
 | Kind | Rows | What it shows |
 |---|---|---|
 | `gain` | 25 | Not moving would be better. In 8 the side to move has its king and pawns, in 16 it also has a piece that is not a pawn, and in 1 it has its king alone |
@@ -95,10 +99,11 @@ Every value is read for the side to move of `fen`:
 - **`kppkp-n02-b` and `kppkp-n02-ep-b`** differ only in the en passant target.
   Without it the obligation to move loses. With it Black captures and wins.
 - **`kqkr-philidor-b` and `kbpkn-taimanov-b`** are called zugzwang in print, and
-  the side to move loses either way. Not moving changes the length, not the result.
+  the side to move loses either way. Not moving does not change the result.
 - **After `kbkp-z02-w`** the contrast is a stalemate.
-- **A lone rule does not separate the kinds.** The last control in
-  `controls.txt` shows it for "the mover has no piece": 27 of 39 rows differ.
+- **A lone rule does not separate the kinds.** `controls.txt` shows it for "not
+  moving helps exactly when the mover has no piece", which is wrong on 24 of 39
+  rows.
 
 ### What the rows do not say
 
@@ -113,9 +118,23 @@ published for positions of 3 to 5 pieces:
 
 ### Sources
 
-Each FEN was transcribed by hand from the source and checked against what the
-source says. `source-moves` and `source-stays` hold that, and `?` means that it
-says nothing. All were read on 2026-12-23.
+`source-moves` and `source-stays` hold what the source says, and `?` means that
+it says nothing. All were read on 2026-12-23. The FENs were typed by hand, so
+`derive.py` reads the sources again and refuses a row that differs:
+
+| Rows | Read by `derive.py` from the source | Read by hand |
+|---|---|---|
+| 11 of `mzugs` | Placement and type, which gives both results | Nothing |
+| 4 of `zugzwangs` Z, 3 of N | Placement, side, target and both results | Nothing |
+| `kppkp-n02-ep-b` | Placement and side | The added target. The paper says only that it ends the zugzwang |
+| 2 of `zugzwangs` S | Placement, side and target | The results |
+| 15 of Wikipedia | Placement, from the diagram with the caption in `derive.py` | Side and results, from the caption and the text beside it |
+| 3 of `none` | Nothing | Nothing |
+
+**Results alone do not check a transcription.** `kbpkn-taimanov-b` was first
+staged with its white king on g6. The diagram has it on f6, and both positions
+have the same WDL and DTZ. The last line of `controls.txt` is that mistake. Only
+the comparison with the source refuses it.
 
 | `source` | Where |
 |---|---|
@@ -127,11 +146,16 @@ says nothing. All were read on 2026-12-23.
 | `pawnless` | Wikipedia, "Pawnless chess endgame", revision 1392124816, the Philidor position of 1777 |
 | `none` | No source. The table probe alone. Chosen as one king step from a `gain` row |
 
-- **The papers are independent of the probe.** They used other tables, Nalimov's
-  and Thompson's, that count to mate or to a capture.
-- **The papers name the results by White.** For Black to move, or for `ww` and
-  `bw`, the side was turned by hand, and the probe agrees.
-- **`zugzwangs N02`** says only that the added target ends the zugzwang.
+- **The papers are independent of the probe.** They used other tables than
+  Syzygy's.
+- **`mzugs`** scanned Nalimov's tables, which count to mate, for these positions.
+  It reports full agreement with Wirth's, which count to conversion. It names a
+  type by White's result: `ww` is a draw with White to move and a win for White
+  with Black to move, `bw` a win for Black and a draw, and in `fp` whoever moves
+  loses. `derive.py` turns that to the side to move.
+- **`zugzwangs`** used almost only Nalimov's tables. It gives results for the
+  player who moves first in the position (section 2 and note 10 of Table 1), so
+  the loss of `Z04` is Black's. `moves` and `stays` need no turning.
 - **Wikipedia is a secondary source.** The books it cites were not read.
 
 ### The tables and the readers
@@ -153,7 +177,8 @@ KNPvKN, KNPvKP, KPPvKP, KRPvKP and KRPvKR from
   list positions with 6 and 7 pieces, and the fixtures lack their tables. No
   complete tables exist for the larger middlegame examples in print.
 - **Castling.** Syzygy tables hold no castling right, so `zugzwangs P01` and
-  `P02`, which turn on one, are left out.
+  `P02` are left out. The paper says that adding the right ends the zugzwang in
+  `P01` and leaves `P02` one.
 - **A stalemated side to move.** D201 tries no null move there. No row says what
   an operation on the position alone answers, because D201 does not.
 - **Both readers use the same tables.** Only the papers check the data itself.
@@ -162,31 +187,46 @@ KNPvKN, KNPvKP, KPPvKP, KRPvKP and KRPvKR from
 
 ## Producing the files again
 
-From the repository root, with python-chess 1.11.2, and OUT and TABLES as empty
-directories. STOCKFISH is the `src` directory of Stockfish at the revision above.
+From the repository root, with python-chess 1.11.2 and Poppler's `pdftotext`, and
+OUT, TABLES and SOURCES as empty directories. STOCKFISH is the `src` directory of
+Stockfish at the revision above. The `curl` commands, `fetch-syzygy` and `cargo`
+use the network. `derive.py` does not: it reads local files, and refuses a table
+or a source whose sha256 is another. The sources are not kept in this repository.
 
 ```sh
 cargo build --release --locked --manifest-path verification/expectations/null-move/witnesses/shakmaty/Cargo.toml --target-dir OUT/swap
 cargo build --release --locked --manifest-path verification/expectations/syzygy/shakmaty-probe/Cargo.toml --target-dir OUT/probe
 python3 -I scripts/maintenance/fetch-syzygy TABLES {KBPvKN,KBPvKP,KNPvKN,KNPvKP,KPPvKP,KRPvKP,KRPvKR}.rtb{w,z}
+wiki='https://en.wikipedia.org/w/index.php?action=raw&oldid='
+curl -fsSL "${wiki}1390511732" -o SOURCES/zugzwang.wiki
+curl -fsSL "${wiki}1390265044" -o SOURCES/rook-and-pawn.wiki
+curl -fsSL "${wiki}1369231680" -o SOURCES/king-and-pawn.wiki
+curl -fsSL "${wiki}1392124816" -o SOURCES/pawnless.wiki
+curl -fsSL 'https://centaur.reading.ac.uk/4581/1/2001j_ICGA_J_HKTW_3-5-man_Chess_Maximals_%26_Mzugs.pdf' \
+    -o SOURCES/mzugs.pdf
+curl -fsSL 'https://centaur.reading.ac.uk/4518/1/ACG12_6-man_Chess_and_Zugzwangs_v9.19.pdf' -o SOURCES/zugzwangs.pdf
 c++ -std=c++20 -O1 -march=armv8.2-a+dotprod -DNNUE_EMBEDDING_OFF -DIS_64BIT -DUSE_PTHREADS -DUSE_POPCNT \
     -DUSE_NEON=8 -DUSE_NEON_DOTPROD -I STOCKFISH -o OUT/stockfish-null \
     verification/expectations/null-move/witnesses/stockfish.cpp \
     $(find STOCKFISH -name '*.cpp' -not -name main.cpp -not -path '*/universal/*')
 python3 -I verification/expectations/null-move/derive.py OUT/swap/release/shakmaty-null OUT/stockfish-null \
-    OUT/probe/release/shakmaty-probe TABLES --check
+    OUT/probe/release/shakmaty-probe TABLES SOURCES --check
 ```
 
 The compiler flags are for Apple silicon. Run on 2026-12-23 with Apple clang
-21.0.0. These are the sha256 digests of what was read:
+21.0.0 and pdftotext 26.12.0. These are the sha256 digests of what was read:
 
 ```text
 79bb06e1f73768e1a7e6ce39766fde94f481327168cf0aa2580f55a0865f8dec  Stockfish src/position.cpp
 a934524dd2f386ec38cdf95b7b2e41cecdc85c9b17e12c0668621e6ae16be28a  Stockfish src/search.cpp
 112f34413cdc32e9c15d74798cd57583bfc228c42e8dd30570d1af62305fcdc4  shakmaty-0.30.3.crate
 24b16b1750dfcbbdee863037af8bebdc37e8f66fbb988e48c6e3e1576b2934fb  shakmaty-syzygy-0.28.1.crate
-3f0112edd3a6a4abd0797ddfa97269f2f07c73d5b66a955056f88d27b910f9f8  mzugs, the PDF at centaur.reading.ac.uk
-215a1cf01de482c32676adcadeee08274a2d316685849c1e1914a009aa43c896  zugzwangs, the PDF at centaur.reading.ac.uk
+3f0112edd3a6a4abd0797ddfa97269f2f07c73d5b66a955056f88d27b910f9f8  mzugs.pdf
+215a1cf01de482c32676adcadeee08274a2d316685849c1e1914a009aa43c896  zugzwangs.pdf
+969ff447e17924dce25637cbbb7ef9458489ef8ccf09e3cdef56b7c489beda0c  zugzwang.wiki
+208cb839e19e2621425d198023640bb78f1bcf2dad4d5f7fec0c144a1dc0b729  rook-and-pawn.wiki
+bcb1fd336a891fa6589999c7aa39ae679f38de818ed1b09d0e7268ca8f85def8  king-and-pawn.wiki
+bfbf60be04e04d25bf23183b6a46a9a0836e418488c84f5ee7bb2a11f4874dab  pawnless.wiki
 ```
 
 ## Claims
@@ -195,8 +235,14 @@ a934524dd2f386ec38cdf95b7b2e41cecdc85c9b17e12c0668621e6ae16be28a  Stockfish src/
 |---|---|---|---|---|
 | Each example gives the position after a null move as D201 has it | A fresh derivation disagrees on a field, or a row depends on fisher output | The rules of chess, an independent FEN derivation, shakmaty, python-chess and Stockfish 19 `do_null_move` | 96 of 96 rows, 80 with a position and 16 rejected. shakmaty agrees on all six fields up to 2^32 - 1. The two counters above that rest on the derivation alone | 984e3b24 |
 | The examples separate the cases a wrong null move would confuse | A deliberately wrong rule escapes the rows | The 28 faults of `controls.txt` | 28 of 28 caught. Eight of them, put one at a time into a disposable copy of `derive.py`, each stopped it | 984e3b24 |
-| Each endgame shows what its row says | A probe gives another result, a side is wrong, or the source says otherwise | The sources above, python-chess and shakmaty-syzygy | Both readers agree on 78 of 78 probes. No source disagrees. Six wrong readings are caught | 984e3b24 |
+| Each endgame shows what its row says | A probe gives another result, or a side is wrong | python-chess and shakmaty-syzygy | Both readers agree on 78 of 78 probes. Six wrong readings are caught | 984e3b24 |
+| Each published endgame is the position its source prints, with the results it states | A placement, or a side, target or result that the source prints, differs from the row | The two papers and four Wikipedia revisions above, by digest | 36 of 36 placements agree, and each printed side, target and result. The king on g6 in `kbpkn-taimanov-b`, as first staged, is refused, and so is a white king moved one square in each of the 36 | 984e3b24 |
+| The four generated files are the derivation's, byte for byte | `--check` accepts a file with other bytes | `derive.py`, and copies with other line endings | All four agree. CRLF is refused in each | 984e3b24 |
 | No row claims more than it shows | A row states a rule for a class of positions without a published source, or a contrast lacks a control | The rows, their sources and review | Both wider statements cite their source. Each of king and pawns, and a piece, has rows that are better, same and worse | 984e3b24 |
 | Prior evidence stays active | An existing file changes, or something active reads this directory | The parent tree, the diff and `scripts/check` | Only this directory is added, and nothing names it | 984e3b24 |
 
-Open: two independent reviews, which derive the values again.
+The white king of `kbpkn-taimanov-b`, what is said of the two papers and of `P01`
+and `P02`, two counts in `controls.txt` and the comparison of bytes were
+corrected on 2026-12-23, after the first review. fisher-d4k.2.2 has the findings.
+
+Open: independent reviews of that correction.

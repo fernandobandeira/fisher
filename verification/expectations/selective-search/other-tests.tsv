@@ -92,7 +92,7 @@ direct	literal	crates/search/src/tests/syzygy.rs	an_unbeaten_non_cutting_table_w
 none	none	crates/search/src/tests/transposition_table.rs	the_fifty_move_rule_limits_table_scores_but_keeps_move_hints	works on the table alone
 none	none	crates/search/src/tests/transposition_table.rs	a_move_hint_without_a_score_keeps_the_matching_score_at_its_original_depth	works on the table alone
 default	literal,relation	crates/fisher/tests/transcripts.rs	bench_counts_match_go_depth_five	one bench line for each perft position and one depth-5 line for each go; and both count the same nodes
-default,none	literal,relation,list	crates/fisher/tests/transcripts.rs	$test	one declaration in the register_transcripts! macro, not a Cargo test name: it generates 178 Cargo tests, which play the 186 live sessions of sessions.tsv, 16 of them in 8 pairs
+default,none	literal,relation,list	crates/fisher/tests/transcripts.rs	$test	one declaration in the register_transcripts! macro, not a Cargo test name: it generates 178 Cargo tests, which play the 186 live sessions of sessions.tsv; 10 of them also compare results: compare_best_moves the bestmoves of two processes that play uci/sessions/equal-scores, compare_tied_searchmoves the two bestmoves of searchmoves/sessions/tied-list-order, and 8 the sessions of a pair (compare_pondering_searches 1, compare_responses 7); the other 168 play one session and compare no results
 none	none	crates/fisher/tests/transcripts.rs	every_transcript_is_played_or_staged	reads the names of the live session files
 none	list	crates/fisher/tests/transcripts.rs	the_active_handshake_retains_the_historical_hash_transcript	drops the Ponder and Syzygy lines only
 default	literal,relation	crates/fisher/tests/transcripts.rs	draws_opening_4_fen_replaces_earlier_positions	both runs must match the session's records, and then each other apart from nodes and seldepth
@@ -196,8 +196,8 @@ default	relation	crates/fisher/tests/staged/new_game.rs	repeating_the_position_c
 none	none	crates/fisher/tests/staged/new_game.rs	only_the_three_36_variation_reads_get_the_longer_timeout	scripted replies
 none	none	crates/fisher/tests/staged/new_game.rs	a_timed_out_36_variation_read_names_its_phase	scripted replies
 default	relation	crates/fisher/tests/staged/new_game.rs	without_ucinewgame_the_table_is_kept	depth 4; equal scores and fewer nodes with a kept table
-default	literal,relation	crates/fisher/tests/staged/new_game.rs	ucinewgame_while_a_move_is_held_waits_for_the_next_go	depth 4: no bestmove before stop; and both searches equal those they are compared with
-default	literal,relation	crates/fisher/tests/staged/new_game.rs	ucinewgame_during_a_search_waits_for_the_next_go	go infinite, then the depth it reached: no bestmove before readyok; and both searches equal those of fresh processes
+default	literal,relation	crates/fisher/tests/staged/new_game.rs	ucinewgame_while_a_move_is_held_waits_for_the_next_go	depth 4: no bestmove before stop; and the held search equals one without ucinewgame, on an equally warm table, the next go equals a fresh process's, and without ucinewgame it must not
+default	literal,relation	crates/fisher/tests/staged/new_game.rs	ucinewgame_during_a_search_waits_for_the_next_go	go infinite, then the depth it reached: no bestmove before readyok; and the interrupted search equals one in a process that had searched the position once, with a warm table, and the next go equals a fresh process's
 default	relation	crates/fisher/tests/bench.rs	bench_argument_reports_the_library_signature_and_exits	the process prints what the bench crate prints; it must also exit with success and an empty stderr
 default	none	crates/fisher/tests/bench.rs	bench_write_error_exits_with_failure	the bench runs; only the exit status is judged
 none	none	crates/fisher/tests/support/horizon_eligibility.rs	independently_calculated_exchanges_equal_the_published_and_chosen_values	-

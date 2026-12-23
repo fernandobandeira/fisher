@@ -155,6 +155,17 @@ REVIEWED_TOOLS = {
     "strength/tools/run-ponder-match": ("default", "literal,list"),
 }
 
+# The generated session tests that play one session and compare two of its
+# searches. A review found them missing from this inventory's notes. Both
+# sessions say `bestmove {legal}`, so plain playback would keep each path and
+# lose the comparison.
+COMPARED_ALONE = (
+    ("compare_best_moves", "uci/sessions/equal-scores"),
+    ("compare_tied_searchmoves", "searchmoves/sessions/tied-list-order"),
+)
+# What such a handler asserts: something of `first` equals the same of `second`.
+COMPARES = re.compile(r"assert_eq!\(\s*(?:\w+\()?first\)?\??,\s*(?:\w+\()?second\b")
+
 # 5. Code that can start fisher, enter its session or its game, or read a
 #    session file. Each match must have a row in other-suites.tsv.
 DRIVER = re.compile(
@@ -244,28 +255,49 @@ def classify(path, text):
 
 
 def registrations(source):
-    """The sessions of each Cargo test that register_transcripts! generates."""
+    """(handler, sessions) of each Cargo test that register_transcripts! generates."""
     block = source.split("    register_transcripts! {\n", 1)[1].split("\n    }\n", 1)[0]
-    return [
-        re.findall(r'"([^"]+)"', line.split("=>", 1)[1])
-        for line in block.split("\n") if "=>" in line
-    ]
+    found, handler = [], None
+    for line in block.split("\n"):
+        if opened := re.fullmatch(r" *(\w+) \{", line):
+            handler = opened[1]
+        elif "=>" in line:
+            found.append((handler, tuple(re.findall(r'"([^"]+)"', line.split("=>", 1)[1]))))
+    return found
+
+
+def compares(source, handler):
+    """Whether the body of a handler asserts that two results are equal."""
+    body = source.split(f"\n    fn {handler}(", 1)[1].split("\n    }\n", 1)[0]
+    return bool(COMPARES.search(body))
 
 
 def registered(source):
     """The sessions register_transcripts! names, once for each time."""
-    return [name for names in registrations(source) for name in names]
+    return [name for _, names in registrations(source) for name in names]
 
 
 def macro_note(source):
     """What the row of $test says of the Cargo tests behind that declaration."""
-    played = Counter(map(len, registrations(source)))
-    require(set(played) == {1, 2}, "a registration names neither one session nor two")
+    tests = registrations(source)
+    comparing = {handler for handler, _ in tests if compares(source, handler)}
+    compared = [test for test in tests if test[0] in comparing]
+    for handler, name in COMPARED_ALONE:
+        require((handler, (name,)) in compared, f"{name} is not compared by {handler}")
+    alone = [test for test in compared if len(test[1]) == 1]
+    require(len(alone) == len(COMPARED_ALONE), f"other sessions are compared alone: {alone}")
+    pairs = Counter(handler for handler, names in tests if len(names) == 2)
+    require(set(pairs) <= comparing, "a pair of sessions is not compared")
+    require(len(alone) + sum(pairs.values()) == len(compared), "a test plays over two sessions")
+    first, second = COMPARED_ALONE
     return (
         "one declaration in the register_transcripts! macro, not a Cargo test name: it "
-        f"generates {sum(played.values())} Cargo tests, which play the "
-        f"{played[1] + 2 * played[2]} live sessions of sessions.tsv, "
-        f"{2 * played[2]} of them in {played[2]} pairs"
+        f"generates {len(tests)} Cargo tests, which play the {len(registered(source))} live "
+        f"sessions of sessions.tsv; {len(compared)} of them also compare results: {first[0]} "
+        f"the bestmoves of two processes that play {first[1]}, {second[0]} the two bestmoves "
+        f"of {second[1]}, and {sum(pairs.values())} the sessions of a pair ("
+        + ", ".join(f"{handler} {count}" for handler, count in sorted(pairs.items()))
+        + f"); the other {len(tests) - len(compared)} play one session and compare no results"
     )
 
 
@@ -375,7 +407,8 @@ def selected(crates, module, skipped):
 
 def check_required(suites, tests, names):
     """The rules above that need no table: what is listed, not what it means.
-    `suites` holds (search, expects, listed) for each file."""
+    check_agreement asks the rest. `suites` holds (search, expects, listed) for
+    each file."""
     for key, sort in REVIEWED.items():
         require(key in tests, f"a reviewed test is missing: {key[1]} of {key[0]}")
         require(tests[key] == sort, f"{key[1]} of {key[0]} is {tests[key]}, not {sort}")
@@ -431,8 +464,11 @@ def check_required(suites, tests, names):
     require(not missing, f"other-suites.tsv leaves out {missing}")
 
 
-def check_others(suites_text, tests_text):
-    """The summary lines of other-suites.tsv and other-tests.tsv, which must agree."""
+def check_agreement(suites_text, tests_text, runner=None):
+    """The rows of other-suites.tsv and the sorts of other-tests.tsv, once the
+    two agree with each other and with the files they name. It does not ask
+    whether a file or a test is missing from both: check_required does.
+    `runner` stands in for the session runner's source."""
     suites = table(suites_text, SUITES_COLUMNS, "other-suites.tsv")
     tests = table(tests_text, TESTS_COLUMNS, "other-tests.tsv")
     names = tracked()
@@ -448,11 +484,10 @@ def check_others(suites_text, tests_text):
         require((path, test) not in listed, f"{path} {test} is listed twice")
         listed[path, test] = search, expects
     require({path for path, _ in listed} <= set(paths), "a test's file has no row")
-    check_required({row[6]: row[1:4] for row in suites}, listed, names)
 
     found = contents(paths)
     generated = [row[2:] for row in tests if row[3].startswith("$")]
-    note = macro_note(found[RUNNER].decode())
+    note = macro_note(runner or found[RUNNER].decode())
     require(generated == [(RUNNER, "$test", note)], f"$test needs one row, with the note: {note}")
     for group, search, expects, kind, count, digest, path, note in suites:
         require(group in GROUPS and kind in ("all", "named", "no") and note,
@@ -475,6 +510,13 @@ def check_others(suites_text, tests_text):
         both = (union([sort[0] for sort in sorts], SEARCHES),
                 union([sort[1] for sort in sorts], EXPECTS))
         require((search, expects) == both, f"{path} is {(search, expects)}, its tests are {both}")
+    return suites, listed
+
+
+def check_others(suites_text, tests_text, runner=None):
+    """The summary lines of other-suites.tsv and other-tests.tsv."""
+    suites, listed = check_agreement(suites_text, tests_text, runner)
+    check_required({row[6]: row[1:4] for row in suites}, listed, tracked())
     groups = Counter(row[0] for row in suites)
     kinds = Counter(word for sort in listed.values() for word in sort[0].split(","))
     return (
@@ -497,7 +539,16 @@ CHECKS = {
 
 
 def staged(name):
+    """The text of a staged file, or of the session runner at BASE."""
+    if name == RUNNER:
+        return contents([RUNNER])[RUNNER].decode()
     return (HERE / name).read_bytes().decode()
+
+
+def others(copies):
+    """What check_others takes, with the given texts in place of their own."""
+    names = "other-suites.tsv", "other-tests.tsv", RUNNER
+    return [copies.get(name) or staged(name) for name in names]
 
 
 def replaced(text, old, new):
@@ -507,9 +558,8 @@ def replaced(text, old, new):
 
 def judge(copies):
     """Checks staged files with the given texts in place of their own."""
-    others = "other-suites.tsv", "other-tests.tsv"
-    if set(copies) & set(others):
-        check_others(*(copies.get(name) or staged(name) for name in others))
+    if set(copies) & {"other-suites.tsv", "other-tests.tsv", RUNNER}:
+        check_others(*others(copies))
     else:
         for name, text in copies.items():
             CHECKS[name](text)
@@ -587,8 +637,9 @@ ASPIRATION = {
 
 
 def without(path, test=None):
-    """Both tables without a file, or without one test and with its count and
-    mark changed to match, so that only a rule outside the tables can object."""
+    """Both tables without a file, or without one test. The file's row is then
+    derived again from the tests left, so that both tables still agree. With
+    none left it is marked no, and keeps its sort as the file's own."""
     suites, tests = staged("other-suites.tsv"), staged("other-tests.tsv")
     row = next(line for line in suites.split("\n") if f"\t{path}\t" in line)
     if test is None:
@@ -597,11 +648,31 @@ def without(path, test=None):
         return {name: text for name, text in copies.items() if text != tests}
     gone = next(line for line in tests.split("\n") if f"\t{path}\t{test}\t" in line)
     cells = row.split("\t")
-    cells[3:5] = "named", str(int(cells[4]) - 1)
-    return {
-        "other-suites.tsv": suites.replace(row, "\t".join(cells)),
-        "other-tests.tsv": tests.replace(gone + "\n", ""),
-    }
+    tests = tests.replace(gone + "\n", "")
+    left = [line.split("\t") for line in tests.split("\n") if f"\t{path}\t" in line]
+    cells[3:5] = "named" if left else "no", str(len(left))
+    if left:
+        cells[1:3] = (union([test[0] for test in left], SEARCHES),
+                      union([test[1] for test in left], EXPECTS))
+    return {"other-suites.tsv": suites.replace(row, "\t".join(cells)), "other-tests.tsv": tests}
+
+
+def played_plainly(handler, name):
+    """The session runner with a session moved from its handler to plain
+    playback, which keeps every path and loses the comparison."""
+    source = staged(RUNNER)
+    block = re.search(rf"        {handler} \{{\n(.*{re.escape(name)}.*\n)        \}}\n", source)
+    plain = "        play_transcript {\n"
+    copy = replaced(source.replace(block[0], ""), plain, plain + block[1])
+    require(sorted(registered(copy)) == sorted(registered(source)), "the copy lost a session")
+    return copy
+
+
+def without_comparison(handler):
+    """The session runner without the comparison that a handler asserts."""
+    source = staged(RUNNER)
+    at = source.index(f"\n    fn {handler}(")
+    return source[:at] + COMPARES.sub("assert!(true", source[at:], count=1)
 
 
 def broken_suites():
@@ -641,7 +712,27 @@ def broken_suites():
     row = next(line for line in suites.split("\n") if f"\t{RUNNER}\t" in line)
     yield "a file listed twice", suite(row, f"{row}\n{row}"), f"{RUNNER} is listed twice"
 
-    # Consistent in both tables, so only the rules outside them can object.
+    yield "$test without the two sessions compared alone", \
+        test(tests[tests.index("compare_best_moves the "):tests.index("and 8 the sessions")], ""), \
+        "$test needs one row"
+    for handler, name in COMPARED_ALONE:
+        yield f"{name} played plainly", {RUNNER: played_plainly(handler, name)}, \
+            f"{name} is not compared by {handler}"
+        yield f"{handler} without its comparison", {RUNNER: without_comparison(handler)}, \
+            f"{name} is not compared by {handler}"
+
+
+def isolated_copies():
+    """Broken copies in which both tables still agree, so that only a rule of
+    check_required can object. The self-test shows both halves of that."""
+    suites, tests = staged("other-suites.tsv"), staged("other-tests.tsv")
+
+    def suite(old, new):
+        return {"other-suites.tsv": replaced(suites, old, new)}
+
+    def test(old, new):
+        return {"other-tests.tsv": replaced(tests, old, new)}
+
     for path, name in REVIEWED:
         yield f"without {name}", without(path, name), f"a reviewed test is missing: {name}"
     flush = f"\t{UCI}tests/session.rs\treports_a_flush_failure_on_each_protocol_response\t"
@@ -683,6 +774,32 @@ def broken_suites():
     yield f"without {path}", without(path), f"leaves out ['{path}']"
 
 
+def refuse(case, copies, wanted):
+    """The check must refuse a broken copy, in the wanted words."""
+    for name, text in copies.items():
+        require(text != staged(name), f"{case}: the copy of {name} is not broken")
+    try:
+        judge(copies)
+    except Wrong as refusal:
+        require(wanted in str(refusal), f"{case}: another refusal: {refusal}")
+    else:
+        raise Wrong(f"{case}: the check passed")
+
+
+def self_test():
+    """How many broken copies the check refuses, and how many of them only
+    check_required can refuse."""
+    broken, isolated = list(broken_copies()), list(isolated_copies())
+    for case, copies, _ in isolated:
+        try:
+            check_agreement(*others(copies))
+        except Wrong as error:
+            raise Wrong(f"{case}: refused without check_required: {error}") from error
+    for copy in broken + isolated:
+        refuse(*copy)
+    return len(broken) + len(isolated), len(isolated)
+
+
 def main():
     if sys.argv[1:] == ["sessions"]:
         sys.stdout.write(sessions_file())
@@ -692,18 +809,9 @@ def main():
     elif sys.argv[1:] == ["self-test"]:
         for name, check in CHECKS.items():
             check(staged(name))
-        count = 0
-        for case, copies, wanted in broken_copies():
-            for name, text in copies.items():
-                require(text != staged(name), f"{case}: the copy of {name} is not broken")
-            try:
-                judge(copies)
-            except Wrong as refusal:
-                require(wanted in str(refusal), f"{case}: another refusal: {refusal}")
-                count += 1
-            else:
-                raise Wrong(f"{case}: the check passed")
-        print(f"{count} broken copies refused")
+        count, isolated = self_test()
+        print(f"{count} broken copies refused; {isolated} of them pass every check but the "
+              "rules for what must be listed")
     else:
         sys.exit(__doc__)
 

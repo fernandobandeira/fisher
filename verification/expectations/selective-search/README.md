@@ -119,10 +119,26 @@ each test declaration, because the tests of one file can differ: in
 A test declaration is a `#[test]` function in the source. Each is one Cargo test
 except `$test` in `crates/fisher/tests/transcripts.rs`. That one stands in the
 body of the `register_transcripts!` macro, so `$test` is a parameter and not a
-name Cargo can run. The macro generates 178 Cargo tests from it: 170 play one
-session and 8 play a pair, which gives the 186 live sessions of `sessions.tsv`.
+name Cargo can run. The macro generates 178 Cargo tests from it, which play the
+186 live sessions of `sessions.tsv`: 170 have one session and 8 have a pair.
 That file sorts the sessions one by one, and `other-tests.tsv` does not repeat
 them.
+
+Each of the 178 holds fisher to the records of its sessions. Ten also compare
+results with each other, which no record shows. The handler that the macro
+names for a test decides this:
+
+| Handler | Tests | What it compares |
+|---|---|---|
+| `play_transcript`, `play_colon_separated_transcript` | 168 | Nothing. The second does not play on Windows. |
+| `compare_best_moves` | 1, `equal_scores` | The `bestmove` of two processes that each play `uci/sessions/equal-scores`. |
+| `compare_tied_searchmoves` | 1, `searchmoves_tied_list_order` | The two `bestmove`s of `searchmoves/sessions/tied-list-order`, whose searches list the same tied moves in opposite orders. |
+| `compare_pondering_searches` | 1 pair | The searched info lines and `bestmove` of a search with and without `ponder`, apart from time and node rate. |
+| `compare_responses` | 7 pairs | Every reply of two sessions, apart from time and node rate. |
+
+The two single sessions say `bestmove {legal}`, so any legal move fits the
+record. Playing them with `play_transcript` would keep all 186 paths and lose
+both comparisons without a failure.
 
 | Column | Meaning |
 |---|---|
@@ -203,10 +219,14 @@ before you decide to keep, change or replace a test.
    search on each side.
 7. **Relations between two runs are listed, not judged.** The verifier's list
    is every row with `default` and `relation` in `other-tests.tsv`, every such
-   row marked `no` in `other-suites.tsv`, and the 8 pairs of sessions. The kinds below are examples, not
-   that list. In a row that also has `literal`, only the comparison is in
-   question here. What the test judges on its own is a separate requirement,
-   and changing the comparison is no reason to drop it.
+   row marked `no` in `other-suites.tsv`, and the ten session tests that
+   compare: the 8 pairs, `equal_scores` and `searchmoves_tied_list_order`. The
+   last two have one session each, so a list of pairs misses them. When a
+   session test or its session is replaced, check that its handler still
+   compares: a complete list of paths does not show it. The kinds below are
+   examples, not that list. In a row that also has `literal`, only the
+   comparison is in question here. What the test judges on its own is a separate
+   requirement, and changing the comparison is no reason to drop it.
    - `first_variation_matches_setting_one_when_root_moves_tie` needs the same
      first variation from different MultiPV settings. D202 lets selective
      search give another one. At each setting it also needs the finished depths
@@ -215,16 +235,25 @@ before you decide to keep, change or replace a test.
    - Three tests in `crates/deepening/src/tests/syzygy.rs`, one in
      `crates/deepening/tests/game.rs`, and `staged/hash.rs` and
      `staged/new_game.rs` in `fisher` compare a kept or cleared table with a
-     fresh one. Some first need the two to differ.
+     fresh one. Some first need the two to differ. Not every reference is
+     fresh: `ucinewgame_during_a_search_waits_for_the_next_go` holds the
+     interrupted search to one in a process that has already searched the
+     position once, and only the next `go` to a fresh process.
    - `ordering`, `parallel-ordering`, `puzzles` and the match tools compare two
      builds or two runs, and none sets the option. A comparison across the
-     change of default compares two kinds of search. `outside_match.py`,
-     `series` and `measure` also replay the games and refuse an illegal move.
+     change of default compares two kinds of search. `outside_match.py` and
+     `measure`, through `summarise.py`, also check that every move is legal.
      That holds for either kind of search, and so does what
-     `check-clock-match` and `check-ponder-match` judge. Those two play one
-     build against itself and compare nothing. A normal run of
-     `run-ponder-match` is a run of `check-ponder-match`. With `--fixtures` it
-     tests that tool on a stand-in engine and starts no fisher.
+     `check-clock-match` and `check-ponder-match` judge, legal moves among it.
+     Those two play one build against itself and compare nothing. A normal run
+     of `run-ponder-match` is a run of `check-ponder-match`. With `--fixtures`
+     it tests that tool on a stand-in engine and starts no fisher.
+   - `series` does not check that every move is legal. Its reader needs a PGN
+     that parses without errors, the recorded number of moves, and a final
+     position that gives the recorded result. python-chess 1.11.2 also parses
+     the null move `0000`, so two games of null moves drawn by repetition pass,
+     with `--identical-games` too. Only the join of a recorded series sends its
+     games through `summarise.py`, which refuses a null move.
 
 After this change 189 `.uci` files are tracked. The 187 is the count at
 984e3b24.
@@ -241,19 +270,24 @@ python3 -I derive.py self-test
 
 `derive.py` reads its inputs from 984e3b24 through git, which must hold the
 history up to it, and never starts fisher. `self-test` changes the staged files
-in memory in 84 ways, and each must be refused for its own reason:
+in memory in 89 ways, and each must be refused for its own reason:
 
 - 6 of `sessions.tsv`: a session dropped, repeated, misclassed or with another
   digest, an unknown path, and the historical handshake counted as live.
 - 10 of each successor: the option line missing, misplaced, doubled or with
   another default; another record changed or added; the leading blank line lost
   or doubled; the last newline lost; another digest of the original.
-- 58 of the other suites: a regular expression, part of a name or an unknown
-  name in place of a test; `$test` counted as 186 Cargo tests; a test or a file
-  dropped, repeated or missorted. 45 of these keep both files consistent, so
-  that only the five rules can object. They include each reviewed test and
-  tool, the 13 tests that only a control's module filter finds, the four
-  `threaded_session/` files and `self-play.py`.
+- 18 of the other suites: a regular expression, part of a name or an unknown
+  name in place of a test; a test or a file dropped, repeated or missorted;
+  `$test` counted as 186 Cargo tests or without the two sessions compared
+  alone. Four of them change a copy of the session runner instead: each of those
+  two sessions moved to `play_transcript` with every path kept, and each of
+  their handlers without its comparison.
+- 45 more of the other suites, in which a row is dropped or missorted and the
+  two files still agree. They include each reviewed test and tool, the 13 tests
+  that only a control's module filter finds, the four `threaded_session/` files
+  and `self-play.py`. For each, `self-test` first shows that every check but the
+  five rules accepts the copy, and then that one of the five refuses it.
 
 Run on 2026-12-23 with Python 3.9.6 and git 2.50.1.
 
@@ -266,3 +300,4 @@ Run on 2026-12-23 with Python 3.9.6 and git 2.50.1.
 | The two live handshake lists are the only ones a successor is owed | Another live session advertises the full list, or the historical handshake is counted as live | The tracked files and the session tests at the staged parent | Two live sessions hold any `option name` record, and both hold the full list. The lists outside sessions are gap 1 | 984e3b24 |
 | Prior evidence stays active and nothing migrates | An existing file changes, an active check or harness reads the new directory, or the retained engine needs a staged file to pass | The parent tree, the diff and `scripts/check` | Only this directory is added. The commit and the pull request record the runs | 984e3b24 |
 | No test that the five rules under "The other suites" find is missing from `other-tests.tsv` | A test declared in the four crates, a test the D200 controls run by name or by module, or a reviewed test has no row, or a row names no declaration | The Rust sources, the two D200 commits and their controls at 984e3b24, and the reviews. The sorts themselves are this author's reading | 495 test declarations of 53 files. Whether each sort is right is for a reviewer | 984e3b24 |
+| Every generated session test that compares results is named | A handler that asserts that two results are equal is counted as plain playback, or one of the two single sessions moves to plain playback and the check still passes | The handlers and registrations in `transcripts.rs` at 984e3b24, and the review that found the two single sessions | Two single sessions and 8 pairs. The other 168 tests compare nothing | 984e3b24 |

@@ -1,0 +1,71 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. Dormant: nothing reads this file.
+# Written by derive.py on python-chess 1.11.2. README.md gives the sources and
+# says what each column means. No value came from fisher.
+id	fen	start	earlier-moves	side	pieces	piece-besides-king-and-pawns	in-check	legal-moves	terminal	forbidden-by
+start	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	-	-	w	32	yes	no	20	no	none
+start-mirrored	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1	-	-	b	32	yes	no	20	no	none
+eight	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	w	8	yes	no	6	no	none
+eight-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	b	8	yes	no	6	no	none
+seven	1Nk5/K2p4/3P4/8/8/1P3p2/8/8 w - - 0 1	-	-	w	7	yes	no	7	no	seven-or-fewer
+seven-mirrored	8/8/1p3P2/8/8/3p4/k2P4/1nK5 b - - 0 1	-	-	b	7	yes	no	7	no	seven-or-fewer
+nine	1Nk5/K2p4/3P4/8/1p6/1P3p2/5P2/8 w - - 0 1	-	-	w	9	yes	no	6	no	none
+nine-mirrored	8/5p2/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	b	9	yes	no	6	no	none
+eight-before-a-capture	8/3n4/8/3p1k2/3P1p2/5K1N/5p2/8 w - - 0 1	-	-	w	8	yes	no	7	no	none
+eight-before-a-capture-mirrored	8/5P2/5k1n/3p1P2/3P1K2/8/3N4/8 b - - 0 1	-	-	b	8	yes	no	7	no	none
+seven-after-the-capture	8/3n4/8/3p1k2/3P1p2/5K2/5N2/8 b - - 0 1	8/3n4/8/3p1k2/3P1p2/5K1N/5p2/8 w - - 0 1	h3f2	b	7	yes	no	10	no	seven-or-fewer
+seven-after-the-capture-mirrored	8/5n2/5k2/3p1P2/3P1K2/8/3N4/8 w - - 0 2	8/5P2/5k1n/3p1P2/3P1K2/8/3N4/8 b - - 0 1	h6f7	w	7	yes	no	10	no	seven-or-fewer
+eight-before-en-passant	4k1n1/8/8/2pPp3/8/8/4P3/4K1N1 w - e6 0 2	-	-	w	8	yes	no	10	no	none
+eight-before-en-passant-mirrored	4k1n1/4p3/8/8/2PpP3/8/8/4K1N1 b - e3 0 2	-	-	b	8	yes	no	10	no	none
+seven-after-en-passant	4k1n1/8/4P3/2p5/8/8/4P3/4K1N1 b - - 0 2	4k1n1/8/8/2pPp3/8/8/4P3/4K1N1 w - e6 0 2	d5e6	b	7	yes	no	7	no	seven-or-fewer
+seven-after-en-passant-mirrored	4k1n1/4p3/8/8/2P5/4p3/8/4K1N1 w - - 0 3	4k1n1/4p3/8/8/2PpP3/8/8/4K1N1 b - e3 0 2	d4e3	w	7	yes	no	7	no	seven-or-fewer
+two-kings	4k3/8/8/8/8/8/8/4K3 w - - 0 1	-	-	w	2	no	no	5	no	seven-or-fewer,king-and-pawns
+two-kings-mirrored	4k3/8/8/8/8/8/8/4K3 b - - 0 1	-	-	b	2	no	no	5	no	seven-or-fewer,king-and-pawns
+pawns-alone	4k3/1ppp4/8/8/8/8/1PPP4/4K3 w - - 0 1	-	-	w	8	no	no	10	no	king-and-pawns
+pawns-alone-mirrored	4k3/1ppp4/8/8/8/8/1PPP4/4K3 b - - 0 1	-	-	b	8	no	no	10	no	king-and-pawns
+pawns-and-a-knight	4k3/1ppp4/8/8/8/8/1PPP4/4K1N1 w - - 0 1	-	-	w	9	yes	no	13	no	none
+pawns-and-a-knight-mirrored	4k1n1/1ppp4/8/8/8/8/1PPP4/4K3 b - - 0 1	-	-	b	9	yes	no	13	no	none
+pawns-and-a-bishop	4k3/1ppp4/8/8/8/8/1PPP4/4KB2 w - - 0 1	-	-	w	9	yes	no	16	no	none
+pawns-and-a-bishop-mirrored	4kb2/1ppp4/8/8/8/8/1PPP4/4K3 b - - 0 1	-	-	b	9	yes	no	16	no	none
+pawns-and-a-rook	4k3/1ppp4/8/8/8/8/1PPP4/R3K3 w - - 0 1	-	-	w	9	yes	no	20	no	none
+pawns-and-a-rook-mirrored	r3k3/1ppp4/8/8/8/8/1PPP4/4K3 b - - 0 1	-	-	b	9	yes	no	20	no	none
+pawns-and-a-queen	4k3/1ppp4/8/8/8/8/1PPP4/3QK3 w - - 0 1	-	-	w	9	yes	no	16	no	none
+pawns-and-a-queen-mirrored	3qk3/1ppp4/8/8/8/8/1PPP4/4K3 b - - 0 1	-	-	b	9	yes	no	16	no	none
+pawns-against-a-knight	4k1n1/1ppp4/8/8/8/8/1PPP4/4K3 w - - 0 1	-	-	w	9	no	no	10	no	king-and-pawns
+pawns-against-a-knight-mirrored	4k3/1ppp4/8/8/8/8/1PPP4/4K1N1 b - - 0 1	-	-	b	9	no	no	10	no	king-and-pawns
+pawns-against-a-queen	3qk3/1ppp4/8/8/8/8/1PPP4/4K3 w - - 0 1	-	-	w	9	no	no	10	no	king-and-pawns
+pawns-against-a-queen-mirrored	4k3/1ppp4/8/8/8/8/1PPP4/3QK3 b - - 0 1	-	-	b	9	no	no	10	no	king-and-pawns
+king-alone	r3k3/ppppp3/8/8/8/8/8/7K w - - 0 1	-	-	w	8	no	no	3	no	king-and-pawns
+king-alone-mirrored	7k/8/8/8/8/8/PPPPP3/R3K3 b - - 0 1	-	-	b	8	no	no	3	no	king-and-pawns
+king-alone-to-face	4k3/8/8/8/8/8/PPPPP3/R5K1 w - - 0 1	-	-	w	8	yes	no	20	no	none
+king-alone-to-face-mirrored	r5k1/ppppp3/8/8/8/8/8/4K3 b - - 0 1	-	-	b	8	yes	no	20	no	none
+before-a-promotion	6k1/1P3ppp/8/8/8/8/5PPP/6K1 w - - 0 1	-	-	w	9	no	no	12	no	king-and-pawns
+before-a-promotion-mirrored	6k1/5ppp/8/8/8/8/1p3PPP/6K1 b - - 0 1	-	-	b	9	no	no	12	no	king-and-pawns
+after-a-promotion	1N5k/5ppp/8/8/8/8/5PPP/6K1 w - - 1 2	6k1/1P3ppp/8/8/8/8/5PPP/6K1 w - - 0 1	b7b8n g8h8	w	9	yes	no	11	no	none
+after-a-promotion-mirrored	6k1/5ppp/8/8/8/8/5PPP/1n5K b - - 1 2	6k1/5ppp/8/8/8/8/1p3PPP/6K1 b - - 0 1	b2b1n g1h1	b	9	yes	no	11	no	none
+after-the-other-color-promoted	4k3/1ppp4/8/8/8/6K1/1PPP4/q7 w - - 0 2	4k3/1ppp4/8/8/8/6K1/pPPP4/8 b - - 0 1	a2a1q	w	9	no	no	14	no	king-and-pawns
+after-the-other-color-promoted-mirrored	Q7/1ppp4/6k1/8/8/8/1PPP4/4K3 b - - 0 1	8/Pppp4/6k1/8/8/8/1PPP4/4K3 w - - 0 1	a7a8q	b	9	no	no	14	no	king-and-pawns
+promoted-bishop	4k3/1ppp4/8/8/8/6K1/1PPP4/b7 b - - 1 2	4k3/1ppp4/8/8/8/7K/pPPP4/8 b - - 0 1	a2a1b h3g3	b	9	yes	no	11	no	none
+promoted-bishop-mirrored	B7/1ppp4/6k1/8/8/8/1PPP4/4K3 w - - 1 2	8/Pppp4/7k/8/8/8/1PPP4/4K3 w - - 0 1	a7a8b h6g6	w	9	yes	no	11	no	none
+seven-pawns-alone	4k3/1ppp4/8/8/8/8/1PP5/4K3 w - - 0 1	-	-	w	7	no	no	9	no	seven-or-fewer,king-and-pawns
+seven-pawns-alone-mirrored	4k3/1pp5/8/8/8/8/1PPP4/4K3 b - - 0 1	-	-	b	7	no	no	9	no	seven-or-fewer,king-and-pawns
+in-check	4k3/1ppp4/8/8/4r3/8/1PPP4/R3K3 w - - 0 1	-	-	w	10	yes	yes	3	no	in-check
+in-check-mirrored	r3k3/1ppp4/8/4R3/8/8/1PPP4/4K3 b - - 0 1	-	-	b	10	yes	yes	3	no	in-check
+not-in-check	4k3/1ppp4/8/8/5r2/8/1PPP4/R3K3 w - - 0 1	-	-	w	10	yes	no	18	no	none
+not-in-check-mirrored	r3k3/1ppp4/8/5R2/8/8/1PPP4/4K3 b - - 0 1	-	-	b	10	yes	no	18	no	none
+in-double-check	4k3/1ppp4/8/8/4r3/5n2/1PPP4/R3K3 w - - 0 1	-	-	w	11	yes	yes	3	no	in-check
+in-double-check-mirrored	r3k3/1ppp4/5N2/4R3/8/8/1PPP4/4K3 b - - 0 1	-	-	b	11	yes	yes	3	no	in-check
+in-check-by-a-pawn	4k1n1/1pp5/8/8/8/8/1PPp4/R3K3 w - - 0 1	-	-	w	9	yes	yes	5	no	in-check
+in-check-by-a-pawn-mirrored	r3k3/1ppP4/8/8/8/8/1PP5/4K1N1 b - - 0 1	-	-	b	9	yes	yes	5	no	in-check
+in-check-pawns-alone	4k3/1ppp4/8/8/4r3/8/1PPP4/4K3 w - - 0 1	-	-	w	9	no	yes	3	no	king-and-pawns,in-check
+in-check-pawns-alone-mirrored	4k3/1ppp4/8/4R3/8/8/1PPP4/4K3 b - - 0 1	-	-	b	9	no	yes	3	no	king-and-pawns,in-check
+in-check-seven	4k3/2pp4/8/8/4r3/8/2P5/R3K3 w - - 0 1	-	-	w	7	yes	yes	4	no	seven-or-fewer,in-check
+in-check-seven-mirrored	r3k3/2p5/8/4R3/8/8/2PP4/4K3 b - - 0 1	-	-	b	7	yes	yes	4	no	seven-or-fewer,in-check
+all-three	4k3/2pp4/8/8/4r3/8/2PP4/4K3 w - - 0 1	-	-	w	7	no	yes	3	no	seven-or-fewer,king-and-pawns,in-check
+all-three-mirrored	4k3/2pp4/8/4R3/8/8/2PP4/4K3 b - - 0 1	-	-	b	7	no	yes	3	no	seven-or-fewer,king-and-pawns,in-check
+stalemate	7k/8/8/p7/P7/5p1p/5P1P/6BK w - - 0 1	-	-	w	9	yes	no	0	stalemate	none
+stalemate-mirrored	6bk/5p1p/5P1P/p7/P7/8/8/7K b - - 0 1	-	-	b	9	yes	no	0	stalemate	none
+in-check-with-one-escape	4k3/1ppp4/8/8/8/8/PPP5/R1K1r3 w - - 0 1	-	-	w	10	yes	yes	1	no	in-check
+in-check-with-one-escape-mirrored	r1k1R3/ppp5/8/8/8/8/1PPP4/4K3 b - - 0 1	-	-	b	10	yes	yes	1	no	in-check
+checkmate	4k3/1ppp4/8/8/8/8/1PPP4/1NK1r3 w - - 0 1	-	-	w	10	yes	yes	0	checkmate	in-check
+checkmate-mirrored	1nk1R3/1ppp4/8/8/8/8/1PPP4/4K3 b - - 0 1	-	-	b	10	yes	yes	0	checkmate	in-check

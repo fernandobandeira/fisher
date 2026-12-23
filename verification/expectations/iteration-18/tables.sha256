@@ -1,0 +1,10 @@
+# The Syzygy tables derive.py reads besides those of ../../fixtures/syzygy.
+# Digests published at https://tablebase.lichess.ovh/tables/standard/sha256, read
+# on 2026-12-23. The files come from 3-4-5-wdl/, 3-4-5-dtz/, 6-wdl/ and 6-dtz/
+# there, and each downloaded file matched its line.
+13477ef681468dfb19d09ab8dbeb08d259f9db57a6e5e2c7cdb902880fc2166b  KQRvKR.rtbw
+6ed2eba7b9d5b7813a30751a0e1dd3561e499c1ffe76b5de98ea7ad5b006fdbd  KQRvKR.rtbz
+3738e2ced259adc3c463a741765bb7f3557e64957225c52c5773be73c8763006  KQRvKQ.rtbw
+04d24dd8afc772d4151e9b4b181d29874e465982871fbc418d07b99f65224899  KQRvKQ.rtbz
+3e8ee68d1695103eedf1c7369bd47c9ba9b478986a6db1969bfbbda4db370abf  KQRvKQR.rtbw
+6b61e88f621c6abbf6ccd2da498559d3e1e70b84d1021b717d8f539fde80182f  KQRvKQR.rtbz

@@ -1,0 +1,20 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. See ../README.md. Dormant.
+# Source: D202 in fisher-r6y (2026-12-23), answer 1. While fisher waits, a
+# SelectiveSearch value that is neither true nor false "would print
+# 'SelectiveSearch requires true or false' and exit". The form is D156's: one
+# info string that says what fisher could not do, then a non-zero exit status
+# and nothing after it (the ! fail record), as
+# ../../syzygy/sessions/options/rule-not-a-word.uci has it for the other check
+# option that ends fisher. D21, which ignores what fisher cannot read, is not
+# followed here. The exact line joins D202's words and D156's form.
+# Input stays open: fisher must end by itself, not at the end of input.
+# The value is everything after the marker, "true extra", which is neither
+# true nor false (../../pondering/sessions/option-values.uci takes it so).
+# A fisher that ignores the option sends no info string and stays, so it fails.
+
+> isready
+< readyok
+> setoption name SelectiveSearch value true extra
+< info string setoption failed: SelectiveSearch requires true or false; exiting
+! fail

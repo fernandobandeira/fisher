@@ -1,0 +1,49 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. See ../README.md. Dormant.
+# Sources: D202 in fisher-r6y (2026-12-23): a value sent during a search is
+# rejected as every setoption is today, and changes nothing. D46 and D159 give
+# the diagnostic. The April 2006 UCI text says setoption is sent only "when the
+# engine is waiting". The rejection comes before the value is read, so a value
+# that would end a waiting fisher is rejected too and fisher plays on, as in
+# ../../hash/sessions/during-search.uci, whose shape this session follows.
+#
+# WHAT THIS SESSION CANNOT SHOW. That the setting is unchanged: the position
+# has three pieces, where no null move is allowed, so both values search it
+# alike. It shows the answers, and that fisher does not end. The setting is
+# for the check that reads ../cutoff.tsv.
+#
+# Records: h8g8 is the one legal move and scores cp -1022 at depth 1 by plain
+# minimax on PeSTO's tables (../../hash/sessions/during-search.uci). Further
+# reports may come before each answer.
+
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go infinite
+< info depth 1 multipv 1 score cp -1022 nodes {nodes} nps {nps} time {time} pv h8g8
+# A value that a waiting fisher accepts.
+> setoption name SelectiveSearch value false
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info string setoption rejected: waiting for stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+# A value that would end a waiting fisher.
+> setoption name SelectiveSearch value maybe
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info string setoption rejected: waiting for stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+# No value at all.
+> setoption name SelectiveSearch
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info string setoption rejected: waiting for stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+> stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove h8g8
+> isready
+< readyok
+> quit
+! exit

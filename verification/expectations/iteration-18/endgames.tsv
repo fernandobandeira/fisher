@@ -1,0 +1,11 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. Dormant: nothing reads this file.
+# Written by derive.py on python-chess 1.11.2. README.md gives the sources and
+# says what each column means. No value came from fisher.
+id	source	fen	pieces	best-move	proof	root-result	reached	reached-pieces	reached-has-a-piece	must-move	not-moving	forbidden-by
+zugzwang.002	https://www.chessprogramming.org/Null_Move_Test-Positions zugzwang.002	1q1k4/2Rr4/8/2Q3K1/8/8/8/8 w - - 0 1	6	g5h6	tables	win	1q1k4/2Rr4/7K/2Q5/8/8/8/8 b - - 1 1	6	yes	loss	draw	seven-or-fewer
+zugzwang.002-mirrored	https://www.chessprogramming.org/Null_Move_Test-Positions zugzwang.002	8/8/8/8/2q3k1/8/2rR4/1Q1K4 b - - 0 1	6	g4h3	tables	win	8/8/8/8/2q5/7k/2rR4/1Q1K4 w - - 1 2	6	yes	loss	draw	seven-or-fewer
+pawn-root	derived here, one move before the trebuchet of https://en.wikipedia.org/w/index.php?title=Zugzwang&oldid=1390511732	8/8/8/3pK3/2k5/8/3P4/8 w - - 0 1	4	d2d4	tables	win	8/8/8/3pK3/2kP4/8/8/8 b - - 0 1	4	no	loss	win	seven-or-fewer,king-and-pawns
+pawn-root-mirrored	derived here, one move before the trebuchet of https://en.wikipedia.org/w/index.php?title=Zugzwang&oldid=1390511732	8/3p4/8/2K5/3Pk3/8/8/8 b - - 0 1	4	d7d5	tables	win	8/8/8/2Kp4/3Pk3/8/8/8 w - - 0 2	4	no	loss	win	seven-or-fewer,king-and-pawns
+morphy	https://en.wikipedia.org/w/index.php?title=Zugzwang&oldid=1390511732 credited there to Morphy	kbK5/pp6/1P6/8/8/8/R7/8 w - - 0 1	7	a2a6	mate	mates in 3	kbK5/pp6/RP6/8/8/8/8/8 b - - 1 1	7	yes	mated in 2	no mate in 1	seven-or-fewer
+morphy-mirrored	https://en.wikipedia.org/w/index.php?title=Zugzwang&oldid=1390511732 credited there to Morphy	8/r7/8/8/8/1p6/PP6/KBk5 b - - 0 1	7	a7a3	mate	mates in 3	8/8/8/8/8/rp6/PP6/KBk5 w - - 1 2	7	yes	mated in 2	no mate in 1	seven-or-fewer

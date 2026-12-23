@@ -203,6 +203,45 @@ depth, zero clock and decisive window in two copies. Probing on returns
 the score. Probing off matches the slot and refuses it. Its fault admits
 only direct Upper scores with probing off.
 
+## Review corrections to draft 4b24c272
+
+A remembered legal move is checked against the first play in the very
+attempt that read its slot. The earlier physical slot supplies the
+move. If the attempt ends before the move loop, no play is required.
+This applies to the focused, descendant, intervening and ranked reads.
+The clock-1 descendant with an off Lower must try e7e6 when the on search
+refuses the score. An empty copy in the same window tries a different
+move. The ordinary refreshes exercise both receiving states with
+non-default moves. A separate on refresh supplies a5b4 after checking
+the actual clock-98 writer, whose c4b3 can be first in an empty search.
+The refreshed reverse direct slot uses c1d2. The empty comparison at
+positive clock distinguishes it with probing on and off. The isolated
+faults either drop the hint after recording the read or ignore it at
+move ordering. The reported hint, fit and score decisions stay intact.
+
+The WDL-only c6c5 a2b3 restriction runs twice to depth four with the
+same table. During the second go, the check follows the physical slots
+from the first go through writes at every depth. A slot that changes or
+is evicted stops supplying an earlier score. For a surviving direct
+slot, the real attempt's clock, depth and window and the ply-adjusted
+bound determine the answer. A fitting direct cutoff must terminate
+its attempt without a fresh probe or a move. The final depth must use
+an earlier direct score below the ranked root with probing on. No count
+or score is pinned. The separate ranked faults report false fit, omit
+fit, or discard the otherwise permitted cutoff.
+
+An actual probing-on search at clock 98 and depth 2 also refreshes the
+reverse direct slot. Its offered move and updated generation leave the
+direct kind, score and depth intact. The original direct read checks
+run on the refreshed copy again. The earlier writer-off test is still
+required. The new fault changes the score to ordinary only for the on
+writer.
+
+Run `controls.py --hint-and-direct-gaps` against a disposable activation
+of 4b24c272 to reproduce the review. The two broad off hint faults
+already failed one original test each. The other ten isolated faults
+passed all 23 original focused registrations.
+
 ## At production activation
 
 Populate the observations with values read from the actual implementation.
@@ -238,6 +277,13 @@ of fit on ordinary cuts in each state, ranked direct matches and direct
 cuts, and omission of observed ordinary state at positive clocks and
 with probing off. Check the same physical slots and actual attempt
 returns against the candidate.
+Repeat the actual first-move comparisons with the score refused and an
+empty comparison search. Independently drop the returned move after
+recording the read and omit it at the move-ordering call, in both probing
+states and on the direct slot. Repeat the real clock-98 on write on the
+direct slot and the kind change restricted to that writer. For the WDL
+depth-four rerun, exercise false fit, omitted fit and denial of a fitting
+direct return independently. Keep the actual clock and depth checks.
 `controls.py` lists the exact registrations and
 diagnostics for the isolated preparation. Re-run the full activated suite
 and the test layout and heavy-check self-tests on that candidate. Recheck
@@ -268,6 +314,9 @@ main before merge and records the disposition of any changed game.
 | Successful use, rank and positive clocks leave observation fields intact | A matched score loses its probing fit or an ordinary write omits its stored state | D200 and the independently known states of the seeds and receiving searches | Each of the three reported omissions and three symmetric omissions is rejected separately in the corrected registrations. | d7154264, disposable original and corrected activations |
 | A move-only write leaves the score's probing state and kind in place | A probing-on writer can retag an off score, or a direct probe score becomes ordinary | D128, D200 and the merged forward-all and reverse seeds | Both isolated faults pass all 19 prior registrations and fail their corrected registrations. Intact refreshes preserve the stored metadata and the original read decisions. | d7154264, disposable original and corrected activations |
 | A direct Upper requires probing on | The same D128 Loss bound returns with probing off or fails to return with probing on | D128 Loss lookup and D200 | The on copy uses the score and the off copy refuses it. An Upper-only permission fault passes the prior registrations and fails the paired lookup. | d7154264, disposable original and corrected activations |
+| Refusing a score keeps the legal remembered move in the search order | The read reports its hint but its attempt starts with a different move | D200, the staged clock-1 e7e6 and legal moves in the staged forward and reverse positions | Empty comparisons distinguish both ordinary directions and the refreshed direct hint. Returning no hint and ignoring it at ordering fail separately, including direct-only faults in both states. | 4b24c272, disposable original and corrected activations |
+| Earlier direct scores can end a reply with probing on below a ranked root | A decisive read reports the wrong fit or fails to end the attempt | D128, D137, D200 and the WDL-only c6c5 a2b3 restriction | The repeated depth-four go uses an earlier direct score. Wrong fit, missing fit and lost cutoff each fail their own control. | 4b24c272, disposable original and corrected activations |
+| An actual probing-on move-only write keeps a direct score | A writer-on refresh leaves an ordinary score or changes the direct read decisions | D128, D200 and the merged reverse e7e6 slot | The real clock-98 write keeps the direct kind. The on-only retag fails at the physical write. The older writer-off checks still run. | 4b24c272, disposable original and corrected activations |
 | W4 continues to independently check the clock | The successor accepts a mixed-state score, loses its hint, or refuses the companion score | D200 parts one and two, existing W4 evidence | Activated retained search fails the mixed baseline as intended. Same-state clock checks and the marked successor pass. | 79253639, disposable activation |
 | Dormant files activate and reverse mechanically | A pinned input differs, test layout changes illegally, or reversal changes the original index | Exact manifests and existing static and heavy-check fixtures | See the activation, reversal and gate record on fisher-18i8.2. | Dormant verifier head |
 | Dormant staging preserves the bench | The six-position bench total for the staged head differs from its parent | Existing bench signature | Parent 275187. See the staged-head measurement and D80 status on fisher-18i8.2. | 79253639 and dormant verifier head |

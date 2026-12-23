@@ -33,6 +33,7 @@ thread_local! {
     pub(crate) static CONTROL_PATH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(crate) static CONTROL_ZERO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(crate) static CONTROL_RANKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static CONTROL_DIRECT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(crate) fn control_is(name: &str) -> bool {
@@ -125,6 +126,9 @@ pub(crate) fn probing_below_root(active: bool) {
             let on = control_state()
                 && !(control_is("ranked-table-read-off") && crate::tests::observer::CONTROL_RANKED.get());
             if score.from_probe {
+                let on = on && !(control_is("ranked-direct-wrong-fit")
+                    && crate::tests::observer::CONTROL_RANKED.get()
+                    && entry.generation != self.generation);
                 on || control_is("direct-off") || (ply > 1 && control_is("descendant"))
                     || (control_is("direct-upper-off") && matches!(score.bound, Bound::Upper))
                     || (control_is("direct-at-zero-limit") && crate::tests::observer::CONTROL_ZERO.get())
@@ -157,7 +161,8 @@ pub(crate) fn probing_below_root(active: bool) {
             """        let cutoff = cutoff.filter(|value| {
             use crate::tests::observer::{CONTROL_ON, CONTROL_PATH, CONTROL_RANKED, CONTROL_ZERO, control_is, withholds_score};
             let denied = entry.generation != self.generation && entry.score.is_some_and(|score| {
-                (score.from_probe && control_is("deny-fitting-probe"))
+                (score.from_probe && (control_is("deny-fitting-probe")
+                    || (control_is("ranked-direct-deny") && CONTROL_RANKED.get() && CONTROL_ON.get())))
                     || (!score.from_probe && CONTROL_RANKED.get()
                         && ((CONTROL_ON.get() && control_is("deny-fitting-ranked-on"))
                             || (!CONTROL_ON.get() && control_is("deny-fitting-ranked-off"))))
@@ -183,6 +188,8 @@ pub(crate) fn probing_below_root(active: bool) {
                     !(control_is("unreported")
                         || (direct && control_is("unreported-direct"))
                         || (direct && CONTROL_RANKED.get() && control_is("unreported-ranked-direct"))
+                        || (direct && CONTROL_RANKED.get() && CONTROL_ON.get()
+                            && entry.generation != self.generation && control_is("ranked-direct-unreported"))
                         || (direct && cutoff.is_some() && control_is("unreported-cutting-direct"))
                         || (!direct && cutoff.is_some()
                             && ((!CONTROL_ON.get() && control_is("unreported-off-cut"))
@@ -200,7 +207,49 @@ pub(crate) fn probing_below_root(active: bool) {
                 };
                 (ordinary_eligible, reported)
             },""")
-    replace(root, TABLE, "        (entry.movement(), cutoff)", "        (movement, cutoff)")
+    replace(root, TABLE, "        let Some(entry) = self.entry(hash) else {", """        #[cfg(test)]
+        crate::tests::observer::CONTROL_DIRECT.set(false);
+        let Some(entry) = self.entry(hash) else {""")
+    replace(root, TABLE, "        (entry.movement(), cutoff)", """        #[cfg(test)]
+        let movement = {
+            use crate::tests::observer::{CONTROL_DIRECT, CONTROL_ON, control_is};
+            let direct = entry.score.is_some_and(|score| score.from_probe);
+            CONTROL_DIRECT.set(direct);
+            let lost = match CONTROL_ON.get() {
+                true => (probing_fits == Some(false) && control_is("drop-hint-on"))
+                    || (direct && control_is("drop-direct-hint-on")),
+                false => (probing_fits == Some(false) && control_is("drop-hint-off"))
+                    || (direct && control_is("drop-direct-hint-off")),
+            };
+            movement.filter(|_| !lost)
+        };
+        (movement, cutoff)""")
+    replace(root, LIB, """    let ordered = ordered_moves(
+        position,
+        &moves,
+        previous,
+        killers,
+        table_move,
+        move_order::MoveOrder::Inside(progress.history),
+    );""", """    #[cfg(test)]
+    let table_move = {
+        use crate::tests::observer::{CONTROL_DIRECT, CONTROL_ON, control_is};
+        let ignored = match CONTROL_ON.get() {
+            true => control_is("ignore-hint-on")
+                || (CONTROL_DIRECT.get() && control_is("ignore-direct-hint-on")),
+            false => control_is("ignore-hint-off")
+                || (CONTROL_DIRECT.get() && control_is("ignore-direct-hint-off")),
+        };
+        table_move.filter(|_| !ignored)
+    };
+    let ordered = ordered_moves(
+        position,
+        &moves,
+        previous,
+        killers,
+        table_move,
+        move_order::MoveOrder::Inside(progress.history),
+    );""")
     replace(root, TABLE, """        ordinary_eligible: Option<bool>,
     ) {
         use crate::tests::observer::{TableAccess, TableSite, table_access};""", """        eligibility: (Option<bool>, Option<bool>),
@@ -218,7 +267,9 @@ pub(crate) fn probing_below_root(active: bool) {
                         {
                             score.control_on = Some(control_state());
                         }
-                        if control_is("refresh-direct-as-ordinary") && score.from_probe {
+                        if score.from_probe && (control_is("refresh-direct-as-ordinary")
+                            || (control_is("refresh-direct-writer-on") && control_state()))
+                        {
                             score.from_probe = false;
                             score.control_on = Some(control_state());
                         }
@@ -350,6 +401,8 @@ def run(root, results):
         "a_move_only_write_with_probing_on_keeps_an_ordinary_score_from_probing_off",
         "a_move_only_write_keeps_a_direct_probe_score",
         "a_direct_upper_requires_probing_on_at_the_same_decisive_window",
+        "ranked_reads::a_later_ranked_go_with_probing_on_uses_a_matching_direct_score",
+        "a_move_only_write_with_probing_on_keeps_a_direct_probe_score",
     ]
     for index, name in enumerate(names):
         test(root, results / f"search-{index}.log", prefix + name)
@@ -401,6 +454,20 @@ def run(root, results):
         ("direct-clock", 5, "direct probe at positive clock: remembered score"),
         ("direct-depth", 5, "direct probe beyond stored depth: remembered score"),
         ("descendant", 10, "descendant on to off: accepted an incompatible descendant score"),
+        ("drop-hint-on", 11, "descendant off to on: remembered move was not tried first"),
+        ("ignore-hint-on", 11, "descendant off to on: remembered move was not tried first"),
+        ("drop-hint-on", 20, "off score after on refresh: incompatible read: remembered move was not tried first"),
+        ("ignore-hint-on", 20, "off score after on refresh: incompatible read: remembered move was not tried first"),
+        ("drop-hint-off", 13, "refreshed open window: remembered move was not tried first"),
+        ("ignore-hint-off", 13, "refreshed open window: remembered move was not tried first"),
+        ("drop-direct-hint-off", 21, "refreshed direct hint with probing off: remembered move was not tried first"),
+        ("ignore-direct-hint-off", 21, "refreshed direct hint with probing off: remembered move was not tried first"),
+        ("drop-direct-hint-on", 21, "refreshed direct hint with probing on: remembered move was not tried first"),
+        ("ignore-direct-hint-on", 21, "refreshed direct hint with probing on: remembered move was not tried first"),
+        ("ranked-direct-wrong-fit", 23, "ranked direct score with probing on: probing verdict"),
+        ("ranked-direct-deny", 23, "ranked direct score with probing on: remembered score"),
+        ("ranked-direct-unreported", 23, "ranked direct score with probing on: probing verdict"),
+        ("refresh-direct-writer-on", 24, "refresh changed the score's kind"),
         ("ranked-path", 12, "c6c5: receiving search state"),
     ]
     if {name for _, name, _ in faults} != set(range(len(names))):
@@ -477,23 +544,10 @@ def reproduce_original_gaps(root, results):
 
 
 
-def reproduce_review_gaps(root, results):
-    """Run the review faults against activated d7154264."""
+def check_previous_suite(root, results, faults):
     mark_slots(root)
     suite = "tests::syzygy::probing_below_root::"
-    for mode, passed, failed in (
-        ("deny-fitting-ranked-on", 19, 0),
-        ("deny-fitting-ranked-off", 19, 0),
-        ("unreported-off-cut", 19, 0),
-        ("unreported-ranked-direct", 19, 0),
-        ("unreported-positive-store", 19, 0),
-        ("refresh-to-on", 19, 0),
-        ("refresh-direct-as-ordinary", 19, 0),
-        ("direct-upper-off", 19, 0),
-        ("unreported-on-cut", 15, 4),
-        ("unreported-cutting-direct", 18, 1),
-        ("unreported-off-store", 17, 2),
-    ):
+    for mode, passed, failed in faults:
         log = results / f"original-{mode}.log"
         result = subprocess.run(
             ["cargo", "test", "--locked", "-p", "search", "--lib", suite],
@@ -507,6 +561,41 @@ def reproduce_review_gaps(root, results):
         print(f"{mode}: {verdict}", flush=True)
 
 
+def reproduce_review_gaps(root, results):
+    """Run the review faults against activated d7154264."""
+    check_previous_suite(root, results, (
+        ("deny-fitting-ranked-on", 19, 0),
+        ("deny-fitting-ranked-off", 19, 0),
+        ("unreported-off-cut", 19, 0),
+        ("unreported-ranked-direct", 19, 0),
+        ("unreported-positive-store", 19, 0),
+        ("refresh-to-on", 19, 0),
+        ("refresh-direct-as-ordinary", 19, 0),
+        ("direct-upper-off", 19, 0),
+        ("unreported-on-cut", 15, 4),
+        ("unreported-cutting-direct", 18, 1),
+        ("unreported-off-store", 17, 2),
+    ))
+
+
+def reproduce_latest_gaps(root, results):
+    """Run the latest review faults against activated 4b24c272."""
+    check_previous_suite(root, results, (
+        ("drop-hint-on", 23, 0),
+        ("ignore-hint-on", 23, 0),
+        ("drop-hint-off", 22, 1),
+        ("ignore-hint-off", 22, 1),
+        ("drop-direct-hint-on", 23, 0),
+        ("ignore-direct-hint-on", 23, 0),
+        ("drop-direct-hint-off", 23, 0),
+        ("ignore-direct-hint-off", 23, 0),
+        ("ranked-direct-wrong-fit", 23, 0),
+        ("ranked-direct-deny", 23, 0),
+        ("ranked-direct-unreported", 23, 0),
+        ("refresh-direct-writer-on", 23, 0),
+    ))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("activated", type=Path)
@@ -514,6 +603,7 @@ def main():
     original = parser.add_mutually_exclusive_group()
     original.add_argument("--original-gaps", action="store_true")
     original.add_argument("--review-gaps", action="store_true")
+    original.add_argument("--hint-and-direct-gaps", action="store_true")
     args = parser.parse_args()
     results = args.results.resolve()
     results.mkdir()
@@ -524,6 +614,8 @@ def main():
             reproduce_original_gaps(copy, results)
         elif args.review_gaps:
             reproduce_review_gaps(copy, results)
+        elif args.hint_and_direct_gaps:
+            reproduce_latest_gaps(copy, results)
         else:
             run(copy, results)
 

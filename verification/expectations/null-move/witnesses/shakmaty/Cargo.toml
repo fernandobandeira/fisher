@@ -1,0 +1,13 @@
+# Not a member of fisher's workspace: the empty [workspace] table makes this
+# witness its own root, as for ../../../syzygy/shakmaty-probe. shakmaty is
+# GPL-3.0-or-later and fisher's build never sees this program. See ../../README.md.
+[package]
+name = "shakmaty-null"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+shakmaty = "=0.30.3"
+
+[workspace]

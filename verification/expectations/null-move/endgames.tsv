@@ -1,0 +1,45 @@
+# Written for fisher-d4k.2.2 on 2026-12-23 by derive.py on python-chess 1.11.2, with shakmaty-syzygy 0.28.1.
+# wdl and dtz are for the side to move of fen, contrast-wdl and contrast-dtz for the side to move of
+# contrast. moves and stays are both for the side to move of fen: its result when it moves, and its
+# result when the other color moves instead. gain compares stays with moves. source-moves and
+# source-stays are what the source in README.md says, ? where it says nothing.
+id	kind	mover-has	fen	contrast	wdl	dtz	contrast-wdl	contrast-dtz	moves	stays	gain	table	table-is	source	source-moves	source-stays
+kpk-hooper-w	gain	king and pawns	2k5/2P5/1K6/8/8/8/8/8 w - - 0 1	2k5/2P5/1K6/8/8/8/8/8 b - - 0 1	0	0	-2	-4	draw	win	better	KPvK	committed	hooper	draw	win
+kpk-hooper-b	gain	king alone	2k5/2P5/1K6/8/8/8/8/8 b - - 0 1	2k5/2P5/1K6/8/8/8/8/8 w - - 0 1	-2	-4	0	0	loss	draw	better	KPvK	committed	hooper	loss	draw
+kpk-z01-w	gain	king and pawns	1k6/1P6/2K5/8/8/8/8/8 w - - 0 1	1k6/1P6/2K5/8/8/8/8/8 b - - 0 1	0	0	-2	-4	draw	win	better	KPvK	committed	zugzwangs Z01	draw	win
+kpkp-trebuchet-w	gain	king and pawns	8/8/8/3pK3/2kP4/8/8/8 w - - 0 1	8/8/8/3pK3/2kP4/8/8/8 b - - 0 1	-2	-1	-2	-1	loss	win	better	KPvKP	committed	flear-13	loss	win
+kpkp-trebuchet-b	gain	king and pawns	8/8/8/3pK3/2kP4/8/8/8 b - - 0 1	8/8/8/3pK3/2kP4/8/8/8 w - - 0 1	-2	-1	-2	-1	loss	win	better	KPvKP	committed	flear-13	loss	win
+kpkp-z03-w	gain	king and pawns	8/1pK5/kP6/8/8/8/8/8 w - - 0 1	8/1pK5/kP6/8/8/8/8/8 b - - 0 1	-2	-1	-2	-1	loss	win	better	KPvKP	committed	zugzwangs Z03	loss	win
+krkp-b	gain	king and pawns	8/K7/8/k7/1p6/8/8/1R6 b - - 0 1	8/K7/8/k7/1p6/8/8/1R6 w - - 0 1	-2	-8	0	0	loss	draw	better	KRvKP	committed	mzugs KRKP ww	loss	draw
+kppkp-z04-b	gain	king and pawns	8/8/8/3k4/2pP4/2K5/1P6/8 b - d3 0 1	8/8/8/3k4/2pP4/2K5/1P6/8 w - - 0 1	-2	-2	0	0	loss	draw	better	KPPvKP	fetched	zugzwangs Z04	loss	draw
+kppkp-n02-b	gain	king and pawns	3K4/8/3k4/8/3Pp3/4P3/8/8 b - - 0 1	3K4/8/3k4/8/3Pp3/4P3/8/8 w - - 0 1	-2	-8	0	0	loss	draw	better	KPPvKP	fetched	zugzwangs N02	loss	draw
+kbkp-z02-w	gain	a piece	8/8/8/8/8/8/1pK5/kB6 w - - 0 1	8/8/8/8/8/8/1pK5/kB6 b - - 0 1	-2	-2	0	0	loss	draw	better	KBvKP	committed	zugzwangs Z02	loss	draw
+knkp-ww-w	gain	a piece	8/8/8/8/8/p7/k2N4/2K5 w - - 0 1	8/8/8/8/8/p7/k2N4/2K5 b - - 0 1	0	0	-2	-11	draw	win	better	KNvKP	committed	mzugs KNKP ww	draw	win
+knkp-bw-w	gain	a piece	8/K7/N1k5/p7/8/8/8/8 w - - 0 1	8/K7/N1k5/p7/8/8/8/8 b - - 0 1	-2	-8	0	0	loss	draw	better	KNvKP	committed	mzugs KNKP bw	loss	draw
+krkb-w	gain	a piece	8/8/1b6/5R2/8/3K4/8/2k5 w - - 0 1	8/8/1b6/5R2/8/3K4/8/2k5 b - - 0 1	0	0	-2	-27	draw	win	better	KRvKB	committed	mzugs KRKB ww	draw	win
+krkb-b	gain	a piece	8/8/1b6/5R2/8/3K4/8/2k5 b - - 0 1	8/8/1b6/5R2/8/3K4/8/2k5 w - - 0 1	-2	-27	0	0	loss	draw	better	KRvKB	committed	mzugs KRKB ww	loss	draw
+krkn-w	gain	a piece	8/8/8/6n1/3K4/4R3/3k4/8 w - - 0 1	8/8/8/6n1/3K4/4R3/3k4/8 b - - 0 1	0	0	-2	-19	draw	win	better	KRvKN	committed	mzugs KRKN ww	draw	win
+krkn-b	gain	a piece	8/8/8/6n1/3K4/4R3/3k4/8 b - - 0 1	8/8/8/6n1/3K4/4R3/3k4/8 w - - 0 1	-2	-19	0	0	loss	draw	better	KRvKN	committed	mzugs KRKN ww	loss	draw
+krkn-katai-b	gain	a piece	8/8/8/8/3k1K2/4R3/8/6n1 b - - 0 1	8/8/8/8/3k1K2/4R3/8/6n1 w - - 0 1	-2	-5	0	0	loss	draw	better	KRvKN	committed	katai	loss	?
+krkp-w	gain	a piece	8/K7/8/k7/1p6/8/8/1R6 w - - 0 1	8/K7/8/k7/1p6/8/8/1R6 b - - 0 1	0	0	-2	-8	draw	win	better	KRvKP	committed	mzugs KRKP ww	draw	win
+kbpkp-w	gain	a piece	8/8/8/8/8/k1p5/2P5/1BK5 w - - 0 1	8/8/8/8/8/k1p5/2P5/1BK5 b - - 0 1	-2	-3	-2	-16	loss	win	better	KBPvKP	fetched	mzugs KBPKP fp	loss	win
+knpkp-w	gain	a piece	8/8/8/8/8/1k2p3/4P3/KN6 w - - 0 1	8/8/8/8/8/1k2p3/4P3/KN6 b - - 0 1	-2	-1	-2	-26	loss	win	better	KNPvKP	fetched	mzugs KNPKP fp	loss	win
+krpkp-w	gain	a piece	8/8/8/8/8/2p5/1kP5/2RK4 w - - 0 1	8/8/8/8/8/2p5/1kP5/2RK4 b - - 0 1	-2	-1	-2	-8	loss	win	better	KRPvKP	fetched	mzugs KRPKP fp	loss	win
+krpkr-25-w	gain	a piece	2k5/2P5/rRK5/8/8/8/8/8 w - - 0 1	2k5/2P5/rRK5/8/8/8/8/8 b - - 0 1	0	0	-2	-4	draw	win	better	KRPvKR	fetched	krpkr-25	draw	win
+krpkr-25-b	gain	a piece	2k5/2P5/rRK5/8/8/8/8/8 b - - 0 1	2k5/2P5/rRK5/8/8/8/8/8 w - - 0 1	-2	-4	0	0	loss	draw	better	KRPvKR	fetched	krpkr-25	loss	draw
+krpkr-karpov-b	gain	a piece	8/3k4/8/4R1P1/4K3/8/8/5r2 b - - 0 1	8/3k4/8/4R1P1/4K3/8/8/5r2 w - - 0 1	-2	-18	0	0	loss	draw	better	KRPvKR	fetched	krpkr-karpov	loss	draw
+knpkn-s08-b	gain	a piece	8/8/8/5KPk/8/8/8/5N1n b - - 0 1	8/8/8/5KPk/8/8/8/5N1n w - - 0 1	-2	-4	0	0	loss	draw	better	KNPvKN	fetched	zugzwangs S08	loss	draw
+kqkr-philidor-b	boundary	a piece	1k6/1r6/2K5/Q7/8/8/8/8 b - - 0 1	1k6/1r6/2K5/Q7/8/8/8/8 w - - 0 1	-2	-10	2	15	loss	loss	same	KQvKR	committed	pawnless	loss	loss
+kbpkn-taimanov-b	boundary	a piece	8/8/6K1/5BnP/5k2/8/8/8 b - - 0 1	8/8/6K1/5BnP/5k2/8/8/8 w - - 0 1	-2	-2	2	1	loss	loss	same	KBPvKN	fetched	taimanov	loss	?
+kppkp-n09-w	boundary	king and pawns	8/8/8/3k2P1/4pKP1/8/8/8 w - - 0 1	8/8/8/3k2P1/4pKP1/8/8/8 b - - 0 1	2	1	-2	-2	win	win	same	KPPvKP	fetched	zugzwangs N09	win	win
+kppkp-n10-b	boundary	king and pawns	8/8/3k4/1K1p4/1P6/1P6/8/8 b - - 0 1	8/8/3k4/1K1p4/1P6/1P6/8/8 w - - 0 1	0	0	0	0	draw	draw	same	KPPvKP	fetched	zugzwangs N10	draw	draw
+kppkp-n02-ep-b	boundary	king and pawns	3K4/8/3k4/8/3Pp3/4P3/8/8 b - d3 0 1	3K4/8/3k4/8/3Pp3/4P3/8/8 w - - 0 1	2	1	0	0	win	draw	worse	KPPvKP	fetched	zugzwangs N02	?	?
+kpk-near-hooper-w	boundary	king and pawns	2k5/2P5/8/1K6/8/8/8/8 w - - 0 1	2k5/2P5/8/1K6/8/8/8/8 b - - 0 1	2	5	0	0	win	draw	worse	KPvK	committed	none	?	?
+krkn-near-w	boundary	a piece	8/8/8/6n1/2K5/4R3/3k4/8 w - - 0 1	8/8/8/6n1/2K5/4R3/3k4/8 b - - 0 1	2	20	0	0	win	draw	worse	KRvKN	committed	none	?	?
+krpkr-near-25-w	boundary	a piece	2k5/2P5/rR6/2K5/8/8/8/8 w - - 0 1	2k5/2P5/rR6/2K5/8/8/8/8 b - - 0 1	2	1	0	0	win	draw	worse	KRPvKR	fetched	none	?	?
+krkn-s01-w	control	a piece	8/8/8/2k1K3/8/3R4/4n3/8 w - - 0 1	8/8/8/2k1K3/8/3R4/4n3/8 b - - 0 1	2	10	0	0	win	draw	worse	KRvKN	committed	zugzwangs S01	win	?
+kpk-ece-w	control	king alone	8/8/8/1p6/1k6/8/8/1K6 w - - 0 1	8/8/8/1p6/1k6/8/8/1K6 b - - 0 1	0	0	2	3	draw	loss	worse	KPvK	committed	ece	draw	?
+kpk-marshall-b	control	king and pawns	8/8/8/6p1/7k/8/6K1/8 b - - 0 1	8/8/8/6p1/7k/8/6K1/8 w - - 0 1	2	5	0	0	win	draw	worse	KPvK	committed	marshall	win	?
+kpk-sixth-rank-w	control	king and pawns	7k/8/6K1/6P1/8/8/8/8 w - - 0 1	7k/8/6K1/6P1/8/8/8/8 b - - 0 1	2	3	-2	-4	win	win	same	KPvK	committed	sixth-rank	win	win
+kpk-sixth-rank-b	control	king alone	7k/8/6K1/6P1/8/8/8/8 b - - 0 1	7k/8/6K1/6P1/8/8/8/8 w - - 0 1	-2	-4	2	3	loss	loss	same	KPvK	committed	sixth-rank	loss	loss
+kqkr-philidor-w	control	a piece	1k6/1r6/2K5/Q7/8/8/8/8 w - - 0 1	1k6/1r6/2K5/Q7/8/8/8/8 b - - 0 1	2	15	-2	-10	win	win	same	KQvKR	committed	pawnless	win	win

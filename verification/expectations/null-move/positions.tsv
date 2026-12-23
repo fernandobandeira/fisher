@@ -1,0 +1,101 @@
+# Written for fisher-d4k.2.2 on 2026-12-23 by derive.py on python-chess 1.11.2. README.md has the rule and the sources.
+# before: the position. target: whether its en passant target can be captured legally. after: the
+# position after a null move, or rejected. Made and taken back, and when rejected, the position
+# before still reads as before.
+id	target	before	after
+side-start	none	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1
+side-start-mirror	none	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+side-kiwipete	none	r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1	r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1
+side-kiwipete-mirror	none	r3k2r/pppbbppp/2n2q1P/1P2p3/3pn3/BN2PNP1/P1PPQPB1/R3K2R b KQkq - 0 1	r3k2r/pppbbppp/2n2q1P/1P2p3/3pn3/BN2PNP1/P1PPQPB1/R3K2R w KQkq - 0 1
+side-kings	none	4k3/8/8/8/8/8/8/4K3 w - - 12 40	4k3/8/8/8/8/8/8/4K3 b - - 12 40
+side-kings-mirror	none	4k3/8/8/8/8/8/8/4K3 b - - 12 40	4k3/8/8/8/8/8/8/4K3 w - - 12 40
+side-pinned	none	4k3/4r3/8/8/8/8/4R3/4K3 w - - 7 40	4k3/4r3/8/8/8/8/4R3/4K3 b - - 7 40
+side-pinned-mirror	none	4k3/4r3/8/8/8/8/4R3/4K3 b - - 7 40	4k3/4r3/8/8/8/8/4R3/4K3 w - - 7 40
+ep-legal	legal	rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3	rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 3
+ep-legal-mirror	legal	rnbqkbnr/pppp1ppp/8/8/3PpP2/8/PPP1P1PP/RNBQKBNR b KQkq f3 0 3	rnbqkbnr/pppp1ppp/8/8/3PpP2/8/PPP1P1PP/RNBQKBNR w KQkq - 0 3
+ep-legal-two	legal	4k3/8/8/2PpP3/8/8/8/4K3 w - d6 0 30	4k3/8/8/2PpP3/8/8/8/4K3 b - - 0 30
+ep-legal-two-mirror	legal	4k3/8/8/8/2pPp3/8/8/4K3 b - d3 0 30	4k3/8/8/8/2pPp3/8/8/4K3 w - - 0 30
+ep-legal-a-file	legal	4k3/8/8/pP6/8/8/8/4K3 w - a6 0 30	4k3/8/8/pP6/8/8/8/4K3 b - - 0 30
+ep-legal-a-file-mirror	legal	4k3/8/8/8/Pp6/8/8/4K3 b - a3 0 30	4k3/8/8/8/Pp6/8/8/4K3 w - - 0 30
+ep-legal-h-file	legal	4k3/8/8/6Pp/8/8/8/4K3 w - h6 0 30	4k3/8/8/6Pp/8/8/8/4K3 b - - 0 30
+ep-legal-h-file-mirror	legal	4k3/8/8/8/6pP/8/8/4K3 b - h3 0 30	4k3/8/8/8/6pP/8/8/4K3 w - - 0 30
+ep-no-pawn	not legal	rnbqkbnr/ppp1pppp/8/3p4/8/5N2/PPPPPPPP/RNBQKB1R w KQkq d6 0 2	rnbqkbnr/ppp1pppp/8/3p4/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 0 2
+ep-no-pawn-mirror	not legal	rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 2	rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2
+ep-pinned-file	not legal	4r1k1/8/8/3pP3/8/8/8/4K3 w - d6 0 30	4r1k1/8/8/3pP3/8/8/8/4K3 b - - 0 30
+ep-pinned-file-mirror	not legal	4k3/8/8/8/3Pp3/8/8/4R1K1 b - d3 0 30	4k3/8/8/8/3Pp3/8/8/4R1K1 w - - 0 30
+ep-pinned-diagonal	not legal	6k1/b7/8/2Pp4/3K4/8/8/8 w - d6 0 30	6k1/b7/8/2Pp4/3K4/8/8/8 b - - 0 30
+ep-pinned-diagonal-mirror	not legal	8/8/8/3k4/2pP4/8/B7/6K1 b - d3 0 30	8/8/8/3k4/2pP4/8/B7/6K1 w - - 0 30
+ep-both-leave-rank	not legal	4k3/8/8/K2Pp2r/8/8/8/8 w - e6 0 30	4k3/8/8/K2Pp2r/8/8/8/8 b - - 0 30
+ep-both-leave-rank-mirror	not legal	8/8/8/8/k2pP2R/8/8/4K3 b - e3 0 30	8/8/8/8/k2pP2R/8/8/4K3 w - - 0 30
+rights-none	none	r3k2r/8/8/8/8/8/8/R3K2R w - - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b - - 20 40
+rights-none-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b - - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w - - 20 40
+rights-K	none	r3k2r/8/8/8/8/8/8/R3K2R w K - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b K - 20 40
+rights-K-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b k - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w k - 20 40
+rights-Q	none	r3k2r/8/8/8/8/8/8/R3K2R w Q - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b Q - 20 40
+rights-Q-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b q - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w q - 20 40
+rights-KQ	none	r3k2r/8/8/8/8/8/8/R3K2R w KQ - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b KQ - 20 40
+rights-KQ-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b kq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w kq - 20 40
+rights-k	none	r3k2r/8/8/8/8/8/8/R3K2R w k - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b k - 20 40
+rights-k-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b K - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w K - 20 40
+rights-Kk	none	r3k2r/8/8/8/8/8/8/R3K2R w Kk - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b Kk - 20 40
+rights-Kk-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b Kk - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w Kk - 20 40
+rights-Qk	none	r3k2r/8/8/8/8/8/8/R3K2R w Qk - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b Qk - 20 40
+rights-Qk-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b Kq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w Kq - 20 40
+rights-KQk	none	r3k2r/8/8/8/8/8/8/R3K2R w KQk - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b KQk - 20 40
+rights-KQk-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b Kkq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w Kkq - 20 40
+rights-q	none	r3k2r/8/8/8/8/8/8/R3K2R w q - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b q - 20 40
+rights-q-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b Q - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w Q - 20 40
+rights-Kq	none	r3k2r/8/8/8/8/8/8/R3K2R w Kq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b Kq - 20 40
+rights-Kq-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b Qk - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w Qk - 20 40
+rights-Qq	none	r3k2r/8/8/8/8/8/8/R3K2R w Qq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b Qq - 20 40
+rights-Qq-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b Qq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w Qq - 20 40
+rights-KQq	none	r3k2r/8/8/8/8/8/8/R3K2R w KQq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b KQq - 20 40
+rights-KQq-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b Qkq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w Qkq - 20 40
+rights-kq	none	r3k2r/8/8/8/8/8/8/R3K2R w kq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b kq - 20 40
+rights-kq-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b KQ - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w KQ - 20 40
+rights-Kkq	none	r3k2r/8/8/8/8/8/8/R3K2R w Kkq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b Kkq - 20 40
+rights-Kkq-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b KQk - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w KQk - 20 40
+rights-Qkq	none	r3k2r/8/8/8/8/8/8/R3K2R w Qkq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b Qkq - 20 40
+rights-Qkq-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b KQq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w KQq - 20 40
+rights-KQkq	none	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 20 40
+rights-KQkq-mirror	none	r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 20 40	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 20 40
+clock-1	none	4k3/8/8/8/8/8/4P3/4K3 w - - 1 30	4k3/8/8/8/8/8/4P3/4K3 b - - 1 30
+clock-1-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 1 30	4k3/4p3/8/8/8/8/8/4K3 w - - 1 30
+clock-99	none	4k3/8/8/8/8/8/4P3/4K3 w - - 99 60	4k3/8/8/8/8/8/4P3/4K3 b - - 99 60
+clock-99-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 99 60	4k3/4p3/8/8/8/8/8/4K3 w - - 99 60
+clock-100	none	4k3/8/8/8/8/8/4P3/4K3 w - - 100 60	4k3/8/8/8/8/8/4P3/4K3 b - - 100 60
+clock-100-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 100 60	4k3/4p3/8/8/8/8/8/4K3 w - - 100 60
+clock-150	none	4k3/8/8/8/8/8/4P3/4K3 w - - 150 90	4k3/8/8/8/8/8/4P3/4K3 b - - 150 90
+clock-150-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 150 90	4k3/4p3/8/8/8/8/8/4K3 w - - 150 90
+clock-32767	none	4k3/8/8/8/8/8/4P3/4K3 w - - 32767 20000	4k3/8/8/8/8/8/4P3/4K3 b - - 32767 20000
+clock-32767-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 32767 20000	4k3/4p3/8/8/8/8/8/4K3 w - - 32767 20000
+clock-u32	none	4k3/8/8/8/8/8/4P3/4K3 w - - 4294967295 4000000000	4k3/8/8/8/8/8/4P3/4K3 b - - 4294967295 4000000000
+clock-u32-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 4294967295 4000000000	4k3/4p3/8/8/8/8/8/4K3 w - - 4294967295 4000000000
+clock-u64	none	4k3/8/8/8/8/8/4P3/4K3 w - - 18446744073709551615 18446744073709551615	4k3/8/8/8/8/8/4P3/4K3 b - - 18446744073709551615 18446744073709551615
+clock-u64-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 18446744073709551615 18446744073709551615	4k3/4p3/8/8/8/8/8/4K3 w - - 18446744073709551615 18446744073709551615
+number-1	none	4k3/8/8/8/8/8/4P3/4K3 w - - 0 1	4k3/8/8/8/8/8/4P3/4K3 b - - 0 1
+number-1-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 0 1	4k3/4p3/8/8/8/8/8/4K3 w - - 0 1
+number-2	none	4k3/8/8/8/8/8/4P3/4K3 w - - 0 2	4k3/8/8/8/8/8/4P3/4K3 b - - 0 2
+number-2-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 0 2	4k3/4p3/8/8/8/8/8/4K3 w - - 0 2
+number-100000	none	4k3/8/8/8/8/8/4P3/4K3 w - - 0 100000	4k3/8/8/8/8/8/4P3/4K3 b - - 0 100000
+number-100000-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 0 100000	4k3/4p3/8/8/8/8/8/4K3 w - - 0 100000
+number-u32	none	4k3/8/8/8/8/8/4P3/4K3 w - - 0 4294967295	4k3/8/8/8/8/8/4P3/4K3 b - - 0 4294967295
+number-u32-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 0 4294967295	4k3/4p3/8/8/8/8/8/4K3 w - - 0 4294967295
+number-u64	none	4k3/8/8/8/8/8/4P3/4K3 w - - 0 18446744073709551615	4k3/8/8/8/8/8/4P3/4K3 b - - 0 18446744073709551615
+number-u64-mirror	none	4k3/4p3/8/8/8/8/8/4K3 b - - 0 18446744073709551615	4k3/4p3/8/8/8/8/8/4K3 w - - 0 18446744073709551615
+check-rook	none	4r1k1/8/8/8/8/8/8/R3K3 w Q - 5 30	rejected
+check-rook-mirror	none	r3k3/8/8/8/8/8/8/4R1K1 b q - 5 30	rejected
+check-bishop	none	6k1/8/8/8/1b6/8/8/R3K3 w Q - 5 30	rejected
+check-bishop-mirror	none	r3k3/8/8/1B6/8/8/8/6K1 b q - 5 30	rejected
+check-queen	none	6k1/8/8/8/7q/8/8/R3K3 w Q - 5 30	rejected
+check-queen-mirror	none	r3k3/8/8/7Q/8/8/8/6K1 b q - 5 30	rejected
+check-knight	none	6k1/8/8/8/8/3n4/8/R3K3 w Q - 5 30	rejected
+check-knight-mirror	none	r3k3/8/3N4/8/8/8/8/6K1 b q - 5 30	rejected
+check-pawn	none	6k1/8/8/8/8/8/3p4/R3K3 w Q - 0 30	rejected
+check-pawn-mirror	none	r3k3/3P4/8/8/8/8/8/6K1 b q - 0 30	rejected
+check-ep-answers	legal	4k3/8/8/3pP3/4K3/8/8/8 w - d6 0 30	rejected
+check-ep-answers-mirror	legal	8/8/8/4k3/3Pp3/8/8/4K3 b - d3 0 30	rejected
+check-double	none	4r1k1/8/8/8/8/3n4/8/R3K3 w Q - 5 30	rejected
+check-double-mirror	none	r3k3/8/3N4/8/8/8/8/4R1K1 b q - 5 30	rejected
+check-mate	none	rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3	rejected
+check-mate-mirror	none	rnbqkbnr/ppppp2p/5p2/6pQ/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 3	rejected

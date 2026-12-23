@@ -3,7 +3,8 @@ the files staged beside this script.
 
 Written for fisher-d4k.2.1 on 2026-12-23 by an author who writes no
 verifier, test or production code for fisher-d4k.2 (fisher-r6y D192). It
-needs git and Python 3.9 or newer and nothing else. It never starts fisher.
+needs git, the history up to BASE and Python 3.9 or newer, and nothing else.
+It never starts fisher.
 Every input is read from the commit BASE through git, so later changes to
 the working files do not change the result. No check or test runs it.
 
@@ -11,7 +12,10 @@ the working files do not change the result. No check or test runs it.
     python3 -I derive.py check       # check every staged file against BASE
     python3 -I derive.py self-test   # broken copies must fail the check
 
-The rule is in README.md, under "How a session is sorted".
+The rule for the sessions is in README.md, under "How a session is sorted".
+The other suites and tests were sorted by reading them. For those, `check`
+shows that nothing the rules in this file name is left out. It cannot show
+that a row says the right thing about its test.
 """
 
 from collections import Counter
@@ -56,12 +60,82 @@ SESSIONS_HEADER = """\
 # fisher's output. README.md defines the columns and the rule.
 """
 SESSIONS_COLUMNS = "class\tcause\tdepth_1_only\tsearched\trepeated\tsha256\tpath"
-SUITES_COLUMNS = "group\tsearch\texpects\ttests\tentries\tsha256\tpath\tnote"
+SUITES_COLUMNS = "group\tsearch\texpects\tlisted\ttests\tsha256\tpath\tnote"
+TESTS_COLUMNS = "search\texpects\tpath\ttest\tnote"
 GROUPS = {"d200", "binary", "option-list", "uci-library", "game", "tool", "reader", "other"}
-SEARCHES = {"default", "direct", "none"}
+SEARCHES = ("default", "direct", "scripted", "none")
+EXPECTS = ("literal", "relation", "list", "none")
 
-# Code that can start fisher, enter its session or its game, or read a
-# session file. Each match must have a row in other-suites.tsv.
+# A Rust test's name, past the attributes and comments between it and #[test].
+TEST = re.compile(
+    r"#\[test\]\n(?:[ \t]*(?:#\[|//|reason|\)\]|clippy).*\n)*[ \t]*(?:pub )?fn (\$?\w+)"
+)
+
+# What must be listed, found without reading either table. These rules check
+# that a row is there. None of them reads what a test means.
+#
+# 1. Every test of these crates.
+WHOLE_CRATES = ("crates/bench/", "crates/deepening/", "crates/fisher/", "crates/uci/")
+# 2. D200: every test of a file that its two commits add, and every test that
+#    the controls beside its staged files name.
+D200_COMMITS = (
+    "79253639f43c0d1089207c89e8e7c4e43159c49e",
+    "e55e9c0cd635cf1eb114a3c29fd03fe29b3cf298",
+)
+D200_CONTROLS = (
+    "crates/search/tests/staged/halfmove_clock/controls.py",
+    "crates/search/tests/staged/probing_below_root/controls.py",
+)
+# 3. Every program under verification/ that starts a process.
+STARTS = re.compile(rb"\bsubprocess\.(?:run|Popen)\(")
+# 4. The tests that two reviews of the first version of this inventory found
+#    missing or wrongly sorted. Each sort was read from the test's code again
+#    and is pinned here, so that a later edit cannot quietly undo it.
+UCI, DEEPENING, SEARCH = "crates/uci/", "crates/deepening/", "crates/search/src/tests/"
+REVIEWED = {
+    (UCI + "tests/session.rs", "reports_a_flush_failure_on_each_protocol_response"):
+        ("default", "literal,list"),
+    (DEEPENING + "src/tests.rs", "reports_the_selective_depth_of_each_finished_depth"):
+        ("default,direct", "literal,relation"),
+    (DEEPENING + "tests/table_age.rs", "advances_table_age_once_per_go"):
+        ("default,direct", "relation"),
+    (DEEPENING + "tests/search.rs", "first_variation_matches_setting_one_when_root_moves_tie"):
+        ("default", "relation"),
+    (DEEPENING + "src/tests/syzygy.rs",
+     "catalog_replacement_preserves_the_current_tables_on_error_and_clears_scores_on_success"):
+        ("default", "relation"),
+    (DEEPENING + "src/tests/syzygy.rs", "a_probe_limit_change_discards_scores_under_the_tables"):
+        ("default", "literal,relation"),
+    (DEEPENING + "src/tests/syzygy.rs",
+     "changing_syzygy_options_clears_the_table_only_when_the_settings_in_use_change"):
+        ("default", "relation"),
+    (UCI + "src/session/tests/syzygy.rs", "new_game_reports_the_loaded_tables_after_a_held_move"):
+        ("none", "literal"),
+    (UCI + "src/session/tests/syzygy.rs",
+     "broken_tables_report_their_read_errors_with_input_still_open"): ("none", "none"),
+    (UCI + "src/session/tests/syzygy.rs",
+     "tablebase_counts_follow_each_accepted_path_and_game_reset"): ("none", "none"),
+    (UCI + "src/session/tests/syzygy.rs",
+     "a_missing_directory_or_path_without_tables_reports_one_reason_and_ends_the_session"):
+        ("none", "none"),
+    (UCI + "src/session/tests/syzygy.rs", "syzygy_path_skips_empty_directory_pieces"):
+        ("none", "none"),
+    ("crates/fisher/tests/transcripts.rs", "draws_opening_4_fen_replaces_earlier_positions"):
+        ("default", "literal,relation"),
+    (SEARCH + "table_positions/table_entries.rs",
+     "root_mate_distances_at_a_positive_clock_and_a_refused_clock"): ("direct", "literal"),
+    (SEARCH + "syzygy.rs", "tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind"):
+        ("none", "none"),
+    (SEARCH + "syzygy.rs", "exact_tablebase_scores_keep_their_value_across_plies"):
+        ("none", "none"),
+    (SEARCH + "syzygy.rs", "records_probe_write_offers_and_slots_at_the_observed_root"):
+        ("none", "none"),
+    (SEARCH + "syzygy.rs", "an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound"):
+        ("direct", "literal"),
+}
+
+# 5. Code that can start fisher, enter its session or its game, or read a
+#    session file. Each match must have a row in other-suites.tsv.
 DRIVER = re.compile(
     rb"CARGO_BIN_EXE|release/fisher|Engine::start\b|run_session\(|sessions/"
     rb"|deepening::(?:try_)?search\b|search_nodes_at_depth|Game::(?:default|new)\b"
@@ -211,11 +285,8 @@ def sessions_file():
 
 
 def body(text):
-    """The lines outside comments, blank lines included, from the first record on."""
-    lines = [line for line in text.split("\n") if not line.startswith("#")]
-    while lines and not lines[0]:
-        lines.pop(0)
-    return lines
+    """Every line outside comments, the leading blank one and the last included."""
+    return [line for line in text.split("\n") if not line.startswith("#")]
 
 
 def check_successor(name, text):
@@ -231,39 +302,122 @@ def check_successor(name, text):
     return f"{name}: {path} plus one line"
 
 
-def check_suites(text):
-    rows = table(text, SUITES_COLUMNS, "other-suites.tsv")
-    names = tracked()
-    paths = list(dict.fromkeys(row[6] for row in rows))
-    require(set(paths) <= set(names), f"not tracked at BASE: {set(paths) - set(names)}")
+def rust_tests(path, source):
+    """The names of the tests of a Rust file, in order."""
+    found = TEST.findall(source)
+    require(len(found) == source.count("#[test]"), f"cannot read every test of {path}")
+    require(len(set(found)) == len(found), f"{path} has two tests of one name")
+    return found
+
+
+def words(cell, known, where):
+    """The words of a cell, which stand in the order of the known ones."""
+    held = cell.split(",")
+    require(held == [word for word in known if word in held], f"unknown words {cell} in {where}")
+    return set(held)
+
+
+def union(cells, known):
+    """The words of several cells as one. none stays only when alone."""
+    held = {word for cell in cells for word in cell.split(",")}
+    if known is EXPECTS and len(held) > 1:
+        held.discard("none")
+    return ",".join(word for word in known if word in held)
+
+
+def check_required(suites, tests, names):
+    """The rules above that need no table: what is listed, not what it means."""
+    for key, sort in REVIEWED.items():
+        require(key in tests, f"a reviewed test is missing: {key[1]} of {key[0]}")
+        require(tests[key] == sort, f"{key[1]} of {key[0]} is {tests[key]}, not {sort}")
+
+    sources = contents([
+        path for path in names
+        if (path.startswith("crates/") and path.endswith(".rs"))
+        or path in D200_CONTROLS
+        or (path.startswith("verification/")
+            and (path.endswith(".py") or "." not in path.rsplit("/", 1)[1]))
+    ])
+    crates = {
+        path: TEST.findall(source.decode()) for path, source in sources.items()
+        if path.startswith("crates/") and path.endswith(".rs")
+    }
+    whole = {path for path in crates if crates[path] and path.startswith(WHOLE_CRATES)}
+    for commit in D200_COMMITS:
+        added = git("diff-tree", "-r", "--full-index", "--no-commit-id", "--name-only",
+                    "--diff-filter=A", commit, "--", ":/crates").decode().split("\n")
+        whole |= {path for path in added if crates.get(path)}
+    for path in sorted(whole):
+        require(path in suites and suites[path] == "all", f"does not list every test of {path}")
+
+    for control in D200_CONTROLS:
+        named = set(re.findall(r"\w+", sources[control].decode()))
+        for path in crates:
+            if path.startswith(("crates/search/", "crates/fisher/")):
+                for test in named & set(crates[path]):
+                    require((path, test) in tests, f"{control} names {test} of {path}, not listed")
+
+    for path, source in sources.items():
+        if path.startswith("verification/") and STARTS.search(source):
+            require(path in suites, f"other-suites.tsv leaves out {path}, which starts a process")
+
     candidates = [
         path for path in names
         if path.startswith(DRIVER_ROOTS) and not path.endswith(DRIVER_SUFFIXES)
     ]
-    found = contents(list(dict.fromkeys(paths + candidates)))
-    seen = set()
-    for group, search, _, tests, entries, digest, path, note in rows:
-        require(group in GROUPS and search in SEARCHES and note, f"unknown word in {path}'s row")
-        require(sha256(found[path]).hexdigest() == digest, f"other digest: {path}")
-        source = found[path].decode()
-        if entries == "*":
-            count = source.count("#[test]") if path.endswith(".rs") else 0
-            require(int(tests) == count, f"{path} has {count} tests, not {tests}")
-            listed = ["*"]
-        else:
-            listed = entries.split(",")
-            require(int(tests) == len(listed), f"{path}: {len(listed)} entries, not {tests}")
-            for entry in listed:
-                attributes = r"#\[test\]\n(?:[ ]*(?:#\[|///?).*\n)*[ ]*fn "
-                require(re.search(attributes + entry + r"\(", source), f"no test {entry} in {path}")
-        for entry in listed:
-            require((path, entry) not in seen, f"{path} {entry} is listed twice")
-            seen.add((path, entry))
-    missing = [path for path in candidates if DRIVER.search(found[path]) and path not in paths]
+    found = contents(candidates)
+    missing = [path for path in candidates if DRIVER.search(found[path]) and path not in suites]
     require(not missing, f"other-suites.tsv leaves out {missing}")
-    groups = Counter(row[0] for row in rows)
-    return f"other-suites.tsv: {len(rows)} rows, {len(paths)} files: " + ", ".join(
-        f"{name} {count}" for name, count in sorted(groups.items())
+
+
+def check_others(suites_text, tests_text):
+    """The summary lines of other-suites.tsv and other-tests.tsv, which must agree."""
+    suites = table(suites_text, SUITES_COLUMNS, "other-suites.tsv")
+    tests = table(tests_text, TESTS_COLUMNS, "other-tests.tsv")
+    names = tracked()
+    paths = [row[6] for row in suites]
+    require(set(paths) <= set(names), f"not tracked at BASE: {set(paths) - set(names)}")
+    for path, count in Counter(paths).items():
+        require(count == 1, f"{path} is listed twice")
+    listed = {}
+    for search, expects, path, test, note in tests:
+        words(search, SEARCHES, test)
+        words(expects, EXPECTS, test)
+        require(note, f"{test} has an empty note")
+        require((path, test) not in listed, f"{path} {test} is listed twice")
+        listed[path, test] = search, expects
+    require({path for path, _ in listed} <= set(paths), "a test's file has no row")
+    check_required({row[6]: row[3] for row in suites}, listed, names)
+
+    found = contents(paths)
+    for group, search, expects, kind, count, digest, path, note in suites:
+        require(group in GROUPS and kind in ("all", "named", "no") and note,
+                f"unknown word in {path}'s row")
+        words(search, SEARCHES, path)
+        words(expects, EXPECTS, path)
+        require(sha256(found[path]).hexdigest() == digest, f"other digest: {path}")
+        rows = [test for file, test in listed if file == path]
+        require(int(count) == len(rows), f"{path} has {len(rows)} listed tests, not {count}")
+        require(bool(rows) == (kind != "no"), f"{path} is marked {kind} with {len(rows)} tests")
+        if not rows:
+            continue
+        real = rust_tests(path, found[path].decode())
+        for test in rows:
+            require(test in real, f"no test {test} in {path}")
+        if kind == "all":
+            left = [test for test in real if test not in rows]
+            require(not left, f"other-tests.tsv leaves out {left} of {path}")
+        sorts = [listed[path, test] for test in rows]
+        both = (union([sort[0] for sort in sorts], SEARCHES),
+                union([sort[1] for sort in sorts], EXPECTS))
+        require((search, expects) == both, f"{path} is {(search, expects)}, its tests are {both}")
+    groups = Counter(row[0] for row in suites)
+    kinds = Counter(word for sort in listed.values() for word in sort[0].split(","))
+    return (
+        f"other-suites.tsv: {len(suites)} files: "
+        + ", ".join(f"{name} {count}" for name, count in sorted(groups.items())),
+        f"other-tests.tsv: {len(listed)} tests of {len({path for path, _ in listed})} files: "
+        + ", ".join(f"{name} {kinds[name]}" for name in SEARCHES),
     )
 
 
@@ -272,7 +426,8 @@ CHECKS = {
     "handshake.uci": lambda text: check_successor("handshake.uci", text),
     "option-line-after-value.uci":
         lambda text: check_successor("option-line-after-value.uci", text),
-    "other-suites.tsv": check_suites,
+    "other-suites.tsv": lambda text: check_others(text, staged("other-tests.tsv"))[0],
+    "other-tests.tsv": lambda text: check_others(staged("other-suites.tsv"), text)[1],
 }
 
 
@@ -285,43 +440,129 @@ def replaced(text, old, new):
     return text.replace(old, new, 1)
 
 
+def judge(copies):
+    """Checks staged files with the given texts in place of their own."""
+    others = "other-suites.tsv", "other-tests.tsv"
+    if set(copies) & set(others):
+        check_others(*(copies.get(name) or staged(name) for name in others))
+    else:
+        for name, text in copies.items():
+            CHECKS[name](text)
+
+
 def broken_copies():
-    """(name, file, broken text, words the refusal must hold)."""
+    """(name, {file: broken text}, words the refusal must hold)."""
     text = staged("sessions.tsv")
     rows = text.split("\n")
     first = next(i for i, row in enumerate(rows) if row.startswith("exact\t"))
     path = rows[first].split("\t")[-1]
-    yield "a session left out", "sessions.tsv", "\n".join(rows[:first] + rows[first + 1:]), \
+    name = "sessions.tsv"
+    yield "a session left out", {name: "\n".join(rows[:first] + rows[first + 1:])}, \
         f"lists {path} 0 times"
-    yield "a session listed twice", "sessions.tsv", "\n".join(rows[:first] + rows[first:first + 1] + rows[first:]), \
+    yield "a session listed twice", {name: "\n".join(rows[:first + 1] + rows[first:])}, \
         f"lists {path} 2 times"
-    yield "another class", "sessions.tsv", replaced(text, "\nexact\t", "\ndefault\t"), "has ('default'"
+    yield "another class", {name: replaced(text, "\nexact\t", "\ndefault\t")}, "has ('default'"
     digest = rows[first].split("\t")[-2]
-    yield "another digest", "sessions.tsv", replaced(text, digest, digest[::-1]), "has ('exact'"
-    yield "a path BASE does not track", "sessions.tsv", text + rows[first] + "x\n", \
+    yield "another digest", {name: replaced(text, digest, digest[::-1])}, "has ('exact'"
+    yield "a path BASE does not track", {name: text + rows[first] + "x\n"}, \
         "which BASE does not track"
-    yield "the historical handshake counted as live", "sessions.tsv", \
-        replaced(text, "historical\toutside-sessions", "option-list\toption-list"), "has ('option-list'"
+    yield "the historical handshake counted as live", \
+        {name: replaced(text, "historical\toutside-sessions", "option-list\toption-list")}, \
+        "has ('option-list'"
     for name in SUCCESSORS:
         text = staged(name)
-        refusal = "plus the option line"
-        yield "no added line", name, replaced(text, OPTION + "\n", ""), refusal
-        yield "the line before SyzygyProbeLimit", name, \
-            replaced(text, f"{AFTER}\n{OPTION}", f"{OPTION}\n{AFTER}"), refusal
-        yield "the line added twice", name, replaced(text, OPTION, f"{OPTION}\n{OPTION}"), refusal
-        yield "default false", name, replaced(text, OPTION, OPTION[:-4] + "false"), refusal
-        yield "another record changed", name, replaced(text, "min 1 max 255", "min 1 max 256"), refusal
-        yield "a record added at the end", name, text + "> isready\n", refusal
         original = sha256(contents([SUCCESSORS[name]])[SUCCESSORS[name]]).hexdigest()
-        yield "another original digest", name, replaced(text, original, original[::-1]), "does not name"
-    text = staged("other-suites.tsv")
-    rows = text.split("\n")
-    first = next(i for i, row in enumerate(rows) if "\tcrates/fisher/tests/bench.rs\t" in row)
-    yield "a driver left out", "other-suites.tsv", "\n".join(rows[:first] + rows[first + 1:]), "leaves out"
-    yield "a suite listed twice", "other-suites.tsv", "\n".join(rows[:first] + rows[first:first + 1] + rows[first:]), \
-        "is listed twice"
-    yield "a test that does not exist", "other-suites.tsv", \
-        replaced(text, "bench_counts_match_go_depth_five", "bench_counts_match_go_depth_six"), "no test"
+        for case, copy in (
+            ("no added line", replaced(text, OPTION + "\n", "")),
+            ("the line before SyzygyProbeLimit",
+             replaced(text, f"{AFTER}\n{OPTION}", f"{OPTION}\n{AFTER}")),
+            ("the line added twice", replaced(text, OPTION, f"{OPTION}\n{OPTION}")),
+            ("default false", replaced(text, OPTION, OPTION[:-4] + "false")),
+            ("another record changed", replaced(text, "min 1 max 255", "min 1 max 256")),
+            ("a record added at the end", text + "> isready\n"),
+            ("the leading blank line lost", replaced(text, "\n\n", "\n")),
+            ("a second leading blank line", replaced(text, "\n\n", "\n\n\n")),
+            ("the last newline lost", text[:-1]),
+        ):
+            yield f"{name}, {case}", {name: copy}, "plus the option line"
+        yield f"{name}, another original digest", \
+            {name: replaced(text, original, original[::-1])}, "does not name"
+    yield from broken_suites()
+
+
+def without(path, test=None):
+    """Both tables without a file, or without one test and with its count and
+    mark changed to match, so that only a rule outside the tables can object."""
+    suites, tests = staged("other-suites.tsv"), staged("other-tests.tsv")
+    row = next(line for line in suites.split("\n") if f"\t{path}\t" in line)
+    if test is None:
+        left = "\n".join(line for line in tests.split("\n") if f"\t{path}\t" not in line)
+        copies = {"other-suites.tsv": suites.replace(row + "\n", ""), "other-tests.tsv": left}
+        return {name: text for name, text in copies.items() if text != tests}
+    gone = next(line for line in tests.split("\n") if f"\t{path}\t{test}\t" in line)
+    cells = row.split("\t")
+    cells[3:5] = "named", str(int(cells[4]) - 1)
+    return {
+        "other-suites.tsv": suites.replace(row, "\t".join(cells)),
+        "other-tests.tsv": tests.replace(gone + "\n", ""),
+    }
+
+
+def broken_suites():
+    suites, tests = staged("other-suites.tsv"), staged("other-tests.tsv")
+
+    def suite(old, new):
+        return {"other-suites.tsv": replaced(suites, old, new)}
+
+    def test(old, new):
+        return {"other-tests.tsv": replaced(tests, old, new)}
+
+    bench = "bench_counts_match_go_depth_five"
+    cell = f"\t{bench}\t"
+    row = next(line for line in tests.split("\n") if cell in line)
+    for case, name in (
+        ("a regular expression for a test's name", "bench_counts_match_go_depth_.*"),
+        ("a test that does not exist", "bench_counts_match_go_depth_six"),
+        ("part of a test's name", "bench_counts"),
+    ):
+        yield case, test(cell, f"\t{name}\t"), f"no test {name} in {RUNNER}"
+    yield "a test listed twice", test(row, f"{row}\n{row}"), f"{bench} is listed twice"
+    other = "nothing_after_quit_is_read"
+    yield "a test in place of another", test(cell, f"\t{other}\t"), f"{other} is listed twice"
+    yield "a test left out", test(row + "\n", ""), f"{RUNNER} has 86 listed tests, not 87"
+    fewer = suite("\tall\t87\t", "\tall\t86\t")
+    yield "a test left out and the count with it", {**test(row + "\n", ""), **fewer}, \
+        f"leaves out ['{bench}']"
+    yield "a test left out and its file marked named", without(RUNNER, bench), \
+        f"does not list every test of {RUNNER}"
+    old, new = (f"binary\t{search}\trelation\tall\t2\t" for search in ("default", "none"))
+    yield "a file's sort that its tests do not give", suite(old, new), "its tests are"
+    yield "an unknown sort", test("scripted\tnone\t", "script\tnone\t"), "unknown words script"
+    digest = sha256(contents([RUNNER])[RUNNER]).hexdigest()
+    yield "another file digest", suite(digest, digest[::-1]), f"other digest: {RUNNER}"
+    row = next(line for line in suites.split("\n") if f"\t{RUNNER}\t" in line)
+    yield "a file listed twice", suite(row, f"{row}\n{row}"), f"{RUNNER} is listed twice"
+
+    # Consistent in both tables, so only the rules outside them can object.
+    for path, name in REVIEWED:
+        yield f"without {name}", without(path, name), f"a reviewed test is missing: {name}"
+    flush = f"\t{UCI}tests/session.rs\treports_a_flush_failure_on_each_protocol_response\t"
+    yield "the flush test sorted with the handshake", \
+        test("default\tliteral,list" + flush, "none\tlist" + flush), "not ('default', 'literal,list')"
+    for path in (
+        "crates/uci/tests/threaded_session/clocks.rs",
+        "crates/uci/tests/threaded_session/movetime.rs",
+        "crates/uci/tests/threaded_session/pondering_model.rs",
+        "crates/uci/tests/threaded_session/pondering_schedules.rs",
+        "crates/search/src/tests/halfmove_clock/repetition.rs",
+    ):
+        yield f"without {path}", without(path), f"does not list every test of {path}"
+    path = "crates/search/src/tests/transposition_table.rs"
+    yield f"without {path}", without(path), "controls.py names "
+    path = "verification/expectations/syzygy/search/self-play.py"
+    yield f"without {path}", without(path), f"leaves out {path}, which starts a process"
+    path = "strength/tools/puzzles"
+    yield f"without {path}", without(path), f"leaves out ['{path}']"
 
 
 def main():
@@ -334,15 +575,16 @@ def main():
         for name, check in CHECKS.items():
             check(staged(name))
         count = 0
-        for case, name, text, words in broken_copies():
-            require(text != staged(name), f"{name}, {case}: the copy is not broken")
+        for case, copies, wanted in broken_copies():
+            for name, text in copies.items():
+                require(text != staged(name), f"{case}: the copy of {name} is not broken")
             try:
-                CHECKS[name](text)
+                judge(copies)
             except Wrong as refusal:
-                require(words in str(refusal), f"{name}, {case}: another refusal: {refusal}")
+                require(wanted in str(refusal), f"{case}: another refusal: {refusal}")
                 count += 1
             else:
-                raise Wrong(f"{name}, {case}: the check passed")
+                raise Wrong(f"{case}: the check passed")
         print(f"{count} broken copies refused")
     else:
         sys.exit(__doc__)

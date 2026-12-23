@@ -1,0 +1,488 @@
+# Each Rust test of the files that other-suites.tsv marks all or named, at
+# 984e3b24: one row for each test. An inventory: it decides nothing about any
+# test. Each row was read from the test's code on 2026-12-23 for
+# fisher-d4k.2.1; nothing was run. README.md defines the columns.
+search	expects	path	test	note
+default	literal	crates/fisher/tests/support/halfmove_clock.rs	staged_halfmove_clocks_report_each_exact_rank	scores, order and bestmove at depths 1 and 2
+default	literal	crates/fisher/tests/support/probing_below_root.rs	the_ranked_root_memory_sessions_match_every_record_and_open_move	-
+default	literal,relation	crates/fisher/tests/support/probing_below_root.rs	a_go_keeps_compatible_scores_when_tables_are_disabled	the staged records, and fewer nodes with a kept table than with a cleared one
+default	literal,relation	crates/fisher/tests/support/probing_below_root.rs	a_go_keeps_compatible_scores_when_tables_are_loaded	the staged records, and fewer nodes with a kept table than with a cleared one
+default	literal,relation	crates/fisher/tests/support/probing_below_root.rs	retains_scores_after_an_unranked_ranked_unranked_sequence	the staged records, and fewer nodes with a kept table than with a cleared one
+default	literal,relation	crates/fisher/tests/support/probing_below_root.rs	retains_scores_after_a_ranked_unranked_ranked_sequence	the staged records, and fewer nodes with a kept table than with a cleared one
+direct	literal	crates/search/src/tests/halfmove_clock.rs	retained_scores_are_refused_but_their_moves_are_kept	-
+direct	literal	crates/search/src/tests/halfmove_clock.rs	the_clock_zero_child_can_probe_without_a_seed	-
+direct	literal	crates/search/src/tests/halfmove_clock.rs	the_search_counts_the_edge_to_a_fifty_move_draw	-
+direct	literal	crates/search/src/tests/halfmove_clock.rs	d139_puzzles_expose_the_loss_of_earlier_attempts	-
+direct	literal	crates/search/src/tests/halfmove_clock.rs	the_plies_from_an_earlier_attempt_reach_its_caller	-
+direct	literal	crates/search/src/tests/halfmove_clock.rs	the_search_counts_the_edge_to_checkmate_on_the_hundredth_ply	-
+direct	literal	crates/search/src/tests/halfmove_clock.rs	a_real_root_slot_carries_the_plies_from_earlier_aspiration_attempts	-
+direct	literal	crates/search/src/tests/halfmove_clock.rs	four_real_slots_expose_an_earlier_aspiration_attempt_at_the_root_write	-
+direct	literal	crates/search/src/tests/halfmove_clock.rs	the_only_eligible_root_move_counts_when_it_checkmates_at_100	-
+direct	literal	crates/search/src/tests/halfmove_clock/entries.rs	a_safe_different_clock_and_the_exact_clock_can_end_search	-
+direct	literal,relation	crates/search/src/tests/halfmove_clock/entries.rs	a_clock_zero_score_cannot_end_a_positive_clock_search_within_the_probe_limit	-
+direct	literal,relation	crates/search/src/tests/halfmove_clock/entries.rs	a_positive_clock_score_cannot_end_a_clock_zero_search_within_the_probe_limit	-
+direct	literal,relation	crates/search/src/tests/halfmove_clock/entries.rs	positive_clocks_can_share_an_ordinary_score_with_probing_enabled	-
+direct	literal,relation	crates/search/src/tests/halfmove_clock/entries.rs	no_loaded_tables_allow_a_safe_zero_clock_transition	-
+direct	literal	crates/search/src/tests/halfmove_clock/entries.rs	a_move_alone_refresh_keeps_the_actual_stored_clock_and_plies	-
+none	none	crates/search/src/tests/halfmove_clock/entries.rs	a_write_or_read_at_the_fifty_move_guard_keeps_only_the_hint	works on the table alone
+direct	literal	crates/search/src/tests/halfmove_clock/entries.rs	the_lower_bound_from_w1_cannot_cross_the_fifty_move_rule	-
+direct	literal	crates/search/src/tests/halfmove_clock/entries.rs	the_upper_bound_from_w2_cannot_cross_the_fifty_move_rule	-
+direct	literal	crates/search/src/tests/halfmove_clock/entries.rs	ordinary_scores_and_bounds_still_answer_just_below_the_fifty_move_rule	-
+direct	literal	crates/search/src/tests/halfmove_clock/entries.rs	ordinary_bounds_keep_the_storing_clock_when_read_at_a_lower_clock	-
+direct	literal,relation	crates/search/src/tests/halfmove_clock/entries.rs	ordinary_bounds_yield_to_a_clock_zero_probe_within_the_limit	-
+direct	literal,relation	crates/search/src/tests/halfmove_clock/entries.rs	the_mixed_clock_guard_uses_the_piece_limit_even_below_probe_depth	-
+direct	literal	crates/search/src/tests/halfmove_clock/entries/permitted.rs	a_same_clock_upper_bound_can_end_search_at_the_length_boundary	-
+direct	literal	crates/search/src/tests/halfmove_clock/entries/permitted.rs	a_zero_clock_and_a_positive_clock_can_share_a_bound_above_the_loaded_limit	-
+direct	literal,relation	crates/search/src/tests/halfmove_clock/entries/permitted.rs	a_zero_clock_and_a_positive_clock_can_share_a_score_above_the_configured_limit	-
+direct	literal	crates/search/src/tests/halfmove_clock/entries/review_cases.rs	a_move_only_refresh_keeps_the_nonzero_clock_of_w2	-
+direct	literal	crates/search/src/tests/halfmove_clock/entries/review_cases.rs	a_move_only_refresh_keeps_the_nonzero_clock_of_mirrored_w2	-
+direct	literal,relation	crates/search/src/tests/halfmove_clock/entries/review_cases.rs	a_horizon_cutoff_for_white_keeps_earlier_quiet_evasions	-
+direct	literal	crates/search/src/tests/halfmove_clock/entries/review_cases.rs	a_horizon_cutoff_for_black_keeps_earlier_quiet_evasions	-
+direct	literal,relation	crates/search/src/tests/halfmove_clock/repetition.rs	a_reported_repetition_difference_needs_its_own_remembered_score	-
+direct	literal,relation	crates/search/src/tests/halfmove_clock/repetition.rs	a_repetition_across_two_gos_needs_its_own_remembered_score	-
+direct	literal	crates/search/src/tests/aspiration_windows/halfmove_clock.rs	each_aspiration_attempt_and_actual_table_slot_carries_the_replayed_plies	-
+direct	literal	crates/search/src/tests/aspiration_windows/halfmove_clock.rs	the_aspiration_audit_can_replay_the_observed_legal_moves_and_slots	-
+direct	literal	crates/search/src/tests/aspiration_windows/halfmove_clock.rs	nested_principal_variation_retries_are_checked_by_play	-
+direct	literal	crates/search/src/tests/table_positions/table_entries.rs	root_mate_distances_at_a_positive_clock_and_a_refused_clock	-
+direct	literal	crates/search/src/tests/aspiration_windows/candidate_registration.rs	natural_runs_use_the_staged_root_attempts	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	a_score_from_the_ranked_forward_seed_cannot_end_the_search_that_probes	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	a_score_from_the_ranked_forward_all_seed_cannot_end_the_search_that_probes	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	a_score_from_the_ranked_c2_seed_cannot_end_the_search_that_probes	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	reverse_e7e6_refuses_its_direct_probe_score	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	reverse_e7e5_refuses_its_direct_probe_score	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	an_ordinary_write_after_a_non_ending_probe_keeps_its_state	-
+direct	literal,relation	crates/search/src/tests/syzygy/probing_below_root.rs	an_unrestricted_root_write_keeps_its_state_for_an_interior_read	-
+none	none	crates/search/src/tests/syzygy/probing_below_root.rs	a_direct_upper_requires_probing_on_at_the_same_decisive_window	works on the table alone
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	a_direct_probe_score_still_requires_a_zero_clock_and_sufficient_depth	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	a_same_state_score_ends_a_later_go_with_the_move_preserved	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	an_effective_limit_of_zero_and_no_tables_both_allow_reuse	-
+direct	literal,relation	crates/search/src/tests/syzygy/probing_below_root.rs	a_probing_score_is_refused_above_the_limit_with_probing_off	-
+direct	literal,relation	crates/search/src/tests/syzygy/probing_below_root.rs	a_score_from_searching_without_probes_is_refused_above_the_limit_with_probing_on	-
+direct	literal,relation	crates/search/src/tests/syzygy/probing_below_root.rs	an_ordinary_upper_after_descendant_probes_is_refused_with_probing_off	-
+direct	literal,relation	crates/search/src/tests/syzygy/probing_below_root.rs	an_ordinary_lower_is_refused_when_descendants_can_probe	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	wdl_ranking_decides_probing_from_the_eligible_moves	-
+direct	literal,relation	crates/search/src/tests/syzygy/probing_below_root.rs	a_move_only_write_keeps_the_state_of_the_score_it_leaves_in_place	-
+direct	literal,relation	crates/search/src/tests/syzygy/probing_below_root.rs	a_move_only_write_with_probing_on_keeps_an_ordinary_score_from_probing_off	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	a_move_only_write_keeps_a_direct_probe_score	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	a_move_only_write_with_probing_on_keeps_a_direct_probe_score	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	probing_fit_is_observed_independently_of_the_clock_depth_and_window	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	a_miss_and_a_move_only_slot_have_no_probing_verdict	-
+direct	literal	crates/search/src/tests/syzygy/probing_below_root.rs	a_later_go_with_tables_uses_a_matching_probe_score	-
+direct	literal,relation	crates/search/src/tests/syzygy/probing_below_root/ranked_reads.rs	a_later_ranked_go_with_probing_off_uses_a_matching_ordinary_score	-
+direct	literal,relation	crates/search/src/tests/syzygy/probing_below_root/ranked_reads.rs	a_later_ranked_go_with_probing_on_uses_a_matching_direct_score	-
+none	none	crates/search/src/tests/syzygy.rs	tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind	works on the table alone
+none	none	crates/search/src/tests/syzygy.rs	exact_tablebase_scores_keep_their_value_across_plies	works on the table alone
+none	none	crates/search/src/tests/syzygy.rs	records_probe_write_offers_and_slots_at_the_observed_root	works on the table alone
+direct	literal	crates/search/src/tests/syzygy.rs	an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound	-
+none	none	crates/search/src/tests/transposition_table.rs	the_fifty_move_rule_limits_table_scores_but_keeps_move_hints	works on the table alone
+none	none	crates/search/src/tests/transposition_table.rs	a_move_hint_without_a_score_keeps_the_matching_score_at_its_original_depth	works on the table alone
+default	relation	crates/fisher/tests/transcripts.rs	bench_counts_match_go_depth_five	fisher bench and go depth 5 must count the same nodes
+default,none	literal,relation,list	crates/fisher/tests/transcripts.rs	$test	the macro's test: the 186 live sessions, sorted one by one in sessions.tsv; some are played as pairs
+none	none	crates/fisher/tests/transcripts.rs	every_transcript_is_played_or_staged	reads the names of the live session files
+none	list	crates/fisher/tests/transcripts.rs	the_active_handshake_retains_the_historical_hash_transcript	drops the Ponder and Syzygy lines only
+default	literal,relation	crates/fisher/tests/transcripts.rs	draws_opening_4_fen_replaces_earlier_positions	both runs must match the session's records, and then each other apart from nodes and seldepth
+none	none	crates/fisher/tests/transcripts.rs	single_replies_keep_allowances_to_literal_depths	-
+none	none	crates/fisher/tests/transcripts.rs	info_allowance_matches_the_documented_grammar	-
+none	none	crates/fisher/tests/transcripts.rs	seldepth_follows_depth_once_fisher_sends_it	-
+none	none	crates/fisher/tests/transcripts.rs	a_record_with_seldepth_loads_only_once_fisher_sends_it_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	searchmoves_checks_bestmove_when_no_depth_finished	-
+none	none	crates/fisher/tests/transcripts.rs	a_live_process_is_judged_by_how_it_ended	the process is sh, not fisher
+none	none	crates/fisher/tests/transcripts.rs	checks_every_variation_and_uses_the_first_for_bestmove_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	bestmove_uses_the_documented_spelling	-
+none	none	crates/fisher/tests/transcripts.rs	bestmove_comparison_uses_only_the_best_move_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	rejects_variations_in_the_wrong_score_order_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	open_score_without_a_variation_must_be_covered	-
+none	none	crates/fisher/tests/transcripts.rs	repeated_open_score_without_a_variation_must_be_covered	-
+none	none	crates/fisher/tests/transcripts.rs	short_fens_are_set_up_as_uci_sets_them_up	-
+none	none	crates/fisher/tests/transcripts.rs	a_record_with_a_cr_sends_two_commands	-
+none	none	crates/fisher/tests/transcripts.rs	a_stopped_search_reports_on_its_own_position	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_sets_up_the_fens_fisher_accepts	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_matches_staged_fen_verdicts	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_matches_staged_fen_pilot_commands	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_rejects_invalid_fen_boards	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_uses_stockfish_whitespace	-
+default	literal	crates/fisher/tests/transcripts.rs	multipv_setoption_uses_stockfish_whitespace_under_the_tables	4 sessions at depth 1
+none	none	crates/fisher/tests/transcripts.rs	the_runner_keeps_the_position_after_a_joined_en_passant_field	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_tracks_kingside_castling_spellings	-
+default	literal	crates/fisher/tests/transcripts.rs	the_runner_keeps_the_position_after_a_malformed_fen_with_a_castling_alias_under_the_tables	10 sessions at depth 1
+none	none	crates/fisher/tests/transcripts.rs	a_position_fisher_rejects_leaves_the_position_in_place	-
+none	none	crates/fisher/tests/transcripts.rs	a_command_sent_during_a_finite_search_makes_the_position_unknown_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	a_go_sent_during_a_finite_search_leaves_every_later_position_unknown	-
+none	none	crates/fisher/tests/transcripts.rs	fisher_rejects_position_and_go_during_an_infinite_search	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_tracks_which_commands_pondering_rejects	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_loses_certainty_after_ponderhit_without_infinite	-
+none	none	crates/fisher/tests/transcripts.rs	nothing_after_quit_is_read	-
+none	none	crates/fisher/tests/transcripts.rs	move_counters_keep_fisher_s_range	-
+none	none	crates/fisher/tests/transcripts.rs	a_rejected_go_loses_attribution_for_the_rest_of_the_session	-
+none	none	crates/fisher/tests/transcripts.rs	rejects_illegal_principal_variation_moves_at_depths_one_to_four	-
+none	none	crates/fisher/tests/transcripts.rs	rejects_principal_variation_score_mismatches_at_depths_one_to_four_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	rejects_short_nonterminal_variations_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	rejects_variations_longer_than_the_depth_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	rejects_wrong_mate_distance	-
+none	none	crates/fisher/tests/transcripts.rs	rejects_wrong_mate_sign	-
+none	none	crates/fisher/tests/transcripts.rs	rejects_mate_without_checkmate	-
+none	none	crates/fisher/tests/transcripts.rs	rejects_nonzero_stalemate_score	-
+none	none	crates/fisher/tests/transcripts.rs	with_tables_a_variation_may_end_at_a_table_position_with_its_score_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	with_tables_a_variation_that_ends_in_checkmate_has_a_mate_score	-
+none	none	crates/fisher/tests/transcripts.rs	with_tables_a_quiet_move_or_a_castling_right_is_no_table_position	-
+none	none	crates/fisher/tests/transcripts.rs	at_a_ranked_root_the_score_is_the_root_move_s_table_result	-
+none	none	crates/fisher/tests/transcripts.rs	at_a_ranked_root_the_clock_decides_between_a_table_win_and_a_cursed_one	-
+none	none	crates/fisher/tests/transcripts.rs	at_a_ranked_root_a_draw_by_rule_ends_the_line	-
+none	none	crates/fisher/tests/transcripts.rs	at_a_ranked_root_a_wrong_score_an_illegal_move_or_a_move_past_the_depth_fails	-
+none	none	crates/fisher/tests/transcripts.rs	at_a_ranked_root_a_mate_is_reached_at_its_distance	-
+none	none	crates/fisher/tests/transcripts.rs	at_a_ranked_root_a_mate_on_the_horizon_is_seen_only_past_it	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_refuses_a_centipawn_score_in_the_range_of_mates	-
+none	none	crates/fisher/tests/transcripts.rs	the_replay_refuses_the_extremes_of_i32_without_panicking	-
+none	none	crates/fisher/tests/transcripts.rs	a_record_without_a_variation_has_its_score_checked	-
+none	none	crates/fisher/tests/transcripts.rs	a_variation_beyond_255_plies_is_refused_without_panicking	-
+none	none	crates/fisher/tests/transcripts.rs	past_the_horizon_with_tables_a_line_may_run_past_the_depth_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	past_the_horizon_with_tables_a_wrong_line_fails_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	inside_the_depth_a_table_position_ends_or_bounds_the_line	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_ranks_only_eligible_root_moves_with_partial_tables	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_replays_a_syzygy_session_past_the_horizon_when_it_expects_that_search_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	accepts_a_variation_that_ends_at_a_third_occurrence_with_score_0	-
+none	none	crates/fisher/tests/transcripts.rs	the_replay_sees_a_third_occurrence_only_with_the_moves_of_the_position_command_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	accepts_a_variation_that_ends_at_a_halfmove_clock_of_100_with_score_0_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	a_checkmate_at_a_halfmove_clock_of_100_stands	-
+none	none	crates/fisher/tests/transcripts.rs	accepts_a_variation_that_ends_at_insufficient_material_with_score_0	-
+none	none	crates/fisher/tests/transcripts.rs	checks_the_staged_second_occurrence	-
+none	none	crates/fisher/tests/transcripts.rs	a_second_occurrence_after_the_root_ends_a_variation_with_score_0_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	a_capture_taken_back_past_the_depth_ends_where_the_evaluation_is_the_score	-
+none	none	crates/fisher/tests/transcripts.rs	past_the_depth_a_quiet_move_out_of_check_is_rejected	-
+none	none	crates/fisher/tests/transcripts.rs	past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	past_the_depth_a_stalemate_scores_0	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_accepts_a_variation_past_the_depth_under_the_pv_allowance_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_accepts_a_mate_past_the_depth	-
+none	none	crates/fisher/tests/transcripts.rs	the_runner_rejects_a_mate_its_variation_cannot_reach	-
+none	none	crates/fisher/tests/transcripts.rs	a_variation_stops_at_a_draw_by_rule	-
+none	none	crates/fisher/tests/transcripts.rs	a_checkmate_at_the_horizon_is_a_mate_score	-
+none	none	crates/fisher/tests/transcripts.rs	without_the_fifty_move_rule_a_cursed_win_inside_the_search_scores_as_a_win	-
+none	none	crates/fisher/tests/transcripts.rs	without_the_fifty_move_rule_a_cursed_win_root_scores_as_a_win	-
+none	none	crates/fisher/tests/transcripts.rs	below_the_limit_or_the_probe_depth_a_position_is_no_table_position	-
+none	none	crates/fisher/tests/transcripts.rs	a_root_with_more_pieces_than_the_limit_is_not_ranked_under_the_tables	-
+none	none	crates/fisher/tests/transcripts.rs	the_fifty_move_rule_option_decides_each_root_probe_as_stockfish_does	-
+none	literal	crates/fisher/tests/transcripts.rs	rule_off_dtz_supplies_the_best_ranked_fallback_at_large_halfmove_clocks	2 sessions at go depth 0: the ranked fallback
+none	none	crates/fisher/tests/transcripts.rs	fen_comparison_runner	-
+none	none	crates/fisher/tests/staged/hash.rs	a_silent_fresh_search_fails_its_waiters_after_one_attempt	the process is a stand-in script
+none	none	crates/fisher/tests/staged/hash.rs	a_malformed_reply_is_reused_only_for_its_hash_size	the process is a stand-in script
+none	none	crates/fisher/tests/staged/hash.rs	a_cached_hash_size_survives_a_failure_at_another_size	the process is a stand-in script
+none	none	crates/fisher/tests/staged/hash.rs	the_fresh_depth_ten_read_uses_300_seconds_and_names_the_default_size	scripted replies
+none	none	crates/fisher/tests/staged/hash.rs	the_comparison_depth_ten_read_uses_300_seconds_and_names_its_size	scripted replies
+default	relation	crates/fisher/tests/staged/hash.rs	hash_of_the_size_already_set_empties_the_table	depth 4
+default	relation	crates/fisher/tests/staged/hash.rs	hash_of_another_size_empties_the_table	depth 4
+default	relation	crates/fisher/tests/staged/hash.rs	a_hash_change_keeps_the_position_and_the_multipv_setting	depth 4
+default	relation	crates/fisher/tests/staged/hash.rs	the_size_reaches_the_search	depth 10; needs a search that overfills 1 MiB
+default	relation	crates/fisher/tests/staged/hash.rs	a_hash_change_sizes_the_next_search	depth 10; needs a search that overfills 1 MiB
+default	relation	crates/fisher/tests/staged/hash.rs	ucinewgame_keeps_the_size	depth 10; needs a search that overfills 1 MiB
+default	relation	crates/fisher/tests/staged/hash.rs	a_hash_change_while_a_move_is_held_changes_nothing	depth 4
+none	none	crates/fisher/tests/staged/hash.rs	a_hash_of_sixty_four_mib_holds_its_memory	fisher's memory; no go
+default	relation	crates/fisher/tests/staged/new_game.rs	after_ucinewgame_a_search_matches_a_fresh_process	depth 4
+default	relation	crates/fisher/tests/staged/new_game.rs	repeating_the_position_command_after_ucinewgame_matches_a_fresh_process	opening 4 at depth 4, 36 variations
+none	none	crates/fisher/tests/staged/new_game.rs	only_the_three_36_variation_reads_get_the_longer_timeout	scripted replies
+none	none	crates/fisher/tests/staged/new_game.rs	a_timed_out_36_variation_read_names_its_phase	scripted replies
+default	relation	crates/fisher/tests/staged/new_game.rs	without_ucinewgame_the_table_is_kept	depth 4; equal scores and fewer nodes with a kept table
+default	relation	crates/fisher/tests/staged/new_game.rs	ucinewgame_while_a_move_is_held_waits_for_the_next_go	depth 4
+default	relation	crates/fisher/tests/staged/new_game.rs	ucinewgame_during_a_search_waits_for_the_next_go	go infinite, then the depth it reached
+default	relation	crates/fisher/tests/bench.rs	bench_argument_reports_the_library_signature_and_exits	the process prints what the bench crate prints
+default	none	crates/fisher/tests/bench.rs	bench_write_error_exits_with_failure	the bench runs; only the exit status is judged
+none	none	crates/fisher/tests/support/horizon_eligibility.rs	independently_calculated_exchanges_equal_the_published_and_chosen_values	-
+none	none	crates/fisher/tests/support/horizon_eligibility.rs	outside_check_the_staged_losing_capture_is_ineligible_and_zero_and_winning_are_eligible	-
+none	none	crates/fisher/tests/support/principal_variation.rs	the_replay_s_evaluation_meets_every_staged_value	-
+none	none	crates/fisher/tests/support/principal_variation.rs	a_score_correct_principal_variation_cannot_use_a_losing_capture_at_the_horizon	-
+none	none	crates/fisher/tests/support/scripted_transcripts.rs	repeated_searched_info_fixtures	-
+none	none	crates/fisher/tests/support/scripted_transcripts.rs	ponder_move_fixtures	-
+none	none	crates/fisher/tests/support/scripted_transcripts.rs	failed_exit_fixtures	-
+none	none	crates/uci/tests/session_rules.rs	fen_comparison_checker	-
+none	none	crates/uci/tests/session_rules.rs	rule_1_one_bestmove_per_go	-
+none	none	crates/uci/tests/session_rules.rs	rule_2_infinite_holds_its_move	-
+none	none	crates/uci/tests/session_rules.rs	rule_3_finished_depths_precede_bestmove	-
+none	none	crates/uci/tests/session_rules.rs	rule_4_idle_stop_is_silent	-
+none	none	crates/uci/tests/session_rules.rs	rule_5_bestmove_is_legal_in_the_accepted_position	-
+none	none	crates/uci/tests/session_rules.rs	rule_5_white_kingside_bestmove_uses_the_king_destination	-
+none	none	crates/uci/tests/session_rules.rs	rule_5_white_queenside_bestmove_uses_the_king_destination	-
+none	none	crates/uci/tests/session_rules.rs	rule_5_black_kingside_bestmove_uses_the_king_destination	-
+none	none	crates/uci/tests/session_rules.rs	rule_5_black_queenside_bestmove_uses_the_king_destination	-
+none	none	crates/uci/tests/session_rules.rs	rule_6_isready_does_not_end_a_search	-
+none	none	crates/uci/tests/session_rules.rs	rule_7_earlier_command_responses_precede_readyok	-
+none	none	crates/uci/tests/session_rules.rs	rule_8_reject_replacements_only_before_stop	-
+none	none	crates/uci/tests/session_rules.rs	rule_9_quit_and_end_of_input_release_the_move_then_exit	-
+none	list	crates/uci/tests/session_rules.rs	rule_10_responses_are_whole_lines	a handshake written in Rust
+none	none	crates/uci/tests/session_rules.rs	commands_after_exit_are_ignored	-
+none	none	crates/uci/tests/session_rules.rs	invalid_idle_position_is_reported	-
+none	none	crates/uci/tests/session_rules.rs	readiness_uses_stockfish_whitespace	-
+none	none	crates/uci/tests/session_rules.rs	deferred_readiness_uses_stockfish_whitespace	-
+none	none	crates/uci/tests/session_rules.rs	readiness_after_an_unknown_prefix	-
+none	none	crates/uci/tests/session_rules.rs	deferred_readiness_after_an_unknown_prefix	-
+none	none	crates/uci/tests/session_rules.rs	deferred_quit_after_an_unknown_prefix	-
+none	none	crates/uci/tests/session_rules.rs	a_joined_en_passant_field_is_rejected_by_the_session_checker	-
+none	none	crates/uci/tests/session_rules.rs	the_session_checker_rejects_promoted_piece_markers	-
+none	none	crates/uci/tests/session_rules.rs	the_session_checker_rejects_more_than_eight_pawns_of_a_color	-
+none	none	crates/uci/tests/session_rules.rs	the_session_checker_matches_staged_fen_verdicts	-
+none	none	crates/uci/tests/session_rules.rs	the_session_checker_matches_staged_fen_pilot_commands	-
+scripted	none	crates/uci/tests/session_rules.rs	kingside_castling_spellings_agree_with_the_session_checker	-
+scripted	none	crates/uci/tests/session_rules.rs	the_session_checker_requires_rejections_for_other_castling_fields	-
+none	none	crates/uci/tests/session_rules.rs	the_session_checker_accepts_distinct_standard_castling_letters	-
+scripted	none	crates/uci/tests/session_rules.rs	malformed_fens_with_castling_aliases_keep_the_previous_position	-
+none	none	crates/uci/tests/session_rules.rs	readiness_on_either_side_of_finite_bestmove	-
+none	none	crates/uci/tests/session_rules.rs	replacements_on_either_side_of_finite_bestmove	-
+none	none	crates/uci/tests/session_rules.rs	fen_fields_end_before_the_move_list	-
+scripted	none	crates/uci/tests/session_rules.rs	fen_clocks_follow_the_engines_existing_decimal_rules	-
+none	none	crates/uci/tests/session_rules.rs	multipv_setoption_uses_stockfish_whitespace	-
+none	none	crates/uci/tests/session_rules.rs	setoption_consumes_any_token_in_the_name_position	-
+none	none	crates/uci/tests/session_rules.rs	setoption_diagnostics_require_the_matching_command_and_state	-
+none	none	crates/uci/tests/session_rules.rs	setoption_diagnostics_must_precede_readyok	-
+none	none	crates/uci/tests/session_rules.rs	multipv_session_record_requires_exactly_the_reported_variations	-
+none	none	crates/uci/tests/session_rules.rs	session_record_rejects_a_searched_depth_without_a_variation	-
+none	none	crates/uci/tests/session_rules.rs	command_responses_precede_bestmove	-
+none	none	crates/uci/tests/session_rules.rs	rule_2_go_ponder_holds_its_move	-
+none	none	crates/uci/tests/session_rules.rs	rule_11_ponderhit_makes_the_search_its_go	-
+none	none	crates/uci/tests/session_rules.rs	rule_12_ponderhit_without_pondering_changes_nothing	-
+none	none	crates/uci/tests/session_rules.rs	ponderhit_does_not_cut_a_finite_search_short	-
+none	none	crates/uci/tests/session_rules.rs	ponderhit_is_judged_by_the_limits_that_can_end_a_search	-
+none	none	crates/uci/tests/session_rules.rs	a_mate_limit_requires_a_finished_depth_before_ponderhit	-
+none	none	crates/uci/tests/session_rules.rs	a_mate_limit_requires_a_finished_depth_after_ponderhit	-
+none	none	crates/uci/tests/session_rules.rs	a_mate_limit_requires_a_finished_depth_after_an_ignored_ponderhit	-
+none	none	crates/uci/tests/session_rules.rs	a_centipawn_score_does_not_explain_an_early_end_under_mate	-
+none	none	crates/uci/tests/session_rules.rs	a_mate_within_2n_plies_of_either_sign_explains_an_early_end	-
+none	none	crates/uci/tests/session_rules.rs	only_variation_1_of_the_last_finished_depth_explains_an_early_end	-
+none	none	crates/uci/tests/session_rules.rs	the_last_valid_mate_value_is_the_one_judged	-
+none	none	crates/uci/tests/session_rules.rs	a_mate_limit_of_any_size_is_compared_without_overflow	-
+none	none	crates/uci/tests/session_rules.rs	other_ends_under_mate_are_judged_as_before	-
+none	none	crates/uci/tests/session_rules.rs	terminal_zero_limit_and_unpondered_ends_under_mate_are_judged_as_before	-
+none	none	crates/uci/tests/session_rules.rs	the_mated_in_one_search_of_stops_mated_ends_at_depth_2	-
+none	none	crates/uci/tests/session_rules.rs	pondering_ends_only_at_a_depth_or_node_limit	-
+none	none	crates/uci/tests/session_rules.rs	a_go_with_no_depth_searches_to_the_default_depth_of_four	-
+none	none	crates/uci/tests/session_rules.rs	a_zero_depth_or_node_limit_permits_no_searched_depth	-
+none	none	crates/uci/tests/session_rules.rs	rules_1_3_8_and_9_apply_to_pondering	-
+none	none	crates/uci/tests/session_rules.rs	rule_5_ponder_castling_uses_the_king_destination	-
+none	none	crates/uci/tests/session_rules.rs	a_ponder_move_is_the_second_move_of_variation_one	-
+none	list	crates/uci/tests/session_rules.rs	the_ponder_option_is_declared_and_its_values_read	a handshake written in Rust
+none	list	crates/uci/tests/session_rules.rs	the_hash_option_may_come_first	a handshake written in Rust
+scripted	list	crates/uci/tests/session_rules.rs	the_real_reply_to_uci_agrees_with_the_session_checker	the real reply to uci, judged by the session checker
+scripted	none	crates/uci/tests/session_rules.rs	scripted_input_drives_the_session_entry	-
+none	none	crates/uci/tests/session_rules.rs	model_records_obey_session_rules	-
+none	none	crates/uci/tests/session_rules.rs	model_records_with_pondering_obey_session_rules	-
+none	list	crates/uci/tests/session_rules.rs	the_syzygy_options_follow_syzygy_path	a handshake written in Rust
+none	none	crates/uci/tests/session_rules.rs	mate_zero_cannot_explain_an_early_end_with_a_legal_move	-
+none	none	crates/uci/tests/session_rules.rs	mate_zero_cannot_explain_a_pondering_end_released_by_stop	-
+scripted	none	crates/uci/tests/session.rs	session_reports_the_scripted_search	-
+default	relation	crates/uci/tests/session.rs	a_hash_change_sizes_the_real_workers_table	go depth 10 at two table sizes, compared by nodes
+scripted	none	crates/uci/tests/session.rs	rejects_inconsistent_finished_depth_reports	-
+scripted	list	crates/uci/tests/session.rs	answers_the_handshake_and_quits_before_a_later_command	holds the seven option lines
+scripted	none	crates/uci/tests/session.rs	waits_for_stop_before_accepting_another_go_or_position	-
+scripted	none	crates/uci/tests/session.rs	rejected_positions_leave_the_last_accepted_position_in_place	-
+scripted	none	crates/uci/tests/session.rs	no_break_space_in_fen_keeps_the_full_position	-
+none	literal	crates/uci/tests/session.rs	terminal_search_reports_omit_search_statistics_and_a_move	the real search at roots with no legal move
+scripted	none	crates/uci/tests/session.rs	reports_the_read_error_from_the_gui	-
+default	literal,list	crates/uci/tests/session.rs	reports_a_flush_failure_on_each_protocol_response	finished_search calls the real try_search, which finishes depths 1 to 4; the 24 responses counted include seven options and the info lines
+none	none	crates/uci/tests/session.rs	returns_the_writer_error	the real search at a root with no legal move; the writer's error is judged
+scripted	none	crates/uci/tests/threaded_session.rs	multipv_reaches_the_search_and_a_busy_setting_is_rejected	-
+scripted	none	crates/uci/tests/threaded_session.rs	multipv_setting_is_rejected_while_the_move_is_held	-
+scripted	none	crates/uci/tests/threaded_session.rs	checks_every_sequence_up_to_four_steps	-
+none	literal	crates/uci/tests/threaded_session.rs	rejected_finite_replacements_leave_the_position_for_the_next_search	the real search, interrupted before its first node, then go depth 0
+scripted	none	crates/uci/tests/threaded_session.rs	stop_releases_its_move_before_a_queued_position_and_go	-
+scripted	none	crates/uci/tests/threaded_session.rs	acknowledged_commands_reach_the_channel_before_the_next_report	-
+none	literal	crates/uci/tests/threaded_session.rs	answers_ready_while_real_search_is_held_then_interrupts_on_stop	the real search, interrupted before its first node
+default	literal	crates/uci/tests/threaded_session.rs	isready_leaves_a_finite_real_search_running	depth 4
+default	relation	crates/uci/tests/threaded_session.rs	the_same_go_after_ucinewgame_reports_the_same_best_move_and_nodes	-
+default	literal	crates/uci/tests/threaded_session.rs	quit_interrupts_real_search_and_exits_after_bestmove_under_the_tables	depth 1
+default	literal	crates/uci/tests/threaded_session.rs	eof_interrupts_real_search_and_exits_after_bestmove_under_the_tables	depth 1
+default	literal	crates/uci/tests/threaded_session.rs	stop_crossing_the_end_of_real_search_releases_once	depth 4
+scripted	none	crates/uci/tests/threaded_session.rs	a_dying_search_returns_an_error_with_input_still_open	-
+scripted	none	crates/uci/tests/threaded_session.rs	a_search_returning_without_a_best_move_is_an_error_with_input_still_open	-
+scripted	none	crates/uci/tests/threaded_session.rs	a_search_thread_dying_during_shutdown_returns_an_error	-
+scripted	none	crates/uci/tests/threaded_session.rs	reports_after_best_move_are_errors_with_input_still_open	-
+scripted	none	crates/uci/tests/threaded_session.rs	holds_the_move_at_the_depth_cap_until_a_release_command	-
+default	relation	crates/uci/tests/threaded_session.rs	bare_go_matches_go_depth_four_with_the_same_elapsed_time	depth 4
+scripted	none	crates/uci/tests/threaded_session.rs	starting_position_reports_time_and_nps_at_the_depth_cap	-
+default	literal	crates/uci/tests/threaded_session.rs	holds_the_move_at_the_production_depth_cap_past_the_horizon	255 depths
+default	literal	crates/uci/tests/threaded_session.rs	commands_on_either_side_of_the_depth_limit_under_the_tables	depth 2
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	passes_the_clocks_increments_and_moves_to_go	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	forwards_an_exhausted_clock_as_zero_even_with_a_healthy_other_clock	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	only_negative_decimal_clocks_are_read_as_zero	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	negative_values_leave_other_go_parameters_absent	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	forwards_each_increment_only_when_sent	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	forwards_a_healthy_clock_beside_an_exhausted_other_clock	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	clock_reports_only_the_finished_depths	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	reports_depths_one_and_two_for_both_second_depth_durations	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	missing_clock_preserves_the_other_limits_and_default	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	forwards_only_blacks_clock_with_white_to_move	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	forwards_only_whites_clock_with_black_to_move	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	clock_and_other_finite_limits_pass_through_in_both_orders	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	infinite_holds_the_move_after_clock_expiry	-
+scripted	none	crates/uci/tests/threaded_session/clocks.rs	movetime_alone_can_still_be_working_after_one_finished_depth	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	movetime_reports_no_more_depths_after_the_scripted_expiry	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	depth_and_movetime_pass_through_in_both_orders	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	nodes_and_movetime_pass_through_in_both_orders	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	movetime_at_or_below_the_margin_gives_one_move	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	stop_during_short_and_largest_movetime	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	infinite_movetime_holds_its_move_until_stop	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	stop_and_expiry_in_both_orders_send_one_move	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	quit_and_end_of_input_in_both_orders_send_one_move	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	replacement_position_and_go_before_expiry_are_rejected	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	replacement_position_and_go_after_expiry_are_accepted	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	queued_stop_replies_before_replacement_search_starts	-
+scripted	none	crates/uci/tests/threaded_session/movetime.rs	time_for_the_move_starts_when_go_is_accepted	-
+scripted	none	crates/uci/tests/threaded_session/pondering_model.rs	model_schedules_meet_the_session_rules	-
+scripted	none	crates/uci/tests/threaded_session/pondering_schedules.rs	ponderhit_releases_the_last_finished_depth	-
+scripted	none	crates/uci/tests/threaded_session/pondering_schedules.rs	ponderhit_with_ponder_true_leaves_a_running_infinite_search_uninterrupted	-
+scripted	none	crates/uci/tests/staged/pondering.rs	holds_the_move_when_a_limit_is_reached_while_pondering	-
+scripted	none	crates/uci/tests/staged/pondering.rs	stop_during_pondering_releases_once_then_accepts_position_and_go	-
+scripted	none	crates/uci/tests/staged/pondering.rs	a_position_with_no_legal_move_holds_0000_while_pondering	-
+scripted	none	crates/uci/tests/staged/pondering.rs	ponderhit_leaves_go_ponder_infinite_held_until_stop	-
+scripted	none	crates/uci/tests/staged/pondering.rs	ponderhit_during_go_infinite_changes_nothing	-
+scripted	none	crates/uci/tests/staged/pondering.rs	ponderhit_during_go_infinite_changes_nothing_with_ponder_true	-
+default	literal	crates/uci/tests/staged/pondering.rs	ponderhit_during_a_finite_real_search_does_not_interrupt_it	the real search, depth 2 or 3
+default	literal	crates/uci/tests/staged/pondering.rs	ponderhit_during_a_finite_ponder_search_does_not_cut_it_short	the real search, depth 2 or 3
+default	literal	crates/uci/tests/staged/pondering.rs	ponderhit_during_a_ponder_search_with_movetime_does_not_cut_it_short	the real search, depth 2 or 3
+default	literal	crates/uci/tests/staged/pondering.rs	ponderhit_during_a_ponder_search_on_the_clock_does_not_cut_it_short	the real search, depth 2 or 3
+none	literal	crates/uci/tests/staged/pondering.rs	a_zero_depth_or_node_limit_holds_the_fallback_move_while_pondering	the real search with no node allowed
+default	literal	crates/uci/tests/staged/pondering.rs	a_zero_time_limit_holds_the_move_while_pondering	the real search, depth 1
+default	literal	crates/uci/tests/staged/pondering.rs	a_node_limit_inside_a_depth_ends_the_search_while_pondering	the real search, 30 nodes
+scripted	none	crates/uci/tests/staged/pondering.rs	ponderhit_ends_pondering_under_infinite	-
+scripted	none	crates/uci/tests/staged/pondering.rs	quit_and_end_of_input_during_pondering_release_the_move_then_exit	-
+scripted	none	crates/uci/tests/staged/pondering.rs	position_go_and_setoption_are_rejected_during_pondering	-
+scripted	none	crates/uci/tests/staged/pondering.rs	checks_every_sequence_with_pondering_up_to_four_steps	-
+default	none	crates/uci/tests/staged/ponder_option.rs	ponder_true_hands_the_search_the_clock_as_sent	the real search runs; only the limits it received are judged
+none	none	crates/uci/tests/staged/ponder_option.rs	ponder_true_adds_no_time_at_the_deadline	the real search past its deadline; only the time taken is judged
+scripted	none	crates/uci/tests/staged/ponder_invariance.rs	ponder_changes_no_request_and_no_reply	-
+none	none	crates/uci/src/session/tests.rs	search_request_keeps_distinct_eligible_root_moves_in_legal_order	-
+none	none	crates/uci/src/session/tests.rs	search_request_uses_all_root_moves_when_the_list_excludes_nothing	-
+none	none	crates/uci/src/session/tests.rs	keeps_the_ponder_setting_after_rejected_changes	-
+scripted	none	crates/uci/src/session/tests.rs	search_nodes_at_depth_and_session_send_the_same_depth_five_request	-
+none	none	crates/uci/src/session/tests.rs	setup_position_keeps_earlier_positions_in_move_order	-
+none	none	crates/uci/src/session/tests.rs	position_fen_uses_stockfish_clock_defaults	-
+none	none	crates/uci/src/session/tests.rs	position_matches_staged_fen_pilot_commands	-
+none	none	crates/uci/src/session/tests.rs	position_fen_keeps_other_castling_fields_strict	-
+none	none	crates/uci/src/session/tests.rs	node_rate_uses_reported_milliseconds	-
+none	none	crates/uci/src/session/tests.rs	search_info_uses_reported_elapsed_time	-
+none	none	crates/uci/src/session/tests.rs	search_info_reports_one_millisecond_for_submillisecond_search	-
+none	none	crates/uci/src/session/tests.rs	reader_stops_when_the_session_drops_its_receiver	-
+none	none	crates/uci/src/session/tests.rs	crlf_split_across_reads_sends_one_line	-
+none	none	crates/uci/src/session/tests.rs	reader_error_during_stop_releases_the_move	-
+none	none	crates/uci/src/session/tests.rs	reader_error_during_quit_releases_the_move	-
+none	none	crates/uci/src/session/tests.rs	reader_error_releases_a_held_move	-
+none	none	crates/uci/src/session/tests.rs	reports_failures_when_channels_disconnect	-
+none	none	crates/uci/src/session/tests.rs	a_report_write_error_ends_the_command_loop	-
+scripted	none	crates/uci/src/session/tests/hash.rs	readyok_waits_for_an_accepted_hash_change	-
+scripted	none	crates/uci/src/session/tests/hash.rs	readyok_waits_for_the_emptying_at_ucinewgame	-
+scripted	none	crates/uci/src/session/tests/hash.rs	isready_during_a_search_is_answered_at_once	-
+scripted	none	crates/uci/src/session/tests/hash.rs	a_game_reset_without_tables_leaves_the_command_loop_responsive	-
+scripted	none	crates/uci/src/session/tests/hash.rs	found_waits_for_the_held_game_reset	-
+scripted	none	crates/uci/src/session/tests/hash.rs	every_accepted_value_reaches_the_table	-
+scripted	none	crates/uci/src/session/tests/hash.rs	memory_that_cannot_be_had_ends_the_session	-
+scripted	none	crates/uci/src/session/tests/hash.rs	the_size_refused_is_accepted_when_its_memory_is_had	-
+scripted	none	crates/uci/src/session/tests/hash.rs	commands_after_memory_that_cannot_be_had_are_ignored	-
+scripted	none	crates/uci/src/session/tests/hash.rs	a_bad_value_ends_the_session_without_touching_the_table	-
+scripted	none	crates/uci/src/session/tests/hash.rs	a_hash_change_during_a_search_does_not_reach_the_table	-
+none	none	crates/uci/src/session/tests/syzygy.rs	tablebase_counts_follow_each_accepted_path_and_game_reset	the real search is handed over; no go
+none	none	crates/uci/src/session/tests/syzygy.rs	a_missing_directory_or_path_without_tables_reports_one_reason_and_ends_the_session	the real search is handed over; no go
+default	literal	crates/uci/src/session/tests/syzygy.rs	ranked_root_hits_reach_the_gui	depth 1
+default	literal	crates/uci/src/session/tests/syzygy.rs	the_probe_limit_changes_the_real_workers_search_under_the_tables	depth 2
+scripted	none	crates/uci/src/session/tests/syzygy.rs	natural_bestmove_precedes_the_owed_found_report	-
+none	none	crates/uci/src/session/tests/syzygy.rs	syzygy_path_skips_empty_directory_pieces	the real search is handed over; no go
+none	literal	crates/uci/src/session/tests/syzygy.rs	new_game_reports_the_loaded_tables_after_a_held_move	the real search at go infinite nodes 0: the held move
+none	none	crates/uci/src/session/tests/syzygy.rs	broken_tables_report_their_read_errors_with_input_still_open	the real search fails while it ranks the root, before its first node
+scripted	none	crates/uci/src/session/tests/syzygy.rs	a_table_read_error_while_releasing_the_search_ends_the_session	-
+scripted	none	crates/uci/src/session/tests/syzygy.rs	accepted_syzygy_values_reach_the_worker	-
+none	none	crates/uci/src/session/tests/syzygy.rs	invalid_syzygy_values_report_the_staged_reason_and_end_the_session	reads 13 live sessions of syzygy/sessions/options/ for a command and its diagnostic; no go
+none	none	crates/uci/src/lib.rs	search_info_reports_mate_in_signed_moves	-
+none	none	crates/uci/src/lib.rs	search_info_spells_every_field_in_stockfish_order	-
+none	none	crates/uci/src/lib.rs	terminal_search_info_reports_mate_zero	-
+none	none	crates/uci/src/lib.rs	promotion_uci_moves_match_shakmaty	-
+none	none	crates/uci/src/lib.rs	starting_position_has_every_legal_uci_move	-
+none	none	crates/uci/src/command.rs	distinguishes_all_position_syntax_errors	-
+none	none	crates/uci/src/command/tests/commands.rs	ignored_commands_consume_the_rest_of_the_line	-
+none	none	crates/uci/src/command/tests/commands.rs	ponderhit_consumes_the_rest_of_the_line	-
+none	none	crates/uci/src/command/tests/commands.rs	multipv_requires_one_value_in_the_declared_range	-
+none	none	crates/uci/src/command/tests/commands.rs	multipv_with_non_name_word_accepts_value	-
+none	none	crates/uci/src/command/tests/commands.rs	multipv_with_value_in_name_position_accepts_value	-
+none	none	crates/uci/src/command/tests/commands.rs	multipv_with_non_name_word_reports_refused_value	-
+none	none	crates/uci/src/command/tests/commands.rs	parses_go_limits_and_ordered_searchmoves	-
+none	none	crates/uci/src/command/tests/commands.rs	parses_go_modes_independently	-
+none	none	crates/uci/src/command/tests/commands.rs	missing_go_depth_preserves_infinite	-
+none	none	crates/uci/src/command/tests/commands.rs	parses_position_sources_and_ordered_moves	-
+none	none	crates/uci/src/command/tests/commands.rs	new_game_consumes_the_rest_of_the_line	-
+none	none	crates/uci/src/command/tests/commands.rs	reads_the_largest_depth	-
+default	relation	crates/deepening/tests/game.rs	a_new_game_searches_as_a_fresh_game	depth 3, a new game against a fresh one
+default	literal	crates/deepening/tests/game.rs	the_variation_of_an_earlier_go_does_not_break_ties_under_the_tables	depths 1 and 3
+default	relation	crates/deepening/tests/search.rs	first_variation_matches_setting_one_when_root_moves_tie	depth 2, MultiPV 1 against several: D202 lets selective search give another first variation
+none	literal	crates/deepening/tests/search.rs	reports_terminal_positions_without_searching_a_depth	-
+default	literal	crates/deepening/tests/search.rs	reports_the_finished_depth_before_the_best_move_past_the_horizon	-
+none	literal	crates/deepening/tests/search.rs	interrupt_before_the_root_of_a_terminal_position	-
+none	literal	crates/deepening/tests/search.rs	interrupt_before_the_root_of_a_stalemate	-
+default	literal	crates/deepening/tests/search.rs	infinite_search_reaches_past_the_default_depth	-
+default	literal	crates/deepening/tests/search.rs	explicit_limits_can_search_beyond_four_plies_past_the_horizon	-
+none	literal	crates/deepening/tests/search.rs	zero_limits_return_the_first_legal_move_or_the_terminal_score	-
+default,direct	relation	crates/deepening/tests/table_age.rs	advances_table_age_once_per_go	depth 8: a default Game against the search crate entered directly
+none	literal	crates/deepening/src/tests.rs	interruption_before_depth_one_keeps_the_first_eligible_move_in_legal_order	-
+default	literal	crates/deepening/src/tests.rs	interrupt_inside_the_depth_discards_it	-
+default	literal	crates/deepening/src/tests.rs	reports_totals_from_the_start_of_go_under_the_tables	-
+default,direct	literal,relation	crates/deepening/src/tests.rs	reports_the_selective_depth_of_each_finished_depth	depths 1 and 2: a default Game against the search crate entered directly, and the staged number of depths
+default	literal	crates/deepening/src/tests.rs	the_fork_keeps_the_last_finished_depth_under_the_tables	-
+default	literal	crates/deepening/src/tests.rs	infinite_search_reaches_the_production_depth_cap	-
+default	literal	crates/deepening/src/tests.rs	node_limit_counts_entries_under_the_tables	-
+default	literal	crates/deepening/src/tests.rs	depth_is_clamped_under_the_tables	-
+default	literal	crates/deepening/src/tests.rs	the_first_limit_reached_ends_search_under_the_tables	-
+default	literal	crates/deepening/src/tests.rs	node_limit_before_the_first_finished_depth_uses_the_first_legal_move	-
+none	literal	crates/deepening/src/tests.rs	zero_limits_enter_no_nodes	-
+none	literal	crates/deepening/src/tests.rs	zero_depth_reports_a_terminal_root	-
+default	literal	crates/deepening/src/tests/clocks.rs	time_for_the_move_uses_the_side_to_move_and_keeps_the_margin	the time allowed, and whether a first node is entered
+default	literal	crates/deepening/src/tests/clocks.rs	missing_clock_keeps_the_default_or_explicit_depth_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	the_other_colors_clock_does_not_limit_white_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	the_other_colors_clock_does_not_limit_black_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	a_request_without_any_limits_finishes_the_default_depth_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	a_healthy_clock_can_search_beyond_the_default_depth	-
+default	literal	crates/deepening/src/tests/clocks.rs	starts_next_depth_at_equality_but_stops_one_microsecond_later_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	running_out_of_search_time_inside_depth_one_keeps_the_fallback	-
+default	literal	crates/deepening/src/tests/clocks.rs	running_out_of_search_time_inside_depth_two_keeps_the_puzzle_move_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	forecasts_with_the_duration_of_the_last_depth_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	longer_second_depth_refuses_depth_three_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	shorter_second_depth_admits_depth_three_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	clock_forecast_applies_beside_each_finite_limit_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	clock_and_depth_can_each_end_the_search_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	clock_and_nodes_can_each_end_the_search	-
+default	literal	crates/deepening/src/tests/clocks.rs	clock_and_movetime_can_each_end_the_search_under_the_tables	-
+default	literal	crates/deepening/src/tests/clocks.rs	movetime_alone_does_not_forecast_the_next_depth_under_the_tables	-
+default	literal	crates/deepening/src/tests/mate.rs	go_infinite_mate_never_starts_depth_two	-
+default	literal	crates/deepening/src/tests/mate.rs	a_large_mate_limit_stops_at_depth_one	-
+default	literal	crates/deepening/src/tests/mate.rs	a_positive_mate_limit_lifts_the_default_depth	-
+default	literal,relation	crates/deepening/src/tests/mate.rs	only_the_top_variation_can_meet_the_mate_limit	depth 3
+none	literal	crates/deepening/src/tests/movetime.rs	expired_before_depth_one_returns_first_legal_move	-
+default	literal	crates/deepening/src/tests/movetime.rs	eleven_milliseconds_allows_a_node_at_zero_elapsed	-
+default	literal	crates/deepening/src/tests/movetime.rs	expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move_under_the_tables	-
+default	literal	crates/deepening/src/tests/movetime.rs	expiry_inside_depth_three_keeps_the_second_variation_under_the_tables	-
+default	literal	crates/deepening/src/tests/movetime.rs	expiry_after_a_root_move_does_not_report_an_unfinished_depth_under_the_tables	-
+default	literal	crates/deepening/src/tests/movetime.rs	largest_movetime_survives_thirty_nine_milliseconds_under_the_tables	-
+default	literal	crates/deepening/src/tests/movetime.rs	reads_elapsed_time_at_depth_boundaries_and_every_1024_nodes	-
+default	literal	crates/deepening/src/tests/movetime.rs	timed_search_can_finish_more_than_four_depths	-
+none	literal	crates/deepening/src/tests/movetime.rs	expired_movetime_reports_checkmate_before_reading_elapsed_time	-
+none	literal	crates/deepening/src/tests/movetime.rs	expired_movetime_reports_stalemate_before_reading_elapsed_time	-
+default	literal	crates/deepening/src/tests/movetime.rs	counts_entries_until_nodes_or_movetime_refuses_entry_under_the_tables	-
+default	literal	crates/deepening/src/tests/movetime.rs	explicit_depth_ends_search_before_movetime_under_the_tables	-
+default	literal	crates/deepening/src/tests/pondering.rs	ponderhit_keeps_the_clock_from_go_before_expiry	-
+default	literal	crates/deepening/src/tests/pondering.rs	ponderhit_keeps_the_clock_from_go_after_expiry	-
+default	literal	crates/deepening/src/tests/pondering.rs	ponderhit_between_depths_applies_the_depth_growth_factor	-
+default	literal	crates/deepening/src/tests/pondering.rs	depth_limit_ends_the_work_while_pondering	-
+default	literal	crates/deepening/src/tests/pondering.rs	ponderhit_applies_movetime_beside_the_clock	-
+default	literal	crates/deepening/src/tests/pondering.rs	ponderhit_keeps_the_node_count_from_go	-
+default	literal	crates/deepening/src/tests/pondering.rs	ponderhit_keeps_movetime_from_go_after_expiry	-
+default	literal	crates/deepening/src/tests/pondering.rs	ponderhit_reads_the_clock_at_the_next_node_between_readings	-
+default	literal	crates/deepening/src/tests/pondering.rs	node_limit_inside_a_depth_ends_the_work_while_pondering	-
+default	literal	crates/deepening/src/tests/syzygy.rs	tablebase_search_reports_match_the_six_staged_sessions_past_the_horizon	reads six live sessions of syzygy/sessions/search/
+default	relation	crates/deepening/src/tests/syzygy.rs	catalog_replacement_preserves_the_current_tables_on_error_and_clears_scores_on_success	a kept game against a fresh one
+default	literal	crates/deepening/src/tests/syzygy.rs	an_empty_directory_leaves_the_bench_at_275187_nodes	holds the bench signature
+default	literal,relation	crates/deepening/src/tests/syzygy.rs	an_interrupted_depth_counts_its_successful_tablebase_probe	the node limit comes from an earlier run
+default	literal	crates/deepening/src/tests/syzygy.rs	a_failed_table_read_ends_the_legacy_report_stream_without_a_best_move	-
+none	literal	crates/deepening/src/tests/syzygy.rs	stopping_before_a_depth_finishes_keeps_the_ranked_move_and_hits	no node allowed: the ranked move and its hits
+default	literal	crates/deepening/src/tests/syzygy.rs	ranked_root_hits_are_counted_once_across_finished_depths	-
+default	literal	crates/deepening/src/tests/syzygy.rs	tablebase_prepares_and_searches_only_eligible_root_moves	-
+none	none	crates/deepening/src/tests/syzygy.rs	a_failed_root_rank_reports_the_table_read_error_before_the_search	-
+default	literal,relation	crates/deepening/src/tests/syzygy.rs	a_probe_limit_change_discards_scores_under_the_tables	a kept game against a fresh one
+default	relation	crates/deepening/src/tests/syzygy.rs	changing_syzygy_options_clears_the_table_only_when_the_settings_in_use_change	depth 3, a kept game against a fresh one
+none	none	crates/deepening/src/tests/table_size.rs	a_size_set_on_a_game_reaches_its_constructor	-
+none	none	crates/deepening/src/tests/table_size.rs	a_size_whose_memory_is_not_had_is_said	-
+default	literal	crates/bench/tests/signature.rs	reports_the_depth_five_signature_within_the_published_bounds	holds the bench signature 275187
+none	none	crates/bench/tests/signature.rs	ignores_unrelated_arguments_without_writing	-
+default	none	crates/bench/tests/signature.rs	reports_a_write_failure	the bench runs; only the error is judged
+direct	literal	crates/search/src/tests/aspiration_windows.rs	the_d181_refusal_follows_the_mating_root_move	-

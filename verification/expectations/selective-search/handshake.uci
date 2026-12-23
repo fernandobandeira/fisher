@@ -5,10 +5,10 @@
 # 1bc4b30051bfff72d6850baa84b090ccb4e69b4e9a71ee8c63dd85b7a7f3a18d.
 # Its records are the original's plus one line, the SelectiveSearch option
 # right after SyzygyProbeLimit.
-# D201 (fisher-r6y, 2026-12-23) gives that line and its place. They are
-# proposed values: the owner has not yet disposed of them. The April 2006 UCI
-# option passage gives the form of a check option, "a checkbox that can
-# either be true or false", and D155 its spelling in fisher, that of
+# D201 (fisher-r6y, 2026-12-23) gives that line, its form and its place. The
+# owner approved the option and its default in D202 (Q1, the same day). The
+# April 2006 UCI option passage gives the form of a check option, "a checkbox
+# that can either be true or false", and D155 its spelling in fisher, that of
 # Stockfish 19's operator<< (sf_19, edb0d9d, src/ucioption.cpp lines 187 to
 # 213). Nothing comes from fisher's output.
 # The original's comments follow unchanged. The path in them is relative to

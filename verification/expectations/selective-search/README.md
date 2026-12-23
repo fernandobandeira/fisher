@@ -7,28 +7,32 @@ writes no verifier, test or production code for fisher-d4k.2 (fisher-r6y
 D192).
 
 D201 (fisher-r6y, 2026-12-23) adds one UCI option, listed right after
-`SyzygyProbeLimit`:
+`SyzygyProbeLimit`. D202, the owner's decision of the same day, governs where
+the two differ:
 
 ```text
 option name SelectiveSearch type check default true
 ```
 
-An explicit `false` selects exact search. **The name, the default and the
-place are proposed values. The owner has not yet disposed of them, and must
-before this lands.** If any of them changes, both successors below change too.
-"Selective search" and "exact search" are D201's own descriptions; neither is
-in the glossary, and this directory adds no entry.
+An explicit `false` selects exact search. D202 (Q1) approves the option, with
+selective search as its default once a technique is kept. The line's form and
+place are D201's. If any of them changes,
+both successors below change too. D202 (Q2) also approves the glossary
+entries, which fisher-d4k.2.5 writes. This directory adds none.
 
 These files are an inventory. They approve and migrate nothing, and every
-original keeps its bytes and its test.
+original keeps its bytes and its test. D202 (Q4) leaves the disposition of
+each protected change to the coordinator and Fable together, after both read
+its exact diff. For the files here that disposition is still open.
 
 | File | What it holds |
 |---|---|
 | [`sessions.tsv`](sessions.tsv) | Every tracked `.uci` file, sorted, with its SHA-256. |
 | [`handshake.uci`](handshake.uci) | The successor of `multipv/sessions/handshake.uci`. |
 | [`option-line-after-value.uci`](option-line-after-value.uci) | The successor of `pondering/sessions/option-line-after-value.uci`. |
-| [`other-suites.tsv`](other-suites.tsv) | What drives fisher, its session or its game outside the ordinary session tests, the D200 checks first. |
-| [`derive.py`](derive.py) | Sorts the sessions and checks the four files above. |
+| [`other-suites.tsv`](other-suites.tsv) | The files that drive fisher, its session or its game outside the ordinary session tests, the D200 checks first. |
+| [`other-tests.tsv`](other-tests.tsv) | The Rust tests of those files, one row each. |
+| [`derive.py`](derive.py) | Sorts the sessions and checks the five files above. |
 
 ## The sessions
 
@@ -80,7 +84,8 @@ for, not that it will change.
 ## The two successors
 
 Outside its comments each successor is its original plus the option line,
-right after the `SyzygyProbeLimit` line. Blank lines are kept.
+right after the `SyzygyProbeLimit` line. Every blank line is kept, the one
+after the comments included.
 
 | Successor | Original | SHA-256 of the original |
 |---|---|---|
@@ -89,7 +94,8 @@ right after the `SyzygyProbeLimit` line. Blank lines are kept.
 
 Sources of the added line, read on 2026-12-23:
 
-- D201 for the name, the default and the place.
+- D201 for the line and its place, and D202 (Q1) for the owner's approval of
+  the option and its default.
 - The [April 2006 UCI specification](https://backscattering.de/chess/uci/),
   `option`: a check is "a checkbox that can either be true or false". SHA-256
   of the page:
@@ -102,28 +108,49 @@ Sources of the added line, read on 2026-12-23:
 
 ## The other suites
 
-One row of `other-suites.tsv` is one file, or some tests of one file.
+`other-suites.tsv` has one row for each file. `other-tests.tsv` has one row for
+each Rust test, because the tests of one file can differ: in
+`crates/uci/tests/session.rs` some search for real and most do not.
 
 | Column | Meaning |
 |---|---|
-| `group` | `d200`: brought by fisher-3awv or fisher-18i8. `binary`: runs fisher outside the session tests. `option-list`: holds or counts the option lines. `uci-library`: runs the real search behind the session. `game`: runs `Game` or the bench. `tool`: runs fisher for a match or a measurement. `reader`: reads live session files. `other`: matches the search below and does none of these. |
-| `search` | `default`: some test searches a positive depth as a game or a process at its default settings, so D201 gives it selective search. `direct`: enters the `search` crate itself, which D201 keeps exact. `none`: no real search to a positive depth. |
-| `expects` | `literal`: staged values. `relation`: two runs of fisher compared. `list`: the option lines. `none`: judges no search value. |
-| `tests`, `entries` | The tests meant: `*` is every `#[test]` in the file. |
+| `group` | `d200`: brought, changed or run again by fisher-3awv or fisher-18i8. `binary`: runs fisher outside the session tests, or belongs to the session runner. `option-list`: holds or judges the option lines. `uci-library`: the session as a library. `game`: runs `Game` or the bench. `tool`: runs fisher for a match, a measurement or a comparison. `reader`: reads live session files. `other`: found by a rule below and does none of these. |
+| `search` | What the test starts. `default`: a real search that enters a node, as a game, a session or a process at its default settings, so D201 gives it selective search. `direct`: a search entered through the `search` crate, which D201 keeps exact. `scripted`: the real session with a scripted search. `none`: no search enters a node, because there is no search, no `go`, a zero limit, an interrupt before the first node or a root with no legal move. |
+| `expects` | What the test judges of a real search or of the option list. `literal`: a staged or published value, a rule, or an independent replay. `relation`: the results of two searches compared. `list`: the option lines. `none`: neither. |
+| `listed` | `all`: every test of the file has a row. `named`: only the tests that belong to the group. `no`: none has, and the file's row says what it does itself. |
+| `tests` | How many rows the file has in `other-tests.tsv`. |
 
-The rows were read from the code; nothing was run. `derive.py` checks that each
-digest and test name exists, and that no Rust file, script or tool matching its
-`DRIVER` pattern is left out. The pattern finds files, not meaning: a reviewer
-has to judge `search` and `expects` from the code. Files of recorded output,
-Markdown, manifests and other `verification/` programs that read sessions to
-derive values are outside it.
+A cell can hold several words. For a file with listed tests, `search` and
+`expects` are those of its tests together.
+
+Every row was read from the code; nothing was run. `derive.py` checks that the
+names are the exact names of tests at 984e3b24, that the two files agree, and
+that nothing these rules find is left out:
+
+1. Every test of the `bench`, `deepening`, `fisher` and `uci` crates.
+2. Every test of a file that a D200 commit (`79253639`, `e55e9c0c`) adds, and
+   every test that the two D200 `controls.py` name.
+3. Every program under `verification/` that starts a process.
+4. The tests that two reviews of the first version found missing or wrongly
+   sorted. For these the script also pins the sort.
+5. Every Rust file, script or tool that matches the script's `DRIVER` pattern.
+
+**These rules find files and names, not meaning.** Apart from rule 4, a wrong
+`search` or `expects` passes them, so a reviewer has to judge those two columns
+from the code. The other tests of the `search` crate are not listed. They enter
+it directly, and D201 keeps them exact. Recorded output, Markdown and manifests
+are also left out.
 
 ## Gaps for fisher-d4k.2
 
-1. **The option list is also held outside sessions.** Two tests in
-   `crates/uci/tests/session.rs`, the session checker with its tests, and
-   `HANDSHAKE` in `piece-square-tables/restage.py` hold or count seven options.
-   No successor is staged for them.
+1. **The option list is also held outside sessions.** In
+   `crates/uci/tests/session.rs`,
+   `answers_the_handshake_and_quits_before_a_later_command` holds the seven
+   lines, and `reports_a_flush_failure_on_each_protocol_response` counts them
+   among 24 responses. The second also counts the info lines of two real
+   searches to depth 4, so it follows the default as well. The session
+   checker, its tests, and `HANDSHAKE` in `piece-square-tables/restage.py` hold
+   the list too. No successor is staged for any of these.
 2. **The historical handshake test needs a change.**
    `the_active_handshake_retains_the_historical_hash_transcript` drops only
    the `Ponder` and `Syzygy` lines, so a `SelectiveSearch` line fails it.
@@ -132,15 +159,32 @@ derive values are outside it.
 4. **The bench follows the default.** `crates/bench/tests/signature.rs` and
    `an_empty_directory_leaves_the_bench_at_275187_nodes` hold 275187, counted
    in exact search.
-5. **Some D200 checks follow the default.** The two that run fisher
+5. **Some D200 checks follow the default.** The six tests that run fisher
    (`halfmove_clock.rs` and `probing_below_root.rs` under
-   `crates/fisher/tests/support/`) would leave exact search. The direct ones
-   would not.
-6. **One test compares the two kinds of search.** `table_age.rs` in
-   `deepening` compares a default `Game` with the `search` crate entered
-   directly.
+   `crates/fisher/tests/support/`) would leave exact search, and so would
+   `halfmove-clock-reuse/reproduce.py`. The tests in the `search` crate would
+   not.
+6. **Two tests compare the two kinds of search.** Both are in `deepening`, and
+   each compares a default `Game` with the `search` crate entered directly.
+   `advances_table_age_once_per_go` in `tests/table_age.rs` does it at depth 8.
+   `reports_the_selective_depth_of_each_finished_depth` in `src/tests.rs` does
+   it at depths 1 and 2. D202's present default tries the null move only at a
+   remaining depth of 3 or more, so the second test may still pass. It would
+   then pass because of that number, not because both sides search alike, and a
+   lower number or another technique could break it. Both need the same kind of
+   search on each side.
 7. **Relations between two runs are listed, not judged.** This covers the
-   paired sessions as well as the `relation` rows.
+   paired sessions as well as the `relation` rows. Three kinds need a look:
+   - `first_variation_matches_setting_one_when_root_moves_tie` needs the same
+     first variation from different MultiPV settings. D202 lets selective
+     search give another one.
+   - Three tests in `crates/deepening/src/tests/syzygy.rs`, one in
+     `crates/deepening/tests/game.rs`, and `staged/hash.rs` and
+     `staged/new_game.rs` in `fisher` compare a kept or cleared table with a
+     fresh one. Some first need the two to differ.
+   - `ordering`, `parallel-ordering`, `puzzles` and the match tools compare two
+     builds or two runs, and none sets the option. A comparison across the
+     change of default compares two kinds of search.
 
 After this change 189 `.uci` files are tracked. The 187 is the count at
 984e3b24.
@@ -155,18 +199,29 @@ python3 -I derive.py check
 python3 -I derive.py self-test
 ```
 
-`derive.py` reads its inputs from 984e3b24 through git and never starts
-fisher. `self-test` changes a staged file in memory in 23 ways, and each must
-be refused for its own reason: a session dropped, repeated, misclassed or with
-another digest; the option line missing, misplaced, doubled or with another
-default; another record changed; a suite dropped or misnamed. Run on 2026-12-23 with
-Python 3.9.6 and git 2.50.1.
+`derive.py` reads its inputs from 984e3b24 through git, which must hold the
+history up to it, and never starts fisher. `self-test` changes the staged files
+in memory in 65 ways, and each must be refused for its own reason:
+
+- 6 of `sessions.tsv`: a session dropped, repeated, misclassed or with another
+  digest, an unknown path, and the historical handshake counted as live.
+- 10 of each successor: the option line missing, misplaced, doubled or with
+  another default; another record changed or added; the leading blank line lost
+  or doubled; the last newline lost; another digest of the original.
+- 39 of the other suites: a regular expression, part of a name or an unknown
+  name in place of a test; a test or a file dropped, repeated or missorted. 27
+  of these keep both files consistent, so that only the five rules can object.
+  They include each reviewed test, the four `threaded_session/` files and
+  `self-play.py`.
+
+Run on 2026-12-23 with Python 3.9.6 and git 2.50.1.
 
 ## Claims
 
 | Claim | Proved wrong by | Expected value from | Result | Revision |
 |---|---|---|---|---|
 | The manifest accounts for every live session exactly once | A tracked `.uci` file is missing, listed twice, or carries a wrong path, digest or class, or the counts do not add up to the tracked files | `git ls-files` and SHA-256 at the staged parent, derived again by a reviewer without the stager's script | 187 files, 186 live: 131, 53 and 2, and one historical. The second derivation is the reviewer's | 984e3b24 |
-| Each successor is its original plus the one approved line | Outside comment lines, a byte comparison shows any difference other than `option name SelectiveSearch type check default true` added directly after the `SyzygyProbeLimit` line | D201 for the line and its place, the April 2006 UCI option passage and D155 for the form of a check option, and the two originals at 984e3b24 | One added line in each. The owner's disposition of the line is open | 984e3b24 |
+| Each successor is its original plus the one approved line | Outside comment lines, a byte comparison shows any difference other than `option name SelectiveSearch type check default true` added directly after the `SyzygyProbeLimit` line | D201 for the line and its place, D202 (Q1) for the owner's approval of the option and its default, the April 2006 UCI option passage and D155 for the form of a check option, and the two originals at 984e3b24 | One added line in each, and every other byte outside comments is the original's | 984e3b24 |
 | The two live handshake lists are the only ones a successor is owed | Another live session advertises the full list, or the historical handshake is counted as live | The tracked files and the session tests at the staged parent | Two live sessions hold any `option name` record, and both hold the full list. The lists outside sessions are gap 1 | 984e3b24 |
 | Prior evidence stays active and nothing migrates | An existing file changes, an active check or harness reads the new directory, or the retained engine needs a staged file to pass | The parent tree, the diff and `scripts/check` | Only this directory is added. The commit and the pull request record the runs | 984e3b24 |
+| No test that the five rules under "The other suites" find is missing from `other-tests.tsv` | A test of the four crates, a test the D200 controls name or a reviewed test has no row, or a row names no test | The Rust sources, the two D200 commits and their controls at 984e3b24, and the two reviews. The sorts themselves are this author's reading | 483 tests of 49 files. Whether each sort is right is for a reviewer | 984e3b24 |

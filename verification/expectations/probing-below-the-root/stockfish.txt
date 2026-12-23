@@ -1,0 +1,6 @@
+# Stockfish 19 on 2026-12-22, by stockfish.py: go depth 6 from random-3:320 with the WDL files of
+# verification/fixtures/syzygy alone, one fresh process for each list. Root moves the search may play,
+# tbhits, root moves ranked. More hits than ranked moves means probing below the root.
+all	42	6
+c6c5	1	1
+c6c5 a2b3	38	2

@@ -1,0 +1,9 @@
+fe330ad7471a21d9b613fadf031cf51fd0293c2bcc691bef8374d21e6d558570  ../syzygy/search/reference.py
+4eb3274a25143feed3004ffcc242dc81c56f29e6442d397030fd6ea8acff5e2e  ../syzygy/random-3.tsv
+1ef1630a784a9e7bdfad618d49e6dcaee49ae57da1665643fdf2083dd3b111c4  ../syzygy/shakmaty-probe/Cargo.lock
+cde937847ffa31ea9d1bbd4bedcf200d841f05c99ba43d6db9706b0ecaa7350c  ../syzygy/shakmaty-probe/src/main.rs
+7227509056fcbfe3d1478dac20645f3b05d463663a2a7819dba8705ba898dacb  ../halfmove-clock-reuse/tables.py
+d2e5d475df26bf245acef4f36d750c8ee472a81ec12f757bed049e54a683a50a  ../piece-square-tables/pesto.py
+91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d  ../piece-square-tables/pesto.tsv
+3a40b90fd854a90630603f11185f9c28decab82d36f20bc9c9ccb57b717fc996  ../static-exchange-evaluation/exchange.py
+abf46d2ba1c08949fe188a09bcf977720fed485cb04010d8ebfc61c42e432dfd  ../../fixtures/syzygy/SHA256SUMS

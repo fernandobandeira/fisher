@@ -1,0 +1,2854 @@
+diff --git a/crates/fisher/tests/support/probing_below_root.rs b/crates/fisher/tests/support/probing_below_root.rs
+new file mode 100644
+index 0000000..52f7e95
+--- /dev/null
++++ b/crates/fisher/tests/support/probing_below_root.rs
+@@ -0,0 +1,309 @@
++#![cfg(test)]
++
++use std::{collections::BTreeMap, fmt::Write as _, io, time::Instant};
++
++use super::{Engine, HANG_TIMEOUT, TranscriptIo, run_transcript_with_observer, search_info};
++
++const CASES: &str =
++    include_str!("../../../../verification/expectations/ranked-root-memory/sessions.tsv");
++
++#[derive(Clone, Default)]
++struct Session {
++    transcript: String,
++    moves: Vec<Option<&'static str>>,
++}
++
++fn sessions() -> io::Result<BTreeMap<&'static str, Session>> {
++    let mut sessions: BTreeMap<&str, Session> = BTreeMap::new();
++    let mut count = 0;
++    for line in CASES.lines().filter(|line| !line.starts_with('#')).skip(1) {
++        let fields: Vec<_> = line.split('\t').collect();
++        let [name, _, step, record, text, _, movement] = fields.as_slice() else {
++            return Err(io::Error::other(format!("invalid staged row: {line}")));
++        };
++        let session = sessions.entry(name).or_default();
++        let index = step.parse::<usize>().map_err(io::Error::other)?;
++        assert_eq!(
++            session.transcript.lines().count() + 1,
++            index,
++            "{name}: step"
++        );
++        match *record {
++            "send" => writeln!(&mut session.transcript, "> {text}"),
++            "expect" => {
++                session
++                    .moves
++                    .push(text.ends_with(" pv {pv}").then_some(*movement));
++                writeln!(&mut session.transcript, "< {text}")
++            }
++            _ => return Err(io::Error::other(format!("invalid staged row: {line}"))),
++        }
++        .map_err(io::Error::other)?;
++        count += 1;
++    }
++    assert_eq!(count, 418);
++    assert_eq!(sessions.len(), 30);
++    for session in sessions.values_mut() {
++        session.transcript.push_str("> quit\n! exit\n");
++    }
++    Ok(sessions)
++}
++
++fn after_handshake() -> io::Result<Engine> {
++    let mut engine = Engine::start()?;
++    engine.send(b"uci\n")?;
++    let deadline = Instant::now() + HANG_TIMEOUT;
++    while let Some(reply) = engine.read_reply(deadline)? {
++        if reply == "uciok" {
++            return Ok(engine);
++        }
++    }
++    Err(io::Error::other("missing uciok"))
++}
++
++fn play(name: &str, session: &Session) -> io::Result<Vec<String>> {
++    let mut replies = Vec::new();
++    run_transcript_with_observer(
++        name,
++        &session.transcript,
++        HANG_TIMEOUT,
++        after_handshake,
++        |reply| {
++            replies.push(reply.to_owned());
++        },
++    )?;
++    assert_eq!(replies.len(), session.moves.len(), "{name}: reply count");
++    for (reply, expected) in replies.iter().zip(&session.moves) {
++        if let Some(expected) = expected {
++            let actual = search_info(reply)
++                .and_then(|info| info.full)
++                .and_then(|full| full.pv.split_whitespace().next());
++            if actual != Some(*expected) {
++                return Err(io::Error::other(format!(
++                    "{name}: expected open PV to start with {expected}, got {reply}"
++                )));
++            }
++        }
++    }
++    Ok(replies)
++}
++
++#[test]
++fn the_ranked_root_memory_sessions_match_every_record_and_open_move() -> io::Result<()> {
++    let mut failures = Vec::new();
++    for (name, session) in sessions()? {
++        if let Err(error) = play(name, &session) {
++            failures.push(error.to_string());
++        }
++    }
++    if !failures.is_empty() {
++        return Err(io::Error::other(failures.join("\n")));
++    }
++    Ok(())
++}
++
++fn final_nodes(replies: &[String], depth: &str) -> io::Result<Vec<u64>> {
++    let mut finished = Vec::new();
++    let mut nodes = None;
++    for reply in replies {
++        if let Some(info) = search_info(reply)
++            && info.depth == depth
++            && info.full.is_some_and(|full| full.multipv == 1)
++        {
++            assert!(nodes.is_none(), "duplicate finished depth {depth}");
++            nodes = Some(info.nodes.parse().map_err(io::Error::other)?);
++        }
++        if reply.starts_with("bestmove ") {
++            finished.push(
++                nodes
++                    .take()
++                    .ok_or_else(|| io::Error::other("missing finished depth"))?,
++            );
++        }
++    }
++    Ok(finished)
++}
++
++#[test]
++fn a_go_keeps_compatible_scores_when_tables_are_disabled() -> io::Result<()> {
++    let cases = sessions()?;
++    let mut counts = Vec::new();
++    for form in ["control-no-tables-retained", "control-no-tables-cleared"] {
++        let session = cases
++            .get(form)
++            .ok_or_else(|| io::Error::other("missing no-tables control"))?;
++        let replies = play(form, session)?;
++        let finished = final_nodes(&replies, "2")?;
++        let [_, receiving] = finished.as_slice() else {
++            return Err(io::Error::other("missing second go"));
++        };
++        counts.push(*receiving);
++    }
++    let [retained, cleared] = counts.as_slice() else {
++        return Err(io::Error::other("missing no-tables comparison"));
++    };
++    assert!(
++        retained < cleared,
++        "same-state no-tables retention: {retained} >= {cleared}"
++    );
++    Ok(())
++}
++
++struct TableSeed<'a> {
++    setup: &'a str,
++    first: &'a str,
++    clear_reply: &'a str,
++    depth: &'a str,
++    setup_moves: &'a [Option<&'static str>],
++    first_moves: &'a [Option<&'static str>],
++}
++
++impl<'a> TableSeed<'a> {
++    fn from_session(seed: &'a Session) -> io::Result<Self> {
++        let missing = || io::Error::other("missing merged table seed");
++        let (setup, searches) = seed
++            .transcript
++            .split_once("> position fen ")
++            .ok_or_else(missing)?;
++        let (first, _) = searches.split_once("> position fen ").ok_or_else(missing)?;
++        let (_, clear_reply) = setup.split_once("> ucinewgame\n").ok_or_else(missing)?;
++        let depth = first
++            .lines()
++            .find_map(|line| line.strip_prefix("> go depth "))
++            .and_then(|go| go.split_whitespace().next())
++            .ok_or_else(missing)?;
++        let setup_replies = setup.lines().filter(|line| line.starts_with("< ")).count();
++        let first_replies = first.lines().filter(|line| line.starts_with("< ")).count();
++        let setup_moves = seed.moves.get(..setup_replies).ok_or_else(missing)?;
++        let first_moves = seed
++            .moves
++            .get(setup_replies..setup_replies + first_replies)
++            .ok_or_else(missing)?;
++        Ok(Self {
++            setup,
++            first,
++            clear_reply,
++            depth,
++            setup_moves,
++            first_moves,
++        })
++    }
++
++    fn retained_and_cleared(&self, between: Option<&Self>) -> Session {
++        let Self {
++            setup,
++            first,
++            clear_reply,
++            setup_moves,
++            first_moves,
++            ..
++        } = self;
++        let mut transcript = format!("{setup}> position fen {first}");
++        let mut moves = setup_moves.to_vec();
++        moves.extend_from_slice(first_moves);
++        if let Some(seed) = between {
++            assert_eq!(
++                setup, &seed.setup,
++                "the two seeds must use the same catalog and options"
++            );
++            transcript.push_str("> position fen ");
++            transcript.push_str(seed.first);
++            moves.extend_from_slice(seed.first_moves);
++        }
++        transcript.push_str("> position fen ");
++        transcript.push_str(first);
++        transcript.push_str("> ucinewgame\n");
++        transcript.push_str(clear_reply);
++        transcript.push_str("> position fen ");
++        transcript.push_str(first);
++        transcript.push_str("> quit\n! exit\n");
++        let clear_replies = clear_reply
++            .lines()
++            .filter(|line| line.starts_with("< "))
++            .count();
++        moves.extend_from_slice(first_moves);
++        moves.extend(std::iter::repeat_n(None, clear_replies));
++        moves.extend_from_slice(first_moves);
++        Session { transcript, moves }
++    }
++}
++
++#[test]
++fn a_go_keeps_compatible_scores_when_tables_are_loaded() -> io::Result<()> {
++    let cases = sessions()?;
++    for form in ["reverse-retained", "c2-retained"] {
++        let seed = cases
++            .get(form)
++            .ok_or_else(|| io::Error::other("missing table seed"))?;
++        let seed = TableSeed::from_session(seed)?;
++        let replies = play(form, &seed.retained_and_cleared(None))?;
++        let counts = final_nodes(&replies, seed.depth)?;
++        let [first, retained, cleared] = counts.as_slice() else {
++            return Err(io::Error::other(
++                "missing first, retained and cleared searches",
++            ));
++        };
++        assert_eq!(first, cleared, "{form}: cleared searches disagree");
++        assert!(
++            retained < cleared,
++            "{form}: loaded-table retention: {retained} >= {cleared}"
++        );
++    }
++    Ok(())
++}
++
++fn retains_scores_across_a_ranked_root_transition(first: &str, between: &str) -> io::Result<()> {
++    let cases = sessions()?;
++    let lookup = |form| {
++        cases
++            .get(form)
++            .ok_or_else(|| io::Error::other("missing merged transition seed"))
++            .and_then(TableSeed::from_session)
++    };
++    let (a, b) = (lookup(first)?, lookup(between)?);
++    let replies = play(first, &a.retained_and_cleared(Some(&b)))?;
++    let searches: Vec<_> = replies
++        .split_inclusive(|line| line.starts_with("bestmove "))
++        .collect();
++    let [
++        first_replies,
++        between_replies,
++        retained_replies,
++        cleared_replies,
++    ] = searches.as_slice()
++    else {
++        return Err(io::Error::other(
++            "missing searches in the transition sequence",
++        ));
++    };
++    let nodes = |replies, depth| -> io::Result<u64> {
++        let counts = final_nodes(replies, depth)?;
++        let [count] = counts.as_slice() else {
++            return Err(io::Error::other("expected one finished search"));
++        };
++        Ok(*count)
++    };
++    let first_nodes = nodes(first_replies, a.depth)?;
++    let _between = nodes(between_replies, b.depth)?;
++    let retained = nodes(retained_replies, a.depth)?;
++    let cleared = nodes(cleared_replies, a.depth)?;
++    assert_eq!(
++        first_nodes, cleared,
++        "{first}: cleared searches across transition disagree"
++    );
++    assert!(
++        retained < cleared,
++        "{first}: ranked-root transition retention: {retained} >= {cleared}"
++    );
++    Ok(())
++}
++
++#[test]
++fn retains_scores_after_an_unranked_ranked_unranked_sequence() -> io::Result<()> {
++    retains_scores_across_a_ranked_root_transition("reverse-retained", "c2-retained")
++}
++
++#[test]
++fn retains_scores_after_a_ranked_unranked_ranked_sequence() -> io::Result<()> {
++    retains_scores_across_a_ranked_root_transition("c2-retained", "reverse-retained")
++}
+diff --git a/crates/fisher/tests/transcripts.rs b/crates/fisher/tests/transcripts.rs
+index 3146c19..f1dceee 100644
+--- a/crates/fisher/tests/transcripts.rs
++++ b/crates/fisher/tests/transcripts.rs
+@@ -9,0 +10,2 @@ mod principal_variation;
++#[path = "support/probing_below_root.rs"]
++mod probing_below_root;
+diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
+index 0f7498a..4c3f19f 100644
+--- a/crates/search/src/lib.rs
++++ b/crates/search/src/lib.rs
+@@ -289,0 +290,2 @@ pub fn minimax_variations_with_tablebase(
++    #[cfg(test)]
++    progress.observe_probing();
+@@ -325,0 +328 @@ pub fn minimax_variations_with_tablebase(
++#[cfg_attr(test, derive(Debug, Eq, PartialEq))]
+@@ -679,0 +683,8 @@ impl<'a> SearchProgress<'a> {
++    #[cfg(test)]
++    fn observe_probing(&self) {
++        tests::observer::probing_below_root(
++            self.tablebase
++                .is_some_and(syzygy::Probing::probes_below_root),
++        );
++    }
++
+@@ -1242,0 +1254 @@ fn search_move(
++                        progress.score_origin,
+diff --git a/crates/search/src/syzygy.rs b/crates/search/src/syzygy.rs
+index c1c1b5b..5e639b9 100644
+--- a/crates/search/src/syzygy.rs
++++ b/crates/search/src/syzygy.rs
+@@ -72,0 +73,5 @@ impl<'a> Probing<'a> {
++    #[cfg(test)]
++    pub(super) fn probes_below_root(self) -> bool {
++        self.settings.probe_limit != 0
++    }
++
+diff --git a/crates/search/src/tests/aspiration_windows/audit.rs b/crates/search/src/tests/aspiration_windows/audit.rs
+index 6bf2e26..1bda772 100644
+--- a/crates/search/src/tests/aspiration_windows/audit.rs
++++ b/crates/search/src/tests/aspiration_windows/audit.rs
+@@ -498,0 +499 @@ fn verify_and_store(
++            probes_below_root: None,
+@@ -518,0 +520 @@ fn verify_written_cluster(
++            probes_below_root: None,
+@@ -527,0 +530 @@ fn verify_written_cluster(
++            expected.probes_below_root = actual.probes_below_root;
+diff --git a/crates/search/src/tests/halfmove_clock/entries.rs b/crates/search/src/tests/halfmove_clock/entries.rs
+index 9d2ca61..818787e 100644
+--- a/crates/search/src/tests/halfmove_clock/entries.rs
++++ b/crates/search/src/tests/halfmove_clock/entries.rs
+@@ -40,0 +41 @@ fn inside_with_probes(
++        progress.observe_probing();
+@@ -208,5 +209,8 @@ fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
+-    // At zero, a real clock-0 probe would store a probe result instead
+-    // of the ordinary score this direction needs. At a positive clock
+-    // the seed can keep the same tables and probing context as the read.
+-    let (mut table, replay) =
+-        observe_seed_with_tables(&stored, FULL, (stored_clock > 0).then_some(&tables))?;
++    // At clock zero, skip the depth-one probe in both searches so the
++    // seed can hold an ordinary score without changing the probing state.
++    let probing = if stored_clock == 0 {
++        w4_probing(&child, &tables, 2)
++    } else {
++        with_default_probing(Some(&tables))
++    };
++    let (mut table, replay) = observe_seed_with_probes(&stored, FULL, probing)?;
+@@ -213,0 +218 @@ fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
++    assert!(source.entry.movement.is_some());
+@@ -220,5 +225,3 @@ fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
+-    let (_, baseline) = inside(&position, &mut table.clone(), None, bounds)?;
+-    assert!(
+-        first_read(&baseline, &position, 1)?.1.is_some(),
+-        "safe reuse with no tables"
+-    );
++
++    check_w4_off_reads(&stored, &position, &table, source, bounds)?;
++
+@@ -226 +229 @@ fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
+-    let (_, observed) = inside(&position, &mut table, Some(&tables), bounds)?;
++    let (_, observed) = inside_with_probes(&position, &mut table, probing, bounds)?;
+@@ -251,0 +255,41 @@ fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
++fn check_w4_off_reads(
++    stored: &Position,
++    position: &Position,
++    table: &TranspositionTable,
++    source: observer::TableSlot,
++    bounds: (i32, i32),
++) -> TestResult {
++    // A score searched with probing on cannot be used with probing off,
++    // even where the halfmove-clock rule alone would allow the read.
++    if stored.halfmove_clock() > 0 {
++        let (_, mixed) = inside(position, &mut table.clone(), None, bounds)?;
++        let (movement, cutoff) = first_read(&mixed, position, 1)?;
++        assert!(
++            movement == source.entry.movement,
++            "W4 lost the original hint"
++        );
++        assert_eq!(cutoff, None, "W4 probing on to off reused the score");
++    }
++
++    let (mut companion, _) = observe_seed(stored, FULL)?;
++    let own = real_slot(&companion, stored)?;
++    let value = own
++        .entry
++        .score
++        .ok_or("no ordinary score in the W4 companion")?
++        .0;
++    let (_, off) = inside(position, &mut companion, None, (-i32::MAX, value))?;
++    let (movement, answer) = first_read(&off, position, 1)?;
++    assert!(
++        movement.is_some() && movement == own.entry.movement,
++        "W4 off-to-off hint"
++    );
++    assert_eq!(answer, Some(value), "W4 off-to-off score");
++    assert!(
++        off.plays.is_empty(),
++        "W4 off-to-off score did not end the search"
++    );
++
++    Ok(())
++}
++
+diff --git a/crates/search/src/tests/halfmove_clock/replay/reads.rs b/crates/search/src/tests/halfmove_clock/replay/reads.rs
+index 9d59e61..9f76a45 100644
+--- a/crates/search/src/tests/halfmove_clock/replay/reads.rs
++++ b/crates/search/src/tests/halfmove_clock/replay/reads.rs
+@@ -154,9 +154 @@ fn answer(
+-    // Mate and tablebase distances in a slot are relative to its position.
+-    let magnitude = score.abs();
+-    let value = if (CHECKMATE - i32::from(u8::MAX)..).contains(&magnitude)
+-        || (TABLEBASE_WIN - i32::from(u8::MAX)..=TABLEBASE_WIN).contains(&magnitude)
+-    {
+-        score - i32::from(site.ply) * score.signum()
+-    } else {
+-        score
+-    };
++    let value = score_at_ply(score, site.ply);
+@@ -173,0 +166,12 @@ fn answer(
++pub(in crate::tests) fn score_at_ply(score: i32, ply: u8) -> i32 {
++    // Mate and tablebase distances in a slot are relative to its position.
++    let magnitude = score.abs();
++    if (CHECKMATE - i32::from(u8::MAX)..).contains(&magnitude)
++        || (TABLEBASE_WIN - i32::from(u8::MAX)..=TABLEBASE_WIN).contains(&magnitude)
++    {
++        score - i32::from(ply) * score.signum()
++    } else {
++        score
++    }
++}
++
+diff --git a/crates/search/src/tests/observer.rs b/crates/search/src/tests/observer.rs
+index 7a3f0cb..085198e 100644
+--- a/crates/search/src/tests/observer.rs
++++ b/crates/search/src/tests/observer.rs
+@@ -111,0 +112 @@ pub(crate) struct Attempt {
++    pub(crate) origin: Option<crate::ScoreOrigin>,
+@@ -150,0 +152,2 @@ pub(crate) struct TableSlot {
++    /// The state carried by the ordinary score in this slot.
++    pub(crate) probes_below_root: Option<bool>,
+@@ -230,0 +234,2 @@ pub(crate) struct TableEvent {
++    /// The real probing decision for a matched score, before the window.
++    pub(crate) probing_fits: Option<bool>,
+@@ -353,0 +359 @@ pub(crate) struct Record {
++    pub(crate) probes_below_root: Option<bool>,
+@@ -666,0 +673 @@ pub(crate) fn enter(
++            origin: None,
+@@ -692,0 +700 @@ pub(crate) fn leave_search(
++    origin: crate::ScoreOrigin,
+@@ -696,0 +705,6 @@ pub(crate) fn leave_search(
++        with_recorder(|recorder| {
++            if let Some(attempt) = attempt.and_then(|index| recorder.record.attempts.get_mut(index))
++            {
++                attempt.origin = Some(origin);
++            }
++        });
+@@ -905,0 +920,4 @@ pub(crate) fn successful_probe(probe: crate::syzygy::Probe) {
++pub(crate) fn probing_below_root(active: bool) {
++    with_recorder(|recorder| recorder.record.probes_below_root = Some(active));
++}
++
+@@ -908 +926 @@ pub(crate) fn table_access(
+-    ordinary_eligible: Option<bool>,
++    (ordinary_eligible, probing_fits): (Option<bool>, Option<bool>),
+@@ -916,0 +935 @@ pub(crate) fn table_access(
++                probing_fits,
+diff --git a/crates/search/src/tests/principal_variation_search/traces.rs b/crates/search/src/tests/principal_variation_search/traces.rs
+index 20de7f7..b30bba4 100644
+--- a/crates/search/src/tests/principal_variation_search/traces.rs
++++ b/crates/search/src/tests/principal_variation_search/traces.rs
+@@ -96,0 +97 @@ impl Trace {
++            origin: None,
+diff --git a/crates/search/src/tests/syzygy.rs b/crates/search/src/tests/syzygy.rs
+index 3bf6714..4f6683a 100644
+--- a/crates/search/src/tests/syzygy.rs
++++ b/crates/search/src/tests/syzygy.rs
+@@ -1181,0 +1182,10 @@ fn assert_same_root_scores(
++const DIRECT_LOSS_WINDOW: (i32, i32) = (-19_996, 0);
++
++fn remember_direct_loss(table: &mut TranspositionTable) {
++    table.remember_probe(
++        1,
++        (3, 250),
++        crate::syzygy::Probe::from_wdl(tablebase::Wdl::Loss, 3, true),
++    );
++}
++
+@@ -1204 +1214,6 @@ fn tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind() {
+-        assert_eq!(table.probe(1, (4, depth), clock, (0, beta)).1, expected);
++        assert_eq!(
++            table
++                .probe_with_probing(1, (4, depth), clock, (0, beta), true)
++                .1,
++            expected
++        );
+@@ -1207 +1222 @@ fn tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind() {
+-    table.remember_probe(1, (3, 250), TablebaseProbe::from_wdl(Wdl::Loss, 3, true));
++    remember_direct_loss(&mut table);
+@@ -1209,2 +1224,10 @@ fn tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind() {
+-    assert_eq!(table.probe(1, (4, 8), 0, (-19_996, 0)).1, Some(-19_996));
+-    assert_eq!(table.probe(1, (4, 8), 0, (-19_997, 0)).1, None);
++    assert_eq!(
++        table
++            .probe_with_probing(1, (4, 8), 0, DIRECT_LOSS_WINDOW, true)
++            .1,
++        Some(-19_996)
++    );
++    assert_eq!(
++        table.probe_with_probing(1, (4, 8), 0, (-19_997, 0), true).1,
++        None
++    );
+@@ -1243,2 +1266,8 @@ fn exact_tablebase_scores_keep_their_value_across_plies() {
+-        assert_eq!(table.probe(1, (4, 1), 0, (score, 2)).1, Some(score));
+-        assert_eq!(table.probe(1, (4, 1), 0, (-2, score)).1, Some(score));
++        assert_eq!(
++            table.probe_with_probing(1, (4, 1), 0, (score, 2), true).1,
++            Some(score)
++        );
++        assert_eq!(
++            table.probe_with_probing(1, (4, 1), 0, (-2, score), true).1,
++            Some(score)
++        );
+@@ -1275 +1304,3 @@ fn records_probe_write_offers_and_slots_at_the_observed_root() {
+-            table.probe(other_hash, (4, 254), 0, (-19_996, 0)).1,
++            table
++                .probe_with_probing(other_hash, (4, 254), 0, (-19_996, 0), true)
++                .1,
+@@ -1480,0 +1512,2 @@ fn new_temp_directory(label: &str) -> Result<std::path::PathBuf, Box<dyn Error>>
++mod probing_below_root;
++
+@@ -1606,0 +1640 @@ fn an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound() -> TestRe
++        progress.observe_probing();
+@@ -1621 +1654,0 @@ fn an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound() -> TestRe
+-        assert_eq!(table.probe(hash, (1, 1), 0, (0, value)).1, None);
+@@ -1623 +1656,9 @@ fn an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound() -> TestRe
+-            table.probe(hash, (1, 1), 0, (value, i32::MAX)).1,
++            table
++                .probe_with_probing(hash, (1, 1), 0, (0, value), true)
++                .1,
++            None
++        );
++        assert_eq!(
++            table
++                .probe_with_probing(hash, (1, 1), 0, (value, i32::MAX), true)
++                .1,
+diff --git a/crates/search/src/tests/syzygy/probing_below_root.rs b/crates/search/src/tests/syzygy/probing_below_root.rs
+new file mode 100644
+index 0000000..c4b51b9
+--- /dev/null
++++ b/crates/search/src/tests/syzygy/probing_below_root.rs
+@@ -0,0 +1,1891 @@
++#![cfg(test)]
++
++use std::{error::Error, num::NonZeroU8};
++
++use rules::{Move, Position};
++use tablebase::Tablebase;
++
++use crate::{
++    DepthError, FinishedResult, MoveOrderMemory, ScoreOrigin, SearchProgress, TablebaseProbing,
++    TranspositionTable, minimax_variations_with_tablebase, move_order::MoveKey, search_position,
++    syzygy::Probing,
++};
++
++use super::{
++    super::{
++        comparison::move_text,
++        observer::{
++            self, Record, TableAccess, TableBound, TableEvent, TableImage, TableOffer, TableSlot,
++        },
++    },
++    COMMITTED, WdlDirectory,
++};
++
++mod ranked_reads;
++
++const SESSIONS: &str =
++    include_str!("../../../../../verification/expectations/ranked-root-memory/sessions.tsv");
++const BOUNDS: &str =
++    include_str!("../../../../../verification/expectations/probing-below-the-root/bounds.tsv");
++const ELIGIBLE: &str = include_str!(
++    "../../../../../verification/expectations/probing-below-the-root/eligible-moves.tsv"
++);
++
++const FULL: (i32, i32) = (-i32::MAX, i32::MAX);
++type TestResult<T = ()> = Result<T, Box<dyn Error>>;
++type Probes<'a> = Option<(&'a Tablebase, TablebaseProbing)>;
++type Window = (i32, i32);
++
++struct Go {
++    root: Position,
++    depth: u8,
++    eligible: Vec<Move>,
++}
++
++fn movement(position: &Position, text: &str) -> TestResult<Move> {
++    position
++        .legal_moves()
++        .into_iter()
++        .find(|&candidate| move_text(candidate) == text)
++        .ok_or_else(|| format!("{} has no legal move {text}", position.to_fen()).into())
++}
++
++fn after(mut position: Position, path: &str) -> TestResult<Position> {
++    for word in path.split_whitespace() {
++        position = position
++            .play(movement(&position, word)?)
++            .ok_or("illegal move")?;
++    }
++    Ok(position)
++}
++
++fn commands(name: &str) -> TestResult<[Go; 2]> {
++    let mut root = None;
++    let mut gos = Vec::new();
++    for line in SESSIONS.lines() {
++        let mut fields = line.split('\t');
++        if fields.next() != Some(name) || fields.nth(2) != Some("send") {
++            continue;
++        }
++        let text = fields.next().ok_or("missing merged command")?;
++        if let Some(fen) = text.strip_prefix("position fen ") {
++            root = Some(Position::from_fen(fen)?);
++        }
++        if let Some(command) = text.strip_prefix("go depth ") {
++            let root = root.ok_or("go without position")?;
++            let (depth, moves) = command.split_once(" searchmoves ").unwrap_or((command, ""));
++            let eligible = moves
++                .split_whitespace()
++                .map(|word| movement(&root, word))
++                .collect::<TestResult<Vec<_>>>()?;
++            gos.push(Go {
++                root,
++                depth: depth.parse()?,
++                eligible,
++            });
++        }
++    }
++    gos.try_into()
++        .map_err(|_| format!("{name}: expected two go commands").into())
++}
++
++fn go(
++    command: &Go,
++    count: NonZeroU8,
++    table: &mut TranspositionTable,
++    probing: Probes<'_>,
++) -> TestResult<(FinishedResult, Record)> {
++    go_observed(command, count, table, probing, |_, _| Ok(()))
++}
++
++fn go_observed(
++    command: &Go,
++    count: NonZeroU8,
++    table: &mut TranspositionTable,
++    probing: Probes<'_>,
++    mut check_depth: impl FnMut(u8, &Record) -> TestResult,
++) -> TestResult<(FinishedResult, Record)> {
++    let mut memory = MoveOrderMemory::with_tablebase_probing(
++        probing.map_or_else(TablebaseProbing::default, |(_, options)| options),
++        &command.eligible,
++    );
++    table.next_go();
++    let mut last = None;
++    for depth in 1..=command.depth {
++        let (result, record) = observer::observe_root(&command.root, || {
++            minimax_variations_with_tablebase(
++                &command.root,
++                &[],
++                depth,
++                count,
++                &mut memory,
++                (table, probing.map(|(tables, _)| tables)),
++                &mut observer::asking(|| false),
++            )
++        });
++        let (result, _) = result?;
++        let result = result.ok_or("interrupted")?;
++        check_depth(depth, &record)?;
++        last = Some((result, record));
++    }
++    last.ok_or_else(|| "missing finished result".into())
++}
++
++fn inside(
++    position: &Position,
++    depth: u8,
++    window: Window,
++    table: &mut TranspositionTable,
++    probing: Probes<'_>,
++) -> TestResult<(i32, ScoreOrigin, Record)> {
++    table.next_go();
++    let mut order = MoveOrderMemory::default();
++    let mut progress =
++        SearchProgress::new(&[], position, &mut order.killers, &mut order.history, table);
++    progress.tablebase = probing.map(|(tables, options)| Probing::new(tables, options));
++    let (score, record) = observer::observe_root(position, || {
++        progress.observe_probing();
++        let attempt = observer::enter(position, 1, window, usize::from(depth), (0, 0));
++        let mut variation = vec![Vec::new(); usize::from(depth)];
++        let score = search_position(
++            position,
++            1,
++            window,
++            &mut progress,
++            &mut variation,
++            &[],
++            &mut || Ok::<(), DepthError>(()),
++        );
++        observer::leave_search(
++            attempt,
++            &score,
++            progress.score_origin,
++            (progress.nodes, progress.tablebase_hits),
++        );
++        score
++    });
++    Ok((
++        score.map_err(|_| "interior search failed")?.score,
++        progress.score_origin,
++        record,
++    ))
++}
++
++fn physical_slot(table: &TranspositionTable, position: &Position) -> TestResult<TableSlot> {
++    table
++        .observed_image()
++        .entries
++        .into_values()
++        .find(|slot| slot.hash == position.position_hash())
++        .ok_or_else(|| format!("missing physical slot at {}", position.to_fen()).into())
++}
++
++fn write(record: &Record, source: TableSlot, ply: u8) -> TestResult<(&TableEvent, TableOffer)> {
++    record
++        .table
++        .iter()
++        .find_map(|event| {
++            if event.site.hash != source.hash || event.site.ply != ply {
++                return None;
++            }
++            let TableAccess::Write { offer, slots, .. } = &event.access else {
++                return None;
++            };
++            slots.contains(&Some(source)).then_some((event, *offer))
++        })
++        .ok_or_else(|| "no observed write of the physical slot".into())
++}
++
++fn read_at<'a>(record: &'a Record, position: &Position, depth: u8) -> TestResult<&'a TableEvent> {
++    record
++        .table
++        .iter()
++        .find(|event| {
++            event.site.hash == position.position_hash()
++                && event.site.ply == 1
++                && event.site.depth == depth
++                && matches!(event.access, TableAccess::Read { .. })
++        })
++        .ok_or_else(|| format!("missing read at depth {depth} of {}", position.to_fen()).into())
++}
++
++fn assert_stored_state(source: TableSlot, expected_on: bool, label: &str) {
++    let ordinary = source.entry.score.is_some() && !source.from_probe;
++    assert_eq!(
++        source.probes_below_root,
++        ordinary.then_some(expected_on),
++        "{label}: stored probing state for {:016x}",
++        source.hash,
++    );
++    assert_eq!(
++        source.clock_and_plies.is_some(),
++        ordinary,
++        "{label}: ordinary clock and plies"
++    );
++}
++
++fn probing_fit(source: Option<TableSlot>, (stored_on, receiving_on): (bool, bool)) -> Option<bool> {
++    let source = source?;
++    source.entry.score?;
++    Some(if source.from_probe {
++        receiving_on
++    } else {
++        stored_on == receiving_on
++    })
++}
++
++fn assert_probing_report(
++    read: &TableEvent,
++    source: Option<TableSlot>,
++    (stored_on, receiving_on): (bool, bool),
++    label: &str,
++) {
++    if let Some(slot) = source {
++        assert_stored_state(slot, stored_on, label);
++    }
++    assert_eq!(
++        read.probing_fits,
++        probing_fit(source, (stored_on, receiving_on)),
++        "{label}: probing verdict"
++    );
++}
++
++/// Every score written during these seeds came from one known probing state.
++fn check_seed_writes(record: &Record, active: bool, label: &str) -> TestResult {
++    for event in &record.table {
++        if let TableAccess::Write { slots, .. } = &event.access {
++            let written = slots
++                .iter()
++                .flatten()
++                .find(|slot| slot.hash == event.site.hash)
++                .ok_or("seed write did not leave a physical slot")?;
++            assert_stored_state(*written, active, label);
++        }
++    }
++    Ok(())
++}
++
++fn assert_fit(
++    read: &TableEvent,
++    expected_slot: Option<TableSlot>,
++    (ordinary, fit): (Option<bool>, Option<bool>),
++    label: &str,
++) -> TestResult {
++    let TableAccess::Read {
++        matched, movement, ..
++    } = read.access
++    else {
++        return Err("expected a read for the probing verdict".into());
++    };
++    assert_eq!(
++        matched, expected_slot,
++        "{label}: matching slot for probing verdict"
++    );
++    assert!(
++        movement == expected_slot.and_then(|slot| slot.entry.movement),
++        "{label}: remembered move"
++    );
++    assert_eq!(
++        read.ordinary_eligible, ordinary,
++        "{label}: separate clock and depth verdict"
++    );
++    assert_eq!(read.probing_fits, fit, "{label}: probing verdict");
++    Ok(())
++}
++
++fn at_clock(position: &Position, clock: u64) -> TestResult<Position> {
++    let fen = position.to_fen();
++    let (prefix, fullmove) = fen.rsplit_once(' ').ok_or("missing fullmove number")?;
++    let (board, _) = prefix.rsplit_once(' ').ok_or("missing halfmove clock")?;
++    Ok(Position::from_fen(&format!("{board} {clock} {fullmove}"))?)
++}
++
++fn read_answer(
++    record: &Record,
++    position: &Position,
++    (depth, source): (u8, TableSlot),
++    expected: Option<i32>,
++    states: (bool, bool),
++    label: &str,
++) -> TestResult {
++    let read = read_at(record, position, depth)?;
++    let TableAccess::Read {
++        clock,
++        bounds,
++        matched,
++        movement,
++        cutoff,
++    } = read.access
++    else {
++        return Err("expected a read".into());
++    };
++    assert_eq!(clock, position.halfmove_clock(), "{label}: read clock");
++    assert_eq!(matched, Some(source), "{label}: matching slot");
++    assert!(
++        movement == source.entry.movement,
++        "{label}: remembered move"
++    );
++    assert_eq!(
++        cutoff, expected,
++        "{label}: remembered score at window {bounds:?}"
++    );
++    let attempt = read.attempt.ok_or("read had no attempt")?;
++    let reached = record.attempts.get(attempt).ok_or("missing read attempt")?;
++    assert_eq!(reached.bounds, bounds, "{label}: live window");
++    if let Some(value) = expected {
++        assert_return(record, attempt, reached, value, label);
++    }
++    assert_probing_report(read, Some(source), states, label);
++    assert_hint_used(record, position, read, source, label)
++}
++
++fn first_read_move(record: &Record, read: &TableEvent) -> TestResult<Option<Move>> {
++    let attempt = read.attempt.ok_or("read had no attempt")?;
++    let moves = record.moves_of(attempt);
++    let Some(&index) = moves.first() else {
++        return Ok(None);
++    };
++    let play = record.plays.get(index).ok_or("missing first play")?;
++    assert_eq!(
++        play.attempt,
++        Some(attempt),
++        "first play came from another attempt"
++    );
++    Ok(Some(play.movement))
++}
++
++fn assert_hint_used(
++    record: &Record,
++    position: &Position,
++    read: &TableEvent,
++    source: TableSlot,
++    label: &str,
++) -> TestResult {
++    let Some(hint) = source.entry.movement else {
++        return Ok(());
++    };
++    if let Some(first) = first_read_move(record, read)?
++        && position
++            .legal_moves()
++            .iter()
++            .any(|movement| MoveKey::from(movement) == hint)
++    {
++        assert!(
++            MoveKey::from(&first) == hint,
++            "{label}: remembered move was not tried first"
++        );
++    }
++    Ok(())
++}
++
++fn read_position(root: &Position, record: &Record, read: &TableEvent) -> TestResult<Position> {
++    let index = read.attempt.ok_or("read had no attempt")?;
++    let attempt = record.attempts.get(index).ok_or("missing read attempt")?;
++    let position = match attempt.reached {
++        observer::Reached::Root => *root,
++        observer::Reached::By(play) => {
++            let line = record
++                .variation(play)
++                .ok_or("missing path to a table read")?;
++            let mut position = *root;
++            for movement in line {
++                position = position
++                    .play(movement)
++                    .ok_or("illegal move on the read path")?;
++            }
++            position
++        }
++        observer::Reached::Elsewhere => return Err("table read has no observed position".into()),
++    };
++    assert_eq!(
++        position.position_hash(),
++        read.site.hash,
++        "hash of the read position"
++    );
++    Ok(position)
++}
++
++fn assert_earlier_hint_used(
++    root: &Position,
++    record: &Record,
++    read: &TableEvent,
++    matched: TableSlot,
++    before: &TableImage,
++    label: &str,
++) -> TestResult {
++    let source = before
++        .entries
++        .values()
++        .find(|slot| slot.hash == read.site.hash)
++        .ok_or("missing physical slot from the earlier search")?;
++    assert_eq!(matched, *source, "{label}: earlier physical slot");
++    let position = read_position(root, record, read)?;
++    assert_hint_used(record, &position, read, *source, label)
++}
++
++fn first_without_hint(
++    position: &Position,
++    depth: u8,
++    window: Window,
++    probing: Probes<'_>,
++) -> TestResult<Move> {
++    let (_, _, record) = inside(
++        position,
++        depth,
++        window,
++        &mut TranspositionTable::default(),
++        probing,
++    )?;
++    let read = read_at(&record, position, depth)?;
++    assert_fit(read, None, (None, None), "search with an empty table")?;
++    first_read_move(&record, read)?.ok_or("search with an empty table played no move".into())
++}
++
++fn require_first_move(
++    record: &Record,
++    position: &Position,
++    depth: u8,
++    movement: Move,
++    label: &str,
++) -> TestResult {
++    let first = first_read_move(record, read_at(record, position, depth)?)?;
++    assert_eq!(
++        first,
++        Some(movement),
++        "{label}: remembered move was not tried first"
++    );
++    Ok(())
++}
++
++fn assert_return(
++    record: &Record,
++    attempt: usize,
++    reached: &observer::Attempt,
++    value: i32,
++    label: &str,
++) {
++    assert_eq!(
++        reached.outcome,
++        Some(observer::Outcome::Score(value)),
++        "{label}: score was not used"
++    );
++    assert_eq!(
++        reached.origin,
++        Some(ScoreOrigin::Unresolved),
++        "{label}: origin of a table read"
++    );
++    assert!(
++        record.moves_of(attempt).is_empty(),
++        "{label}: score did not end search"
++    );
++    assert!(
++        !record
++            .probe_calls
++            .iter()
++            .any(|probe| probe.attempt == Some(attempt))
++    );
++}
++
++fn enabled(tables: &Tablebase) -> (&Tablebase, TablebaseProbing) {
++    (tables, TablebaseProbing::default())
++}
++
++fn limit_zero(tables: &Tablebase) -> (&Tablebase, TablebaseProbing) {
++    (
++        tables,
++        TablebaseProbing {
++            syzygy_probe_limit: 0,
++            ..TablebaseProbing::default()
++        },
++    )
++}
++
++fn origin(record: &Record, attempt: Option<usize>) -> Option<ScoreOrigin> {
++    attempt
++        .and_then(|index| record.attempts.get(index))
++        .and_then(|attempt| attempt.origin)
++}
++
++fn assert_hint(source: TableSlot, position: &Position, word: &str) -> TestResult {
++    let expected = MoveKey::from(&movement(position, word)?);
++    assert!(
++        source.entry.movement == Some(expected),
++        "remembered move is not {word}"
++    );
++    Ok(())
++}
++
++fn check_forward_seed(
++    seeded: &Record,
++    source: TableSlot,
++    position: &Position,
++    hint: &str,
++    ordinary: i32,
++) -> TestResult {
++    let (write, offer) = write(seeded, source, 1)?;
++    assert!(matches!(offer, TableOffer::Search { value, clock: 0, .. } if value == ordinary));
++    assert_eq!(origin(seeded, write.attempt), Some(ScoreOrigin::Evaluation));
++    assert!(!source.from_probe);
++    assert_eq!(source.entry.score, Some((ordinary, TableBound::Exact)));
++    assert_hint(source, position, hint)?;
++    check_seed_writes(seeded, false, "ordinary write below a ranked seed")
++}
++
++fn check_draw(observed: &Record, position: &Position, form: &str) -> TestResult {
++    let receiver = read_at(observed, position, 1)?.attempt;
++    assert!(
++        observed.probe_calls.iter().any(|probe| {
++            probe.attempt == receiver && probe.answered == Some((0, TableBound::Exact))
++        }),
++        "{form}: the restored draw probe did not run"
++    );
++    assert_eq!(origin(observed, receiver), Some(ScoreOrigin::Tablebase),);
++    Ok(())
++}
++
++fn forward(form: &str, route: (&str, &str), hint: &str, ordinary: i32) -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let [seed, receiving] = commands(form)?;
++    let (from, to) = route;
++    let source_position = after(seed.root, from)?;
++    let position = after(receiving.root, to)?;
++    assert_eq!(source_position.to_fen(), position.to_fen());
++    let mut table = TranspositionTable::default();
++    let (_, seeded) = go(&seed, NonZeroU8::MIN, &mut table, Some(enabled(&tables)))?;
++    let source = physical_slot(&table, &position)?;
++    assert_eq!(seeded.probes_below_root, Some(false));
++    assert_eq!(seeded.probe_calls, []);
++    check_forward_seed(&seeded, source, &position, hint, ordinary)?;
++    let (_, observed) = go(
++        &receiving,
++        NonZeroU8::MIN,
++        &mut table,
++        Some(enabled(&tables)),
++    )?;
++    assert_eq!(observed.probes_below_root, Some(true));
++    read_answer(&observed, &position, (1, source), None, (false, true), form)?;
++    check_draw(&observed, &position, form)
++}
++
++#[test]
++fn a_score_from_the_ranked_forward_seed_cannot_end_the_search_that_probes() -> TestResult {
++    forward("forward-retained", ("b4b3", "c4b3"), "c2b3", 139)
++}
++
++#[test]
++fn a_score_from_the_ranked_forward_all_seed_cannot_end_the_search_that_probes() -> TestResult {
++    forward("forward-all-retained", ("b4b3", "c4b3"), "c2b3", 139)
++}
++
++#[test]
++fn a_score_from_the_ranked_c2_seed_cannot_end_the_search_that_probes() -> TestResult {
++    forward("c2-retained", ("f2f3", "e2f3"), "c5d3", 219)
++}
++
++fn check_reverse_seed(record: &Record, source: TableSlot) -> TestResult {
++    let (event, direct) = write(record, source, 2)?;
++    assert_eq!(
++        direct,
++        TableOffer::Probe {
++            value: 19998,
++            bound: TableBound::Lower
++        }
++    );
++    assert_eq!(origin(record, event.attempt), Some(ScoreOrigin::Tablebase),);
++    assert!(source.from_probe);
++    assert_eq!(source.entry.score, Some((20000, TableBound::Lower)));
++    assert!(source.entry.movement.is_none());
++    assert_eq!(source.clock_and_plies, None);
++    assert_eq!(source.probes_below_root, None);
++    check_seed_writes(record, true, "reverse seed write")
++}
++
++fn check_reverse_parent(
++    record: &Record,
++    table: &TranspositionTable,
++    parent: &Position,
++    tables: &Tablebase,
++) -> TestResult {
++    let parent_slot = physical_slot(table, parent)?;
++    let (event, ordinary) = write(record, parent_slot, 1)?;
++    assert!(!parent_slot.from_probe && parent_slot.entry.movement.is_some());
++    assert_eq!(origin(record, event.attempt), Some(ScoreOrigin::Tablebase));
++    let TableOffer::Search { value, .. } = ordinary else {
++        return Err("reverse parent write was not ordinary".into());
++    };
++    assert_eq!(value, -19999);
++    assert_eq!(parent_slot.entry.depth, 2);
++    assert_eq!(
++        parent_slot.probes_below_root,
++        Some(true),
++        "reverse parent stored probing state"
++    );
++    assert!(
++        record
++            .probe_calls
++            .iter()
++            .any(|probe| probe.attempt == event.attempt
++                && probe.answered == Some((-19999, TableBound::Upper)))
++    );
++    let window = (value, value + 1);
++    check_probing_write_reads(
++        parent,
++        table,
++        parent_slot,
++        tables,
++        (window, value),
++        "reverse parent",
++    )
++}
++
++fn reverse(word: &str) -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let count_two = NonZeroU8::new(2).ok_or("MultiPV 2")?;
++    for (form, count) in [
++        ("reverse-retained", NonZeroU8::MIN),
++        ("reverse-retained-multipv2", count_two),
++    ] {
++        let [seed, receiving] = commands(form)?;
++        let parent = after(seed.root, "b1f5")?;
++        assert_eq!(parent.to_fen(), receiving.root.to_fen());
++        let position = after(parent, word)?;
++        let mut table = TranspositionTable::default();
++        let (_, record) = go(&seed, count, &mut table, Some(enabled(&tables)))?;
++        assert_eq!(record.probes_below_root, Some(true));
++        let source = physical_slot(&table, &position)?;
++        check_reverse_seed(&record, source)?;
++        let (_, observed) = go(
++            &receiving,
++            count,
++            &mut table.clone(),
++            Some(enabled(&tables)),
++        )?;
++        assert_eq!(observed.probes_below_root, Some(false));
++        read_answer(
++            &observed,
++            &position,
++            (1, source),
++            None,
++            (true, false),
++            &format!("reverse {word}, {form}"),
++        )?;
++        let visit = read_at(&observed, &position, 1)?
++            .attempt
++            .ok_or("read attempt")?;
++        assert!(
++            !observed.moves_of(visit).is_empty(),
++            "reverse {word}: no ordinary replies"
++        );
++        assert!(
++            observed.probe_calls.is_empty(),
++            "reverse {word}: probed below a ranked root"
++        );
++        check_reverse_parent(&record, &table, &parent, &tables)?;
++    }
++    Ok(())
++}
++
++#[test]
++fn reverse_e7e6_refuses_its_direct_probe_score() -> TestResult {
++    reverse("e7e6")
++}
++
++#[test]
++fn reverse_e7e5_refuses_its_direct_probe_score() -> TestResult {
++    reverse("e7e5")
++}
++
++#[test]
++fn an_ordinary_write_after_a_non_ending_probe_keeps_its_state() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let [seed, _] = commands("reverse-retained")?;
++    let parent = after(seed.root, "b1f5")?;
++    let mut table = TranspositionTable::default();
++    let (_, record) = go(&seed, NonZeroU8::MIN, &mut table, Some(enabled(&tables)))?;
++    check_reverse_parent(&record, &table, &parent, &tables)
++}
++
++fn check_probing_write_reads(
++    position: &Position,
++    table: &TranspositionTable,
++    slot: TableSlot,
++    tables: &Tablebase,
++    (window, value): (Window, i32),
++    label: &str,
++) -> TestResult {
++    let depth = slot.entry.depth;
++    let (_, _, same) = inside(
++        position,
++        depth,
++        window,
++        &mut table.clone(),
++        Some(enabled(tables)),
++    )?;
++    read_answer(
++        &same,
++        position,
++        (depth, slot),
++        Some(value),
++        (true, true),
++        label,
++    )?;
++    assert_fit(
++        read_at(&same, position, depth)?,
++        Some(slot),
++        (Some(true), Some(true)),
++        label,
++    )?;
++
++    let (_, _, other) = inside(position, depth, window, &mut table.clone(), None)?;
++    read_answer(&other, position, (depth, slot), None, (true, false), label)?;
++    let read = read_at(&other, position, depth)?;
++    assert_fit(read, Some(slot), (Some(true), Some(false)), label)?;
++    assert!(
++        !other
++            .moves_of(read.attempt.ok_or("missing refusal attempt")?)
++            .is_empty(),
++        "{label}: refusal did not reach the move loop"
++    );
++    check_intervening_reads(position, &other, &table.observed_image(), label)
++}
++
++fn check_intervening_reads(
++    root: &Position,
++    record: &Record,
++    before: &TableImage,
++    label: &str,
++) -> TestResult {
++    for event in &record.table {
++        if let TableAccess::Read {
++            matched: Some(slot),
++            cutoff,
++            ..
++        } = event.access
++            && slot.generation == before.generation
++            && slot.entry.score.is_some()
++        {
++            assert_probing_report(event, Some(slot), (true, false), label);
++            assert_eq!(
++                cutoff, None,
++                "{label}: an intervening read used an incompatible score"
++            );
++            assert_earlier_hint_used(root, record, event, slot, before, label)?;
++        }
++    }
++    Ok(())
++}
++
++#[test]
++fn an_unrestricted_root_write_keeps_its_state_for_an_interior_read() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let [seed, next] = commands("forward-all-retained")?;
++    assert!(
++        next.eligible.is_empty(),
++        "use the actual unrestricted second go"
++    );
++    let mut table = TranspositionTable::default();
++    let probing = Some(enabled(&tables));
++    let (_, seeded) = go(&seed, NonZeroU8::MIN, &mut table, probing)?;
++    check_seed_writes(&seeded, false, "forward-all first go")?;
++    let (_, record) = go(&next, NonZeroU8::MIN, &mut table, probing)?;
++    let slot = physical_slot(&table, &next.root)?;
++    assert_eq!(record.probes_below_root, Some(true));
++    assert_eq!(
++        slot.probes_below_root,
++        Some(true),
++        "unrestricted root stored probing state"
++    );
++    assert!(!slot.from_probe);
++    let (_, offer) = write(&record, slot, 0)?;
++    let TableOffer::Search { value, .. } = offer else {
++        return Err("unrestricted root write was not ordinary".into());
++    };
++    assert_eq!(slot.entry.score, Some((value, TableBound::Exact)));
++    assert_eq!(slot.entry.depth, 2);
++    assert_hint(slot, &next.root, "c4b3")?;
++    check_probing_write_reads(
++        &next.root,
++        &table,
++        slot,
++        &tables,
++        ((-1, 0), value),
++        "unrestricted root",
++    )
++}
++
++fn direct_seed(tables: &Tablebase) -> TestResult<(Position, TranspositionTable, TableSlot)> {
++    let [seed, _] = commands("reverse-retained")?;
++    let position = after(seed.root, "b1f5 e7e6")?;
++    let mut table = TranspositionTable::default();
++    let (_, seeded) = go(&seed, NonZeroU8::MIN, &mut table, Some(enabled(tables)))?;
++    let source = physical_slot(&table, &position)?;
++    check_reverse_seed(&seeded, source)?;
++    Ok((position, table, source))
++}
++
++#[test]
++fn a_direct_upper_requires_probing_on_at_the_same_decisive_window() -> TestResult {
++    let mut table = TranspositionTable::with_entries(4);
++    super::remember_direct_loss(&mut table);
++    let source = table
++        .observed_image()
++        .entries
++        .into_values()
++        .find(|slot| slot.hash == 1)
++        .ok_or("missing D128 Loss slot")?;
++    assert!(source.from_probe);
++    assert!(matches!(source.entry.score, Some((_, TableBound::Upper))));
++    assert_stored_state(source, true, "D128 Loss");
++    let position = Position::starting();
++    let window = super::DIRECT_LOSS_WINDOW;
++    for on in [true, false] {
++        let ((movement, answer), record) = observer::observe_root(&position, || {
++            table.clone().probe_with_probing(1, (4, 8), 0, window, on)
++        });
++        assert!(movement.is_none());
++        assert_eq!(
++            answer,
++            on.then_some(window.0),
++            "D128 Loss: remembered score with probing {on}"
++        );
++        let read = record.table.first().ok_or("missing D128 Loss read")?;
++        assert_fit(read, Some(source), (None, Some(on)), "D128 Loss")?;
++    }
++    Ok(())
++}
++
++#[test]
++fn a_direct_probe_score_still_requires_a_zero_clock_and_sufficient_depth() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let (position, table, source) = direct_seed(&tables)?;
++    check_direct_reads(&position, &table, source, &tables)
++}
++
++fn check_direct_reads(
++    position: &Position,
++    table: &TranspositionTable,
++    source: TableSlot,
++    tables: &Tablebase,
++) -> TestResult {
++    assert!(source.from_probe);
++    assert_eq!(source.probes_below_root, None);
++    assert_eq!(source.clock_and_plies, None);
++    assert_eq!(source.entry.depth, 7);
++    let positive = at_clock(position, 1)?;
++    assert_eq!(positive.halfmove_clock(), 1);
++    let narrow = (-i32::MAX, 19999);
++    for (label, at, depth, window, answer) in [
++        (
++            "matching direct probe",
++            *position,
++            source.entry.depth,
++            narrow,
++            Some(19999),
++        ),
++        (
++            "direct probe beyond stored depth",
++            *position,
++            source.entry.depth + 1,
++            narrow,
++            None,
++        ),
++        ("direct probe at open window", *position, 1, FULL, None),
++        ("direct probe at positive clock", positive, 1, narrow, None),
++    ] {
++        for (probing, fits) in [(Some(enabled(tables)), true), (None, false)] {
++            let (_, _, record) = inside(&at, depth, window, &mut table.clone(), probing)?;
++            read_answer(
++                &record,
++                &at,
++                (depth, source),
++                answer.filter(|_| fits),
++                (true, fits),
++                label,
++            )?;
++            assert_fit(
++                read_at(&record, &at, depth)?,
++                Some(source),
++                (None, Some(fits)),
++                label,
++            )?;
++        }
++    }
++    check_direct_limit(position, table, source, tables, narrow)
++}
++
++fn check_direct_limit(
++    position: &Position,
++    table: &TranspositionTable,
++    source: TableSlot,
++    tables: &Tablebase,
++    window: Window,
++) -> TestResult {
++    let depth = source.entry.depth;
++    for (probing, fits, label) in [
++        (enabled(tables), true, "direct probe at positive limit"),
++        (
++            limit_zero(tables),
++            false,
++            "direct probe at effective limit zero",
++        ),
++    ] {
++        let (_, _, record) = inside(position, depth, window, &mut table.clone(), Some(probing))?;
++        assert_eq!(
++            record.probes_below_root,
++            Some(fits),
++            "{label}: search state"
++        );
++        read_answer(
++            &record,
++            position,
++            (depth, source),
++            fits.then_some(window.1),
++            (true, fits),
++            label,
++        )?;
++        assert_fit(
++            read_at(&record, position, depth)?,
++            Some(source),
++            (None, Some(fits)),
++            label,
++        )?;
++    }
++    Ok(())
++}
++
++#[test]
++fn a_same_state_score_ends_a_later_go_with_the_move_preserved() -> TestResult {
++    let [seed, receiving] = commands("control-no-tables-retained")?;
++    let position = after(seed.root, "b4b3")?;
++    assert_eq!(position.to_fen(), after(receiving.root, "c4b3")?.to_fen());
++    let mut table = TranspositionTable::default();
++    let (_, seeded) = go(&seed, NonZeroU8::MIN, &mut table, None)?;
++    let source = physical_slot(&table, &position)?;
++    assert!(source.entry.movement.is_some());
++    assert_eq!(source.entry.score, Some((139, TableBound::Exact)));
++    let (_, record) = go(&receiving, NonZeroU8::MIN, &mut table, None)?;
++    assert_eq!(record.probes_below_root, Some(false));
++    read_answer(
++        &record,
++        &position,
++        (1, source),
++        Some(139),
++        (false, false),
++        "retained compatible score",
++    )?;
++    check_seed_writes(&seeded, false, "no-table seed write")
++}
++
++#[test]
++fn an_effective_limit_of_zero_and_no_tables_both_allow_reuse() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let zero = Some(limit_zero(&tables));
++    let [seed, _] = commands("control-no-tables-retained")?;
++    let position = after(seed.root, "b4b3")?;
++    for (write, read, label) in [
++        (None, zero, "no tables to limit zero"),
++        (zero, None, "limit zero to no tables"),
++    ] {
++        let mut table = TranspositionTable::default();
++        let (_, _, record) = inside(&position, 1, FULL, &mut table, write)?;
++        assert_eq!(record.probes_below_root, Some(false));
++        check_seed_writes(&record, false, label)?;
++        let source = physical_slot(&table, &position)?;
++        assert!(source.entry.movement.is_some());
++        assert_eq!(source.entry.score, Some((139, TableBound::Exact)));
++        let (_, _, record) = inside(&position, 1, (-i32::MAX, 139), &mut table, read)?;
++        assert_eq!(record.probes_below_root, Some(false));
++        read_answer(
++            &record,
++            &position,
++            (1, source),
++            Some(139),
++            (false, false),
++            label,
++        )?;
++    }
++    Ok(())
++}
++
++fn bound_reaches(bound: TableBound, value: i32, window: Window) -> bool {
++    match bound {
++        TableBound::Lower => value >= window.1,
++        TableBound::Upper => value <= window.0,
++        TableBound::Exact => value <= window.0 || value >= window.1,
++    }
++}
++
++fn stored_ordinary(
++    record: &Record,
++    source: TableSlot,
++    value: i32,
++    (bound, active): (TableBound, bool),
++    window: Window,
++) -> TestResult {
++    assert!(!source.from_probe);
++    assert_eq!(source.entry.depth, 2);
++    assert_eq!(source.entry.score, Some((value, bound)));
++    assert!(
++        bound_reaches(bound, value, window),
++        "{bound:?} {value} misses {window:?}"
++    );
++    let (_, offer) = write(record, source, 1)?;
++    assert!(matches!(offer, TableOffer::Search { value: offered, .. } if offered == value));
++    check_seed_writes(record, active, "ordinary seed write")
++}
++
++fn above_limit(write_on: bool) -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let [_, receiving] = commands("forward-all-retained")?;
++    let position = receiving.root;
++    assert!(crate::syzygy::pieces(&position).count() > tables.largest_piece_count());
++    let window = (-1, 0);
++    let tablebase = Some(enabled(&tables));
++    let (seed, other, bound, opposite, label) = if write_on {
++        (
++            tablebase,
++            None,
++            TableBound::Lower,
++            TableBound::Upper,
++            "above-limit on to off",
++        )
++    } else {
++        (
++            None,
++            tablebase,
++            TableBound::Upper,
++            TableBound::Lower,
++            "above-limit off to on",
++        )
++    };
++    let mut table = TranspositionTable::default();
++    let (score, _, record) = inside(&position, 2, window, &mut table, seed)?;
++    assert_eq!(record.probes_below_root, Some(write_on));
++    let slot = physical_slot(&table, &position)?;
++    stored_ordinary(&record, slot, score, (bound, write_on), window)?;
++    if bound == TableBound::Lower {
++        assert_hint(slot, &position, "c4b3")?;
++    }
++    let (_, _, compatible) = inside(&position, 2, window, &mut table.clone(), seed)?;
++    read_answer(
++        &compatible,
++        &position,
++        (2, slot),
++        Some(score),
++        (write_on, write_on),
++        label,
++    )?;
++    let (searched, _, mixed) = inside(&position, 2, window, &mut table, other)?;
++    assert_eq!(mixed.probes_below_root, Some(!write_on));
++    read_answer(
++        &mixed,
++        &position,
++        (2, slot),
++        None,
++        (write_on, !write_on),
++        label,
++    )?;
++    assert!(
++        bound_reaches(opposite, searched, window),
++        "{label}: refused the slot but searched to the wrong side of the window"
++    );
++    Ok(())
++}
++
++#[test]
++fn a_probing_score_is_refused_above_the_limit_with_probing_off() -> TestResult {
++    above_limit(true)
++}
++
++#[test]
++fn a_score_from_searching_without_probes_is_refused_above_the_limit_with_probing_on() -> TestResult
++{
++    above_limit(false)
++}
++
++fn staged_bounds() -> TestResult<(Position, Window)> {
++    let fen = BOUNDS
++        .lines()
++        .find_map(|line| line.split_once("Node "))
++        .and_then(|(_, rest)| rest.split_once(", ply 1").map(|(fen, _)| fen))
++        .ok_or("no staged interior position")?;
++    let edge = |prefix: &str, sign: &str| -> TestResult<i32> {
++        let value = BOUNDS
++            .lines()
++            .find_map(|line| line.strip_prefix(prefix))
++            .and_then(|rest| rest.split_once(sign).map(|(_, number)| number))
++            .ok_or("no staged window edge")?;
++        Ok(value.parse()?)
++    };
++    let alpha = edge("on\tnode\t", "Upper <= ")?;
++    let beta = edge("off\tnode\t", "Lower >= ")?;
++    assert_eq!(beta, alpha + 1);
++    Ok((Position::from_fen(fen)?, (alpha, beta)))
++}
++
++fn check_descendant_seed(
++    record: &Record,
++    position: &Position,
++    slot: TableSlot,
++    write_on: bool,
++    label: &str,
++) -> TestResult {
++    assert!(
++        !record
++            .probe_calls
++            .iter()
++            .any(|probe| { probe.reached == observer::Reached::Root && probe.answered.is_some() }),
++        "{label}: the positive-clock node itself gave a probe score"
++    );
++    if write_on {
++        for word in ["e7e6", "e7e5"] {
++            let daughter = after(*position, word)?;
++            assert!(
++                record.probe_calls.iter().any(|probe| {
++                    let observer::Reached::By(index) = probe.reached else {
++                        return false;
++                    };
++                    record
++                        .plays
++                        .get(index)
++                        .is_some_and(|play| play.hash == daughter.position_hash())
++                        && probe.answered == Some((19998, TableBound::Lower))
++                }),
++                "{label}: no descendant probe after {word}"
++            );
++        }
++    } else {
++        assert_hint(slot, position, "e7e6")?;
++        assert_eq!(record.probe_calls, []);
++    }
++    Ok(())
++}
++
++fn check_descendant_reads(
++    root: &Position,
++    observed: &Record,
++    before: &TableImage,
++    write_on: bool,
++    label: &str,
++) -> TestResult {
++    let mut saw_descendant = false;
++    for read in observed.table.iter().filter(|read| read.site.ply > 1) {
++        if let TableAccess::Read {
++            matched: Some(source),
++            cutoff,
++            ..
++        } = read.access
++            && source.generation == before.generation
++            && source.entry.score.is_some()
++        {
++            saw_descendant = true;
++            assert_eq!(
++                cutoff, None,
++                "{label}: accepted an incompatible descendant score"
++            );
++            assert_probing_report(read, Some(source), (write_on, !write_on), label);
++            assert_earlier_hint_used(root, observed, read, source, before, label)?;
++        }
++    }
++    assert!(
++        saw_descendant,
++        "{label}: no retained descendant score was read"
++    );
++    Ok(())
++}
++
++fn descendant(write_on: bool) -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let (position, window) = staged_bounds()?;
++    let tablebase = Some(enabled(&tables));
++    let (seed, other, recorded_bound, searched_bound, label) = if write_on {
++        (
++            tablebase,
++            None,
++            TableBound::Upper,
++            TableBound::Lower,
++            "descendant on to off",
++        )
++    } else {
++        (
++            None,
++            tablebase,
++            TableBound::Lower,
++            TableBound::Upper,
++            "descendant off to on",
++        )
++    };
++    let mut table = TranspositionTable::default();
++    let (score, _, record) = inside(&position, 2, window, &mut table, seed)?;
++    assert_eq!(record.probes_below_root, Some(write_on));
++    let slot = physical_slot(&table, &position)?;
++    stored_ordinary(&record, slot, score, (recorded_bound, write_on), window)?;
++    check_descendant_seed(&record, &position, slot, write_on, label)?;
++    let (_, _, compatible) = inside(&position, 2, window, &mut table.clone(), seed)?;
++    read_answer(
++        &compatible,
++        &position,
++        (2, slot),
++        Some(score),
++        (write_on, write_on),
++        label,
++    )?;
++    let before = table.observed_image();
++    let (searched, _, mixed) = inside(&position, 2, window, &mut table, other)?;
++    read_answer(
++        &mixed,
++        &position,
++        (2, slot),
++        None,
++        (write_on, !write_on),
++        label,
++    )?;
++    if !write_on {
++        let remembered = movement(&position, "e7e6")?;
++        assert_ne!(first_without_hint(&position, 2, window, other)?, remembered);
++        require_first_move(&mixed, &position, 2, remembered, label)?;
++    }
++    check_descendant_reads(&position, &mixed, &before, write_on, label)?;
++    assert!(
++        bound_reaches(searched_bound, searched, window),
++        "{label}: wrong side after refusal"
++    );
++    Ok(())
++}
++
++#[test]
++fn an_ordinary_upper_after_descendant_probes_is_refused_with_probing_off() -> TestResult {
++    descendant(true)
++}
++
++#[test]
++fn an_ordinary_lower_is_refused_when_descendants_can_probe() -> TestResult {
++    descendant(false)
++}
++
++fn wdl_eligible(root: &Position, words: &str) -> TestResult<Vec<Move>> {
++    if words == "all" {
++        Ok(Vec::new())
++    } else {
++        words
++            .split_whitespace()
++            .map(|word| movement(root, word))
++            .collect()
++    }
++}
++
++fn check_wdl_slot(
++    root: Position,
++    tables: &Tablebase,
++    (words, expected): (&str, bool),
++    table: &TranspositionTable,
++    record: &Record,
++) -> TestResult {
++    let child = after(root, "c6c5")?;
++    let slot = physical_slot(table, &child)?;
++    let (_, offer) = write(record, slot, 1)?;
++    assert!(
++        matches!(offer, TableOffer::Search { .. }),
++        "{words}: c6c5 did not write an ordinary score"
++    );
++    assert!(!slot.from_probe && slot.entry.score.is_some());
++    assert_eq!(slot.entry.depth, 1);
++    assert_eq!(
++        slot.probes_below_root,
++        Some(expected),
++        "{words}: c6c5 stored probing state"
++    );
++    check_seed_writes(record, expected, "WDL-only seed write")?;
++    check_wdl_wide_reads(&child, tables, table, slot, expected)?;
++    check_ranked_reads(root, tables, (words, expected), table, &child, slot)
++}
++
++fn check_wdl_wide_reads(
++    child: &Position,
++    tables: &Tablebase,
++    table: &TranspositionTable,
++    slot: TableSlot,
++    expected: bool,
++) -> TestResult {
++    for (probing, receiving) in [(enabled(tables), true), (limit_zero(tables), false)] {
++        let (_, _, observed) = inside(child, 1, FULL, &mut table.clone(), Some(probing))?;
++        assert_eq!(observed.probes_below_root, Some(receiving));
++        read_answer(
++            &observed,
++            child,
++            (1, slot),
++            None,
++            (expected, receiving),
++            "WDL-only child at open window",
++        )?;
++        assert_fit(
++            read_at(&observed, child, 1)?,
++            Some(slot),
++            (Some(true), Some(expected == receiving)),
++            "WDL-only child at open window",
++        )?;
++    }
++    Ok(())
++}
++
++fn check_ranked_reads(
++    root: Position,
++    tables: &Tablebase,
++    (words, expected): (&str, bool),
++    table: &TranspositionTable,
++    child: &Position,
++    slot: TableSlot,
++) -> TestResult {
++    let alternative = if expected { "c6c5" } else { "c6c5 a2b3" };
++    for (receiving, fits) in [(words, true), (alternative, false)] {
++        let command = Go {
++            root,
++            depth: 2,
++            eligible: wdl_eligible(&root, receiving)?,
++        };
++        let (_, observed) = go(
++            &command,
++            NonZeroU8::MIN,
++            &mut table.clone(),
++            Some(enabled(tables)),
++        )?;
++        assert_eq!(
++            observed.probes_below_root,
++            Some(expected == fits),
++            "{receiving}: receiving search state"
++        );
++        let read = read_at(&observed, child, 1)?;
++        assert_fit(
++            read,
++            Some(slot),
++            (Some(true), Some(fits)),
++            &format!("{words} to {receiving}: ranked c6c5 read"),
++        )?;
++        if !fits {
++            read_answer(
++                &observed,
++                child,
++                (1, slot),
++                None,
++                (expected, !expected),
++                "incompatible ranked c6c5 read",
++            )?;
++        }
++        let label = format!("{words} to {receiving}: ranked ordinary score");
++        let recalls = ranked_reads::check(
++            &root,
++            table,
++            &observed,
++            (expected, expected == fits),
++            tables.largest_piece_count(),
++            &label,
++        )?;
++        if words == "all" && fits {
++            assert!(
++                recalls,
++                "{label}: no earlier ordinary score could end a ranked search"
++            );
++        }
++    }
++    Ok(())
++}
++
++fn check_wdl_go(root: Position, tables: &Tablebase, words: &str, expected: bool) -> TestResult {
++    use std::collections::BTreeSet;
++    let eligible = wdl_eligible(&root, words)?;
++    let mut table = TranspositionTable::default();
++    // Root preparation records the moves during depth 1. The saved ranking
++    // decides the actual state during depth 2 of the same go.
++    let mut order = MoveOrderMemory::with_tablebase_probing(TablebaseProbing::default(), &eligible);
++    let (first, ranking) = observer::observe_root(&root, || {
++        minimax_variations_with_tablebase(
++            &root,
++            &[],
++            1,
++            NonZeroU8::MIN,
++            &mut order,
++            (&mut table, Some(tables)),
++            &mut || false,
++        )
++    });
++    let _finished = first?.0.ok_or("unfinished ranking search")?;
++    let ranked: BTreeSet<_> = ranking.ranking_plays.into_iter().map(move_text).collect();
++    let wanted: BTreeSet<_> = if words == "all" {
++        ELIGIBLE
++            .lines()
++            .filter_map(|line| line.strip_prefix("child\t"))
++            .filter_map(|line| line.split('\t').next())
++            .map(str::to_owned)
++            .collect()
++    } else {
++        words.split_whitespace().map(str::to_owned).collect()
++    };
++    assert_eq!(ranked, wanted, "{words}: actual ranked moves");
++    let (second, record) = observer::observe_root(&root, || {
++        minimax_variations_with_tablebase(
++            &root,
++            &[],
++            2,
++            NonZeroU8::MIN,
++            &mut order,
++            (&mut table, Some(tables)),
++            &mut || false,
++        )
++    });
++    let _finished = second?.0.ok_or("unfinished ranked search")?;
++    assert!(
++        record.roots.iter().any(|root| root.ranked),
++        "{words}: root was not ranked"
++    );
++    assert_eq!(
++        record.probes_below_root,
++        Some(expected),
++        "{words}: effective D137 probing"
++    );
++    assert_eq!(
++        record
++            .probe_calls
++            .iter()
++            .any(|probe| probe.answered.is_some()),
++        expected,
++        "{words}: actual probes below root"
++    );
++    check_wdl_slot(root, tables, (words, expected), &table, &record)
++}
++
++fn wdl_root() -> TestResult<Position> {
++    let fen = ELIGIBLE
++        .lines()
++        .find_map(|line| line.split_once("random-3:320, "))
++        .and_then(|(_, rest)| rest.split_once(", with").map(|(fen, _)| fen))
++        .ok_or("missing staged WDL root")?;
++    Ok(Position::from_fen(fen)?)
++}
++
++#[test]
++fn wdl_ranking_decides_probing_from_the_eligible_moves() -> TestResult {
++    let directory = WdlDirectory::copy_committed()?;
++    let tables = Tablebase::open(&[&directory.0])?;
++    assert_eq!(tables.wdl_count(), 35);
++    assert_eq!(tables.dtz_count(), 0);
++    let root = wdl_root()?;
++    let mut count = 0;
++    for line in ELIGIBLE
++        .lines()
++        .filter_map(|line| line.strip_prefix("state\t"))
++    {
++        let mut fields = line.split('\t');
++        let words = fields.next().ok_or("no eligible moves")?;
++        let expected = match fields.next() {
++            Some("on") => true,
++            Some("off") => false,
++            _ => return Err("missing effective probing expectation".into()),
++        };
++        check_wdl_go(root, &tables, words, expected)?;
++        count += 1;
++    }
++    assert_eq!(count, 3);
++    Ok(())
++}
++
++fn refresh_hint(
++    table: &mut TranspositionTable,
++    position: &Position,
++    source: TableSlot,
++    movement: Move,
++    writing_on: bool,
++) -> TestResult<TableSlot> {
++    table.next_go();
++    let ((), refresh) = observer::observe_root(position, || {
++        // Supply the writing search's state independently of the retained slot.
++        table.remember_with_probing(
++            position.position_hash(),
++            Some(MoveKey::from(&movement)),
++            (1, 2),
++            99,
++            (0, FULL),
++            writing_on,
++        );
++    });
++    let refreshed = physical_slot(table, position)?;
++    let (_, offer) = write(&refresh, refreshed, 1)?;
++    assert!(matches!(offer, TableOffer::Search { clock: 99, .. }));
++    assert!(refreshed.entry.movement == Some(MoveKey::from(&movement)));
++    assert_ne!(refreshed.generation, source.generation);
++    assert_eq!(refreshed.generation, table.observed_image().generation);
++    check_retained_metadata(source, refreshed);
++    Ok(refreshed)
++}
++
++fn check_retained_metadata(source: TableSlot, refreshed: TableSlot) {
++    assert_eq!(
++        refreshed.from_probe, source.from_probe,
++        "refresh changed the score's kind"
++    );
++    assert_eq!(refreshed.entry.score, source.entry.score);
++    assert_eq!(refreshed.entry.depth, source.entry.depth);
++    assert_eq!(refreshed.clock_and_plies, source.clock_and_plies);
++    assert_eq!(
++        refreshed.probes_below_root, source.probes_below_root,
++        "refresh changed the score's state"
++    );
++}
++
++fn check_move_order(
++    position: &Position,
++    table: &TranspositionTable,
++    refreshed: TableSlot,
++    movement: Move,
++) -> TestResult {
++    assert_ne!(first_without_hint(position, 2, FULL, None)?, movement);
++    let (_, _, wide) = inside(position, 2, FULL, &mut table.clone(), None)?;
++    read_answer(
++        &wide,
++        position,
++        (2, refreshed),
++        None,
++        (true, false),
++        "refreshed open window",
++    )?;
++    require_first_move(&wide, position, 2, movement, "refreshed open window")
++}
++
++#[test]
++fn a_move_only_write_keeps_the_state_of_the_score_it_leaves_in_place() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let [_, next] = commands("forward-all-retained")?;
++    let position = next.root;
++    let window = (-1, 0);
++    let mut table = TranspositionTable::default();
++    let (value, _, record) = inside(&position, 2, window, &mut table, Some(enabled(&tables)))?;
++    let source = physical_slot(&table, &position)?;
++    stored_ordinary(&record, source, value, (TableBound::Lower, true), window)?;
++    let movement = movement(&position, "a5b4")?;
++    assert!(
++        source
++            .entry
++            .movement
++            .is_some_and(|hint| hint != MoveKey::from(&movement))
++    );
++    let refreshed = refresh_hint(&mut table, &position, source, movement, false)?;
++    let (_, _, compatible) = inside(
++        &position,
++        2,
++        window,
++        &mut table.clone(),
++        Some(enabled(&tables)),
++    )?;
++    read_answer(
++        &compatible,
++        &position,
++        (2, refreshed),
++        Some(value),
++        (true, true),
++        "refreshed compatible read",
++    )?;
++
++    check_move_order(&position, &table, refreshed, movement)?;
++    let (_, _, mixed) = inside(&position, 2, window, &mut table, None)?;
++    read_answer(
++        &mixed,
++        &position,
++        (2, refreshed),
++        None,
++        (true, false),
++        "refreshed incompatible read",
++    )?;
++    assert!(
++        mixed
++            .plays
++            .first()
++            .is_some_and(|play| play.movement == movement),
++        "refusal dropped the non-default move"
++    );
++    assert_eq!(
++        source.probes_below_root,
++        Some(true),
++        "missing stored probing state"
++    );
++    Ok(())
++}
++
++#[test]
++fn a_move_only_write_with_probing_on_keeps_an_ordinary_score_from_probing_off() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let [_, next] = commands("forward-all-retained")?;
++    let position = next.root;
++    let window = (-1, 0);
++    let mut table = TranspositionTable::default();
++    let (value, _, seed) = inside(&position, 2, window, &mut table, None)?;
++    assert_eq!(seed.probes_below_root, Some(false));
++    let source = physical_slot(&table, &position)?;
++    stored_ordinary(&seed, source, value, (TableBound::Upper, false), window)?;
++
++    let writer = at_clock(&position, 98)?;
++    let probing = Some(enabled(&tables));
++    let (_, _, refresh) = inside(&writer, 2, FULL, &mut table, probing)?;
++    assert_eq!(refresh.probes_below_root, Some(true));
++    read_answer(
++        &refresh,
++        &writer,
++        (2, source),
++        None,
++        (false, true),
++        "probing-on move writer",
++    )?;
++    let refreshed = physical_slot(&table, &position)?;
++    assert_eq!(refreshed.generation, table.observed_image().generation);
++    assert_refresh_from_search(&refresh, source, refreshed)?;
++
++    let (_, _, compatible) = inside(&position, 2, window, &mut table.clone(), None)?;
++    read_answer(
++        &compatible,
++        &position,
++        (2, refreshed),
++        Some(value),
++        (false, false),
++        "off score after on refresh: compatible read",
++    )?;
++    let (searched, _, mixed) = inside(&position, 2, window, &mut table.clone(), probing)?;
++    let label = "off score after on refresh: incompatible read";
++    read_answer(
++        &mixed,
++        &position,
++        (2, refreshed),
++        None,
++        (false, true),
++        label,
++    )?;
++    assert!(
++        searched >= window.1,
++        "on search failed to reach the lower bound"
++    );
++
++    let refreshed_hint = refreshed
++        .entry
++        .movement
++        .ok_or("clock-98 refresh kept no move")?;
++    let read = read_at(&mixed, &position, 2)?;
++    let first = first_read_move(&mixed, read)?;
++    assert!(
++        first.as_ref().map(MoveKey::from) == Some(refreshed_hint),
++        "clock-98 refreshed hint was not tried first"
++    );
++
++    // The actual clock-98 writer can offer the move an empty search tries
++    // first. Refresh a separate copy with a move that distinguishes use.
++    let hint = movement(&position, "a5b4")?;
++    assert_ne!(first_without_hint(&position, 2, window, probing)?, hint);
++    let refreshed = refresh_hint(&mut table, &position, refreshed, hint, true)?;
++    let (searched, _, mixed) = inside(&position, 2, window, &mut table, probing)?;
++    read_answer(
++        &mixed,
++        &position,
++        (2, refreshed),
++        None,
++        (false, true),
++        label,
++    )?;
++    assert!(
++        searched >= window.1,
++        "on search failed to reach the lower bound"
++    );
++    require_first_move(&mixed, &position, 2, hint, label)
++}
++
++fn assert_refresh_from_search(
++    record: &Record,
++    source: TableSlot,
++    refreshed: TableSlot,
++) -> TestResult {
++    let (event, offer) = write(record, refreshed, 1)?;
++    assert!(matches!(offer, TableOffer::Search { clock: 98, .. }));
++    assert_eq!(event.site.depth, 2);
++    let TableAccess::Write { offered, .. } = &event.access else {
++        return Err("expected the clock-98 write".into());
++    };
++    let movement = offered
++        .movement
++        .ok_or("the probing-on write offered no move")?;
++    assert!(refreshed.entry.movement == Some(movement));
++    assert!(source.entry.movement != Some(movement));
++    assert_ne!(refreshed.generation, source.generation);
++    check_retained_metadata(source, refreshed);
++    Ok(())
++}
++
++#[test]
++fn a_move_only_write_keeps_a_direct_probe_score() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let (position, mut table, source) = direct_seed(&tables)?;
++    let hint = movement(&position, "c1d2")?;
++    let refreshed = refresh_hint(&mut table, &position, source, hint, false)?;
++    let positive = at_clock(&position, 1)?;
++    for (probing, receiving_on, label) in [
++        (None, false, "refreshed direct hint with probing off"),
++        (
++            Some(enabled(&tables)),
++            true,
++            "refreshed direct hint with probing on",
++        ),
++    ] {
++        assert_ne!(first_without_hint(&positive, 1, FULL, probing)?, hint);
++        let (_, _, record) = inside(&positive, 1, FULL, &mut table.clone(), probing)?;
++        read_answer(
++            &record,
++            &positive,
++            (1, refreshed),
++            None,
++            (true, receiving_on),
++            label,
++        )?;
++        require_first_move(&record, &positive, 1, hint, label)?;
++    }
++    check_direct_reads(&position, &table, refreshed, &tables)
++}
++
++#[test]
++fn a_move_only_write_with_probing_on_keeps_a_direct_probe_score() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let (position, mut table, source) = direct_seed(&tables)?;
++    let writer = at_clock(&position, 98)?;
++    let (_, _, refresh) = inside(&writer, 2, FULL, &mut table, Some(enabled(&tables)))?;
++    assert_eq!(refresh.probes_below_root, Some(true));
++    let refreshed = physical_slot(&table, &position)?;
++    assert_eq!(refreshed.generation, table.observed_image().generation);
++    assert_refresh_from_search(&refresh, source, refreshed)?;
++    check_direct_reads(&position, &table, refreshed, &tables)
++}
++
++#[test]
++fn probing_fit_is_observed_independently_of_the_clock_depth_and_window() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let [_, next] = commands("forward-all-retained")?;
++    let probing = Some(enabled(&tables));
++    for (seed, active) in [(probing, true), (None, false)] {
++        check_fit(&next.root, seed, probing, active)?;
++    }
++    Ok(())
++}
++
++fn check_fit(
++    position: &Position,
++    seed: Probes<'_>,
++    probing: Probes<'_>,
++    active: bool,
++) -> TestResult {
++    let mut table = TranspositionTable::default();
++    let (_, _, seeded) = inside(position, 2, (-1, 0), &mut table, seed)?;
++    check_seed_writes(&seeded, active, "probing fit seed")?;
++    let source = physical_slot(&table, position)?;
++    let positive = at_clock(position, 99)?;
++    for (at, depth, allowed, label) in [
++        (*position, 2, true, "open window"),
++        (*position, 3, false, "ordinary score at different depth"),
++        (positive, 2, false, "ordinary score at clock 99"),
++    ] {
++        for (probes, receiving) in [(probing, true), (None, false)] {
++            let (_, _, record) = inside(&at, depth, FULL, &mut table.clone(), probes)?;
++            let fits = active == receiving;
++            read_answer(
++                &record,
++                &at,
++                (depth, source),
++                None,
++                (active, receiving),
++                label,
++            )?;
++            assert_fit(
++                read_at(&record, &at, depth)?,
++                Some(source),
++                (Some(allowed), Some(fits)),
++                label,
++            )?;
++        }
++    }
++    assert_eq!(
++        source.probes_below_root,
++        Some(active),
++        "actual stored probing state"
++    );
++    Ok(())
++}
++
++#[test]
++fn a_miss_and_a_move_only_slot_have_no_probing_verdict() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let [_, next] = commands("forward-all-retained")?;
++    let position = next.root;
++    let mut empty = TranspositionTable::default();
++    let movement = movement(&position, "a5b4")?;
++    let mut move_only = TranspositionTable::default();
++    move_only.remember(
++        position.position_hash(),
++        Some(MoveKey::from(&movement)),
++        (1, 1),
++        99,
++        (0, FULL),
++    );
++    let slot = physical_slot(&move_only, &position)?;
++    assert!(slot.entry.score.is_none() && slot.entry.movement.is_some());
++    assert_eq!(slot.probes_below_root, None);
++    for (table, expected) in [(&mut empty, None), (&mut move_only, Some(slot))] {
++        let (_, _, record) = inside(&position, 1, FULL, table, Some(enabled(&tables)))?;
++        assert_fit(
++            read_at(&record, &position, 1)?,
++            expected,
++            (None, None),
++            "read without a score",
++        )?;
++    }
++    Ok(())
++}
++
++#[test]
++fn a_later_go_with_tables_uses_a_matching_probe_score() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let [seed, _] = commands("reverse-retained")?;
++    let position = after(seed.root, "b1f5 e7e6")?;
++    let probing = Some(enabled(&tables));
++    let mut table = TranspositionTable::default();
++    let (_, seeded) = go(&seed, NonZeroU8::MIN, &mut table, probing)?;
++    check_seed_writes(&seeded, true, "compatible direct probe seed")?;
++    let source = physical_slot(&table, &position)?;
++    assert!(source.from_probe);
++    assert_eq!(source.entry.score, Some((20000, TableBound::Lower)));
++    let (_, receiving) = go(&seed, NonZeroU8::MIN, &mut table, probing)?;
++    assert_eq!(receiving.probes_below_root, Some(true));
++    let read = receiving
++        .table
++        .iter()
++        .find(|event| {
++            event.site.hash == source.hash && event.site.ply == 2 && event.site.depth == 1
++        })
++        .ok_or("missing later go read")?;
++    let TableAccess::Read {
++        clock,
++        matched,
++        cutoff,
++        movement,
++        ..
++    } = read.access
++    else {
++        return Err("first access must be a read".into());
++    };
++    assert_eq!(clock, 0);
++    assert_eq!(matched, Some(source));
++    assert!(movement == source.entry.movement);
++    assert_eq!(
++        cutoff,
++        Some(19998),
++        "later go did not use the matching probe score"
++    );
++    let attempt = read.attempt.ok_or("missing attempt of later go")?;
++    let reached = receiving
++        .attempts
++        .get(attempt)
++        .ok_or("missing return from later go")?;
++    assert_return(&receiving, attempt, reached, 19998, "later go with tables");
++    assert_probing_report(read, Some(source), (true, true), "later go with tables");
++    Ok(())
++}
+diff --git a/crates/search/src/tests/syzygy/probing_below_root/ranked_reads.rs b/crates/search/src/tests/syzygy/probing_below_root/ranked_reads.rs
+new file mode 100644
+index 0000000..b33cf5f
+--- /dev/null
++++ b/crates/search/src/tests/syzygy/probing_below_root/ranked_reads.rs
+@@ -0,0 +1,321 @@
++#![cfg(test)]
++//! Follow actual earlier root-reply slots through a ranked search.
++
++use std::{collections::BTreeMap, num::NonZeroU8};
++
++use rules::Position;
++use tablebase::Tablebase;
++
++use crate::{
++    TranspositionTable,
++    tests::{
++        halfmove_clock::replay::reads::{ordinary_allowed, score_at_ply},
++        observer::{Reached, Record, TableAccess, TableEvent, TableSlot},
++        table_rules::COMMITTED,
++    },
++};
++
++use super::{
++    Go, TestResult, WdlDirectory, assert_fit, assert_hint_used, assert_return, assert_stored_state,
++    bound_reaches, check_seed_writes, commands, enabled, go, go_observed, probing_fit,
++    read_position, wdl_eligible, wdl_root,
++};
++
++/// Read every main-search reply to a ranked depth-two root. Each such
++/// position is visited once, at depth one. The preceding depth is all
++/// horizon replies and the ranked root stores no score.
++pub(super) fn check(
++    root: &Position,
++    before: &TranspositionTable,
++    record: &Record,
++    (stored_on, receiving_on): (bool, bool),
++    limit: usize,
++    label: &str,
++) -> TestResult<bool> {
++    assert_eq!(
++        record.probes_below_root,
++        Some(receiving_on),
++        "{label}: search state"
++    );
++    assert!(
++        record.roots.iter().any(|attempt| attempt.ranked),
++        "{label}: expected ranked root"
++    );
++    let slots: BTreeMap<_, _> = before
++        .observed_image()
++        .entries
++        .into_values()
++        .map(|slot| (slot.hash, slot))
++        .collect();
++    let mut saw_read = false;
++    let mut used_ordinary = false;
++    for event in &record.table {
++        if event.site.ply == 1 && matches!(event.access, TableAccess::Read { .. }) {
++            saw_read = true;
++            let source = slots.get(&event.site.hash).copied();
++            used_ordinary |= check_reply(
++                root,
++                record,
++                event,
++                source,
++                (stored_on, receiving_on),
++                limit,
++                label,
++            )?;
++        }
++    }
++    assert!(saw_read, "{label}: ranked search did not visit a reply");
++    Ok(used_ordinary)
++}
++
++fn check_reply(
++    root: &Position,
++    record: &Record,
++    event: &TableEvent,
++    source: Option<TableSlot>,
++    states: (bool, bool),
++    limit: usize,
++    label: &str,
++) -> TestResult<bool> {
++    let TableAccess::Read {
++        clock,
++        bounds,
++        cutoff,
++        ..
++    } = event.access
++    else {
++        return Err("expected a ranked table read".into());
++    };
++    let index = event.attempt.ok_or("missing ranked reply attempt")?;
++    let attempt = record.attempts.get(index).ok_or("missing ranked reply")?;
++    let Reached::By(play) = attempt.reached else {
++        return Err("ranked reply had no played move".into());
++    };
++    let movement = record
++        .plays
++        .get(play)
++        .ok_or("missing played ranked move")?
++        .movement;
++    let child = root.play(movement).ok_or("illegal ranked reply")?;
++    assert_eq!(
++        event.site.hash,
++        child.position_hash(),
++        "{label}: ranked read position"
++    );
++    assert_eq!(clock, child.halfmove_clock(), "{label}: ranked read clock");
++    assert_eq!(bounds, attempt.bounds, "{label}: ranked read window");
++    assert_eq!(
++        (event.site.ply, event.site.depth),
++        (attempt.ply, 1),
++        "{label}: ranked read depth"
++    );
++    assert_eq!(attempt.remaining, 1);
++    let within_limit = states.1 && crate::syzygy::pieces(&child).count() <= limit;
++    let expected = reply_answer(event, source, states, within_limit, label)?;
++    assert_eq!(cutoff, expected, "{label}: remembered score");
++    if let Some(value) = expected {
++        assert_return(record, index, attempt, value, label);
++    }
++    if let Some(slot) = source {
++        assert_hint_used(record, &child, event, slot, label)?;
++    }
++    Ok(expected.is_some() && source.is_some_and(|slot| !slot.from_probe))
++}
++
++fn reply_answer(
++    event: &TableEvent,
++    source: Option<TableSlot>,
++    states: (bool, bool),
++    within_limit: bool,
++    label: &str,
++) -> TestResult<Option<i32>> {
++    let TableAccess::Read { clock, bounds, .. } = event.access else {
++        return Err("expected a ranked table read".into());
++    };
++    let fit = probing_fit(source, states);
++    let ordinary = ordinary_verdict(source, event.site.depth, clock, within_limit)?;
++    assert_fit(event, source, (ordinary, fit), label)?;
++    let Some(slot) = source else {
++        return Ok(None);
++    };
++    assert_stored_state(slot, states.0, label);
++    let Some((stored, bound)) = slot.entry.score else {
++        return Ok(None);
++    };
++    let eligible = ordinary.unwrap_or(clock == 0 && slot.entry.depth >= event.site.depth);
++    let value = score_at_ply(stored, event.site.ply);
++    Ok((eligible && fit == Some(true) && bound_reaches(bound, value, bounds)).then_some(value))
++}
++
++fn ordinary_verdict(
++    source: Option<TableSlot>,
++    depth: u8,
++    clock: u64,
++    within_limit: bool,
++) -> TestResult<Option<bool>> {
++    let Some(slot) = source.filter(|slot| !slot.from_probe && slot.entry.score.is_some()) else {
++        return Ok(None);
++    };
++    let (stored_clock, plies) = slot
++        .clock_and_plies
++        .ok_or("ranked ordinary slot lacks clock and plies")?;
++    Ok(Some(ordinary_allowed(
++        (slot.entry.depth, stored_clock, plies),
++        depth,
++        clock,
++        within_limit,
++    )?))
++}
++
++#[test]
++fn a_later_ranked_go_with_probing_off_uses_a_matching_ordinary_score() -> TestResult {
++    let tables = Tablebase::open(COMMITTED)?;
++    let [_, ranked] = commands("reverse-retained")?;
++    let mut table = TranspositionTable::default();
++    let probing = Some(enabled(&tables));
++    let (_, seed) = go(&ranked, NonZeroU8::MIN, &mut table, probing)?;
++    assert_eq!(seed.probes_below_root, Some(false));
++    assert!(seed.roots.iter().any(|attempt| attempt.ranked));
++    check_seed_writes(&seed, false, "ranked go with probing off")?;
++    let (_, receiving) = go(&ranked, NonZeroU8::MIN, &mut table.clone(), probing)?;
++    let used = check(
++        &ranked.root,
++        &table,
++        &receiving,
++        (false, false),
++        tables.largest_piece_count(),
++        "ranked go with probing off",
++    )?;
++    assert!(
++        used,
++        "no earlier ordinary score ended the ranked search with probing off"
++    );
++    Ok(())
++}
++
++#[test]
++fn a_later_ranked_go_with_probing_on_uses_a_matching_direct_score() -> TestResult {
++    let directory = WdlDirectory::copy_committed()?;
++    let tables = Tablebase::open(&[&directory.0])?;
++    assert_eq!(tables.dtz_count(), 0);
++    let root = wdl_root()?;
++    let command = Go {
++        root,
++        depth: 4,
++        eligible: wdl_eligible(&root, "c6c5 a2b3")?,
++    };
++    let probing = Some(enabled(&tables));
++    let mut table = TranspositionTable::default();
++    let (_, seed) = go(&command, NonZeroU8::MIN, &mut table, probing)?;
++    assert_eq!(seed.probes_below_root, Some(true));
++    assert!(seed.roots.iter().any(|attempt| attempt.ranked));
++    let image = table.observed_image();
++    let mut earlier: BTreeMap<_, _> = image
++        .entries
++        .into_iter()
++        .filter(|(_, slot)| slot.generation == image.generation && slot.from_probe)
++        .map(|(index, slot)| (slot.hash, (index, slot)))
++        .collect();
++    assert!(
++        !earlier.is_empty(),
++        "ranked seed did not leave any direct slots"
++    );
++
++    let mut used_at_final_depth = false;
++    go_observed(
++        &command,
++        NonZeroU8::MIN,
++        &mut table,
++        probing,
++        |depth, record| {
++            let used = check_earlier_direct(&root, record, image.capacity, &mut earlier)?;
++            if depth == command.depth {
++                assert_eq!(record.probes_below_root, Some(true));
++                assert!(record.roots.iter().any(|attempt| attempt.ranked));
++                used_at_final_depth = used;
++            }
++            Ok(())
++        },
++    )?;
++    assert!(
++        used_at_final_depth,
++        "no earlier direct score ended a ranked reply with probing on"
++    );
++    Ok(())
++}
++
++fn check_earlier_direct(
++    root: &Position,
++    record: &Record,
++    capacity: usize,
++    earlier: &mut BTreeMap<u64, (usize, TableSlot)>,
++) -> TestResult<bool> {
++    let mut used = false;
++    for event in &record.table {
++        match &event.access {
++            TableAccess::Write { slots, .. } => {
++                // Each write exposes its full cluster. Keep an earlier score
++                // only while its physical slot and generation survive every write.
++                let width = slots.len();
++                let clusters = capacity.div_ceil(width);
++                let cluster = event.site.hash % u64::try_from(clusters)?;
++                let start = usize::try_from(cluster)? * width;
++                earlier.retain(|_, (index, slot)| {
++                    index
++                        .checked_sub(start)
++                        .and_then(|offset| slots.get(offset))
++                        .is_none_or(|current| *current == Some(*slot))
++                });
++            }
++            TableAccess::Read { .. } if record.probes_below_root == Some(true) => {
++                if let Some(&(_, slot)) = earlier.get(&event.site.hash) {
++                    used |= check_direct_reply(root, record, event, slot)?;
++                }
++            }
++            TableAccess::Read { .. } => {}
++        }
++    }
++    Ok(used)
++}
++
++fn check_direct_reply(
++    root: &Position,
++    record: &Record,
++    read: &TableEvent,
++    slot: TableSlot,
++) -> TestResult<bool> {
++    let label = "ranked direct score with probing on";
++    let TableAccess::Read {
++        clock,
++        bounds,
++        cutoff,
++        ..
++    } = read.access
++    else {
++        return Err("expected a ranked direct read".into());
++    };
++    let position = read_position(root, record, read)?;
++    let index = read.attempt.ok_or("missing direct read attempt")?;
++    let attempt = record.attempts.get(index).ok_or("missing ranked attempt")?;
++    assert_eq!(clock, position.halfmove_clock(), "{label}: clock");
++    assert_eq!(bounds, attempt.bounds, "{label}: live window");
++    assert_eq!(read.site.ply, attempt.ply, "{label}: ply");
++    assert_eq!(
++        usize::from(read.site.depth),
++        attempt.remaining,
++        "{label}: depth"
++    );
++    assert_stored_state(slot, true, label);
++    assert_fit(read, Some(slot), (None, Some(true)), label)?;
++    let (stored, bound) = slot.entry.score.ok_or("earlier direct slot has no score")?;
++    let value = score_at_ply(stored, attempt.ply);
++    let expected =
++        (clock == 0 && slot.entry.depth >= read.site.depth && bound_reaches(bound, value, bounds))
++            .then_some(value);
++    assert_eq!(cutoff, expected, "{label}: remembered score");
++    if let Some(value) = expected {
++        assert_return(record, index, attempt, value, label);
++    }
++    assert_hint_used(record, &position, read, slot, label)?;
++    Ok(expected.is_some())
++}
+diff --git a/crates/search/src/transposition_table.rs b/crates/search/src/transposition_table.rs
+index e51ba1e..e8dd3f8 100644
+--- a/crates/search/src/transposition_table.rs
++++ b/crates/search/src/transposition_table.rs
+@@ -52,0 +53 @@ impl Entry {
++            probes_below_root: None,
+@@ -286,0 +288,13 @@ impl TranspositionTable {
++    ) -> (Option<MoveKey>, Option<i32>) {
++        self.probe_with_probing(hash, depth, clock, window, false)
++    }
++
++    /// The receiving state is independent of the slot and the clock guard.
++    #[cfg(test)]
++    pub(super) fn probe_with_probing(
++        &self,
++        hash: u64,
++        depth: (u8, u8),
++        clock: u64,
++        window: (i32, i32),
++        _probes_below_root: bool,
+@@ -302,2 +316,4 @@ impl TranspositionTable {
+-        table_access(TableSite { hash, ply, depth }, ordinary_eligible, || {
+-            TableAccess::Read {
++        table_access(
++            TableSite { hash, ply, depth },
++            (ordinary_eligible, None),
++            || TableAccess::Read {
+@@ -309,2 +325,2 @@ impl TranspositionTable {
+-            }
+-        });
++            },
++        );
+@@ -322 +338 @@ impl TranspositionTable {
+-        table_access(TableSite { hash, ply, depth }, None, || {
++        table_access(TableSite { hash, ply, depth }, (None, None), || {
+@@ -372,0 +389,12 @@ impl TranspositionTable {
++        &mut self,
++        hash: u64,
++        movement: Option<MoveKey>,
++        depth: (u8, u8),
++        clock: u64,
++        score_and_window: (i32, (i32, i32)),
++    ) {
++        self.remember_with_probing(hash, movement, depth, clock, score_and_window, false);
++    }
++
++    #[cfg(test)]
++    pub(super) fn remember_with_probing(
+@@ -378,0 +407 @@ impl TranspositionTable {
++        _probes_below_root: bool,

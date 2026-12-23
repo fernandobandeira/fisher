@@ -1,0 +1,23 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. Dormant: nothing reads this file.
+# Written by derive.py on python-chess 1.11.2. README.md gives the sources and
+# says what each column means. No value came from fisher.
+id	source	fen	pieces	plies-looked-at	best	report	after-null-move	null-move-would-claim
+mate-in-two-00Bse	../mate-in-two/mate-in-two.tsv 00Bse	8/5p2/1R6/6pk/8/3r2PP/5K2/8 w - - 4 41	8	5	mates in 3	mate 2	8/5p2/1R6/6pk/8/3r2PP/5K2/8 b - - 4 41	-
+mate-in-two-00Bse-mirrored	../mate-in-two/mate-in-two.tsv 00Bse	8/5k2/3R2pp/8/6PK/1r6/5P2/8 b - - 4 41	8	5	mates in 3	mate 2	8/5k2/3R2pp/8/6PK/1r6/5P2/8 w - - 4 41	-
+mate-in-two-00PvX	../mate-in-two/mate-in-two.tsv 00PvX	8/n7/P7/K2k4/P7/7P/5PP1/8 b - - 1 53	8	5	mates in 3	mate 2	8/n7/P7/K2k4/P7/7P/5PP1/8 w - - 1 53	-
+mate-in-two-00PvX-mirrored	../mate-in-two/mate-in-two.tsv 00PvX	8/5pp1/7p/p7/k2K4/p7/N7/8 w - - 1 53	8	5	mates in 3	mate 2	8/5pp1/7p/p7/k2K4/p7/N7/8 b - - 1 53	-
+mate-in-three	composed	4N2k/4p3/p3P1KB/P5P1/8/8/8/8 w - - 0 1	9	5	mates in 5	mate 3	4N2k/4p3/p3P1KB/P5P1/8/8/8/8 b - - 0 1	-
+mate-in-three-mirrored	composed	8/8/8/8/p5p1/P3p1kb/4P3/4n2K b - - 0 1	9	5	mates in 5	mate 3	8/8/8/8/p5p1/P3p1kb/4P3/4n2K w - - 0 1	-
+mates-in-one-two-and-three	composed	8/8/3p4/3P4/2P5/1RR5/r7/k1K5 w - - 0 1	8	5	mates in 1	mate 1	8/8/3p4/3P4/2P5/1RR5/r7/k1K5 b - - 0 1	-
+mates-in-one-two-and-three-mirrored	composed	K1k5/R7/1rr5/2p5/3p4/3P4/8/8 b - - 0 1	8	5	mates in 1	mate 1	K1k5/R7/1rr5/2p5/3p4/3P4/8/8 w - - 0 1	-
+mated-in-two	composed	8/8/8/2p5/1BPP4/1R6/2K5/k2B4 b - - 0 1	8	5	mated in 4	mate -2	8/8/8/2p5/1BPP4/1R6/2K5/k2B4 w - - 0 1	-
+mated-in-two-mirrored	composed	K2b4/2k5/1r6/1bpp4/2P5/8/8/8 w - - 0 1	8	5	mated in 4	mate -2	K2b4/2k5/1r6/1bpp4/2P5/8/8/8 b - - 0 1	-
+mated-below-the-first-place	composed	4N3/7k/8/1p3K2/1Pp2R2/p1P5/P7/8 b - - 0 1	10	5	none	none	4N3/7k/8/1p3K2/1Pp2R2/p1P5/P7/8 w - - 0 1	-
+mated-below-the-first-place-mirrored	composed	8/p7/P1p5/1pP2r2/1P3k2/8/7K/4n3 w - - 0 1	10	5	none	none	8/p7/P1p5/1pP2r2/1P3k2/8/7K/4n3 b - - 0 1	-
+mates-and-mated	composed	8/p7/P7/p7/P7/K7/2rR4/k7 w - - 0 1	8	5	mates in 3	mate 2	8/p7/P7/p7/P7/K7/2rR4/k7 b - - 0 1	-
+mates-and-mated-mirrored	composed	K7/2Rr4/k7/p7/P7/p7/P7/8 b - - 0 1	8	5	mates in 3	mate 2	K7/2Rr4/k7/p7/P7/p7/P7/8 w - - 0 1	-
+no-mate-after-a-null-move	composed	k7/b2N4/Kp6/1P6/2p5/2P5/8/8 w - - 0 1	8	5	none	none	k7/b2N4/Kp6/1P6/2p5/2P5/8/8 b - - 0 1	mate for the color that did not move, 2 plies on
+no-mate-after-a-null-move-mirrored	composed	8/8/2p5/2P5/1p6/kP6/B2n4/K7 b - - 0 1	8	5	none	none	8/8/2p5/2P5/1p6/kP6/B2n4/K7 w - - 0 1	mate for the color that did not move, 2 plies on
+longer-mate-after-a-null-move	composed	8/8/3p4/3P4/4Pp2/4PP1K/7B/5N1k w - - 0 1	10	5	mates in 5	mate 3	8/8/3p4/3P4/4Pp2/4PP1K/7B/5N1k b - - 0 1	mate for the color that did not move, 2 plies on
+longer-mate-after-a-null-move-mirrored	composed	5n1K/7b/4pp1k/4pP2/3p4/3P4/8/8 b - - 0 1	10	5	mates in 5	mate 3	5n1K/7b/4pp1k/4pP2/3p4/3P4/8/8 w - - 0 1	mate for the color that did not move, 2 plies on

@@ -1,0 +1,39 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. See ../README.md. Dormant.
+# Claim: after SelectiveSearch is set to false, the answer to uci still
+# advertises "default true". The option line names the default, not the value
+# in force.
+#
+# Sources. D110, as ../../pondering/sessions/option-line-after-value.uci
+# applies it to the seven options main advertises: "the option lines in the
+# reply to uci name the defaults, not the values set". The seven lines and
+# their order below are that session's. The eighth is D201's and D202's in
+# fisher-r6y (2026-12-23): "option name SelectiveSearch type check default
+# true", the last line advertised, after SyzygyProbeLimit. Stockfish 19 writes
+# defaultValue whatever the value set (operator<< in src/ucioption.cpp at
+# edb0d9db6731067ec50ce619ff372b463bc4dd5d, as the same session cites it).
+#
+# No other option is changed first, so a wrong line here can come only from
+# SelectiveSearch. A fisher that ignores the option does not advertise it, so
+# it fails this session. A fisher that advertises it and drops the value
+# passes: this session does not show that false arrived.
+
+> setoption name SelectiveSearch value false
+> isready
+< readyok
+> uci
+< id name fisher {version}
+< id author Fernando Bandeira
+< option name Hash type spin default 16 min 1 max 33554432
+< option name Ponder type check default false
+< option name MultiPV type spin default 1 min 1 max 255
+< option name SyzygyPath type string default <empty>
+< option name SyzygyProbeDepth type spin default 1 min 1 max 100
+< option name Syzygy50MoveRule type check default true
+< option name SyzygyProbeLimit type spin default 7 min 0 max 7
+< option name SelectiveSearch type check default true
+< uciok
+> isready
+< readyok
+> quit
+! exit

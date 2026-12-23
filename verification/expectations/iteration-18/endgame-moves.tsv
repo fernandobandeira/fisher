@@ -1,0 +1,119 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. Dormant: nothing reads this file.
+# Written by derive.py on python-chess 1.11.2. README.md gives the sources and
+# says what each column means. No value came from fisher.
+id	move	result	dtz
+zugzwang.002	c7c8	loss	-1
+zugzwang.002	c7d7	draw	0
+zugzwang.002	c7b7	loss	-1
+zugzwang.002	c7a7	loss	-1
+zugzwang.002	c7c6	loss	-19
+zugzwang.002	g5h6	win	4
+zugzwang.002	g5g6	loss	-5
+zugzwang.002	g5f6	loss	-7
+zugzwang.002	g5h5	draw	0
+zugzwang.002	g5f5	loss	-5
+zugzwang.002	g5h4	draw	0
+zugzwang.002	g5g4	draw	0
+zugzwang.002	g5f4	loss	-1
+zugzwang.002	c5f8	loss	-1
+zugzwang.002	c5e7	loss	-1
+zugzwang.002	c5a7	loss	-1
+zugzwang.002	c5d6	loss	-1
+zugzwang.002	c5c6	loss	-1
+zugzwang.002	c5b6	loss	-1
+zugzwang.002	c5f5	loss	-1
+zugzwang.002	c5e5	loss	-1
+zugzwang.002	c5d5	loss	-1
+zugzwang.002	c5b5	loss	-1
+zugzwang.002	c5a5	loss	-1
+zugzwang.002	c5d4	loss	-1
+zugzwang.002	c5c4	loss	-1
+zugzwang.002	c5b4	loss	-1
+zugzwang.002	c5e3	loss	-1
+zugzwang.002	c5c3	loss	-1
+zugzwang.002	c5a3	loss	-1
+zugzwang.002	c5f2	loss	-1
+zugzwang.002	c5c2	loss	-1
+zugzwang.002	c5g1	loss	-1
+zugzwang.002	c5c1	loss	-1
+zugzwang.002-mirrored	g4h5	draw	0
+zugzwang.002-mirrored	g4g5	draw	0
+zugzwang.002-mirrored	g4f5	loss	-1
+zugzwang.002-mirrored	g4h4	draw	0
+zugzwang.002-mirrored	g4f4	loss	-5
+zugzwang.002-mirrored	g4h3	win	4
+zugzwang.002-mirrored	g4g3	loss	-5
+zugzwang.002-mirrored	g4f3	loss	-7
+zugzwang.002-mirrored	c4g8	loss	-1
+zugzwang.002-mirrored	c4c8	loss	-1
+zugzwang.002-mirrored	c4f7	loss	-1
+zugzwang.002-mirrored	c4c7	loss	-1
+zugzwang.002-mirrored	c4e6	loss	-1
+zugzwang.002-mirrored	c4c6	loss	-1
+zugzwang.002-mirrored	c4a6	loss	-1
+zugzwang.002-mirrored	c4d5	loss	-1
+zugzwang.002-mirrored	c4c5	loss	-1
+zugzwang.002-mirrored	c4b5	loss	-1
+zugzwang.002-mirrored	c4f4	loss	-1
+zugzwang.002-mirrored	c4e4	loss	-1
+zugzwang.002-mirrored	c4d4	loss	-1
+zugzwang.002-mirrored	c4b4	loss	-1
+zugzwang.002-mirrored	c4a4	loss	-1
+zugzwang.002-mirrored	c4d3	loss	-1
+zugzwang.002-mirrored	c4c3	loss	-1
+zugzwang.002-mirrored	c4b3	loss	-1
+zugzwang.002-mirrored	c4e2	loss	-1
+zugzwang.002-mirrored	c4a2	loss	-1
+zugzwang.002-mirrored	c4f1	loss	-1
+zugzwang.002-mirrored	c2c3	loss	-19
+zugzwang.002-mirrored	c2d2	draw	0
+zugzwang.002-mirrored	c2b2	loss	-1
+zugzwang.002-mirrored	c2a2	loss	-1
+zugzwang.002-mirrored	c2c1	loss	-1
+pawn-root	e5f6	draw	0
+pawn-root	e5e6	draw	0
+pawn-root	e5d6	draw	0
+pawn-root	e5f5	draw	0
+pawn-root	e5f4	draw	0
+pawn-root	d2d3	draw	0
+pawn-root	d2d4	win	1
+pawn-root-mirrored	e4f5	draw	0
+pawn-root-mirrored	e4f4	draw	0
+pawn-root-mirrored	e4f3	draw	0
+pawn-root-mirrored	e4e3	draw	0
+pawn-root-mirrored	e4d3	draw	0
+pawn-root-mirrored	d7d6	draw	0
+pawn-root-mirrored	d7d5	win	1
+morphy	c8d8	no mate in 3	-
+morphy	c8d7	no mate in 3	-
+morphy	a2a7	no mate in 3	-
+morphy	a2a6	mates in 3	-
+morphy	a2a5	no mate in 3	-
+morphy	a2a4	no mate in 3	-
+morphy	a2a3	no mate in 3	-
+morphy	a2h2	no mate in 3	-
+morphy	a2g2	no mate in 3	-
+morphy	a2f2	no mate in 3	-
+morphy	a2e2	no mate in 3	-
+morphy	a2d2	no mate in 3	-
+morphy	a2c2	no mate in 3	-
+morphy	a2b2	no mate in 3	-
+morphy	a2a1	no mate in 3	-
+morphy	b6a7	no mate in 3	-
+morphy-mirrored	a7a8	no mate in 3	-
+morphy-mirrored	a7h7	no mate in 3	-
+morphy-mirrored	a7g7	no mate in 3	-
+morphy-mirrored	a7f7	no mate in 3	-
+morphy-mirrored	a7e7	no mate in 3	-
+morphy-mirrored	a7d7	no mate in 3	-
+morphy-mirrored	a7c7	no mate in 3	-
+morphy-mirrored	a7b7	no mate in 3	-
+morphy-mirrored	a7a6	no mate in 3	-
+morphy-mirrored	a7a5	no mate in 3	-
+morphy-mirrored	a7a4	no mate in 3	-
+morphy-mirrored	a7a3	mates in 3	-
+morphy-mirrored	a7a2	no mate in 3	-
+morphy-mirrored	c1d2	no mate in 3	-
+morphy-mirrored	c1d1	no mate in 3	-
+morphy-mirrored	b3a2	no mate in 3	-

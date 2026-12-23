@@ -1,0 +1,187 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. Dormant: nothing reads this file.
+# Written by derive.py on python-chess 1.11.2. README.md gives the sources and
+# says what each column means. No value came from fisher.
+id	move	result	report
+mate-in-two-00Bse	b6b8	none	none
+mate-in-two-00Bse	b6b7	none	none
+mate-in-two-00Bse	b6h6	none	none
+mate-in-two-00Bse	b6g6	none	none
+mate-in-two-00Bse	b6f6	none	none
+mate-in-two-00Bse	b6e6	none	none
+mate-in-two-00Bse	b6d6	none	none
+mate-in-two-00Bse	b6c6	none	none
+mate-in-two-00Bse	b6a6	none	none
+mate-in-two-00Bse	b6b5	none	none
+mate-in-two-00Bse	b6b4	none	none
+mate-in-two-00Bse	b6b3	none	none
+mate-in-two-00Bse	b6b2	none	none
+mate-in-two-00Bse	b6b1	none	none
+mate-in-two-00Bse	f2g2	none	none
+mate-in-two-00Bse	f2e2	none	none
+mate-in-two-00Bse	f2g1	none	none
+mate-in-two-00Bse	f2f1	none	none
+mate-in-two-00Bse	f2e1	none	none
+mate-in-two-00Bse	h3h4	none	none
+mate-in-two-00Bse	g3g4	mates in 3	mate 2
+mate-in-two-00Bse-mirrored	f7g8	none	none
+mate-in-two-00Bse-mirrored	f7f8	none	none
+mate-in-two-00Bse-mirrored	f7e8	none	none
+mate-in-two-00Bse-mirrored	f7g7	none	none
+mate-in-two-00Bse-mirrored	f7e7	none	none
+mate-in-two-00Bse-mirrored	b3b8	none	none
+mate-in-two-00Bse-mirrored	b3b7	none	none
+mate-in-two-00Bse-mirrored	b3b6	none	none
+mate-in-two-00Bse-mirrored	b3b5	none	none
+mate-in-two-00Bse-mirrored	b3b4	none	none
+mate-in-two-00Bse-mirrored	b3h3	none	none
+mate-in-two-00Bse-mirrored	b3g3	none	none
+mate-in-two-00Bse-mirrored	b3f3	none	none
+mate-in-two-00Bse-mirrored	b3e3	none	none
+mate-in-two-00Bse-mirrored	b3d3	none	none
+mate-in-two-00Bse-mirrored	b3c3	none	none
+mate-in-two-00Bse-mirrored	b3a3	none	none
+mate-in-two-00Bse-mirrored	b3b2	none	none
+mate-in-two-00Bse-mirrored	b3b1	none	none
+mate-in-two-00Bse-mirrored	h6h5	none	none
+mate-in-two-00Bse-mirrored	g6g5	mates in 3	mate 2
+mate-in-two-00PvX	a7c8	none	none
+mate-in-two-00PvX	a7c6	none	none
+mate-in-two-00PvX	a7b5	none	none
+mate-in-two-00PvX	d5e6	none	none
+mate-in-two-00PvX	d5d6	none	none
+mate-in-two-00PvX	d5c6	none	none
+mate-in-two-00PvX	d5e5	none	none
+mate-in-two-00PvX	d5c5	mates in 3	mate 2
+mate-in-two-00PvX	d5e4	none	none
+mate-in-two-00PvX	d5d4	none	none
+mate-in-two-00PvX	d5c4	none	none
+mate-in-two-00PvX-mirrored	d4e5	none	none
+mate-in-two-00PvX-mirrored	d4d5	none	none
+mate-in-two-00PvX-mirrored	d4c5	none	none
+mate-in-two-00PvX-mirrored	d4e4	none	none
+mate-in-two-00PvX-mirrored	d4c4	mates in 3	mate 2
+mate-in-two-00PvX-mirrored	d4e3	none	none
+mate-in-two-00PvX-mirrored	d4d3	none	none
+mate-in-two-00PvX-mirrored	d4c3	none	none
+mate-in-two-00PvX-mirrored	a2b4	none	none
+mate-in-two-00PvX-mirrored	a2c3	none	none
+mate-in-two-00PvX-mirrored	a2c1	none	none
+mate-in-three	e8g7	none	none
+mate-in-three	e8c7	none	none
+mate-in-three	e8f6	mates in 5	mate 3
+mate-in-three	e8d6	none	none
+mate-in-three	h6f8	none	none
+mate-in-three	h6g7	none	none
+mate-in-three	g6f7	none	none
+mate-in-three	g6h5	none	none
+mate-in-three	g6f5	none	none
+mate-in-three-mirrored	h3g2	none	none
+mate-in-three-mirrored	h3f1	none	none
+mate-in-three-mirrored	g3h4	none	none
+mate-in-three-mirrored	g3f4	none	none
+mate-in-three-mirrored	g3f2	none	none
+mate-in-three-mirrored	e1f3	mates in 5	mate 3
+mate-in-three-mirrored	e1d3	none	none
+mate-in-three-mirrored	e1g2	none	none
+mate-in-three-mirrored	e1c2	none	none
+mates-in-one-two-and-three	c3h3	none	none
+mates-in-one-two-and-three	c3g3	none	none
+mates-in-one-two-and-three	c3f3	none	none
+mates-in-one-two-and-three	c3e3	none	none
+mates-in-one-two-and-three	c3d3	none	none
+mates-in-one-two-and-three	c3c2	none	none
+mates-in-one-two-and-three	b3b8	none	none
+mates-in-one-two-and-three	b3b7	none	none
+mates-in-one-two-and-three	b3b6	none	none
+mates-in-one-two-and-three	b3b5	none	none
+mates-in-one-two-and-three	b3b4	mates in 5	mate 3
+mates-in-one-two-and-three	b3a3	mates in 3	mate 2
+mates-in-one-two-and-three	b3b2	none	none
+mates-in-one-two-and-three	b3b1	mates in 1	mate 1
+mates-in-one-two-and-three	c1d1	none	none
+mates-in-one-two-and-three	c4c5	none	none
+mates-in-one-two-and-three-mirrored	c8d8	none	none
+mates-in-one-two-and-three-mirrored	c6c7	none	none
+mates-in-one-two-and-three-mirrored	c6h6	none	none
+mates-in-one-two-and-three-mirrored	c6g6	none	none
+mates-in-one-two-and-three-mirrored	c6f6	none	none
+mates-in-one-two-and-three-mirrored	c6e6	none	none
+mates-in-one-two-and-three-mirrored	c6d6	none	none
+mates-in-one-two-and-three-mirrored	b6b8	mates in 1	mate 1
+mates-in-one-two-and-three-mirrored	b6b7	none	none
+mates-in-one-two-and-three-mirrored	b6a6	mates in 3	mate 2
+mates-in-one-two-and-three-mirrored	b6b5	mates in 5	mate 3
+mates-in-one-two-and-three-mirrored	b6b4	none	none
+mates-in-one-two-and-three-mirrored	b6b3	none	none
+mates-in-one-two-and-three-mirrored	b6b2	none	none
+mates-in-one-two-and-three-mirrored	b6b1	none	none
+mates-in-one-two-and-three-mirrored	c5c4	none	none
+mated-in-two	a1a2	mated in 2	mate -1
+mated-in-two	c5d4	mated in 2	mate -1
+mated-in-two	c5b4	mated in 4	mate -2
+mated-in-two-mirrored	a8a7	mated in 2	mate -1
+mated-in-two-mirrored	c4d5	mated in 2	mate -1
+mated-in-two-mirrored	c4b5	mated in 4	mate -2
+mated-below-the-first-place	h7h8	none	none
+mated-below-the-first-place	h7g8	mated in 4	mate -2
+mated-below-the-first-place	h7h6	mated in 2	mate -1
+mated-below-the-first-place-mirrored	h2h3	mated in 2	mate -1
+mated-below-the-first-place-mirrored	h2h1	none	none
+mated-below-the-first-place-mirrored	h2g1	mated in 4	mate -2
+mates-and-mated	a3b3	none	none
+mates-and-mated	d2d8	mated in 2	mate -1
+mates-and-mated	d2d7	mated in 2	mate -1
+mates-and-mated	d2d6	mated in 2	mate -1
+mates-and-mated	d2d5	mated in 2	mate -1
+mates-and-mated	d2d4	mated in 2	mate -1
+mates-and-mated	d2d3	none	none
+mates-and-mated	d2h2	mated in 2	mate -1
+mates-and-mated	d2g2	mated in 2	mate -1
+mates-and-mated	d2f2	mated in 2	mate -1
+mates-and-mated	d2e2	mated in 2	mate -1
+mates-and-mated	d2c2	mates in 5	mate 3
+mates-and-mated	d2d1	mates in 3	mate 2
+mates-and-mated-mirrored	d7d8	mates in 3	mate 2
+mates-and-mated-mirrored	d7h7	mated in 2	mate -1
+mates-and-mated-mirrored	d7g7	mated in 2	mate -1
+mates-and-mated-mirrored	d7f7	mated in 2	mate -1
+mates-and-mated-mirrored	d7e7	mated in 2	mate -1
+mates-and-mated-mirrored	d7c7	mates in 5	mate 3
+mates-and-mated-mirrored	d7d6	none	none
+mates-and-mated-mirrored	d7d5	mated in 2	mate -1
+mates-and-mated-mirrored	d7d4	mated in 2	mate -1
+mates-and-mated-mirrored	d7d3	mated in 2	mate -1
+mates-and-mated-mirrored	d7d2	mated in 2	mate -1
+mates-and-mated-mirrored	d7d1	mated in 2	mate -1
+mates-and-mated-mirrored	a6b6	none	none
+no-mate-after-a-null-move	d7f8	none	none
+no-mate-after-a-null-move	d7b8	none	none
+no-mate-after-a-null-move	d7f6	none	none
+no-mate-after-a-null-move	d7b6	none	none
+no-mate-after-a-null-move	d7e5	none	none
+no-mate-after-a-null-move	d7c5	none	none
+no-mate-after-a-null-move-mirrored	d2e4	none	none
+no-mate-after-a-null-move-mirrored	d2c4	none	none
+no-mate-after-a-null-move-mirrored	d2f3	none	none
+no-mate-after-a-null-move-mirrored	d2b3	none	none
+no-mate-after-a-null-move-mirrored	d2f1	none	none
+no-mate-after-a-null-move-mirrored	d2b1	none	none
+longer-mate-after-a-null-move	h3h4	none	none
+longer-mate-after-a-null-move	h3g4	none	none
+longer-mate-after-a-null-move	h2f4	none	none
+longer-mate-after-a-null-move	h2g3	none	none
+longer-mate-after-a-null-move	h2g1	none	none
+longer-mate-after-a-null-move	f1g3	none	none
+longer-mate-after-a-null-move	f1d2	mates in 5	mate 3
+longer-mate-after-a-null-move	e3f4	none	none
+longer-mate-after-a-null-move	e4e5	none	none
+longer-mate-after-a-null-move-mirrored	f8d7	mates in 5	mate 3
+longer-mate-after-a-null-move-mirrored	f8g6	none	none
+longer-mate-after-a-null-move-mirrored	h7g8	none	none
+longer-mate-after-a-null-move-mirrored	h7g6	none	none
+longer-mate-after-a-null-move-mirrored	h7f5	none	none
+longer-mate-after-a-null-move-mirrored	h6h5	none	none
+longer-mate-after-a-null-move-mirrored	h6g5	none	none
+longer-mate-after-a-null-move-mirrored	e6f5	none	none
+longer-mate-after-a-null-move-mirrored	e5e4	none	none

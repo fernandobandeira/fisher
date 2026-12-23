@@ -1,0 +1,25 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. Dormant: nothing reads this file.
+# Written by derive.py on python-chess 1.11.2. README.md gives the sources and
+# says what each column means. No value came from fisher.
+id	depth	best-move	score	next-best-score
+zugzwang.002	3	g5h6	445	84
+zugzwang.002	4	g5h6	445	69
+zugzwang.002	5	g5h6	445	93
+zugzwang.002-mirrored	3	g4h3	445	84
+zugzwang.002-mirrored	4	g4h3	445	69
+zugzwang.002-mirrored	5	g4h3	445	93
+pawn-root	3	d2d4	91	0
+pawn-root	4	d2d4	91	0
+pawn-root	5	d2d4	91	0
+pawn-root	6	d2d4	68	0
+pawn-root-mirrored	3	d7d5	91	0
+pawn-root-mirrored	4	d7d5	91	0
+pawn-root-mirrored	5	d7d5	91	0
+pawn-root-mirrored	6	d7d5	68	0
+morphy	3	a2a6	mates-in-3-plies	262
+morphy	4	a2a6	mates-in-3-plies	240
+morphy	5	a2a6	mates-in-3-plies	273
+morphy-mirrored	3	a7a3	mates-in-3-plies	262
+morphy-mirrored	4	a7a3	mates-in-3-plies	240
+morphy-mirrored	5	a7a3	mates-in-3-plies	273

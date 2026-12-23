@@ -1,0 +1,71 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. Dormant: nothing reads this file.
+# Written by derive.py on python-chess 1.11.2. README.md gives the sources and
+# says what each column means. No value came from fisher.
+id	fen	start	earlier-moves	ply	below-a-null-move	remaining	alpha	beta	pieces	evaluation	after-null-move	null-move-score	exact-score	forbidden-by	null-move	exact-search	selective-search	cutoff-score
+control	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	1	no	3	144	145	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	145	-53	none	cuts off	below	at least	145
+control-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	no	3	144	145	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	145	-53	none	cuts off	below	at least	145
+control-lower-beta	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	1	no	3	99	100	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	145	-53	none	cuts off	below	at least	100
+control-lower-beta-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	no	3	99	100	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	145	-53	none	cuts off	below	at least	100
+control-deeper	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	1	no	4	66	67	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	67	-132	none	cuts off	below	at least	67
+control-deeper-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	no	4	66	67	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	67	-132	none	cuts off	below	at least	67
+control-tried-and-failed	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	1	no	4	67	68	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	67	-132	none	fails	below	below	-
+control-tried-and-failed-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	no	4	67	68	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	67	-132	none	fails	below	below	-
+tried-and-failed-then-a-move	1K6/1n6/8/p7/P7/2p3p1/2P5/2k5 b - - 0 1	-	-	1	no	3	525	526	8	526	1K6/1n6/8/p7/P7/2p3p1/2P5/2k5 w - - 0 1	352	1011	none	fails	at least	at least	-
+tried-and-failed-then-a-move-mirrored	2K5/2p5/2P3P1/p7/P7/8/1N6/1k6 w - - 0 1	-	-	1	no	3	525	526	8	526	2K5/2p5/2P3P1/p7/P7/8/1N6/1k6 b - - 0 1	352	1011	none	fails	at least	at least	-
+remaining-depth-2	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	1	no	2	144	145	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	145	82	remaining-depth	not tried	below	below	-
+remaining-depth-2-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	no	2	144	145	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	145	82	remaining-depth	not tried	below	below	-
+remaining-depth-1	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	1	no	1	160	161	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	145	160	remaining-depth,evaluation	not tried	below	below	-
+remaining-depth-1-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	no	1	160	161	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	145	160	remaining-depth,evaluation	not tried	below	below	-
+evaluation-one-below	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	1	no	3	145	146	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	145	-53	evaluation	not tried	below	below	-
+evaluation-one-below-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	no	3	145	146	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	145	-53	evaluation	not tried	below	below	-
+evaluation-below-beta	2K5/1p6/1P6/B3k3/p7/Pp6/1P6/8 w - - 0 1	-	-	1	no	4	355	356	9	228	2K5/1p6/1P6/B3k3/p7/Pp6/1P6/8 b - - 0 1	356	354	evaluation	not tried	below	below	-
+evaluation-below-beta-mirrored	8/1p6/pP6/P7/b3K3/1p6/1P6/2k5 b - - 0 1	-	-	1	no	4	355	356	9	228	8/1p6/pP6/P7/b3K3/1p6/1P6/2k5 w - - 0 1	356	354	evaluation	not tried	below	below	-
+wider-window	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	1	no	3	-54	145	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	145	-53	window	not tried	-53	-53	-
+wider-window-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	no	3	-54	145	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	145	-53	window	not tried	-53	-53	-
+window-of-two	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	1	no	3	143	145	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	145	-53	window	not tried	below	below	-
+window-of-two-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	no	3	143	145	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	145	-53	window	not tried	below	below	-
+beta-12751	8/8/3p4/1N1P4/4n3/p5p1/P5P1/5k1K w - - 0 1	-	-	1	no	3	-12752	-12751	10	-210	8/8/3p4/1N1P4/4n3/p5p1/P5P1/5k1K b - - 0 1	-210	mated-in-2-plies	none	cuts off	below	at least	-12751
+beta-12751-mirrored	5K1k/p5p1/P5P1/4N3/1n1p4/3P4/8/8 b - - 0 1	-	-	1	no	3	-12752	-12751	10	-210	5K1k/p5p1/P5P1/4N3/1n1p4/3P4/8/8 w - - 0 1	-210	mated-in-2-plies	none	cuts off	below	at least	-12751
+beta-12752	8/8/3p4/1N1P4/4n3/p5p1/P5P1/5k1K w - - 0 1	-	-	1	no	3	-12753	-12752	10	-210	8/8/3p4/1N1P4/4n3/p5p1/P5P1/5k1K b - - 0 1	-210	mated-in-2-plies	beta	not tried	below	below	-
+beta-12752-mirrored	5K1k/p5p1/P5P1/4N3/1n1p4/3P4/8/8 b - - 0 1	-	-	1	no	3	-12753	-12752	10	-210	5K1k/p5p1/P5P1/4N3/1n1p4/3P4/8/8 w - - 0 1	-210	mated-in-2-plies	beta	not tried	below	below	-
+no-legal-move	7k/8/8/p7/P7/5p1p/5P1P/6BK w - - 0 1	-	-	1	no	3	153	154	9	154	7k/8/8/p7/P7/5p1p/5P1P/6BK b - - 0 1	154	0	no-legal-move	not tried	below	below	-
+no-legal-move-mirrored	6bk/5p1p/5P1P/p7/P7/8/8/7K b - - 0 1	-	-	1	no	3	153	154	9	154	6bk/5p1p/5P1P/p7/P7/8/8/7K w - - 0 1	154	0	no-legal-move	not tried	below	below	-
+fifty-move-draw	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 100 80	-	-	1	no	3	144	145	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 100 80	145	0	draw-by-rule	not tried	below	below	-
+fifty-move-draw-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 100 80	-	-	1	no	3	144	145	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 100 80	145	0	draw-by-rule	not tried	below	below	-
+one-ply-before-the-draw	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 99 80	-	-	1	no	3	144	145	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 99 80	145	0	none	cuts off	below	at least	145
+one-ply-before-the-draw-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 99 80	-	-	1	no	3	144	145	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 99 80	145	0	none	cuts off	below	at least	145
+seven-pieces	1Nk5/K2p4/3P4/8/8/1P3p2/8/8 w - - 0 1	-	-	1	no	3	261	262	7	262	1Nk5/K2p4/3P4/8/8/1P3p2/8/8 b - - 0 1	262	65	seven-or-fewer	not tried	below	below	-
+seven-pieces-mirrored	8/8/1p3P2/8/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	no	3	261	262	7	262	8/8/1p3P2/8/8/3p4/k2P4/1nK5 w - - 0 1	262	65	seven-or-fewer	not tried	below	below	-
+capture-leaves-seven	8/3n4/8/3p1k2/3P1p2/5K1N/5p2/8 w - - 0 1	-	-	1	no	4	-114	-113	8	-344	8/3n4/8/3p1k2/3P1p2/5K1N/5p2/8 b - - 0 1	-1088	-99	evaluation	not tried	at least	at least	-
+capture-leaves-seven-mirrored	8/5P2/5k1n/3p1P2/3P1K2/8/3N4/8 b - - 0 1	-	-	1	no	4	-114	-113	8	-344	8/5P2/5k1n/3p1P2/3P1K2/8/3N4/8 w - - 0 1	-1088	-99	evaluation	not tried	at least	at least	-
+king-and-pawns	2k5/K2p4/3P4/8/1p6/1P3p2/P7/8 w - - 0 1	-	-	1	no	3	8	9	8	9	2k5/K2p4/3P4/8/1p6/1P3p2/P7/8 b - - 0 1	9	-687	king-and-pawns	not tried	below	below	-
+king-and-pawns-mirrored	8/p7/1p3P2/1P6/8/3p4/k2P4/2K5 b - - 0 1	-	-	1	no	3	8	9	8	9	8/p7/1p3P2/1P6/8/3p4/k2P4/2K5 w - - 0 1	9	-687	king-and-pawns	not tried	below	below	-
+in-check	8/6p1/2b1k1P1/8/3R4/8/1b6/1B5K w - - 0 1	-	-	1	no	3	198	199	8	199	none	none	4	in-check	not tried	below	below	-
+in-check-mirrored	1b5k/1B6/8/3r4/8/2B1K1p1/6P1/8 b - - 0 1	-	-	1	no	3	198	199	8	199	none	none	4	in-check	not tried	below	below	-
+below-a-null-move	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	1	yes	3	144	145	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	145	-53	below-a-null-move	not tried	below	below	-
+below-a-null-move-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	1	yes	3	144	145	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	145	-53	below-a-null-move	not tried	below	below	-
+null-move-two-plies-above	8/B7/2p2p2/2P2P2/3K4/2p5/2k5/8 w - - 0 1	-	-	1	no	7	145	146	8	151	8/B7/2p2p2/2P2P2/3K4/2p5/2k5/8 b - - 0 1	70	73	none	fails	below	below	-
+null-move-two-plies-above-mirrored	8/2K5/2P5/3k4/2p2p2/2P2P2/b7/8 b - - 0 1	-	-	1	no	7	145	146	8	151	8/2K5/2P5/3k4/2p2p2/2P2P2/b7/8 w - - 0 1	70	73	none	fails	below	below	-
+root	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 0 1	-	-	0	no	3	144	145	8	145	1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 b - - 0 1	145	-53	root	not tried	below	below	-
+root-mirrored	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 b - - 0 1	-	-	0	no	3	144	145	8	145	8/8/1p3P2/1P6/8/3p4/k2P4/1nK5 w - - 0 1	145	-53	root	not tried	below	below	-
+less-3-not-2	8/8/4P3/1p1K4/1P5k/4p3/4Pb2/8 b - - 0 1	-	-	1	no	4	72	73	8	161	8/8/4P3/1p1K4/1P5k/4p3/4Pb2/8 w - - 0 1	73	-540	none	cuts off	below	at least	73
+less-3-not-2-mirrored	8/4pB2/4P3/1p5K/1P1k4/4p3/8/8 w - - 0 1	-	-	1	no	4	72	73	8	161	8/4pB2/4P3/1p5K/1P1k4/4p3/8/8 b - - 0 1	73	-540	none	cuts off	below	at least	73
+less-3-not-2-refuted	7b/1N4kP/7p/7P/1p6/1P5K/8/8 w - - 0 1	-	-	1	no	4	30	31	9	251	7b/1N4kP/7p/7P/1p6/1P5K/8/8 b - - 0 1	-1	17	none	fails	below	below	-
+less-3-not-2-refuted-mirrored	8/8/1p5k/1P6/7p/7P/1n4Kp/7B b - - 0 1	-	-	1	no	4	30	31	9	251	8/8/1p5k/1P6/7p/7P/1n4Kp/7B w - - 0 1	-1	17	none	fails	below	below	-
+less-3-not-4	1N6/8/7k/8/1pP5/1P6/1P6/4n2K b - - 0 1	-	-	1	no	4	-127	-126	8	-126	1N6/8/7k/8/1pP5/1P6/1P6/4n2K w - - 0 1	-180	-162	none	fails	below	below	-
+less-3-not-4-mirrored	4N2k/1p6/1p6/1Pp5/8/7K/8/1n6 w - - 0 1	-	-	1	no	4	-127	-126	8	-126	4N2k/1p6/1p6/1Pp5/8/7K/8/1n6 b - - 0 1	-180	-162	none	fails	below	below	-
+repeated-across	8/1B2n2p/5k1P/3p4/3P4/3K4/8/8 w - - 8 5	8/1B2nk1p/7P/3p4/3P4/3K4/8/8 w - - 0 1	b7c8 f7e8 c8b7 e8f7 b7c8 f7g6 c8b7 g6f6	1	no	4	83	84	8	103	8/1B2n2p/5k1P/3p4/3P4/3K4/8/8 b - - 8 5	84	-31	none	cuts off	below	at least	84
+repeated-across-mirrored	8/8/3k4/3p4/3P4/5K1p/1b2N2P/8 b - - 8 5	8/8/3k4/3p4/3P4/7p/1b2NK1P/8 b - - 0 1	b2c1 f2e1 c1b2 e1f2 b2c1 f2g3 c1b2 g3f3	1	no	4	83	84	8	103	8/8/3k4/3p4/3P4/5K1p/1b2N2P/8 w - - 8 5	84	-31	none	cuts off	below	at least	84
+same-without-earlier-positions	8/1B2n2p/5k1P/3p4/3P4/3K4/8/8 w - - 0 1	-	-	1	no	4	83	84	8	103	8/1B2n2p/5k1P/3p4/3P4/3K4/8/8 b - - 0 1	84	-31	none	cuts off	below	at least	84
+same-without-earlier-positions-mirrored	8/8/3k4/3p4/3P4/5K1p/1b2N2P/8 b - - 0 1	-	-	1	no	4	83	84	8	103	8/8/3k4/3p4/3P4/5K1p/1b2N2P/8 w - - 0 1	84	-31	none	cuts off	below	at least	84
+mate-that-is-not-there	k7/b2N4/Kp6/1P6/2p5/2P5/8/8 w - - 0 1	-	-	1	no	5	mates-in-4-plies	mates-in-3-plies	8	53	k7/b2N4/Kp6/1P6/2p5/2P5/8/8 b - - 0 1	mates-in-2-plies	214	beta,evaluation	not tried	below	below	-
+mate-that-is-not-there-mirrored	8/8/2p5/2P5/1p6/kP6/B2n4/K7 b - - 0 1	-	-	1	no	5	mates-in-4-plies	mates-in-3-plies	8	53	8/8/2p5/2P5/1p6/kP6/B2n4/K7 w - - 0 1	mates-in-2-plies	214	beta,evaluation	not tried	below	below	-
+mate-that-is-farther	8/8/3p4/3P4/4Pp2/4PP1K/7B/5N1k w - - 0 1	-	-	1	no	5	mates-in-4-plies	mates-in-3-plies	10	727	8/8/3p4/3P4/4Pp2/4PP1K/7B/5N1k b - - 0 1	mates-in-2-plies	mates-in-5-plies	beta,evaluation	not tried	below	below	-
+mate-that-is-farther-mirrored	5n1K/7b/4pp1k/4pP2/3p4/3P4/8/8 b - - 0 1	-	-	1	no	5	mates-in-4-plies	mates-in-3-plies	10	727	5n1K/7b/4pp1k/4pP2/3p4/3P4/8/8 w - - 0 1	mates-in-2-plies	mates-in-5-plies	beta,evaluation	not tried	below	below	-
+zugzwang.002-reached	1q1k4/2Rr4/7K/2Q5/8/8/8/8 b - - 1 1	-	-	1	no	3	-95	-94	6	-94	1q1k4/2Rr4/7K/2Q5/8/8/8/8 w - - 1 1	-94	-445	seven-or-fewer	not tried	below	below	-
+zugzwang.002-reached-mirrored	8/8/8/8/2q5/7k/2rR4/1Q1K4 w - - 1 1	-	-	1	no	3	-95	-94	6	-94	8/8/8/8/2q5/7k/2rR4/1Q1K4 b - - 1 1	-94	-445	seven-or-fewer	not tried	below	below	-
+pawn-root-reached	8/8/8/3pK3/2kP4/8/8/8 b - - 0 1	-	-	1	no	3	-3	-2	4	-2	8/8/8/3pK3/2kP4/8/8/8 w - - 0 1	-2	-91	seven-or-fewer,king-and-pawns	not tried	below	below	-
+pawn-root-reached-mirrored	8/8/8/2Kp4/3Pk3/8/8/8 w - - 0 1	-	-	1	no	3	-3	-2	4	-2	8/8/8/2Kp4/3Pk3/8/8/8 b - - 0 1	-2	-91	seven-or-fewer,king-and-pawns	not tried	below	below	-
+morphy-reached	kbK5/pp6/RP6/8/8/8/8/8 b - - 1 1	-	-	1	no	3	-233	-232	7	-232	kbK5/pp6/RP6/8/8/8/8/8 w - - 1 1	-232	mated-in-2-plies	seven-or-fewer	not tried	below	below	-
+morphy-reached-mirrored	8/8/8/8/8/rp6/PP6/KBk5 w - - 1 1	-	-	1	no	3	-233	-232	7	-232	8/8/8/8/8/rp6/PP6/KBk5 b - - 1 1	-232	mated-in-2-plies	seven-or-fewer	not tried	below	below	-

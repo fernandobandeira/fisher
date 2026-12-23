@@ -1,0 +1,283 @@
+# id name Stockfish 19; Threads 1, Hash 64, depth 18. Taken on 2026-12-23.
+kind	id	asked	staged	stockfish	verdict
+eligibility	start	checkers and perft 1	check no, 20 moves	check no, 20 moves	agrees
+eligibility	start-mirrored	checkers and perft 1	check no, 20 moves	check no, 20 moves	agrees
+eligibility	eight	checkers and perft 1	check no, 6 moves	check no, 6 moves	agrees
+eligibility	eight-mirrored	checkers and perft 1	check no, 6 moves	check no, 6 moves	agrees
+eligibility	seven	checkers and perft 1	check no, 7 moves	check no, 7 moves	agrees
+eligibility	seven-mirrored	checkers and perft 1	check no, 7 moves	check no, 7 moves	agrees
+eligibility	nine	checkers and perft 1	check no, 6 moves	check no, 6 moves	agrees
+eligibility	nine-mirrored	checkers and perft 1	check no, 6 moves	check no, 6 moves	agrees
+eligibility	eight-before-a-capture	checkers and perft 1	check no, 7 moves	check no, 7 moves	agrees
+eligibility	eight-before-a-capture-mirrored	checkers and perft 1	check no, 7 moves	check no, 7 moves	agrees
+eligibility	seven-after-the-capture	checkers and perft 1	check no, 10 moves	check no, 10 moves	agrees
+eligibility	seven-after-the-capture-mirrored	checkers and perft 1	check no, 10 moves	check no, 10 moves	agrees
+eligibility	eight-before-en-passant	checkers and perft 1	check no, 10 moves	check no, 10 moves	agrees
+eligibility	eight-before-en-passant-mirrored	checkers and perft 1	check no, 10 moves	check no, 10 moves	agrees
+eligibility	seven-after-en-passant	checkers and perft 1	check no, 7 moves	check no, 7 moves	agrees
+eligibility	seven-after-en-passant-mirrored	checkers and perft 1	check no, 7 moves	check no, 7 moves	agrees
+eligibility	two-kings	checkers and perft 1	check no, 5 moves	check no, 5 moves	agrees
+eligibility	two-kings-mirrored	checkers and perft 1	check no, 5 moves	check no, 5 moves	agrees
+eligibility	pawns-alone	checkers and perft 1	check no, 10 moves	check no, 10 moves	agrees
+eligibility	pawns-alone-mirrored	checkers and perft 1	check no, 10 moves	check no, 10 moves	agrees
+eligibility	pawns-and-a-knight	checkers and perft 1	check no, 13 moves	check no, 13 moves	agrees
+eligibility	pawns-and-a-knight-mirrored	checkers and perft 1	check no, 13 moves	check no, 13 moves	agrees
+eligibility	pawns-and-a-bishop	checkers and perft 1	check no, 16 moves	check no, 16 moves	agrees
+eligibility	pawns-and-a-bishop-mirrored	checkers and perft 1	check no, 16 moves	check no, 16 moves	agrees
+eligibility	pawns-and-a-rook	checkers and perft 1	check no, 20 moves	check no, 20 moves	agrees
+eligibility	pawns-and-a-rook-mirrored	checkers and perft 1	check no, 20 moves	check no, 20 moves	agrees
+eligibility	pawns-and-a-queen	checkers and perft 1	check no, 16 moves	check no, 16 moves	agrees
+eligibility	pawns-and-a-queen-mirrored	checkers and perft 1	check no, 16 moves	check no, 16 moves	agrees
+eligibility	pawns-against-a-knight	checkers and perft 1	check no, 10 moves	check no, 10 moves	agrees
+eligibility	pawns-against-a-knight-mirrored	checkers and perft 1	check no, 10 moves	check no, 10 moves	agrees
+eligibility	pawns-against-a-queen	checkers and perft 1	check no, 10 moves	check no, 10 moves	agrees
+eligibility	pawns-against-a-queen-mirrored	checkers and perft 1	check no, 10 moves	check no, 10 moves	agrees
+eligibility	king-alone	checkers and perft 1	check no, 3 moves	check no, 3 moves	agrees
+eligibility	king-alone-mirrored	checkers and perft 1	check no, 3 moves	check no, 3 moves	agrees
+eligibility	king-alone-to-face	checkers and perft 1	check no, 20 moves	check no, 20 moves	agrees
+eligibility	king-alone-to-face-mirrored	checkers and perft 1	check no, 20 moves	check no, 20 moves	agrees
+eligibility	before-a-promotion	checkers and perft 1	check no, 12 moves	check no, 12 moves	agrees
+eligibility	before-a-promotion-mirrored	checkers and perft 1	check no, 12 moves	check no, 12 moves	agrees
+eligibility	after-the-other-color-promoted	checkers and perft 1	check no, 14 moves	check no, 14 moves	agrees
+eligibility	after-the-other-color-promoted-mirrored	checkers and perft 1	check no, 14 moves	check no, 14 moves	agrees
+eligibility	promoted-bishop	checkers and perft 1	check no, 11 moves	check no, 11 moves	agrees
+eligibility	promoted-bishop-mirrored	checkers and perft 1	check no, 11 moves	check no, 11 moves	agrees
+eligibility	seven-pawns-alone	checkers and perft 1	check no, 9 moves	check no, 9 moves	agrees
+eligibility	seven-pawns-alone-mirrored	checkers and perft 1	check no, 9 moves	check no, 9 moves	agrees
+eligibility	in-check	checkers and perft 1	check yes, 3 moves	check yes, 3 moves	agrees
+eligibility	in-check-mirrored	checkers and perft 1	check yes, 3 moves	check yes, 3 moves	agrees
+eligibility	not-in-check	checkers and perft 1	check no, 18 moves	check no, 18 moves	agrees
+eligibility	not-in-check-mirrored	checkers and perft 1	check no, 18 moves	check no, 18 moves	agrees
+eligibility	in-double-check	checkers and perft 1	check yes, 3 moves	check yes, 3 moves	agrees
+eligibility	in-double-check-mirrored	checkers and perft 1	check yes, 3 moves	check yes, 3 moves	agrees
+eligibility	in-check-by-a-pawn	checkers and perft 1	check yes, 5 moves	check yes, 5 moves	agrees
+eligibility	in-check-by-a-pawn-mirrored	checkers and perft 1	check yes, 5 moves	check yes, 5 moves	agrees
+eligibility	in-check-pawns-alone	checkers and perft 1	check yes, 3 moves	check yes, 3 moves	agrees
+eligibility	in-check-pawns-alone-mirrored	checkers and perft 1	check yes, 3 moves	check yes, 3 moves	agrees
+eligibility	in-check-seven	checkers and perft 1	check yes, 4 moves	check yes, 4 moves	agrees
+eligibility	in-check-seven-mirrored	checkers and perft 1	check yes, 4 moves	check yes, 4 moves	agrees
+eligibility	all-three	checkers and perft 1	check yes, 3 moves	check yes, 3 moves	agrees
+eligibility	all-three-mirrored	checkers and perft 1	check yes, 3 moves	check yes, 3 moves	agrees
+eligibility	stalemate	checkers and perft 1	check no, 0 moves	check no, 0 moves	agrees
+eligibility	stalemate-mirrored	checkers and perft 1	check no, 0 moves	check no, 0 moves	agrees
+eligibility	checkmate	checkers and perft 1	check yes, 1 moves	check yes, 1 moves	agrees
+eligibility	checkmate-mirrored	checkers and perft 1	check yes, 1 moves	check yes, 1 moves	agrees
+move	mate-in-two-00Bse	b6b8	none	cp -1	agrees
+move	mate-in-two-00Bse	b6b7	none	cp 1	agrees
+move	mate-in-two-00Bse	b6h6	none	cp -696	agrees
+move	mate-in-two-00Bse	b6g6	none	cp -700	agrees
+move	mate-in-two-00Bse	b6f6	none	cp 0	agrees
+move	mate-in-two-00Bse	b6e6	none	cp -753	agrees
+move	mate-in-two-00Bse	b6d6	none	cp -723	agrees
+move	mate-in-two-00Bse	b6c6	none	cp 0	agrees
+move	mate-in-two-00Bse	b6a6	none	cp 0	agrees
+move	mate-in-two-00Bse	b6b5	none	cp -2	agrees
+move	mate-in-two-00Bse	b6b4	none	cp 0	agrees
+move	mate-in-two-00Bse	b6b3	none	cp -757	agrees
+move	mate-in-two-00Bse	b6b2	none	cp 0	agrees
+move	mate-in-two-00Bse	b6b1	none	cp 0	agrees
+move	mate-in-two-00Bse	f2g2	none	cp 0	agrees
+move	mate-in-two-00Bse	f2e2	none	cp -10	agrees
+move	mate-in-two-00Bse	f2g1	none	cp -6	agrees
+move	mate-in-two-00Bse	f2f1	none	cp 0	agrees
+move	mate-in-two-00Bse	f2e1	none	cp -7	agrees
+move	mate-in-two-00Bse	h3h4	none	cp 0	agrees
+move	mate-in-two-00Bse	g3g4	mate 2	mate 2	agrees
+move	mate-in-two-00Bse-mirrored	f7g8	none	cp -6	agrees
+move	mate-in-two-00Bse-mirrored	f7f8	none	cp 0	agrees
+move	mate-in-two-00Bse-mirrored	f7e8	none	cp -16	agrees
+move	mate-in-two-00Bse-mirrored	f7g7	none	cp 0	agrees
+move	mate-in-two-00Bse-mirrored	f7e7	none	cp -2	agrees
+move	mate-in-two-00Bse-mirrored	b3b8	none	cp 1	agrees
+move	mate-in-two-00Bse-mirrored	b3b7	none	cp 5	agrees
+move	mate-in-two-00Bse-mirrored	b3b6	none	cp -832	agrees
+move	mate-in-two-00Bse-mirrored	b3b5	none	cp 0	agrees
+move	mate-in-two-00Bse-mirrored	b3b4	none	cp -1	agrees
+move	mate-in-two-00Bse-mirrored	b3h3	none	cp -711	agrees
+move	mate-in-two-00Bse-mirrored	b3g3	none	cp -688	agrees
+move	mate-in-two-00Bse-mirrored	b3f3	none	cp 0	agrees
+move	mate-in-two-00Bse-mirrored	b3e3	none	cp -769	agrees
+move	mate-in-two-00Bse-mirrored	b3d3	none	cp -696	agrees
+move	mate-in-two-00Bse-mirrored	b3c3	none	cp 0	agrees
+move	mate-in-two-00Bse-mirrored	b3a3	none	cp 2	agrees
+move	mate-in-two-00Bse-mirrored	b3b2	none	cp 2	agrees
+move	mate-in-two-00Bse-mirrored	b3b1	none	cp 0	agrees
+move	mate-in-two-00Bse-mirrored	h6h5	none	cp -1	agrees
+move	mate-in-two-00Bse-mirrored	g6g5	mate 2	mate 2	agrees
+move	mate-in-two-00PvX	a7c8	none	cp -658	agrees
+move	mate-in-two-00PvX	a7c6	none	cp -613	agrees
+move	mate-in-two-00PvX	a7b5	none	cp -1235	agrees
+move	mate-in-two-00PvX	d5e6	none	cp -867	agrees
+move	mate-in-two-00PvX	d5d6	none	cp -672	agrees
+move	mate-in-two-00PvX	d5c6	none	cp -620	agrees
+move	mate-in-two-00PvX	d5e5	none	cp -829	agrees
+move	mate-in-two-00PvX	d5c5	mate 2	mate 2	agrees
+move	mate-in-two-00PvX	d5e4	none	cp -756	agrees
+move	mate-in-two-00PvX	d5d4	none	cp -714	agrees
+move	mate-in-two-00PvX	d5c4	none	cp -832	agrees
+move	mate-in-two-00PvX-mirrored	d4e5	none	cp -776	agrees
+move	mate-in-two-00PvX-mirrored	d4d5	none	cp -794	agrees
+move	mate-in-two-00PvX-mirrored	d4c5	none	cp -807	agrees
+move	mate-in-two-00PvX-mirrored	d4e4	none	cp -728	agrees
+move	mate-in-two-00PvX-mirrored	d4c4	mate 2	mate 2	agrees
+move	mate-in-two-00PvX-mirrored	d4e3	none	cp -691	agrees
+move	mate-in-two-00PvX-mirrored	d4d3	none	cp -669	agrees
+move	mate-in-two-00PvX-mirrored	d4c3	none	cp -609	agrees
+move	mate-in-two-00PvX-mirrored	a2b4	none	cp -910	agrees
+move	mate-in-two-00PvX-mirrored	a2c3	none	cp -628	agrees
+move	mate-in-two-00PvX-mirrored	a2c1	none	cp -655	agrees
+move	mate-in-three	e8g7	none	mate 4	agrees
+move	mate-in-three	e8c7	none	mate 4	agrees
+move	mate-in-three	e8f6	mate 3	mate 3	agrees
+move	mate-in-three	e8d6	none	mate 4	agrees
+move	mate-in-three	h6f8	none	mate 6	agrees
+move	mate-in-three	h6g7	none	mate 6	agrees
+move	mate-in-three	g6f7	none	mate 4	agrees
+move	mate-in-three	g6h5	none	mate 6	agrees
+move	mate-in-three	g6f5	none	mate 10	agrees
+move	mate-in-three-mirrored	h3g2	none	mate 6	agrees
+move	mate-in-three-mirrored	h3f1	none	mate 6	agrees
+move	mate-in-three-mirrored	g3h4	none	mate 7	agrees
+move	mate-in-three-mirrored	g3f4	none	mate 8	agrees
+move	mate-in-three-mirrored	g3f2	none	mate 4	agrees
+move	mate-in-three-mirrored	e1f3	mate 3	mate 3	agrees
+move	mate-in-three-mirrored	e1d3	none	mate 4	agrees
+move	mate-in-three-mirrored	e1g2	none	mate 4	agrees
+move	mate-in-three-mirrored	e1c2	none	mate 4	agrees
+move	mates-in-one-two-and-three	c3h3	none	mate 4	agrees
+move	mates-in-one-two-and-three	c3g3	none	mate 4	agrees
+move	mates-in-one-two-and-three	c3f3	none	mate 4	agrees
+move	mates-in-one-two-and-three	c3e3	none	mate 4	agrees
+move	mates-in-one-two-and-three	c3d3	none	mate 4	agrees
+move	mates-in-one-two-and-three	c3c2	none	mate 4	agrees
+move	mates-in-one-two-and-three	b3b8	none	mate 4	agrees
+move	mates-in-one-two-and-three	b3b7	none	mate 4	agrees
+move	mates-in-one-two-and-three	b3b6	none	mate 4	agrees
+move	mates-in-one-two-and-three	b3b5	none	mate 4	agrees
+move	mates-in-one-two-and-three	b3b4	mate 3	mate 3	agrees
+move	mates-in-one-two-and-three	b3a3	mate 2	mate 2	agrees
+move	mates-in-one-two-and-three	b3b2	none	cp 644	agrees
+move	mates-in-one-two-and-three	b3b1	mate 1	mate 1	agrees
+move	mates-in-one-two-and-three	c1d1	none	mate 10	agrees
+move	mates-in-one-two-and-three	c4c5	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	c8d8	none	mate 9	agrees
+move	mates-in-one-two-and-three-mirrored	c6c7	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	c6h6	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	c6g6	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	c6f6	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	c6e6	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	c6d6	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	b6b8	mate 1	mate 1	agrees
+move	mates-in-one-two-and-three-mirrored	b6b7	none	cp 574	agrees
+move	mates-in-one-two-and-three-mirrored	b6a6	mate 2	mate 2	agrees
+move	mates-in-one-two-and-three-mirrored	b6b5	mate 3	mate 3	agrees
+move	mates-in-one-two-and-three-mirrored	b6b4	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	b6b3	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	b6b2	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	b6b1	none	mate 4	agrees
+move	mates-in-one-two-and-three-mirrored	c5c4	none	mate 4	agrees
+move	mated-in-two	a1a2	mate -1	mate -1	agrees
+move	mated-in-two	c5d4	mate -1	mate -1	agrees
+move	mated-in-two	c5b4	mate -2	mate -2	agrees
+move	mated-in-two-mirrored	a8a7	mate -1	mate -1	agrees
+move	mated-in-two-mirrored	c4d5	mate -1	mate -1	agrees
+move	mated-in-two-mirrored	c4b5	mate -2	mate -2	agrees
+move	mated-below-the-first-place	h7h8	none	mate -3	agrees
+move	mated-below-the-first-place	h7g8	mate -2	mate -2	agrees
+move	mated-below-the-first-place	h7h6	mate -1	mate -1	agrees
+move	mated-below-the-first-place-mirrored	h2h3	mate -1	mate -1	agrees
+move	mated-below-the-first-place-mirrored	h2h1	none	mate -3	agrees
+move	mated-below-the-first-place-mirrored	h2g1	mate -2	mate -2	agrees
+move	mates-and-mated	a3b3	none	cp -783	agrees
+move	mates-and-mated	d2d8	mate -1	mate -1	agrees
+move	mates-and-mated	d2d7	mate -1	mate -1	agrees
+move	mates-and-mated	d2d6	mate -1	mate -1	agrees
+move	mates-and-mated	d2d5	mate -1	mate -1	agrees
+move	mates-and-mated	d2d4	mate -1	mate -1	agrees
+move	mates-and-mated	d2d3	none	cp 9	agrees
+move	mates-and-mated	d2h2	mate -1	mate -1	agrees
+move	mates-and-mated	d2g2	mate -1	mate -1	agrees
+move	mates-and-mated	d2f2	mate -1	mate -1	agrees
+move	mates-and-mated	d2e2	mate -1	mate -1	agrees
+move	mates-and-mated	d2c2	mate 3	mate 3	agrees
+move	mates-and-mated	d2d1	mate 2	mate 2	agrees
+move	mates-and-mated-mirrored	d7d8	mate 2	mate 2	agrees
+move	mates-and-mated-mirrored	d7h7	mate -1	mate -1	agrees
+move	mates-and-mated-mirrored	d7g7	mate -1	mate -1	agrees
+move	mates-and-mated-mirrored	d7f7	mate -1	mate -1	agrees
+move	mates-and-mated-mirrored	d7e7	mate -1	mate -1	agrees
+move	mates-and-mated-mirrored	d7c7	mate 3	mate 3	agrees
+move	mates-and-mated-mirrored	d7d6	none	cp 3	agrees
+move	mates-and-mated-mirrored	d7d5	mate -1	mate -1	agrees
+move	mates-and-mated-mirrored	d7d4	mate -1	mate -1	agrees
+move	mates-and-mated-mirrored	d7d3	mate -1	mate -1	agrees
+move	mates-and-mated-mirrored	d7d2	mate -1	mate -1	agrees
+move	mates-and-mated-mirrored	d7d1	mate -1	mate -1	agrees
+move	mates-and-mated-mirrored	a6b6	none	cp -1073	agrees
+move	no-mate-after-a-null-move	d7f8	none	cp 642	agrees
+move	no-mate-after-a-null-move	d7b8	none	cp 0	agrees
+move	no-mate-after-a-null-move	d7f6	none	cp 641	agrees
+move	no-mate-after-a-null-move	d7b6	none	cp 700	agrees
+move	no-mate-after-a-null-move	d7e5	none	cp 635	agrees
+move	no-mate-after-a-null-move	d7c5	none	cp 5	agrees
+move	no-mate-after-a-null-move-mirrored	d2e4	none	cp 646	agrees
+move	no-mate-after-a-null-move-mirrored	d2c4	none	cp 0	agrees
+move	no-mate-after-a-null-move-mirrored	d2f3	none	cp 627	agrees
+move	no-mate-after-a-null-move-mirrored	d2b3	none	cp 720	agrees
+move	no-mate-after-a-null-move-mirrored	d2f1	none	cp 602	agrees
+move	no-mate-after-a-null-move-mirrored	d2b1	none	cp 0	agrees
+move	longer-mate-after-a-null-move	h3h4	none	cp 768	agrees
+move	longer-mate-after-a-null-move	h3g4	none	cp 838	agrees
+move	longer-mate-after-a-null-move	h2f4	none	cp 863	agrees
+move	longer-mate-after-a-null-move	h2g3	none	cp 815	agrees
+move	longer-mate-after-a-null-move	h2g1	none	cp 879	agrees
+move	longer-mate-after-a-null-move	f1g3	none	cp 946	agrees
+move	longer-mate-after-a-null-move	f1d2	mate 3	mate 3	agrees
+move	longer-mate-after-a-null-move	e3f4	none	cp 0	agrees
+move	longer-mate-after-a-null-move	e4e5	none	mate 4	agrees
+move	longer-mate-after-a-null-move-mirrored	f8d7	mate 3	mate 3	agrees
+move	longer-mate-after-a-null-move-mirrored	f8g6	none	cp 838	agrees
+move	longer-mate-after-a-null-move-mirrored	h7g8	none	cp 803	agrees
+move	longer-mate-after-a-null-move-mirrored	h7g6	none	cp 779	agrees
+move	longer-mate-after-a-null-move-mirrored	h7f5	none	cp 931	agrees
+move	longer-mate-after-a-null-move-mirrored	h6h5	none	cp 748	agrees
+move	longer-mate-after-a-null-move-mirrored	h6g5	none	cp 783	agrees
+move	longer-mate-after-a-null-move-mirrored	e6f5	none	cp 0	agrees
+move	longer-mate-after-a-null-move-mirrored	e5e4	none	mate 4	agrees
+move	morphy	c8d8	none	cp 663	agrees
+move	morphy	c8d7	none	cp 777	agrees
+move	morphy	a2a7	none	cp -533	agrees
+move	morphy	a2a6	mate 2	mate 2	agrees
+move	morphy	a2a5	none	cp 733	agrees
+move	morphy	a2a4	none	mate 12	agrees
+move	morphy	a2a3	none	cp 780	agrees
+move	morphy	a2h2	none	cp -769	agrees
+move	morphy	a2g2	none	cp 35	agrees
+move	morphy	a2f2	none	cp 48	agrees
+move	morphy	a2e2	none	cp 47	agrees
+move	morphy	a2d2	none	cp 40	agrees
+move	morphy	a2c2	none	cp 42	agrees
+move	morphy	a2b2	none	cp 36	agrees
+move	morphy	a2a1	none	cp 515	agrees
+move	morphy	b6a7	none	cp 23	agrees
+move	morphy-mirrored	a7a8	none	mate 14	agrees
+move	morphy-mirrored	a7h7	none	cp -692	agrees
+move	morphy-mirrored	a7g7	none	cp 45	agrees
+move	morphy-mirrored	a7f7	none	cp 47	agrees
+move	morphy-mirrored	a7e7	none	cp 54	agrees
+move	morphy-mirrored	a7d7	none	cp 44	agrees
+move	morphy-mirrored	a7c7	none	cp 45	agrees
+move	morphy-mirrored	a7b7	none	cp 45	agrees
+move	morphy-mirrored	a7a6	none	cp 584	agrees
+move	morphy-mirrored	a7a5	none	cp 822	agrees
+move	morphy-mirrored	a7a4	none	cp 619	agrees
+move	morphy-mirrored	a7a3	mate 2	mate 2	agrees
+move	morphy-mirrored	a7a2	none	cp -556	agrees
+move	morphy-mirrored	c1d2	none	mate 9	agrees
+move	morphy-mirrored	c1d1	none	cp 652	agrees
+move	morphy-mirrored	b3a2	none	cp 28	agrees
+after a null move	no-mate-after-a-null-move	k7/b2N4/Kp6/1P6/2p5/2P5/8/8 b - - 0 1	mate -1	mate -1	agrees
+after a null move	no-mate-after-a-null-move-mirrored	8/8/2p5/2P5/1p6/kP6/B2n4/K7 w - - 0 1	mate -1	mate -1	agrees
+after a null move	longer-mate-after-a-null-move	8/8/3p4/3P4/4Pp2/4PP1K/7B/5N1k b - - 0 1	mate -1	mate -1	agrees
+after a null move	longer-mate-after-a-null-move-mirrored	5n1K/7b/4pp1k/4pP2/3p4/3P4/8/8 w - - 0 1	mate -1	mate -1	agrees
+# 280 answers, 0 differ

@@ -1,0 +1,97 @@
+# shakmaty-syzygy 0.28.1 through ../syzygy/shakmaty-probe. Taken on 2026-12-23.
+asked	fen	wdl	dtz	verdict
+zugzwang.002 root	1q1k4/2Rr4/8/2Q3K1/8/8/8/8 w - - 0 1	2	5	agrees
+zugzwang.002 reached, must move	1q1k4/2Rr4/7K/2Q5/8/8/8/8 b - - 1 1	-2	-4	agrees
+zugzwang.002 reached, not moving	1q1k4/2Rr4/7K/2Q5/8/8/8/8 w - - 1 1	0	0	agrees
+zugzwang.002-mirrored root	8/8/8/8/2q3k1/8/2rR4/1Q1K4 b - - 0 1	2	5	agrees
+zugzwang.002-mirrored reached, must move	8/8/8/8/2q5/7k/2rR4/1Q1K4 w - - 1 2	-2	-4	agrees
+zugzwang.002-mirrored reached, not moving	8/8/8/8/2q5/7k/2rR4/1Q1K4 b - - 1 2	0	0	agrees
+pawn-root root	8/8/8/3pK3/2k5/8/3P4/8 w - - 0 1	2	1	agrees
+pawn-root reached, must move	8/8/8/3pK3/2kP4/8/8/8 b - - 0 1	-2	-1	agrees
+pawn-root reached, not moving	8/8/8/3pK3/2kP4/8/8/8 w - - 0 1	-2	-1	agrees
+pawn-root-mirrored root	8/3p4/8/2K5/3Pk3/8/8/8 b - - 0 1	2	1	agrees
+pawn-root-mirrored reached, must move	8/8/8/2Kp4/3Pk3/8/8/8 w - - 0 2	-2	-1	agrees
+pawn-root-mirrored reached, not moving	8/8/8/2Kp4/3Pk3/8/8/8 b - - 0 2	-2	-1	agrees
+zugzwang.002 c7c8	1qRk4/3r4/8/2Q3K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c7d7	1q1k4/3R4/8/2Q3K1/8/8/8/8 b - - 0 1	0	0	agrees
+zugzwang.002 c7b7	1q1k4/1R1r4/8/2Q3K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c7a7	1q1k4/R2r4/8/2Q3K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c7c6	1q1k4/3r4/2R5/2Q3K1/8/8/8/8 b - - 1 1	2	19	agrees
+zugzwang.002 g5h6	1q1k4/2Rr4/7K/2Q5/8/8/8/8 b - - 1 1	-2	-4	agrees
+zugzwang.002 g5g6	1q1k4/2Rr4/6K1/2Q5/8/8/8/8 b - - 1 1	2	5	agrees
+zugzwang.002 g5f6	1q1k4/2Rr4/5K2/2Q5/8/8/8/8 b - - 1 1	2	7	agrees
+zugzwang.002 g5h5	1q1k4/2Rr4/8/2Q4K/8/8/8/8 b - - 1 1	0	0	agrees
+zugzwang.002 g5f5	1q1k4/2Rr4/8/2Q2K2/8/8/8/8 b - - 1 1	2	5	agrees
+zugzwang.002 g5h4	1q1k4/2Rr4/8/2Q5/7K/8/8/8 b - - 1 1	0	0	agrees
+zugzwang.002 g5g4	1q1k4/2Rr4/8/2Q5/6K1/8/8/8 b - - 1 1	0	0	agrees
+zugzwang.002 g5f4	1q1k4/2Rr4/8/2Q5/5K2/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5f8	1q1k1Q2/2Rr4/8/6K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5e7	1q1k4/2RrQ3/8/6K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5a7	1q1k4/Q1Rr4/8/6K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5d6	1q1k4/2Rr4/3Q4/6K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5c6	1q1k4/2Rr4/2Q5/6K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5b6	1q1k4/2Rr4/1Q6/6K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5f5	1q1k4/2Rr4/8/5QK1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5e5	1q1k4/2Rr4/8/4Q1K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5d5	1q1k4/2Rr4/8/3Q2K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5b5	1q1k4/2Rr4/8/1Q4K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5a5	1q1k4/2Rr4/8/Q5K1/8/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5d4	1q1k4/2Rr4/8/6K1/3Q4/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5c4	1q1k4/2Rr4/8/6K1/2Q5/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5b4	1q1k4/2Rr4/8/6K1/1Q6/8/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5e3	1q1k4/2Rr4/8/6K1/8/4Q3/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5c3	1q1k4/2Rr4/8/6K1/8/2Q5/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5a3	1q1k4/2Rr4/8/6K1/8/Q7/8/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5f2	1q1k4/2Rr4/8/6K1/8/8/5Q2/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5c2	1q1k4/2Rr4/8/6K1/8/8/2Q5/8 b - - 1 1	2	1	agrees
+zugzwang.002 c5g1	1q1k4/2Rr4/8/6K1/8/8/8/6Q1 b - - 1 1	2	1	agrees
+zugzwang.002 c5c1	1q1k4/2Rr4/8/6K1/8/8/8/2Q5 b - - 1 1	2	1	agrees
+zugzwang.002-mirrored g4h5	8/8/8/7k/2q5/8/2rR4/1Q1K4 w - - 1 2	0	0	agrees
+zugzwang.002-mirrored g4g5	8/8/8/6k1/2q5/8/2rR4/1Q1K4 w - - 1 2	0	0	agrees
+zugzwang.002-mirrored g4f5	8/8/8/5k2/2q5/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored g4h4	8/8/8/8/2q4k/8/2rR4/1Q1K4 w - - 1 2	0	0	agrees
+zugzwang.002-mirrored g4f4	8/8/8/8/2q2k2/8/2rR4/1Q1K4 w - - 1 2	2	5	agrees
+zugzwang.002-mirrored g4h3	8/8/8/8/2q5/7k/2rR4/1Q1K4 w - - 1 2	-2	-4	agrees
+zugzwang.002-mirrored g4g3	8/8/8/8/2q5/6k1/2rR4/1Q1K4 w - - 1 2	2	5	agrees
+zugzwang.002-mirrored g4f3	8/8/8/8/2q5/5k2/2rR4/1Q1K4 w - - 1 2	2	7	agrees
+zugzwang.002-mirrored c4g8	6q1/8/8/8/6k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4c8	2q5/8/8/8/6k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4f7	8/5q2/8/8/6k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4c7	8/2q5/8/8/6k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4e6	8/8/4q3/8/6k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4c6	8/8/2q5/8/6k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4a6	8/8/q7/8/6k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4d5	8/8/8/3q4/6k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4c5	8/8/8/2q5/6k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4b5	8/8/8/1q6/6k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4f4	8/8/8/8/5qk1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4e4	8/8/8/8/4q1k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4d4	8/8/8/8/3q2k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4b4	8/8/8/8/1q4k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4a4	8/8/8/8/q5k1/8/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4d3	8/8/8/8/6k1/3q4/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4c3	8/8/8/8/6k1/2q5/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4b3	8/8/8/8/6k1/1q6/2rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4e2	8/8/8/8/6k1/8/2rRq3/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4a2	8/8/8/8/6k1/8/q1rR4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c4f1	8/8/8/8/6k1/8/2rR4/1Q1K1q2 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c2c3	8/8/8/8/2q3k1/2r5/3R4/1Q1K4 w - - 1 2	2	19	agrees
+zugzwang.002-mirrored c2d2	8/8/8/8/2q3k1/8/3r4/1Q1K4 w - - 0 2	0	0	agrees
+zugzwang.002-mirrored c2b2	8/8/8/8/2q3k1/8/1r1R4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c2a2	8/8/8/8/2q3k1/8/r2R4/1Q1K4 w - - 1 2	2	1	agrees
+zugzwang.002-mirrored c2c1	8/8/8/8/2q3k1/8/3R4/1QrK4 w - - 1 2	2	1	agrees
+pawn-root e5f6	8/8/5K2/3p4/2k5/8/3P4/8 b - - 1 1	0	0	agrees
+pawn-root e5e6	8/8/4K3/3p4/2k5/8/3P4/8 b - - 1 1	0	0	agrees
+pawn-root e5d6	8/8/3K4/3p4/2k5/8/3P4/8 b - - 1 1	0	0	agrees
+pawn-root e5f5	8/8/8/3p1K2/2k5/8/3P4/8 b - - 1 1	0	0	agrees
+pawn-root e5f4	8/8/8/3p4/2k2K2/8/3P4/8 b - - 1 1	0	0	agrees
+pawn-root d2d3	8/8/8/3pK3/2k5/3P4/8/8 b - - 0 1	0	0	agrees
+pawn-root d2d4	8/8/8/3pK3/2kP4/8/8/8 b - - 0 1	-2	-1	agrees
+pawn-root-mirrored e4f5	8/3p4/8/2K2k2/3P4/8/8/8 w - - 1 2	0	0	agrees
+pawn-root-mirrored e4f4	8/3p4/8/2K5/3P1k2/8/8/8 w - - 1 2	0	0	agrees
+pawn-root-mirrored e4f3	8/3p4/8/2K5/3P4/5k2/8/8 w - - 1 2	0	0	agrees
+pawn-root-mirrored e4e3	8/3p4/8/2K5/3P4/4k3/8/8 w - - 1 2	0	0	agrees
+pawn-root-mirrored e4d3	8/3p4/8/2K5/3P4/3k4/8/8 w - - 1 2	0	0	agrees
+pawn-root-mirrored d7d6	8/8/3p4/2K5/3Pk3/8/8/8 w - - 0 2	0	0	agrees
+pawn-root-mirrored d7d5	8/8/8/2Kp4/3Pk3/8/8/8 w - - 0 2	-2	-1	agrees
+# 94 answers, 0 differ

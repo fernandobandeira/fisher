@@ -1,0 +1,32 @@
+# The exact-search prefix of iteration 18. Its text has one home, this file.
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. Dormant: nothing reads it yet.
+#
+# Sources.
+# - D202 in fisher-r6y (2026-12-23), answer 1: the option is SelectiveSearch,
+#   and false restores the exact search of iteration 17.
+# - The April 2006 UCI text, https://backscattering.de/chess/uci/ : the form
+#   "setoption name <id> [value <x>]", sent only while the engine waits, and
+#   isready, which "must always be answered with readyok".
+# - The record format of ../README.md, "UCI transcripts": "> text" is sent,
+#   "< text" is the next line expected.
+#
+# Where it goes. Before the first record of a session whose literal scores,
+# node counts or moves hold only in exact search, and nowhere else. A
+# session's comments may stand above it. It must come first because:
+# - a setoption counts only while fisher waits, so it has to precede the
+#   session's first go. In the middle of a search it is rejected (D46);
+# - a session starts a fresh process, whose default is selective search, so
+#   nothing before the prefix can have chosen exact search;
+# - the value survives ucinewgame and a change of Hash (D202), so one prefix
+#   serves the whole session, and a second one would hide a value that was lost.
+# The isready and its readyok make the option's effect complete, and an
+# unexpected line visible, before the session's own first record.
+#
+# What it cannot show. A fisher that does not know the option ignores the
+# first record in silence (D21) and still answers readyok, so the prefix
+# passes on such a fisher. README.md says what tells the two apart.
+
+> setoption name SelectiveSearch value false
+> isready
+< readyok

@@ -1,0 +1,47 @@
+# Staged for fisher-d4k.2.3 on 2026-12-23 by an author who writes no verifier,
+# test or production code in iteration 18. See ../README.md. Dormant.
+# Source: D202 in fisher-r6y (2026-12-23): the value of SelectiveSearch
+# survives ucinewgame and a change of Hash. The April 2006 UCI text gives an
+# option's value no end but another setoption.
+#
+# WHAT THIS SESSION CANNOT SHOW. That the value was kept, or that it ever
+# arrived. An unknown option name is ignored in silence (D21), and a fisher
+# that went back to its default at ucinewgame answers the same lines. The
+# session fixes the order of commands to repeat, once with false and once with
+# true, and shows that none of them ends fisher or draws an answer. A check
+# that can see which search runs has to put a position of ../cutoff.tsv on
+# which the two differ after each step marked below.
+#
+# Both searches are at depth 1, where no null move is tried, so their records
+# hold for either value. They are those of ../../hash/sessions/accepted-values.uci.
+
+> setoption name SelectiveSearch value false
+> isready
+< readyok
+# Step: after ucinewgame, still false.
+> ucinewgame
+> isready
+< readyok
+# Step: after a change of Hash, still false.
+> setoption name Hash value 32
+> isready
+< readyok
+> go depth 1
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+> setoption name SelectiveSearch value true
+> isready
+< readyok
+# Step: after ucinewgame, still true.
+> ucinewgame
+> isready
+< readyok
+# Step: after a change of Hash, still true.
+> setoption name Hash value 16
+> isready
+< readyok
+> go depth 1
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+> quit
+! exit

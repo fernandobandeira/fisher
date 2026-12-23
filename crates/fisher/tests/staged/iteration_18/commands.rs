@@ -1,6 +1,11 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "the mate and endgame judges require fields from the pinned TSVs"
+)]
+
 use std::{collections::BTreeMap, io};
 
-use super::{Engine, HANG_TIMEOUT, Session, TranscriptIo, bestmove_words, cases, search_info};
+use super::{HANG_TIMEOUT, Session, TranscriptIo, bestmove_words, cases, search_info};
 use super::{verify_bestmove, verify_info};
 
 const COMMANDS: &str = include_str!(concat!(
@@ -29,7 +34,8 @@ struct Report {
 }
 
 fn reports(fen: &str, multipv: &str, go: &str, exact: bool) -> io::Result<Vec<Report>> {
-    let mut session = Session::new(Engine::start()?, HANG_TIMEOUT);
+    let (engine, nodes) = super::structural_engine()?;
+    let mut session = Session::new(engine, HANG_TIMEOUT);
     if exact {
         super::play_prefix(&mut session)?;
     }
@@ -40,9 +46,13 @@ fn reports(fen: &str, multipv: &str, go: &str, exact: bool) -> io::Result<Vec<Re
     let mut reports = Vec::new();
     while let Some(line) = session.io.read_reply(end)? {
         if bestmove_words(&line).is_some() {
-            verify_bestmove(&mut session, &line)?;
+            let observed = nodes.as_ref().map(super::read_node_count).transpose()?;
+            verify_bestmove(&mut session, &line, observed)?;
             session.io.send(b"quit\n")?;
             session.io.wait_for_success(HANG_TIMEOUT)?;
+            if nodes.is_some_and(|trace| trace.into_iter().next().is_some()) {
+                return Err(io::Error::other("extra node observation after bestmove"));
+            }
             return Ok(reports);
         }
         let info =
@@ -54,7 +64,7 @@ fn reports(fen: &str, multipv: &str, go: &str, exact: bool) -> io::Result<Vec<Re
         reports.push(Report {
             depth: info.depth.parse().map_err(io::Error::other)?,
             place: full.multipv,
-            movement: full.pv.split(' ').next().unwrap().to_owned(),
+            movement: full.pv.split(' ').next().unwrap_or_default().to_owned(),
             score: info.score.to_owned(),
         });
     }

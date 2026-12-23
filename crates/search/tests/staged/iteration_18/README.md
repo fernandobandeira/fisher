@@ -24,9 +24,12 @@ stage="$PWD/crates/search/tests/staged/iteration_18"
 scratch=$(mktemp -d)
 git worktree add --detach "$scratch/active" HEAD
 python3 -I "$stage/activate.py" apply replay "$scratch/active"
+(cd "$scratch/active" && cargo xtask interfaces)
 python3 -I "$stage/controls.py" "$scratch/active"
 python3 -I "$stage/activate.py" apply wiring "$scratch/active"
+(cd "$scratch/active" && cargo xtask interfaces)
 python3 -I "$stage/activate.py" apply trial "$scratch/active"
+(cd "$scratch/active" && cargo xtask interfaces)
 python3 -I "$stage/activate.py" reverse trial "$scratch/active"
 python3 -I "$stage/activate.py" reverse wiring "$scratch/active"
 python3 -I "$stage/activate.py" reverse replay "$scratch/active"
@@ -48,13 +51,23 @@ git -C "$scratch/active" status --porcelain
   approved operations in `deepening` and `search`, and the observations
   below. These checks can be exercised while the two modes search alike.
 - **Trial** is for fisher-d4k.2.6. It attaches the tests that use
-  `after_null_move`, direct questions to the real search path, and the
-  observations of the real trial, replies and returned value.
+  `after_null_move` in `rules`, direct questions to the real search path,
+  and the observations of the real trial, replies and returned value.
+  The rules test is staged here as `rules.rs`. Trial creates
+  `crates/rules/src/tests/null_move.rs` and registers it in the rules
+  crate. The before manifest requires an absent file and reversal restores
+  that state.
 
 On a production branch apply the phases before changing the files they edit.
 Review the activation diff against the manifests before building the
-candidate. The inverse is for the activation itself, before any production
-or test instrumentation edits. On DROP the two branch layers stay unmerged.
+candidate. Check interfaces, glossary, deferred work format, the binary
+boundary, source paths and format after each phase. Run Clippy and
+`scripts/check` on the activating revision once it has its required
+production interfaces. The inverse is for the activation itself, before any production
+or test instrumentation edits. Apply wiring before editing the session test
+support it registers. Apply trial before editing the rules test registry.
+Candidate implementation files and the measured bench signature are
+outside the phase manifests. On DROP the two branch layers stay unmerged.
 
 ## What runs in each mode
 
@@ -64,8 +77,17 @@ staged prefix. All 131 also play at the default with the same inputs. The
 structural pass uses the existing command parsing and state tracking, retains
 synchronization with searches that hold their move, checks the node limit on
 every report, replays legal moves at every depth, and checks the first
-variation, best move and ponder move. It compares tablebase ranks from
-independent Syzygy probes, including moves skipped above a reported rank. It
+variation, best move and ponder move. Every group must contain the current
+MultiPV setting or the number of eligible moves if smaller. Depths must be
+consecutive. A completed search must reach its depth cap or satisfy a
+competing limit. The controls also cover a setting change, repeated
+`searchmoves`, missing and extra variations, a skipped depth and premature
+`bestmove`. It compares tablebase ranks from independent Syzygy probes,
+including moves skipped above a reported rank. The DTZ repetition flag
+comes from the reversible game through the root and is shared across the
+candidate moves. A child's third occurrence is judged separately. A
+disposable KRPvK control checks two equal ranks when only one proposed
+child repeats. It
 uses a tree proof for each mate and requires the variation to reach that
 mate at its reported distance. The 53 default documents keep their literal
 checks. The existing platform restriction on colon-separated paths applies
@@ -89,7 +111,8 @@ comparisons in `deepening`, and the tied-first-variation comparison in
 default for finished depths, variation count, best move and ponder move.
 Search tests and release comparisons enter search directly, which stays exact.
 The existing deepening and UCI default rule tests still run in their normal
-entry points. The new default runs check every frozen node command, mate
+entry points. Deepening also runs the terminal, finished-depth, explicit
+depth and node, and zero-limit assertions in both modes. The new default runs check every frozen node command, mate
 command and endgame score as its `holds-for` column and README allow.
 `mate-scores.tsv` is compared by move and score, with ties allowed in either
 order. The first losing variation requires proof across the eligible root
@@ -113,7 +136,10 @@ comparison stay at the default. The six retained counts and total 275187
 are separately asserted through exact `deepening`. The default measured
 counts in `crates/bench/tests/signature.rs` may be refreshed only by
 fisher-d4k.2.6 after measurement if they change. Keep the independent bounds
-and format checks. That file is outside this verifier and the wiring layer.
+and format checks. Only the six measured default counts and their total
+may be refreshed under that rule. That file is outside this verifier and
+the wiring layer. Exact search also keeps the six Syzygy session literals
+and the empty-directory total 275187.
 
 ## Private observations at activation
 
@@ -123,15 +149,21 @@ decision in the instrumentation would let the relevant fault survive.
 ### Wiring on fisher-d4k.2.5
 
 - In `search::minimax_variations_with_tablebase`, report
-  `iteration_18_mode::Event::Search` using the mode the search actually
+  `search_mode::Event::Search` using the mode the search actually
   consumes. In `TranspositionTable::clear`, report `Event::Clear` at the
   actual clear. The local test uses the existing table observer for the first
   reads of the poisoned child slots. It requires a same-mode remembered
   score and move, no cross-mode read and one physical clear per transition
   using fresh `MoveOrderMemory` values with one table.
+- Run `a_mode_change_discards_entries_written_before_an_interrupt` in
+  `search`. Interrupt after a real write, require the entry to survive
+  the interruption, and check the next mode's real reads before it can
+  replace that entry. Repeat in both directions. This checks that the
+  mode is recorded when the search starts, including an interrupted search.
 - Run `changing_a_game_mode_reaches_the_table_used_by_deepening` in the
   `deepening` crate. D91's retained warm-table witness uses the same position
-  and depth. Both same-mode runs must show reuse. Changing mode must restore
+  and depth. Both same-mode runs must show reuse. Changing mode before a
+  search must restore
   the cold count even when the compared searches produce the same scores.
 - Run the `uci` crate's own worker test. It sends UCI commands through the
   real session, searches with the received `Game`, and compares retained
@@ -148,16 +180,21 @@ decision in the instrumentation would let the relevant fault survive.
   `MoveOrderMemory`. `uci::search_nodes_at_depth` uses the fresh-game
   default for the bench. Do not add a protocol option or a public accessor
   for the observation.
-- The default structural test also accepts an observed node count for every
-  completed go. In a disposable build use `controls.py`'s `node_trace`
-  insertion at both returns of `deepening::try_run_search` to print
-  `iteration-18 nodes N` on standard error. Run
-  `FISHER_ITERATION_18_NODES=1 cargo test --locked -p fisher --test transcripts -- --exact transcript_documents::exact_documents_also_run_at_the_default`.
-  The observed counter includes attempts after the last reported depth.
-  A node-only search that completes with a legal move and without stop must
-  use its full limit. Searches with another stopping condition still must
-  stay within any node limit. The ordinary test run also checks the printed
-  counts when the disposable instrumentation is absent.
+- Run the real node observations with `controls.py` in a disposable replay
+  worktree. Its `node_trace` insertion prints `iteration-18 nodes N` at
+  both returns of `deepening::try_run_search`. With
+  `FISHER_ITERATION_18_NODES=1`, the default replay and
+  `mate_commands_stop_at_the_first_qualifying_first_place` read one actual
+  count per search, including all 54 frozen `go nodes` rows in each mode.
+  The counter includes attempts made after the last reported depth.
+  A node limit must be exhausted unless the session permits a competing
+  time limit, observes stop or input closure, proves a qualifying
+  first-place mate, or finishes the applicable depth cap. The interrupted
+  mate search must use all 48 nodes. The mixed-depth checks include
+  `go depth 1 nodes 497` in both orders and `go depth 2 nodes 20`. The
+  disposable faults lower the actual limits of 48, 3276 and 5000 by one
+  at the UCI handoff, replace depth 5 with 1, and ignore the depth cap
+  paired with 497. The normal run retains the check on every printed count.
 - On the trial layer, repeat with `--technique`. In the same disposable
   search-entry observation, ask `cutoff.tsv`'s `control` question through
   the real private search path using the mode that just arrived. Use a
@@ -168,18 +205,27 @@ decision in the instrumentation would let the relevant fault survive.
 
 ### Trial on fisher-d4k.2.6
 
-The test-only consumer is `iteration_18_trial`. Add private test adapters
+The test-only consumer is `null_move_trial`. Add private test adapters
 on the candidate branch for these two calls. They are test code and require
 no new export.
 
 | Adapter | Real path it must call |
 |---|---|
-| `iteration_18_set_state(&mut SearchProgress, selective, below)` | Set the actual mode and earlier-null-move state. `search_question` supplies each question's table, clean ordering state, staged history, depth, window and node callback. This adapter supplies only the two private fields that the production ticket introduces. |
+| `iteration_18_set_state(&mut SearchProgress, selective, below)` | Set the actual mode and earlier-null-move state. `search_question` supplies each question's table, clean ordering state, staged history, depth, window and node callback. This adapter supplies only the two private fields that the production ticket introduces. When the verifier supplies a history wholly below a trial, keep that real history eligible for repetition within the trial. |
 | `iteration_18_reached(position, ply, progress, search)` | Call the actual shared reached-position decision used after a legal move. It must apply the real draw decision before calling the continuation, whose signature is `FnOnce(&Position, &mut SearchProgress<'_>) -> Result<SearchValue, DepthError>`. The direct composed questions have no charged edge. The verifier itself calls `search_played_move` for rows with a staged predecessor. |
-| `iteration_18_probe(&Position, below, score) -> Option<(i32, ScoreOrigin)>` | Supply a successfully returned Syzygy result at the private probe boundary used by the real search, exercising the same eligibility and provenance decision. Do not supply an ordinary evaluation with the same number. Use D200's tablebase origin. Verify 0, 1 and -1 with an ordinary search and beneath a trial. A disposable branch which lets the result feed the trial return must fail. |
 
-Emit `Reached` before the real reached-position gates and below the root
-in real root searches. Before using a hypothetical position emit `Trial`
+Emit `Reached` with hash and legal ply before the actual reached-position
+draw decision. At the played-move entry this is after node charge and legal
+play, before adding the position to history. That call has no depth argument.
+Emit `Interior` at `search_position` entry with the hash, legal ply and
+remaining depth from its variation slice, before the horizon, table or
+trial can return. A rule draw produces `Reached` without requiring
+`Interior`. For a live root, the verifier requires this sequence through
+normal root initialization and the recursive handoff, followed by a
+positive trial only in selective mode. Use the six published bench
+positions through depth five. The staged root rows enter through this same
+normal root path. Keep the exclusion there if the root never calls the
+interior gate. Before using a hypothetical position emit `Trial`
 from the actual operands. If the check safeguard is before the operation,
 observe that boundary. If the operation owns the refusal, record `Trial`
 at its first use, after the refusal can take effect. The forbidden in-check
@@ -187,13 +233,23 @@ copy must be caught before scoring an illegal position. At recursive entry
 emit `Enter` from the actual position, remaining depth, legal ply and node
 counter. At completion or interruption emit `Leave` with the actual returned
 score, provenance and D200 length and, if it cut off, the actual chosen
-score and length. Legal replies emit `Reply` after charging. The real move loop
+score and length. Observe the earlier-null-move state on the caller after
+return, including a failed trial and interruption. Legal replies emit `Reply` after charging. The real move loop
 at the original position emits `LegalSearch` so that rejecting a mate then
 abandoning the real search fails.
 
 Emit score reads, writes, history and killer writes and repetition from
-their actual operations below the hypothetical position. Report any
-successful probe and whether its result was accepted as ordinary. Emit
+their actual operations below the hypothetical position. Emit `ProbeResult`
+at the actual Syzygy search boundary for every successful probe, with its
+hash, ply, score and whether the consumer accepts it as ordinary. The
+verifier passes opened committed tables to the real `SearchProgress`
+probe, with three previously staged positions producing 0, 1 and -1.
+It checks precedence of a probe that ends the search and provenance above a trial and the
+absence of successful probes beneath a prior trial. A test-supplied
+score cannot substitute for that read. The independent KPvK draw control
+also enters that boundary directly with a real table. These tests ask
+whether probing is refused beneath a trial state, without claiming that
+these particular positions can be reached there from a root. Emit
 `MoveOrder` where the actual killer index and the principal variation search
 threshold are applied, before choosing whether to narrow the current move.
 Use the independently observed legal ply for the event's ply and the
@@ -204,11 +260,32 @@ The four clock-99 mate cases have no legal predecessor. Their composed
 questions go straight to the shared reached-position decision. For the
 clock-100 draw and mirror use the same real private draw decision as the
 played-move path, with an empty prior history and no charged edge. The
-third-occurrence row uses its actual last legal move and recorded history.
+third-occurrence cases use their actual last legal move and recorded
+history. Replay them wholly beneath a trial as well to check that
+repetition within that history still draws. The `repeated-across` cases
+check the exclusion of history on the other side of the trial.
 Keep D200's existing exact edge and length checks, including the earlier
 aspiration attempts and fifty-move boundary. The trial itself adds no edge
 to the length it carries. The completed node rows prove the length of the
 trial return from the legal replies and whether they reset the clock.
+They check the dependency in both the cutoff event and the value returned
+to the caller. The mixed mate check takes every permissible return from
+`mate-behind-a-null-move.tsv`. It rejects an unlisted ordinary result even
+when that result would reach beta. The ten played predecessors use their
+actual positions and history. The comparison uses legal en passant for
+the staged FEN and preserves every other field.
+
+The 39 contrast roots compare both modes at each finished depth, including
+terminal roots. Each of the six named endgame roots also plays its staged
+move and observes the named reached position at legal ply one with four
+plies remaining. The direct `seven-pieces` windows and mirrors independently
+require the piece-count exclusion even when no other search gate masks it.
+
+The replay controls and the two trial judge controls exercise the verifier
+before a candidate exists. The trial judge controls reject an unlisted
+ordinary result and a wrong caller length with a valid cutoff event. The
+real trial, reached-position, probe and handoff observations require the
+candidate and the private observation sites described above.
 
 ## Required faults on the candidate
 
@@ -219,15 +296,21 @@ and the activating ticket.
 
 | Fault | Required failing witness |
 |---|---|
-| UCI drops the accepted value | `iteration_18::option_changes_clear_the_real_workers_table_and_same_mode_keeps_it` and `delivery.py`; repeat with `--technique` |
+| UCI drops the accepted value | `selective_search::option_changes_clear_the_real_workers_table_and_same_mode_keeps_it` and `delivery.py`; repeat with `--technique` |
 | Deepening drops the mode at handoff | `changing_a_game_mode_reaches_the_table_used_by_deepening` and `delivery.py` at the real search entry; repeat with `--technique` |
+| Mode reset after table isolation, during progress initialization or recursive handoff | `an_initialized_root_search_reaches_a_selective_trial` must observe a trial on the intact build and refuse the copy all the way through the normal root entry. The companion question is a separate control. |
 | Search ignores the mode | `a_shared_table_clears_once_per_change_and_never_reuses_the_other_modes_entries` and `delivery.py --technique` |
+| Record a mode only after a finished search | `a_mode_change_discards_entries_written_before_an_interrupt` checks the new mode cannot read a real entry from the interrupted search. |
+| Clear eagerly in the Game setter | `changing_away_and_back_without_search_keeps_the_warm_table` must retain the warm table when changing away and back without searching. |
 | No clear on change, a clear without change, two clears, move alone crosses, score alone crosses | The same table test with the physical clear counts and seeded read controls. After Hash and new game also run the real worker and delivery tests |
 | Root, horizon, remaining depth, piece count, only king and pawns, check, earlier trial, window, ordinary beta, evaluation, no legal move, draws or probe precedence, each removed separately | `real_windows_match_frozen_bounds_and_observed_trials` and the actual observations. Use `in-check` and its mirror with the eligible `control`; use the real root search and direct reached cases. The staged score cannot witness an attempt in check. A remaining depth of at least three already excludes the horizon, so a horizon fault has to enter the trial there and be observed. The controlled probe path also tests the probe boundary because the Syzygy limit and the entry piece safeguard are disjoint |
 | Reduction by two or four, no trials, unclamped return | The same test on `less-3-not-2`, `less-3-not-2-refuted`, `less-3-not-4`, `control` or `control-lower-beta`, with an observed trial and its real return |
-| False mate from below, or legal continuation abandoned on rejection | `a_mate_from_a_trial_is_rejected_and_legal_search_continues` on the composed cases |
+| Unlisted ordinary return, false mate from below, or legal continuation abandoned on rejection | `a_mate_from_a_trial_is_rejected_and_legal_search_continues` on the composed cases |
+| Remove the refusal from the actual descendant probe | `tablebase_provenance_is_preserved_even_inside_the_ordinary_score_range` verifies a real hit for each of the committed controls outside a trial and no hits with the same tables beneath a trial. |
+| Preserve the earlier-null-move state on return, or suppress every repetition beneath a trial | `real_windows_match_frozen_bounds_and_observed_trials`, the interrupted node cases, and `repetitions_wholly_below_a_trial_still_draw`. Check the real state after each kind of return. |
 | Probe result allowed to feed the return, including an in-range tablebase score, or table score read or written below the trial | `tablebase_provenance_is_preserved_even_inside_the_ordinary_score_range` and the real trial observation, with successful probes outside the speculative line as controls |
 | Node charged, legal ply added, repetition reached across the trial, killer index changed, PVS threshold changed, history or killer written | `each_reply_counts_once_and_a_refused_reply_stops_the_trial`, `real_windows_match_frozen_bounds_and_observed_trials` on `repeated-across`, and `killer_and_principal_variation_decisions_use_the_legal_ply_below_a_trial`. Check each observer diagnostic independently |
+| Returned dependency differs from the cutoff event | `each_reply_counts_once_and_a_refused_reply_stops_the_trial` on the ten nonzeroing replies and their mirror. Change the actual caller return to zero and keep the event intact. |
 | Limit ignored within the replies | `each_reply_counts_once_and_a_refused_reply_stops_the_trial` on every limit in `nodes.tsv`, including an interrupted reply and the same limit that exactly finishes another row |
 | Mate stopping on a lower variation or overlong mate stopping early | `mate_commands_stop_at_the_first_qualifying_first_place`, including the mirrored lower-place reports and the rows capped beyond depth 3. Require an actual proved mate at a node limit |
 | Reached seven-piece position tries a trial | `both_endgame_sets_reach_real_positions_where_a_trial_is_forbidden` and the staged capture which leaves seven pieces |

@@ -19,14 +19,14 @@ def git(root, *args):
     ).stdout
 
 
-def manifest(file):
+def manifest(file, *, absent=False):
     result = {}
     for line in file.read_text(encoding="utf-8").splitlines():
         digest, name = line.split("  ", 1)
         path = Path(name)
         if (
             path.is_absolute() or ".." in path.parts or name in result
-            or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or not (re.fullmatch(r"[0-9a-f]{64}", digest) or (absent and digest == "-"))
         ):
             raise ValueError(f"{file.name}: invalid entry {line}")
         result[name] = digest
@@ -40,6 +40,10 @@ def verify(root, entries):
         path = root / name
         if root not in path.resolve().parents or path.is_symlink():
             raise ValueError(f"unexpected symbolic link: {name}")
+        if expected == "-":
+            if path.exists():
+                raise ValueError(f"expected no file: {name}")
+            continue
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
         if actual != expected:
             raise ValueError(f"unexpected bytes: {name}")
@@ -68,7 +72,7 @@ def apply(root, phase, reverse):
     verify(root, manifest(HERE / "SHA256SUMS"))
     inputs = manifest(HERE / "inputs.sha256")
     verify(root, inputs)
-    before = manifest(HERE / f"{phase}.before.sha256")
+    before = manifest(HERE / f"{phase}.before.sha256", absent=phase == "trial")
     after = manifest(HERE / f"{phase}.after.sha256")
     if before.keys() != after.keys() or before.keys() & inputs.keys():
         raise ValueError("activation must preserve every pinned input")

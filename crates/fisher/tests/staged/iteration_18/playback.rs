@@ -1,0 +1,451 @@
+use std::io;
+use std::num::NonZeroU8;
+
+use super::super::{FinishedDepth, Search, SearchInfo, Session, TranscriptIo};
+
+#[derive(Default)]
+pub(in super::super) struct Limits {
+    depth: Option<u64>,
+    nodes: Option<u64>,
+    mate: Option<u64>,
+    movetime: Option<u64>,
+    wtime: Option<u64>,
+    btime: Option<u64>,
+}
+
+impl Limits {
+    pub(in super::super) fn read<'a>(tokens: impl Iterator<Item = &'a str>) -> Self {
+        let mut limits = Self::default();
+        let mut tokens = tokens.peekable();
+        while let Some(name) = tokens.next() {
+            let (slot, clock) = match name {
+                "depth" => (&mut limits.depth, false),
+                "nodes" => (&mut limits.nodes, false),
+                "mate" => (&mut limits.mate, false),
+                "movetime" => (&mut limits.movetime, false),
+                "wtime" => (&mut limits.wtime, true),
+                "btime" => (&mut limits.btime, true),
+                _ => continue,
+            };
+            if let Some(value) = tokens.next_if(|word| number(word, clock).is_some()) {
+                *slot = number(value, clock);
+            }
+        }
+        limits
+    }
+
+    fn depth_bound(&self, unbounded: bool) -> u8 {
+        let implicit = if unbounded
+            || self.time_limited()
+            || self.nodes.is_some()
+            || self.mate.is_some_and(|mate| mate != 0)
+        {
+            u64::from(u8::MAX)
+        } else {
+            4
+        };
+        u8::try_from(self.depth.unwrap_or(implicit)).unwrap_or(u8::MAX)
+    }
+
+    fn time_limited(&self) -> bool {
+        self.movetime.is_some() || self.wtime.is_some() || self.btime.is_some()
+    }
+}
+
+fn number(word: &str, clock: bool) -> Option<u64> {
+    if clock
+        && word.strip_prefix('-').is_some_and(|digits| {
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    {
+        Some(0)
+    } else {
+        word.parse().ok()
+    }
+}
+
+pub(in super::super) fn changed_multipv(name: &str, values: &[&str]) -> Option<NonZeroU8> {
+    let ["value", count] = values else {
+        return None;
+    };
+    name.eq_ignore_ascii_case("MultiPV")
+        .then(|| count.parse().ok())
+        .flatten()
+}
+
+fn count_variations(search: &Search) -> usize {
+    let eligible = search.eligible_root_moves.as_ref().map_or_else(
+        || {
+            search.position.as_ref().map_or(0, |root| {
+                use shakmaty::Position as _;
+                root.chess.legal_moves().len()
+            })
+        },
+        Vec::len,
+    );
+    usize::from(search.requested_variations.get()).min(eligible)
+}
+
+fn complete(search: &Search, finished: &FinishedDepth) -> io::Result<()> {
+    let count = count_variations(search);
+    if finished.root_moves.len() == count {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "depth {} has {} variations, expected {count}",
+            finished.depth,
+            finished.root_moves.len(),
+        )))
+    }
+}
+
+pub(super) fn before_info(
+    search: &Search,
+    finished: Option<&FinishedDepth>,
+    depth: u8,
+    place: u8,
+    nodes: u64,
+) -> io::Result<()> {
+    if search.limits.nodes.is_some_and(|limit| nodes > limit) {
+        return Err(io::Error::other(format!(
+            "reported {nodes} nodes beyond the node limit"
+        )));
+    }
+    if usize::from(place) > count_variations(search) {
+        return Err(io::Error::other(format!(
+            "unexpected multipv {place} at depth {depth}"
+        )));
+    }
+    if place == 1 {
+        first_at_depth(search, finished, depth)?;
+    }
+    Ok(())
+}
+
+fn first_at_depth(search: &Search, finished: Option<&FinishedDepth>, depth: u8) -> io::Result<()> {
+    if let Some(finished) = finished {
+        complete(search, finished)?;
+    }
+    let expected = finished.map_or(1, |last| u16::from(last.depth) + 1);
+    if u16::from(depth) != expected {
+        return Err(io::Error::other(format!(
+            "expected finished depth {expected}, got {depth}"
+        )));
+    }
+    if depth > search.limits.depth_bound(search.infinite) {
+        return Err(io::Error::other(format!(
+            "reported depth {depth} beyond the depth limit"
+        )));
+    }
+    Ok(())
+}
+
+pub(super) fn check_rank_order(
+    search: &mut Search,
+    place: u8,
+    rank: Option<i32>,
+    score: i32,
+) -> io::Result<i32> {
+    if let Some(rank) = rank
+        && i32::from(place) <= -rank
+    {
+        return Err(io::Error::other("ranked root move skips a better rank"));
+    }
+    if place == 1 {
+        search.first_score = Some(score);
+    } else if let Some((prior_rank, prior_score)) = search.ranked_score
+        && rank == Some(prior_rank)
+        && score > prior_score
+    {
+        return Err(io::Error::other(
+            "variations are out of score order within tablebase rank",
+        ));
+    }
+    search.ranked_score = rank.map(|rank| (rank, score));
+    Ok(rank.unwrap_or(score))
+}
+
+pub(super) fn checkpoint(
+    session: &Session<impl TranscriptIo>,
+    info: &SearchInfo<'_>,
+    wanted: u8,
+) -> bool {
+    session
+        .searches
+        .front()
+        .zip(session.finished_depth.as_ref())
+        .is_some_and(|(search, finished)| {
+            info.full.is_some()
+                && finished.depth >= wanted
+                && finished.root_moves.len() == count_variations(search)
+        })
+}
+
+fn may_end_early(search: &Search, closing: bool) -> bool {
+    if closing || search.stopped || search.limits.time_limited() {
+        return true;
+    }
+    search
+        .limits
+        .mate
+        .zip(search.first_score)
+        .is_some_and(|(mate, score)| {
+            mate != 0
+                && super::super::principal_variation::is_mate(score)
+                && u64::from(
+                    (super::super::principal_variation::MATE_SCORE - score.abs()).unsigned_abs(),
+                )
+                .div_ceil(2)
+                    <= mate
+        })
+}
+
+pub(super) fn verify_end(
+    session: &Session<impl TranscriptIo>,
+    observed_nodes: Option<u64>,
+) -> io::Result<()> {
+    let search = session
+        .searches
+        .front()
+        .ok_or_else(|| io::Error::other("bestmove without a search"))?;
+    if let Some(finished) = &session.finished_depth {
+        complete(search, finished)?;
+    }
+    let closing = session.quit || session.input_closed.is_some();
+    if search.holds_move() && !search.stopped && !closing {
+        return Err(io::Error::other(
+            "bestmove released before stop or ponderhit",
+        ));
+    }
+    let expected = search.limits.depth_bound(search.infinite);
+    let depth = session
+        .finished_depth
+        .as_ref()
+        .map_or(0, |finished| finished.depth);
+    verify_stopping_point(search, depth, expected, closing, observed_nodes)
+}
+
+fn verify_stopping_point(
+    search: &Search,
+    depth: u8,
+    expected: u8,
+    closing: bool,
+    observed_nodes: Option<u64>,
+) -> io::Result<()> {
+    if let Some((actual, limit)) = observed_nodes.zip(search.limits.nodes)
+        && actual > limit
+    {
+        return Err(io::Error::other(format!(
+            "entered {actual} nodes with limit {limit}"
+        )));
+    }
+    if count_variations(search) == 0 || may_end_early(search, closing) || depth == expected {
+        return Ok(());
+    }
+    if let Some(limit) = search.limits.nodes {
+        // UCI reports only finished depths. The disposable counter also
+        // observes the part of a depth discarded at the limit.
+        if observed_nodes.is_none_or(|actual| actual == limit) {
+            return Ok(());
+        }
+        return Err(io::Error::other(format!(
+            "node-limited search ended early before {limit} nodes (observed {observed_nodes:?})"
+        )));
+    }
+    Err(io::Error::other(format!(
+        "search ended at depth {depth}, expected {expected}"
+    )))
+}
+
+#[cfg(test)]
+mod controls {
+    use std::{io, time::Instant};
+
+    use super::super::super::FakeEngine;
+    use super::super::{NodeObservations, play};
+
+    const SESSION: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../verification/expectations/multipv/sessions/finished-depths.uci"
+    ));
+
+    // The staged session names these three moves in its records and comments.
+    // The other two lines need only be legal and ordered for this control.
+    const FIRST: [&str; 3] = [
+        "info depth 1 seldepth 1 multipv 1 score mate 1 nodes 3 nps 3000 time 1 pv g6g7",
+        "info depth 1 seldepth 1 multipv 2 score cp 1070 nodes 3 nps 3000 time 1 pv g6g5",
+        "info depth 1 seldepth 1 multipv 3 score cp 1059 nodes 3 nps 3000 time 1 pv g6f5",
+    ];
+    const SECOND: [&str; 3] = [
+        "info depth 2 seldepth 2 multipv 1 score mate 1 nodes 6 nps 6000 time 1 pv g6g7",
+        "info depth 2 seldepth 2 multipv 2 score cp 1049 nodes 6 nps 6000 time 1 pv g6g5",
+        "info depth 2 seldepth 2 multipv 3 score cp 1041 nodes 6 nps 6000 time 1 pv g6f5",
+    ];
+    const EXTRA: &str =
+        "info depth 2 seldepth 2 multipv 4 score cp 0 nodes 6 nps 6000 time 1 pv f6e5";
+    const BEST: &str = "bestmove g6g7";
+
+    fn fake(replies: impl IntoIterator<Item = Vec<&'static str>>) -> FakeEngine<'static> {
+        FakeEngine {
+            replies: replies.into_iter().collect(),
+            stdout: std::collections::VecDeque::new(),
+            started: Instant::now(),
+        }
+    }
+
+    fn staged_replay(first: &[&'static str], second: &[&'static str]) -> io::Result<()> {
+        let mut output = [first, second].concat();
+        output.push(BEST);
+        play(
+            "staged-multipv",
+            SESSION,
+            fake([vec![], vec![], output, vec![]]),
+            None,
+        )
+    }
+
+    #[test]
+    fn staged_multipv_rejects_incomplete_extra_and_skipped_reports() -> io::Result<()> {
+        staged_replay(&FIRST, &SECOND)?;
+        let (first, _) = FIRST.split_at(1);
+        let (second, _) = SECOND.split_at(1);
+        let mut extra = SECOND.to_vec();
+        extra.push(EXTRA);
+        for (first, second, diagnostic) in [
+            (first, &SECOND[..], "depth 1 has 1 variations, expected 3"),
+            (&FIRST[..], second, "depth 2 has 1 variations, expected 3"),
+            (
+                &FIRST[..],
+                extra.as_slice(),
+                "unexpected multipv 4 at depth 2",
+            ),
+            (&[][..], &SECOND[..], "expected finished depth 1, got 2"),
+            (&FIRST[..], &[][..], "search ended at depth 1, expected 2"),
+        ] {
+            let failure =
+                staged_replay(first, second).expect_err("fault escaped the structural check");
+            assert!(failure.to_string().contains(diagnostic), "{failure}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn changing_multipv_recounts_eligible_searchmoves_for_each_go() -> io::Result<()> {
+        let position = SESSION
+            .lines()
+            .find(|line| line.starts_with("> position "))
+            .ok_or_else(|| io::Error::other("missing staged position"))?;
+        let session = format!(
+            "{position}\n> go depth 1\n< bestmove {{legal}}\n\
+             > setoption name MultiPV value 3\n> go depth 1 searchmoves g6g7 g6g5 g6g5\n\
+             < bestmove {{legal}}\n> quit\n! exit\n"
+        );
+        let [winning, following, extra] = FIRST;
+        let run = |second| {
+            play(
+                "changed-multipv",
+                &session,
+                fake([vec![], vec![winning, BEST], vec![], second, vec![]]),
+                None,
+            )
+        };
+        run(vec![winning, following, BEST])?;
+        let missing = run(vec![winning, BEST]).expect_err("fault escaped the structural check");
+        assert!(missing.to_string().contains("expected 2"), "{missing}");
+        let extra = run(vec![winning, following, extra, BEST])
+            .expect_err("fault escaped the structural check");
+        assert!(
+            extra.to_string().contains("unexpected multipv 3"),
+            "{extra}"
+        );
+        Ok(())
+    }
+
+    fn node_replay(go: &str, observed: &str, info: &[&'static str]) -> io::Result<()> {
+        let position = SESSION
+            .lines()
+            .find(|line| line.starts_with("> position "))
+            .ok_or_else(|| io::Error::other("missing staged position"))?;
+        let (send, receive): (_, NodeObservations) = std::sync::mpsc::channel();
+        send.send(Ok(format!("iteration-18 nodes {observed}")))
+            .map_err(io::Error::other)?;
+        let mut output = info.to_vec();
+        output.push(BEST);
+        let transcript = format!("{position}\n> {go}\n< bestmove {{legal}}\n> quit\n! exit\n");
+        play(
+            "observed-node-limit",
+            &transcript,
+            fake([vec![], output, vec![]]),
+            Some(&receive),
+        )
+    }
+
+    #[test]
+    fn a_node_limit_can_end_before_depth_only_when_it_is_exhausted() -> io::Result<()> {
+        let (first, _) = FIRST.split_at(1);
+        node_replay("go nodes 6", "6", &[])?;
+        node_replay("go nodes 6 depth 2", "6", first)?;
+        node_replay("go nodes 6 depth 1", "3", first)?;
+        node_replay("go nodes 6 movetime 1", "3", first)?;
+        for go in ["go nodes 6", "go nodes 6 depth 2"] {
+            let failure =
+                node_replay(go, "3", first).expect_err("fault escaped the structural check");
+            assert!(
+                failure.to_string().contains("ended early before 6 nodes"),
+                "{failure}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn tablebase_rank_precedes_score_and_a_tied_rank_still_orders_scores() -> io::Result<()> {
+        use super::super::super::{HANG_TIMEOUT, Session};
+        let mut session = Session::new(fake([]), HANG_TIMEOUT);
+        session.track_input(b"go depth 1\n");
+        let search = session
+            .searches
+            .front_mut()
+            .ok_or_else(|| io::Error::other("missing test search"))?;
+
+        // Use the two ordinary score records from the staged session, in
+        // reversed score order. Only a better tablebase rank can put the
+        // lower score ahead of the higher score.
+        super::check_rank_order(search, 1, Some(0), 1059)?;
+        let failure = super::check_rank_order(search, 2, Some(0), 1070)
+            .expect_err("fault escaped the structural check");
+        assert!(
+            failure.to_string().contains("within tablebase rank"),
+            "{failure}"
+        );
+        super::check_rank_order(search, 2, Some(-1), 1070)?;
+        Ok(())
+    }
+}
+
+#[test]
+fn a_candidate_move_does_not_change_the_common_dtz_repetition_flag() -> io::Result<()> {
+    use shakmaty::Position as _;
+
+    use super::super::{principal_variation::Tables, reference_position, repository_root};
+
+    // Coordinator control, checked with python-chess 1.11.2 and the committed
+    // KRPvK tables. Both child probes give WDL -2 and DTZ -2, with no distance
+    // tie breaker and no third occurrence. Only e2e1 repeats a position.
+    let game = reference_position(
+        "fen 7k/8/8/8/8/8/1P6/R3K3 b - - 0 1 moves h8g8 e1e2 g8h8".split_ascii_whitespace(),
+    )
+    .map_err(io::Error::other)?;
+    let directory = repository_root().join("verification/fixtures/syzygy");
+    let tables = Tables::open([directory.as_path()])?;
+    let eligible = ["e2e1".to_owned(), "e2e3".to_owned()];
+    assert_eq!(game.chess.halfmoves(), 3);
+    for movement in &eligible {
+        assert_eq!(
+            tables.rank_of(&game.earlier, &game.chess, &eligible, movement)?,
+            Some(0),
+            "{movement}: the two eligible moves belong to the same rank"
+        );
+    }
+    Ok(())
+}

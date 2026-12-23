@@ -13,15 +13,12 @@ use crate::{
     TranspositionTable, search_played_move, search_position,
 };
 
+use super::predecessor_history::{history, matches_staged_position, move_named};
 use super::predicate::{CUTOFF, Question, bound, cases};
 
 const NODES: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../verification/expectations/iteration-18/nodes.tsv"
-));
-const AFTER: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../verification/expectations/null-move/positions.tsv"
 ));
 const MATE_TRIALS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -32,6 +29,11 @@ const MATE_TRIALS: &str = include_str!(concat!(
 pub(crate) enum Event {
     /// The real reached-position decision, before draw and search gates.
     Reached {
+        hash: u64,
+        ply: u8,
+    },
+    /// An entered search, before horizon handling or a probe.
+    Interior {
         hash: u64,
         ply: u8,
         remaining: u8,
@@ -55,8 +57,9 @@ pub(crate) enum Event {
         nodes: u64,
     },
     Leave {
-        returned: Option<(i32, ScoreOrigin, usize)>,
-        cutoff: Option<(i32, usize)>,
+        returned: Option<(i32, ScoreOrigin, u8)>,
+        cutoff: Option<(i32, u8)>,
+        below_after: bool,
     },
     /// An entered legal node below the hypothesized position, after charging.
     Reply {
@@ -75,6 +78,8 @@ pub(crate) enum Event {
     RepetitionAcross,
     /// A successful probe whose provenance is visible even at 0 or ±1.
     ProbeResult {
+        hash: u64,
+        ply: u8,
         score: i32,
         accepted_as_ordinary: bool,
     },
@@ -126,6 +131,7 @@ pub(crate) struct Answer {
     pub(crate) origin: ScoreOrigin,
     pub(crate) nodes: u64,
     pub(crate) deepest: u8,
+    tablebase_hits: u64,
 }
 
 fn request<'a>(
@@ -163,52 +169,35 @@ fn request<'a>(
     }
 }
 
-fn move_named(position: &Position, word: &str) -> Move {
-    use rules::{Promotion, Square};
-    let (from, rest) = word.split_at_checked(2).unwrap();
-    let (to, promotion) = rest.split_at_checked(2).unwrap();
-    let promotion = match promotion {
-        "" => None,
-        "q" => Some(Promotion::Queen),
-        "r" => Some(Promotion::Rook),
-        "b" => Some(Promotion::Bishop),
-        "n" => Some(Promotion::Knight),
-        _ => unreachable!("invalid promotion in {word}"),
-    };
-    position
-        .legal_move(
-            Square::parse(from).unwrap(),
-            Square::parse(to).unwrap(),
-            promotion,
-        )
-        .unwrap_or_else(|| unreachable!("missing legal move {word} at {}", position.to_fen()))
-}
-
-fn history(case: &BTreeMap<&str, &str>, position: &Position) -> Vec<Position> {
-    let Some(start) = case.get("start").filter(|&&fen| fen != "-") else {
-        return Vec::new();
-    };
-    let mut before = Position::from_fen(start).unwrap();
-    let mut earlier = Vec::new();
-    for word in case["earlier-moves"].split_ascii_whitespace() {
-        let next = before.play(move_named(&before, word)).unwrap();
-        earlier.push(before);
-        before = next;
-    }
-    assert_eq!(before.to_fen(), position.to_fen(), "{case:?}");
-    earlier
-}
-
 fn ask(request: &Request<'_>) -> (Answer, Vec<Event>) {
-    let (answer, events) = observed(|| search_question(request));
+    observe_question(request, None)
+}
+
+fn observe_question(
+    request: &Request<'_>,
+    tables: Option<&tablebase::Tablebase>,
+) -> (Answer, Vec<Event>) {
+    let (answer, events) = observed(|| search_question(request, tables));
     verify_events(&events, request.selective);
-    assert!(events.iter().any(|event| matches!(event, Event::Reached { hash, ply, remaining }
-        if (*hash, *ply, *remaining) == (request.position.position_hash(), request.ply, request.remaining))),
-        "staged position did not enter the real search decision: {request:?}");
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::Reached { hash, ply }
+        if (*hash, *ply) == (request.position.position_hash(), request.ply))),
+        "staged position did not enter the real search decision: {request:?}"
+    );
+    if !matches!(
+        answer.origin,
+        ScoreOrigin::DrawByRule | ScoreOrigin::SecondOccurrence
+    ) {
+        assert!(events.iter().any(|event| matches!(event, Event::Interior { hash, ply, remaining }
+            if (*hash, *ply, *remaining) == (request.position.position_hash(), request.ply, request.remaining))),
+            "search did not enter at its staged depth: {request:?}");
+    }
     (answer, events)
 }
 
-fn search_question(request: &Request<'_>) -> Answer {
+fn search_question(request: &Request<'_>, tables: Option<&tablebase::Tablebase>) -> Answer {
     let mut memory = MoveOrderMemory::default();
     memory.killers.resize(
         usize::from(request.ply) + usize::from(request.remaining) + 1,
@@ -225,6 +214,8 @@ fn search_question(request: &Request<'_>) -> Answer {
         &mut memory.history,
         &mut table,
     );
+    progress.tablebase = tables
+        .map(|tables| crate::syzygy::Probing::new(tables, crate::TablebaseProbing::default()));
     crate::iteration_18_set_state(&mut progress, request.selective, request.below);
     let mut lines = vec![Vec::new(); usize::from(request.remaining)];
     let edge = u64::from(request.last_move.is_some());
@@ -268,6 +259,7 @@ fn search_question(request: &Request<'_>) -> Answer {
         origin: progress.score_origin,
         nodes: progress.nodes - edge,
         deepest: progress.selective_depth,
+        tablebase_hits: progress.tablebase_hits,
     }
 }
 
@@ -320,9 +312,13 @@ fn verify_events(events: &[Event], selective: bool) {
                 );
                 assert_eq!(*nodes, before_nodes, "trial consumed a node: {event:?}");
             }
-            Event::Leave { returned, cutoff } => {
+            Event::Leave {
+                returned,
+                cutoff,
+                below_after,
+            } => {
                 let (_, _, beta, _) = trial.take().expect("unpaired trial return");
-                verify_cutoff(beta, *returned, *cutoff);
+                verify_cutoff(beta, *returned, *cutoff, *below_after);
             }
             Event::TableReadScore
             | Event::TableWriteScore
@@ -331,7 +327,10 @@ fn verify_events(events: &[Event], selective: bool) {
             | Event::RepetitionAcross
             | Event::ProbeResult { .. }
             | Event::MoveOrder { .. } => verify_effect(event, trial.is_some()),
-            Event::Reached { .. } | Event::Reply { .. } | Event::LegalSearch { .. } => {}
+            Event::Reached { .. }
+            | Event::Interior { .. }
+            | Event::Reply { .. }
+            | Event::LegalSearch { .. } => {}
         }
     }
     assert!(trial.is_none(), "trial did not report how it ended");
@@ -366,6 +365,7 @@ fn verify_effect(event: &Event, trial: bool) {
         Event::ProbeResult {
             score,
             accepted_as_ordinary,
+            ..
         } if trial => {
             assert!(
                 !accepted_as_ordinary,
@@ -373,6 +373,7 @@ fn verify_effect(event: &Event, trial: bool) {
             );
         }
         Event::Reached { .. }
+        | Event::Interior { .. }
         | Event::Trial { .. }
         | Event::Enter { .. }
         | Event::Leave { .. }
@@ -390,35 +391,46 @@ fn first_trial(events: &[Event], position: &Position, ply: u8) -> bool {
 }
 
 #[test]
-fn after_a_null_move_keeps_the_staged_position_and_fresh_hash() {
-    for case in cases(AFTER) {
-        let before = Position::from_fen(case["before"]).unwrap();
-        let original = before.to_fen();
-        let hash = before.position_hash();
-        let actual = before.after_null_move();
-        assert_eq!(before.to_fen(), original, "{case:?}");
-        assert_eq!(before.position_hash(), hash, "{case:?}");
-        if case["after"] == "rejected" {
-            assert!(actual.is_none(), "{case:?}");
-        } else {
-            let actual = actual.expect("staged position permits a null move");
-            assert_eq!(actual.to_fen(), case["after"], "{case:?}");
-            let rebuilt = Position::from_fen(case["after"]).unwrap();
-            assert_eq!(actual.position_hash(), rebuilt.position_hash(), "{case:?}");
-        }
-    }
-}
-
-#[test]
 fn real_windows_match_frozen_bounds_and_observed_trials() {
     for case in cases(CUTOFF) {
         let position = Position::from_fen(case["fen"]).unwrap();
         let earlier = history(&case, &position);
         for selective in [false, true] {
             let request = request(&case, &position, &earlier, selective);
+            if request.ply == 0 {
+                check_staged_root(&case, &request);
+                continue;
+            }
             let (answer, events) = ask(&request);
             check_window(&case, &request, answer, &events);
         }
+    }
+}
+
+fn check_staged_root(case: &BTreeMap<&str, &str>, request: &Request<'_>) {
+    let (result, _) =
+        observed_depth_for_moves(request.position, &[], request.remaining, request.selective);
+    let crate::Score::Centipawns(score) = result.score else {
+        unreachable!("expected the staged root's ordinary score: {case:?}");
+    };
+    check_bound(case["exact-search"], score, request.window.1);
+}
+
+#[test]
+fn repetitions_wholly_below_a_trial_still_draw() {
+    for case in cases(CUTOFF).filter(|case| case["id"].starts_with("third-occurrence")) {
+        let position = Position::from_fen(case["fen"]).unwrap();
+        let earlier = history(&case, &position);
+        let request = Request {
+            below: true,
+            ply: u8::try_from(earlier.len()).unwrap(),
+            ..request(&case, &position, &earlier, true)
+        };
+        let (answer, events) = ask(&request);
+        assert_eq!(answer.value.unwrap().score, 0);
+        assert_eq!(answer.origin, ScoreOrigin::DrawByRule);
+        assert!(!first_trial(&events, &position, request.ply));
+        check_draw_ends_at_the_reached_position(&case, &request, answer.nodes, &events);
     }
 }
 
@@ -438,8 +450,8 @@ fn each_reply_counts_once_and_a_refused_reply_stops_the_trial() {
         let (answer, events) = ask(&request);
         assert!(first_trial(&events, &position, request.ply), "{case:?}");
         check_node_answer(&case, &request, &answer);
-        if answer.value.is_ok() {
-            check_reply_length(&case, &events);
+        if let Ok(value) = &answer.value {
+            check_reply_length(&case, *value, &events);
         }
         let entered: Vec<_> = events
             .iter()
@@ -482,25 +494,151 @@ fn a_mate_from_a_trial_is_rejected_and_legal_search_continues() {
     }
 }
 
-// D202 forbids every tablebase result below a null move. D200 keeps the
-// result's provenance, including a draw, cursed win and blessed loss.
+// Exercise a real probe in the reached-position decision and the same
+// real boundary beneath a prior trial. Root ranking would turn off below-root
+// probes for these small positions, so this question enters at interior ply 1.
 #[test]
 fn tablebase_provenance_is_preserved_even_inside_the_ordinary_score_range() {
-    let control = cases(CUTOFF)
-        .find(|case| case["id"] == "beta-12751")
+    const OPTIONS: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../verification/expectations/syzygy/options/positions.tsv"
+    ));
+    const SCORES: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../verification/expectations/syzygy/search/root-scores.tsv"
+    ));
+    let table_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verification/fixtures/syzygy");
+    let tables =
+        tablebase::Tablebase::open(&[table_dir.clone(), table_dir.join("cursed-win")]).unwrap();
+    let (fen, movement, score) = SCORES
+        .lines()
+        .find_map(|line| {
+            let ["drawn-capture", fen, _, "2", movement @ "d3e5", score, ..] =
+                line.split('\t').collect::<Vec<_>>()[..]
+            else {
+                return None;
+            };
+            Some((fen, movement, score))
+        })
         .unwrap();
-    let position = Position::from_fen(control["fen"]).unwrap();
-    for score in [0, 1, -1] {
-        // Call the private probe handoff used by the actual descendant
-        // search, supplying a successful probe at the source boundary.
-        let outside = crate::iteration_18_probe(&position, false, score);
-        assert_eq!(
-            outside,
-            Some((score, ScoreOrigin::Tablebase)),
-            "outside trial, {score}"
+    let parent = Position::from_fen(fen).unwrap();
+    let child = parent.play(move_named(&parent, movement)).unwrap();
+    check_real_probe(
+        &child,
+        score.strip_prefix("cp ").unwrap().parse().unwrap(),
+        &tables,
+    );
+    check_real_probe(
+        &Position::from_fen("8/8/8/4k3/8/8/4P3/4K3 b - - 0 1").unwrap(),
+        0,
+        &tables,
+    );
+    for entry in
+        cases(OPTIONS).filter(|entry| ["cursed-root", "blessed-root"].contains(&entry["id"]))
+    {
+        check_real_probe(
+            &Position::from_fen(entry["fen"]).unwrap(),
+            entry["wdl"].parse().unwrap(),
+            &tables,
         );
-        let inside = crate::iteration_18_probe(&position, true, score);
-        assert_eq!(inside, None, "probe result from below a trial, {score}");
+    }
+}
+
+fn check_real_probe(position: &Position, score: i32, tables: &tablebase::Tablebase) {
+    let request = Request {
+        position,
+        earlier: &[],
+        last_move: None,
+        ply: 1,
+        remaining: 3,
+        window: (score - 1, score),
+        selective: true,
+        below: false,
+        limit: None,
+    };
+    check_probe_ends_search(&request, score, tables);
+    let below = Request {
+        below: true,
+        ..request
+    };
+    let (answer, events) = observe_question(&below, Some(tables));
+    assert!(answer.value.is_ok());
+    assert_ne!(answer.origin, ScoreOrigin::Tablebase);
+    assert_eq!(answer.tablebase_hits, 0);
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, Event::ProbeResult { .. }))
+    );
+}
+
+fn check_probe_ends_search(request: &Request<'_>, score: i32, tables: &tablebase::Tablebase) {
+    let position = request.position;
+    let (answer, events) = observe_question(request, Some(tables));
+    assert_eq!(answer.value.unwrap().score, score);
+    assert_eq!(answer.origin, ScoreOrigin::Tablebase);
+    assert_eq!(answer.tablebase_hits, 1);
+    assert!(
+        events.iter().any(|event| matches!(event,
+            Event::ProbeResult {hash, ply: 1, score: actual, accepted_as_ordinary: false}
+            if *hash == position.position_hash() && *actual == score
+        )),
+        "successful probe was not observed at its real boundary"
+    );
+    assert!(!first_trial(&events, position, request.ply));
+    assert!(!events.iter().any(|event| matches!(event, Event::LegalSearch { position: hash, ply: 1 } if *hash == position.position_hash())));
+}
+
+#[test]
+fn an_initialized_root_search_reaches_a_selective_trial() {
+    const POSITIONS: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../verification/expectations/perft/perft.epd"
+    ));
+    for selective in [false, true] {
+        let mut attempted = false;
+        for fen in POSITIONS
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_once(';').map(|(fen, _)| fen.trim()))
+        {
+            let position = Position::from_fen(fen).unwrap();
+            let mut memory = MoveOrderMemory::default().with_selective_search(selective);
+            let mut table = TranspositionTable::with_entries(4096);
+            for depth in 1..=5 {
+                let (answer, events) = observed(|| {
+                    crate::minimax_variations_with_tablebase(
+                        &position,
+                        &[],
+                        depth,
+                        std::num::NonZeroU8::MIN,
+                        &mut memory,
+                        (&mut table, None),
+                        &mut || false,
+                    )
+                });
+                assert!(answer.unwrap().0.is_some());
+                verify_events(&events, selective);
+                attempted |= events.iter().enumerate().any(|(index, event)| {
+                    let Event::Trial {
+                        position,
+                        ply,
+                        remaining,
+                        ..
+                    } = event
+                    else {
+                        return false;
+                    };
+                    let hash = position.position_hash();
+                    *ply > 0 && observed_entry(events.iter().take(index), hash, *ply, *remaining)
+                });
+            }
+        }
+        assert_eq!(
+            attempted, selective,
+            "initialized root search never delivered the selective setting to a trial"
+        );
     }
 }
 
@@ -516,41 +654,134 @@ fn both_endgame_sets_reach_real_positions_where_a_trial_is_forbidden() {
     ));
     for case in cases(ROOTS).chain(cases(CONTRASTS)) {
         let position = Position::from_fen(case["fen"]).unwrap();
-        let mut memory = crate::MoveOrderMemory::default().with_selective_search(true);
-        let mut table = crate::TranspositionTable::with_entries(4096);
-        let (answer, events) = observed(|| {
-            crate::minimax_variations_with_tablebase(
-                &position,
-                &[],
-                4,
-                std::num::NonZeroU8::MIN,
-                &mut memory,
-                (&mut table, None),
-                &mut || false,
-            )
-        });
-        assert!(answer.unwrap().0.is_some(), "{case:?}");
-        verify_events(&events, true);
-        if !position.legal_moves().is_empty() {
+        let exact = finished_endgame_depths(&position, false);
+        let selective = finished_endgame_depths(&position, true);
+        assert_eq!(exact, selective, "{}: finished depths", case["id"]);
+        if let Some(fen) = case.get("reached") {
+            let reached = Position::from_fen(fen).unwrap();
+            let edge = move_named(&position, case["best-move"]);
+            let played = position.play(edge).unwrap();
             assert!(
-                events.iter().any(|event| matches!(
-                    event,
-                    Event::Reached {
-                        ply: 1,
-                        remaining: 3,
-                        ..
-                    }
-                )),
-                "{case:?}"
+                matches_staged_position(&played, fen),
+                "{}: {}",
+                case["id"],
+                played.to_fen()
+            );
+            assert_eq!(
+                played.position_hash(),
+                reached.position_hash(),
+                "{}",
+                case["id"]
+            );
+            let (_, events) = observed_depth_for_moves(&position, &[edge], 5, true);
+            assert!(
+                reached_at_ply_one(&events, Some(reached.position_hash())),
+                "{}: the named reached position was not searched",
+                case["id"]
             );
         }
-        assert!(
-            !events
-                .iter()
-                .any(|event| matches!(event, Event::Trial { .. })),
-            "{case:?}"
-        );
     }
+}
+
+fn finished_endgame_depths(position: &Position, selective: bool) -> Vec<crate::FinishedResult> {
+    let mut memory = MoveOrderMemory::default().with_selective_search(selective);
+    let mut table = TranspositionTable::with_entries(4096);
+    let mut finished = Vec::new();
+    for depth in 1..=5 {
+        let (result, events) = observe_endgame(position, depth, &mut memory, &mut table, selective);
+        if position.legal_moves().is_empty() {
+            assert!(
+                result.variations.is_empty(),
+                "a terminal root reported a variation"
+            );
+            assert_eq!(result.nodes, 0, "a terminal root entered a node");
+        } else {
+            assert!(
+                !result.variations.is_empty(),
+                "a legal root did not finish a variation"
+            );
+            if depth == 5 {
+                assert!(reached_at_ply_one(&events, None), "{}", position.to_fen());
+            }
+        }
+        finished.push(result);
+    }
+    finished
+}
+
+fn observed_depth_for_moves(
+    position: &Position,
+    eligible: &[Move],
+    depth: u8,
+    selective: bool,
+) -> (crate::FinishedResult, Vec<Event>) {
+    let mut memory =
+        MoveOrderMemory::with_tablebase_probing(crate::TablebaseProbing::default(), eligible)
+            .with_selective_search(selective);
+    let mut table = TranspositionTable::with_entries(4096);
+    observe_endgame(position, depth, &mut memory, &mut table, selective)
+}
+
+fn observe_endgame(
+    position: &Position,
+    depth: u8,
+    memory: &mut MoveOrderMemory,
+    table: &mut TranspositionTable,
+    selective: bool,
+) -> (crate::FinishedResult, Vec<Event>) {
+    let (answer, events) = observed(|| {
+        crate::minimax_variations_with_tablebase(
+            position,
+            &[],
+            depth,
+            std::num::NonZeroU8::MIN,
+            memory,
+            (table, None),
+            &mut || false,
+        )
+    });
+    verify_events(&events, selective);
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, Event::Trial { .. })),
+        "{}: unexpected trial from the tested root",
+        position.to_fen()
+    );
+    (
+        answer
+            .unwrap()
+            .0
+            .expect("uninterrupted endgame must finish"),
+        events,
+    )
+}
+
+fn reached_at_ply_one(events: &[Event], position: Option<u64>) -> bool {
+    events.iter().enumerate().any(|(index, event)| {
+        let Event::Interior { hash, ply: 1, remaining: 4 } = event else {
+            return false;
+        };
+        position.is_none_or(|position| position == *hash) && events.iter().take(index)
+            .any(|prior| matches!(prior, Event::Reached { hash: reached, ply: 1 } if reached == hash))
+    })
+}
+
+fn observed_entry<'a>(
+    mut events: impl Iterator<Item = &'a Event>,
+    hash: u64,
+    ply: u8,
+    remaining: u8,
+) -> bool {
+    let reached = events.any(|event| {
+        matches!(event, Event::Reached { hash: actual, ply: at }
+        if (*actual, *at) == (hash, ply))
+    });
+    reached
+        && events.any(|event| {
+            matches!(event, Event::Interior { hash: actual, ply: at, remaining: depth }
+        if (*actual, *at, *depth) == (hash, ply, remaining))
+        })
 }
 
 #[test]
@@ -575,9 +806,11 @@ fn killer_and_principal_variation_decisions_use_the_legal_ply_below_a_trial() {
 
 fn verify_cutoff(
     beta: i32,
-    returned: Option<(i32, ScoreOrigin, usize)>,
-    cutoff: Option<(i32, usize)>,
+    returned: Option<(i32, ScoreOrigin, u8)>,
+    cutoff: Option<(i32, u8)>,
+    below_after: bool,
 ) {
+    assert!(!below_after, "earlier-null-move state survived the trial");
     if let Some((score, plies)) = cutoff {
         assert_eq!(score, beta, "trial cutoff did not clamp to beta");
         let (returned, origin, dependency) = returned.expect("interrupted trial cut off");
@@ -615,6 +848,25 @@ fn check_window(
         check_trial_outcome(case, request, events);
     }
     check_cutoff_score(case, request.selective, score, answer.origin);
+    if case["forbidden-by"] == "draw-by-rule" {
+        check_draw_ends_at_the_reached_position(case, request, answer.nodes, events);
+    }
+}
+
+fn check_draw_ends_at_the_reached_position(
+    case: &BTreeMap<&str, &str>,
+    request: &Request<'_>,
+    nodes: u64,
+    events: &[Event],
+) {
+    assert_eq!(nodes, 0, "rule draw entered more nodes: {case:?}");
+    assert!(
+        !events.iter().any(|event| matches!(event,
+            Event::Interior { hash, ply, .. }
+            if (*hash, *ply) == (request.position.position_hash(), request.ply)
+        )),
+        "rule draw entered search: {case:?}"
+    );
 }
 
 fn check_node_answer(case: &BTreeMap<&str, &str>, request: &Request<'_>, answer: &Answer) {
@@ -641,34 +893,70 @@ fn check_mate_return(
     answer: Answer,
     events: &[Event],
 ) {
-    let returned = events
+    let (value, origin, cutoff) = returned_trial_score(events);
+    let ending = answer.value.unwrap();
+    assert!(
+        permitted_trial_return(case["id"], request.ply, value),
+        "trial returned {value} outside the staged replies: {case:?}"
+    );
+    if value >= CHECKMATE - i32::from(u8::MAX) {
+        check_rejected_trial_mate(case, request, ending, cutoff, events);
+        return;
+    }
+    assert!(case["comes-back"].contains("ordinary"), "{case:?}");
+    assert!(ordinary(value, origin), "{case:?}: {value} {origin:?}");
+    assert_eq!(ending.score, request.window.1, "{case:?}");
+    assert_eq!(
+        cutoff,
+        Some((ending.score, ending.plies_before_reset)),
+        "{case:?}"
+    );
+}
+
+fn check_rejected_trial_mate(
+    case: &BTreeMap<&str, &str>,
+    request: &Request<'_>,
+    ending: SearchValue,
+    cutoff: Option<(i32, u8)>,
+    events: &[Event],
+) {
+    assert!(case["comes-back"].contains("mate"), "{case:?}");
+    assert!(cutoff.is_none(), "{case:?}");
+    check_legal_continuation(request, events);
+    assert!(ending.score < request.window.1, "{case:?}");
+}
+
+fn returned_trial_score(events: &[Event]) -> (i32, ScoreOrigin, Option<(i32, u8)>) {
+    events
         .iter()
         .find_map(|event| {
             let Event::Leave {
                 returned: Some((value, origin, _)),
                 cutoff,
+                ..
             } = event
             else {
                 return None;
             };
             Some((*value, *origin, *cutoff))
         })
-        .expect("missing score from the trial");
-    let (value, origin, cutoff) = returned;
-    let ending = answer.value.unwrap().score;
-    if value >= CHECKMATE - i32::from(u8::MAX) {
-        assert!(case["comes-back"].contains("mate"), "{case:?}");
-        assert!(cutoff.is_none(), "{case:?}");
-        check_legal_continuation(request, events);
-        assert!(ending < request.window.1, "{case:?}");
-    } else {
-        assert!(
-            case["comes-back"].contains("ordinary") && ordinary(value, origin),
-            "{case:?}"
-        );
-        assert_eq!(ending, request.window.1, "{case:?}");
-        assert!(cutoff.is_some(), "{case:?}");
-    }
+        .expect("missing score from the trial")
+}
+
+fn permitted_trial_return(id: &str, ply: u8, actual: i32) -> bool {
+    cases(MATE_TRIALS).any(|entry| {
+        entry["id"] == id && entry["reaches-beta"] == "yes" && bound(entry["score"], ply) == actual
+    })
+}
+
+#[test]
+fn a_mixed_trial_accepts_only_an_independently_staged_return() {
+    let case = cases(MATE_TRIALS)
+        .find(|entry| entry["comes-back"] == "mate,ordinary")
+        .unwrap();
+    let score = bound(case["beta"], 1);
+    assert!(permitted_trial_return(case["id"], 1, score));
+    assert!(!permitted_trial_return(case["id"], 1, score + 1));
 }
 
 fn check_trial_outcome(case: &BTreeMap<&str, &str>, request: &Request<'_>, events: &[Event]) {
@@ -719,18 +1007,43 @@ fn check_cutoff_score(
 // Every reply in nodes.tsv ends at once. The D200 length is the maximum
 // number of those legal plies before a reset. The hypothetical position
 // itself never adds to the length.
-fn check_reply_length(case: &BTreeMap<&str, &str>, events: &[Event]) {
+fn check_reply_length(case: &BTreeMap<&str, &str>, value: SearchValue, events: &[Event]) {
     let after = Position::from_fen(case["after-null-move"]).unwrap();
-    let dependency = usize::from(
+    let dependency = u8::from(
         case["replies"] != "0"
             && after
                 .legal_moves()
                 .iter()
                 .any(|reply| after.play(*reply).unwrap().halfmove_clock() != 0),
     );
+    assert_eq!(
+        value.plies_before_reset, dependency,
+        "D200 caller length: {case:?}"
+    );
     assert!(
         events.iter().any(|event| matches!(event,
         Event::Leave { cutoff: Some((_, length)), .. } if *length == dependency)),
         "{case:?}"
     );
+}
+
+#[test]
+fn a_valid_cutoff_event_does_not_excuse_a_wrong_caller_length() {
+    for case in cases(NODES)
+        .filter(|entry| entry["id"].starts_with("ten-replies") && entry["node-limit"] == "none")
+    {
+        let score = case["beta"].parse().unwrap();
+        let events = [Event::Leave {
+            returned: Some((score, ScoreOrigin::Evaluation, 1)),
+            cutoff: Some((score, 1)),
+            below_after: false,
+        }];
+        let correct = SearchValue {
+            score,
+            plies_before_reset: 1,
+        };
+        check_reply_length(&case, correct, &events);
+        let wrong = SearchValue::at_position(score);
+        assert!(std::panic::catch_unwind(|| check_reply_length(&case, wrong, &events)).is_err());
+    }
 }

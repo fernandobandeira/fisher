@@ -12,12 +12,17 @@ FISHER = "crates/fisher/tests/staged/iteration_18/mod.rs"
 RUNNER = "crates/fisher/tests/transcripts.rs"
 CLASSES = "transcript_documents::every_transcript_is_played_or_staged"
 COMPARE = "transcript_documents::all_ten_registered_comparisons_reject_a_difference_after_playback"
-FALSE_MATE = "iteration_18::the_structural_runner_rejects_a_false_mate_even_with_a_legal_variation"
-PROOF = "iteration_18::mates::mate_proof_requires_every_defence"
+FALSE_MATE = "transcript_replay::the_structural_runner_rejects_a_false_mate_even_with_a_legal_variation"
+PROOF = "transcript_replay::mates::mate_proof_requires_every_defence"
 PREDICATE = "tests::predicate::eligibility_predicate_rejects_the_frozen_forbidden_cases"
 BOARD = "tests::predicate::eligibility_positions_match_the_frozen_board_facts"
+MULTIPV = "transcript_replay::playback::controls::staged_multipv_rejects_incomplete_extra_and_skipped_reports"
+DTZ = "transcript_replay::playback::a_candidate_move_does_not_change_the_common_dtz_repetition_flag"
+REPETITION = "transcript_replay::mates::repetition_counts_the_root_for_threefold_but_not_for_a_second_occurrence"
+HISTORY = "tests::predecessor_history::replays_all_staged_predecessor_histories"
+LEGAL_EP = "tests::predecessor_history::replay_preserves_a_capturable_en_passant_target"
 STRUCTURAL = "transcript_documents::exact_documents_also_run_at_the_default"
-MATE_COMMANDS = "iteration_18::commands::mate_commands_stop_at_the_first_qualifying_first_place"
+MATE_COMMANDS = "transcript_replay::commands::mate_commands_stop_at_the_first_qualifying_first_place"
 
 COMPARISONS = (
     "equal_scores",
@@ -114,7 +119,7 @@ def node_trace(text, corrupt=False):
 
 
 def run(root):
-    for name in (CLASSES, COMPARE, FALSE_MATE, PROOF, PREDICATE, BOARD, STRUCTURAL, MATE_COMMANDS):
+    for name in (CLASSES, COMPARE, FALSE_MATE, PROOF, PREDICATE, BOARD, STRUCTURAL, MATE_COMMANDS, MULTIPV, DTZ, REPETITION, HISTORY, LEGAL_EP):
         test(root, name)
         print(f"intact: {name}", flush=True)
     for fault, path, old, new, name, diagnostic in (
@@ -144,19 +149,72 @@ def run(root):
             "let mate_found = result.variations.iter().any(|(score, _)| limits.mate_found(*score));")
 
     with changed(root, "crates/deepening/src/lib.rs", stop_on_any_place):
-        test(root, MATE_COMMANDS, '"lower-mate": "a1a2 mate -1,c5d4 mate -1"')
+        test(root, MATE_COMMANDS, "search ended at depth 2, expected 3")
     test(root, MATE_COMMANDS)
     print(f"lower-place mate stops early: {MATE_COMMANDS}; intact passes", flush=True)
+    test_playback_rules(root)
+    test_node_counter(root)
+
+
+def test_playback_rules(root):
+    support = "crates/fisher/tests/support/principal_variation.rs"
+    mates = "crates/fisher/tests/staged/iteration_18/mates.rs"
+    history = "crates/search/tests/staged/iteration_18/history.rs"
+    for name, file, old, new, failure in (
+        (DTZ, support, "        let dtz = self.root_dtz(child)?;",
+         "        let dtz = self.root_dtz(child)?;\n"
+         "        let repeated = repeated || line.iter().take(line.len() - 1)"
+         ".any(|prior| sameness(prior) == sameness(child));",
+         "the two eligible moves belong to the same rank"),
+        (REPETITION, mates, "principal_variation::drawn_by_rule(game)",
+         "principal_variation::drawn_by_rule(&game.iter().enumerate().filter(|(index, _)| *index != root).map(|(_, board)| board.clone()).collect::<Vec<_>>())",
+         "drawn_below_root(&game, 4)"),
+        (REPETITION, mates, "game.len() > root + 1", "game.len() > root",
+         "assertion failed: !drawn_below_root"),
+        (HISTORY, history, 'if index == 3 { "-" } else { word }',
+         'if index == usize::MAX { "-" } else { word }', "pawn-root-reached"),
+        (LEGAL_EP, history, "if played.en_passant_square().is_some() {",
+         "if played.en_passant_square().is_some() && played.halfmove_clock() != 0 {",
+         "matches_staged_position(&position, fen)"),
+    ):
+        with changed(root, file, lambda text: replace_once(text, old, new)):
+            test(root, name, failure)
+        test(root, name)
+        print(f"{name}: {failure}; intact passes", flush=True)
+
+
+def test_node_counter(root):
     environment = os.environ | {"FISHER_ITERATION_18_NODES": "1"}
     deepening = "crates/deepening/src/lib.rs"
+    uci = "crates/uci/src/session.rs"
     with changed(root, deepening, node_trace):
-        test(root, STRUCTURAL, environment=environment)
+        for name in (STRUCTURAL, MATE_COMMANDS):
+            test(root, name, environment=environment)
+        for limit, name in ((48, STRUCTURAL), (3276, STRUCTURAL), (5000, MATE_COMMANDS)):
+            with changed(root, uci, lambda text: replace_once(
+                text, "nodes: parameters.nodes,",
+                f"nodes: parameters.nodes.map(|n| if n == {limit} {{ n - 1 }} else {{ n }}),",
+            )):
+                test(root, name, f"node-limited search ended early before {limit} nodes", environment)
+            test(root, name, environment=environment)
+            print(f"{name}: actual UCI node limit {limit} cut by one; intact passes", flush=True)
+        for replacement, diagnostic in (
+            ("parameters.depth.map(|n| if n == 5 { 1 } else { n })",
+             "search ended at depth 1, expected 5"),
+            ("parameters.depth.filter(|_| parameters.nodes != Some(497))",
+             "beyond the depth limit"),
+        ):
+            with changed(root, uci, lambda text: replace_once(
+                text, "depth: parameters.depth,", f"depth: {replacement},",
+            )):
+                test(root, STRUCTURAL, diagnostic, environment)
+            test(root, STRUCTURAL, environment=environment)
+            print(f"{STRUCTURAL}: {diagnostic}; intact passes", flush=True)
     with changed(root, deepening, lambda text: node_trace(text, corrupt=True)):
         test(root, STRUCTURAL, "nodes with limit", environment=environment)
     with changed(root, deepening, node_trace):
         test(root, STRUCTURAL, environment=environment)
     print(f"actual node observation: {STRUCTURAL}; over-limit report rejected and intact passes", flush=True)
-
 
 
 def main():

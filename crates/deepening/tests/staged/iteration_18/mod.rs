@@ -1,9 +1,4 @@
 #![cfg(test)]
-#![expect(
-    clippy::indexing_slicing,
-    reason = "a missing fixture field or expected test observation fails the check"
-)]
-
 use std::{io, num::NonZeroU8, sync::Arc, time::Instant};
 
 use rules::Position;
@@ -79,24 +74,41 @@ fn staged_node_limits_are_charged_exactly_in_both_modes() -> io::Result<()> {
         .filter(|line| !line.starts_with('#'))
         .skip(1)
         .map(|line| {
-            let columns: Vec<_> = line.split('\t').collect();
-            (columns[0], columns[2])
+            let mut fields = line.split('\t');
+            match (fields.next(), fields.nth(1)) {
+                (Some(id), Some(fen)) => Ok((id, fen)),
+                _ => Err(io::Error::other(format!(
+                    "missing mate case fields: {line}"
+                ))),
+            }
         })
-        .collect();
+        .collect::<io::Result<_>>()?;
     let mut applicable = 0;
     for line in COMMANDS
         .lines()
         .filter(|line| !line.starts_with('#'))
         .skip(1)
     {
-        let columns: Vec<_> = line.split('\t').collect();
-        let Some(limit) = columns[1].strip_prefix("go nodes ") else {
+        let mut fields = line.split('\t');
+        let (Some(id), Some(command), Some(multipv)) =
+            (fields.next(), fields.next(), fields.next())
+        else {
+            return Err(io::Error::other(format!(
+                "missing mate command fields: {line}"
+            )));
+        };
+        let Some(limit) = command.strip_prefix("go nodes ") else {
             continue;
         };
         let limit: u64 = limit.parse().map_err(io::Error::other)?;
-        let multipv: NonZeroU8 = columns[2].parse().map_err(io::Error::other)?;
+        let multipv: NonZeroU8 = multipv.parse().map_err(io::Error::other)?;
         for selective in [false, true] {
-            let position = Position::from_fen(roots[columns[0]]).map_err(io::Error::other)?;
+            let position = Position::from_fen(
+                roots
+                    .get(id)
+                    .ok_or_else(|| io::Error::other(format!("missing mate root {id}")))?,
+            )
+            .map_err(io::Error::other)?;
             let mut request = request(
                 position,
                 Limits {
@@ -116,7 +128,7 @@ fn staged_node_limits_are_charged_exactly_in_both_modes() -> io::Result<()> {
                 &mut || {},
                 u8::MAX,
             );
-            assert_eq!(entered, limit, "{} selective={selective}", columns[0]);
+            assert_eq!(entered, limit, "{id} selective={selective}");
             for report in reports {
                 if let SearchReport::FinishedDepth(depth) = report {
                     assert!(depth.nodes <= limit, "{depth:?}");
@@ -129,11 +141,31 @@ fn staged_node_limits_are_charged_exactly_in_both_modes() -> io::Result<()> {
     Ok(())
 }
 
+// The retained D91 witness distinguishes a warm table from an empty one.
+const AFTER_NF3: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
+
+#[test]
+fn changing_away_and_back_without_search_keeps_the_warm_table() -> io::Result<()> {
+    let position = Position::from_fen(AFTER_NF3).map_err(io::Error::other)?;
+    let mut game = Game::default();
+    let cold = depth_three_nodes(position, &mut game)?;
+    assert_ne!(
+        depth_three_nodes(position, &mut game)?,
+        cold,
+        "warm control"
+    );
+    game.set_selective_search(false);
+    game.set_selective_search(true);
+    assert_ne!(
+        depth_three_nodes(position, &mut game)?,
+        cold,
+        "a mode round trip without a search must keep the warm table"
+    );
+    Ok(())
+}
+
 #[test]
 fn changing_a_game_mode_reaches_the_table_used_by_deepening() -> io::Result<()> {
-    // This is AFTER_NF3 in tests/game.rs. That D91 witness uses this
-    // position and depth to tell a kept table from an empty one.
-    const AFTER_NF3: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
     let position = Position::from_fen(AFTER_NF3).map_err(io::Error::other)?;
     let mut game = Game::default();
     let cold = depth_three_nodes(position, &mut game)?;

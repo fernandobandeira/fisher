@@ -1,8 +1,8 @@
 use std::io;
 
-use shakmaty::{Chess, Color, Position, Setup};
+use shakmaty::{Chess, Color, Position};
 
-use super::super::reference_move;
+use super::super::{principal_variation, reference_move};
 
 // D143: the attacker needs one continuation. The defender can choose any
 // legal move. A draw defeats the claim. The played variation is irrelevant.
@@ -22,7 +22,7 @@ pub(super) fn prove(
         !side_to_move(root)
     };
     let plies = 2 * u32::from(mate.unsigned_abs()) - u32::from(mate > 0);
-    let mut game = earlier.iter().map(sameness).collect::<Vec<_>>();
+    let mut game = earlier.to_vec();
     let root_index = game.len();
     let (position, left) = if let Some(word) = root_move {
         let mut child = root.clone();
@@ -31,7 +31,7 @@ pub(super) fn prove(
         let left = plies
             .checked_sub(1)
             .ok_or_else(|| io::Error::other("mate 0 has a move"))?;
-        game.push(sameness(root));
+        game.push(root.clone());
         child.play_unchecked(movement);
         (child, left)
     } else {
@@ -50,33 +50,25 @@ fn side_to_move(position: &Chess) -> Color {
     position.turn() // glossary-allow: turn -- shakmaty names its operation this way.
 }
 
-fn sameness(position: &Chess) -> Setup {
-    let mut setup = position.to_setup(shakmaty::EnPassantMode::Legal);
-    setup.halfmoves = 0;
-    setup.fullmoves = std::num::NonZeroU32::MIN;
-    setup
-}
-
 fn forces_mate(
     position: &Chess,
     winner: Color,
     left: u32,
     root: usize,
-    game: &mut Vec<Setup>,
+    game: &mut Vec<Chess>,
 ) -> bool {
     let moves = position.legal_moves();
     if moves.is_empty() {
         return side_to_move(position) != winner && position.is_check();
     }
-    let identity = sameness(position);
-    if left == 0
-        || position.halfmoves() >= 100
-        || position.is_insufficient_material()
-        || repetitions(&identity, root, game)
-    {
+    if left == 0 {
         return false;
     }
-    game.push(identity);
+    game.push(position.clone());
+    if drawn_below_root(game, root) {
+        game.pop();
+        return false;
+    }
     let reply = |movement| {
         let mut child = position.clone();
         child.play_unchecked(movement);
@@ -91,14 +83,38 @@ fn forces_mate(
     wins
 }
 
-fn repetitions(current: &Setup, root: usize, game: &[Setup]) -> bool {
-    let earlier = game
+fn drawn_below_root(game: &[Chess], root: usize) -> bool {
+    game.len() > root + 1
+        && (principal_variation::drawn_by_rule(game)
+            || principal_variation::second_occurrence_after_root(game, root))
+}
+
+#[test]
+fn repetition_counts_the_root_for_threefold_but_not_for_a_second_occurrence() -> io::Result<()> {
+    let evidence = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../verification/expectations/iteration-18/cutoff.tsv"
+    ));
+    let cases = super::cases(evidence);
+    let case = cases
         .iter()
-        .take(root)
-        .filter(|prior| *prior == current)
-        .take(2)
-        .count();
-    earlier == 2 || game.iter().skip(root + 1).any(|prior| prior == current)
+        .find(|case| case["id"] == "third-occurrence")
+        .ok_or_else(|| io::Error::other("missing staged third-occurrence case"))?;
+    let mut current = super::super::chess_from_fen(case["start"])?;
+    let mut game = vec![current.clone()];
+    for word in case["earlier-moves"].split_whitespace() {
+        let movement = reference_move(&current, word)
+            .ok_or_else(|| io::Error::other(format!("illegal staged move {word}")))?;
+        current.play_unchecked(movement);
+        game.push(current.clone());
+    }
+    // The first return to the root is only the second occurrence.
+    assert!(!drawn_below_root(&game[..5], 0));
+    // With the first return as the root, the last position occurs for the
+    // third time (plies 0, 4 and 8). The current root itself is exempt.
+    assert!(drawn_below_root(&game, 4));
+    assert!(!drawn_below_root(&game, 8));
+    Ok(())
 }
 
 #[test]
@@ -108,9 +124,9 @@ fn mate_proof_requires_every_defence() {
         roots
             .iter()
             .find(|case| case["id"] == "mated-below-the-first-place")
-            .unwrap()["fen"],
+            .unwrap_or_else(|| unreachable!("missing staged mate case"))["fen"],
     )
-    .unwrap();
+    .unwrap_or_else(|error| unreachable!("invalid staged mate position: {error}"));
     assert!(prove(&[], &root, Some("h7h6"), "mate -1").is_ok());
     let false_claim = prove(&[], &root, None, "mate -1").unwrap_err();
     assert!(false_claim.to_string().contains("unproved mate -1"));

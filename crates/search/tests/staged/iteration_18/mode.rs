@@ -174,3 +174,102 @@ fn check_mode_events(events: &[Event], selective: bool, changed: bool) {
         "{events:?}"
     );
 }
+
+#[test]
+fn a_mode_change_discards_entries_written_before_an_interrupt() {
+    let root = Position::starting();
+    for selective in [false, true] {
+        let mut table = TranspositionTable::with_entries(4096);
+        let old_hashes = interrupt_after_a_write(&root, selective, &mut table);
+        let mut memory = MoveOrderMemory::default().with_selective_search(!selective);
+        let ((result, trace), events) = observe(|| {
+            observer::observe_root(&root, || {
+                minimax_variations_with_tablebase(
+                    &root,
+                    &[],
+                    3,
+                    NonZeroU8::MIN,
+                    &mut memory,
+                    (&mut table, None),
+                    &mut || false,
+                )
+            })
+        });
+        assert!(result.unwrap().0.is_some());
+        check_mode_events(&events, !selective, true);
+        check_unwritten_reads(&trace, old_hashes);
+    }
+}
+
+fn interrupt_after_a_write(
+    root: &Position,
+    selective: bool,
+    table: &mut TranspositionTable,
+) -> std::collections::BTreeSet<u64> {
+    let mut memory = MoveOrderMemory::default().with_selective_search(selective);
+    // Give the normal search time to write before refusing a call. The
+    // observer must show an interrupted depth and surviving physical entries.
+    let mut allowed = 0..128;
+    let ((result, trace), events) = observe(|| {
+        observer::observe_root(root, || {
+            minimax_variations_with_tablebase(
+                root,
+                &[],
+                3,
+                NonZeroU8::MIN,
+                &mut memory,
+                (table, None),
+                &mut || allowed.next().is_none(),
+            )
+        })
+    });
+    assert!(result.unwrap().0.is_none(), "the depth did not interrupt");
+    check_mode_events(&events, selective, false);
+    assert!(
+        trace
+            .table
+            .iter()
+            .any(|event| matches!(event.access, TableAccess::Write { .. })),
+        "the interrupted search did not write to the table"
+    );
+    let hashes: std::collections::BTreeSet<_> = table
+        .observed_image()
+        .entries
+        .into_values()
+        .map(|slot| slot.hash)
+        .collect();
+    assert!(!hashes.is_empty(), "no entry survived the interruption");
+    hashes
+}
+
+fn check_unwritten_reads(
+    trace: &observer::Record,
+    mut old_hashes: std::collections::BTreeSet<u64>,
+) {
+    let mut looked_up = false;
+    for event in &trace.table {
+        match &event.access {
+            TableAccess::Write { .. } => {
+                old_hashes.remove(&event.site.hash);
+            }
+            TableAccess::Read {
+                matched,
+                movement,
+                cutoff,
+                ..
+            } => {
+                if old_hashes.contains(&event.site.hash) {
+                    looked_up = true;
+                    assert!(
+                        matched.is_none() && movement.is_none() && cutoff.is_none(),
+                        "entry from an interrupted search crossed the mode change: {event:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(
+        looked_up,
+        "no lookup of a hash written before the interruption"
+    );
+}

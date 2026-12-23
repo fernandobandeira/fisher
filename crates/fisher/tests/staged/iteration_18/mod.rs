@@ -1,11 +1,10 @@
 #![expect(
-    clippy::unwrap_used,
-    clippy::expect_used,
     clippy::indexing_slicing,
-    reason = "a missing fixture field or expected test observation fails the check"
+    reason = "literal TSV keys are required and control inputs are fixed"
 )]
 mod commands;
 mod mates;
+pub(super) mod playback;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -37,7 +36,11 @@ fn cases(text: &str) -> Vec<BTreeMap<&str, &str>> {
     let mut cases = text
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'));
-    let columns: Vec<_> = cases.next().expect("table header").split('\t').collect();
+    let columns: Vec<_> = cases
+        .next()
+        .unwrap_or_else(|| unreachable!("missing table header"))
+        .split('\t')
+        .collect();
     cases
         .map(|case| {
             let values: Vec<_> = case.split('\t').collect();
@@ -52,7 +55,7 @@ pub(super) fn classes() -> BTreeMap<String, &'static str> {
     for case in cases(INVENTORY) {
         let path = case["path"]
             .strip_prefix("verification/expectations/")
-            .unwrap();
+            .unwrap_or_else(|| unreachable!("unexpected inventory path"));
         assert!(
             classes.insert(path.to_owned(), case["class"]).is_none(),
             "duplicate class: {path}"
@@ -64,7 +67,7 @@ pub(super) fn classes() -> BTreeMap<String, &'static str> {
 fn staged_prefix_bytes() -> &'static str {
     let (_, records) = PREFIX
         .rsplit_once("\n\n")
-        .expect("staged prefix after its comments");
+        .unwrap_or_else(|| unreachable!("missing staged prefix after its comments"));
     records
 }
 
@@ -97,13 +100,17 @@ pub(super) fn selected_document(
     option_active: bool,
 ) -> io::Result<String> {
     let original = fs::read_to_string(root.join(path))?;
-    let name = path.to_str().unwrap();
+    let name = path
+        .to_str()
+        .ok_or_else(|| io::Error::other("invalid document path"))?;
     match classes().get(name).copied() {
         Some("exact") => Ok(prefix() + &original),
         Some("option-list") if option_active => {
             let successor = fs::read_to_string(
-                root.join("selective-search")
-                    .join(path.file_name().unwrap()),
+                root.join("selective-search").join(
+                    path.file_name()
+                        .ok_or_else(|| io::Error::other("missing handshake filename"))?,
+                ),
             )?;
             preserve_handshake(&original, &successor)?;
             Ok(successor)
@@ -258,7 +265,10 @@ fn play(
                 .peek()
                 .is_some_and(|(_, record)| searched_record(record))
             {
-                last = input.next().expect("peeked record").1;
+                last = input
+                    .next()
+                    .unwrap_or_else(|| unreachable!("peeked record"))
+                    .1;
             }
             match input.peek() {
                 Some((_, Record::Send(_) | Record::CloseInput)) => {
@@ -305,7 +315,11 @@ fn observe(
         let actual = session.io.read_reply(deadline)?;
         if let Some(info) = actual.as_deref().and_then(search_info) {
             verify_info(session, &info)?;
-            if matches!(delimiter, Delimiter::Reply(line) if search_info(line).is_some()) {
+            if let Delimiter::Reply(line) = delimiter
+                && let Some(expected) = search_info(line)
+                && let Ok(depth) = expected.depth.parse()
+                && playback::checkpoint(session, &info, depth)
+            {
                 return Ok(());
             }
         } else {
@@ -321,10 +335,8 @@ fn observe(
         (Delimiter::Reply(expected), Some(actual))
             if bestmove_words(expected).is_some() || expected == super::LEGAL_BESTMOVE =>
         {
-            if let Some(nodes) = nodes {
-                verify_nodes(session, actual, nodes)?;
-            }
-            verify_bestmove(session, actual)
+            let observed = nodes.map(read_node_count).transpose()?;
+            verify_bestmove(session, actual, observed)
         }
         (Delimiter::Reply(expected), Some(actual)) => session.expect_reply(expected, actual),
         (Delimiter::Exit, None) => session.io.wait_for_success(session.timeout),
@@ -338,36 +350,23 @@ fn observe(
     }
 }
 
-fn verify_nodes(
-    session: &Session<impl TranscriptIo>,
-    bestmove: &str,
-    trace: &NodeObservations,
-) -> io::Result<()> {
+fn read_node_count(trace: &NodeObservations) -> io::Result<u64> {
     let observed = trace
         .recv_timeout(HANG_TIMEOUT)
         .map_err(io::Error::other)??;
-    let actual: u64 = observed
+    observed
         .strip_prefix("iteration-18 nodes ")
         .ok_or_else(|| io::Error::other(format!("invalid node observation {observed}")))?
         .parse()
-        .map_err(io::Error::other)?;
-    let search = session
-        .searches
-        .front()
-        .ok_or_else(|| io::Error::other("node observation without a search"))?;
-    if let Some(limit) = search.node_limit {
-        assert!(actual <= limit, "entered {actual} nodes with limit {limit}");
-        if search.unopposed_node_limit.is_some()
-            && !search.stopped
-            && !bestmove.starts_with("bestmove 0000")
-        {
-            assert_eq!(actual, limit, "node-only search ended early");
-        }
-    }
-    Ok(())
+        .map_err(io::Error::other)
 }
 
-fn verify_bestmove(session: &mut Session<impl TranscriptIo>, actual: &str) -> io::Result<()> {
+fn verify_bestmove(
+    session: &mut Session<impl TranscriptIo>,
+    actual: &str,
+    observed_nodes: Option<u64>,
+) -> io::Result<()> {
+    playback::verify_end(session, observed_nodes)?;
     let (movement, _) =
         bestmove_words(actual).ok_or_else(|| io::Error::other("missing bestmove"))?;
     let root = session.search_position("bestmove")?;
@@ -393,29 +392,28 @@ fn verify_info(
     verify_node_rate(info)?;
     let depth: u8 = info.depth.parse().map_err(io::Error::other)?;
     let nodes: u64 = info.nodes.parse().map_err(io::Error::other)?;
-    if session
+    let root = session.search_position("searched info")?;
+    let full = info
+        .full
+        .as_ref()
+        .ok_or_else(|| io::Error::other("missing variation in a searched report"))?;
+    let search = session
         .searches
         .front()
-        .and_then(|search| search.node_limit)
-        .is_some_and(|limit| nodes > limit)
-    {
-        return Err(io::Error::other(format!(
-            "reported {nodes} nodes beyond the node limit"
-        )));
-    }
-    let score = checked_score(info.score)?;
-    let root = session.search_position("searched info")?;
-    let Some(full) = &info.full else {
-        mates::prove(&root.earlier, &root.chess, None, info.score)?;
-        session.finished_depth = None;
-        return Ok(());
-    };
+        .ok_or_else(|| io::Error::other("info without a search"))?;
+    playback::before_info(
+        search,
+        session.finished_depth.as_ref(),
+        depth,
+        full.multipv,
+        nodes,
+    )?;
     let score = if info.score.starts_with("mate ") {
         reported_score(info.score, depth)?
     } else {
-        score
+        checked_score(info.score)?
     };
-    let movement = full.pv.split(' ').next().unwrap();
+    let movement = full.pv.split(' ').next().unwrap_or_default();
     session.verify_eligible_root_move(movement)?;
     let selected = session
         .searches
@@ -426,21 +424,14 @@ fn verify_info(
     let search = session
         .searches
         .front_mut()
-        .expect("searched info has a search");
+        .ok_or_else(|| io::Error::other("searched info without a search"))?;
     search.prepare_tables()?;
     let eligible = search.eligible_root_moves.as_deref().unwrap_or_default();
     let rank = match &search.tables {
         Some(tables) => tables.rank_of(&root.earlier, &root.chess, eligible, movement)?,
         None => None,
     };
-    if let Some(rank) = rank
-        && i32::from(full.multipv) <= -rank
-    {
-        return Err(io::Error::other(format!(
-            "ranked root move {movement} skips a better rank"
-        )));
-    }
-    let score = rank.unwrap_or(score);
+    let score = playback::check_rank_order(search, full.multipv, rank, score)?;
     session.track_variation(depth, full, [info.nodes, full.time, full.nps], score)
 }
 
@@ -523,10 +514,14 @@ pub(super) fn reject_comparison_fault(
     COMPARISON_FAULT.with_borrow_mut(|fault| {
         fault.take();
     });
-    let failure = outcome.expect_err("comparison accepted different observations");
+    let Err(failure) = outcome else {
+        return Err(io::Error::other(
+            "comparison accepted different observations",
+        ));
+    };
     let message = failure
         .downcast_ref::<String>()
-        .expect("comparison failure message");
+        .ok_or_else(|| io::Error::other("missing comparison failure message"))?;
     assert!(
         message.contains("(different)"),
         "comparison failed for another reason: {message}"
@@ -539,17 +534,24 @@ fn the_structural_runner_rejects_a_false_mate_even_with_a_legal_variation() {
     let case = cases(MATES)
         .into_iter()
         .find(|case| case["id"] == "mated-below-the-first-place")
-        .unwrap();
+        .unwrap_or_else(|| unreachable!("missing staged mate case"));
     let input = format!(
         "> position fen {}\n> go depth 2\n<* info depth {{depth}} multipv 1 score {{score}} nodes {{nodes}} nps {{nps}} time {{time}} pv {{pv}}\n< bestmove {{legal}}\n> quit\n! exit\n",
         case["fen"]
     );
     // This is a legal line and a mate after h7h6, but the root can choose
     // another move. A first-place losing mate must survive that choice.
-    let line =
-        "info depth 2 seldepth 2 multipv 1 score mate -1 nodes 2 nps 2000 time 1 pv h7h6 f4h4";
+    let first =
+        "info depth 1 seldepth 2 multipv 1 score mate -1 nodes 2 nps 2000 time 1 pv h7h6 f4h4";
+    let second =
+        "info depth 2 seldepth 2 multipv 1 score mate -1 nodes 4 nps 4000 time 1 pv h7h6 f4h4";
     let engine = super::FakeEngine {
-        replies: [vec![], vec![line, "bestmove h7h6 ponder f4h4"], vec![]].into(),
+        replies: [
+            vec![],
+            vec![first, second, "bestmove h7h6 ponder f4h4"],
+            vec![],
+        ]
+        .into(),
         stdout: std::collections::VecDeque::new(),
         started: std::time::Instant::now(),
     };

@@ -1,8 +1,3 @@
-#![expect(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    reason = "a missing fixture field or expected test observation fails the check"
-)]
 use std::io;
 
 use super::Session;
@@ -34,18 +29,14 @@ fn depth_four(session: &Session, go: &'static str) -> io::Result<u64> {
                 "{reply}"
             );
             assert!(reply.contains(&format!(" multipv {place} ")), "{reply}");
-            let (_, nodes) = reply.split_once(" nodes ").expect("searched nodes");
-            last = Some(
-                nodes
-                    .split_ascii_whitespace()
-                    .next()
-                    .unwrap()
-                    .parse()
-                    .map_err(io::Error::other)?,
-            );
+            let nodes = reply
+                .split_once(" nodes ")
+                .and_then(|(_, nodes)| nodes.split_ascii_whitespace().next())
+                .ok_or_else(|| io::Error::other(format!("missing node count: {reply}")))?;
+            last = Some(nodes.parse().map_err(io::Error::other)?);
         }
     }
-    Ok(last.unwrap())
+    last.ok_or_else(|| io::Error::other("missing depth-four report"))
 }
 
 fn finish_search(session: &Session) -> io::Result<()> {

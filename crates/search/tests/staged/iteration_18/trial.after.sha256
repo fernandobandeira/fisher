@@ -1,1 +1,3 @@
-20dee92d8fcd2df5034ef97eef317ce9e6f6ceb0a677ad9a38de9650e3760fb0  crates/search/src/tests.rs
+0e50e5824b6ac55b86dfd79908418c0651c5d17418575515147a84933dec9e25  crates/rules/src/tests.rs
+dc1c9b5bc882dcb79a0ec774418da03aad3d8efa5143d6bbf19f706a2ed63a05  crates/rules/src/tests/null_move.rs
+cb73dcbe2516322bea5a611a7b05b6027ff891ce79af8788320d5da4111a5cb6  crates/search/src/tests.rs

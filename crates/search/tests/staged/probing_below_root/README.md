@@ -154,6 +154,55 @@ runs both transition orders with each direction cleared separately, and
 checks all four explicit legacy lookups. Each fault is confined to its own
 process. Repeat against actual candidate storage and reads at activation.
 
+## Review corrections to draft d7154264
+
+The WDL-only all-moves case and the second go of reverse-retained each
+run again with their earlier table. They require an ordinary score to
+end a reply search under a ranked root, with probing on for WDL and off
+for reverse. For each main-search reply read, the check takes the source
+from a copy of the earlier physical table and follows the move to the
+position actually searched. It checks the observed state, clock, depth
+and window. The existing clock and depth rule and the ply-adjusted bound
+determine whether the score should end the attempt. If it should, the
+attempt must return that score without making a move or probing. This
+also checks matched reads and misses for the other staged eligible lists.
+There is no expected count of cutoffs or new expected score.
+
+The focused reads check probing fit against known writing and receiving
+states, including a successful ordinary off-to-off read and a ranked
+read of a direct probe score. The seed writes check the actual ordinary
+state at zero and positive clocks. A direct probe or move-only slot
+has no ordinary state. Fit and eligibility stay separate and a miss or
+move alone has no fit verdict.
+
+Run `controls.py --review-gaps` on a disposable activation of d7154264
+to reproduce the review findings. The previous 19 tests all passed when
+earlier ordinary cuts were denied separately under ranked roots with
+probing on and off, or when fit was omitted on successful off-to-off
+cuts or ranked direct matches, or the ordinary stored state was hidden
+at positive clocks. They also passed when a move-only write changed an
+ordinary score to probing on or changed a direct score to ordinary, and
+when only direct Upper scores were allowed with probing off.
+Three symmetric omissions already failed at least one earlier test.
+The default controls check each fault individually and retain the
+earlier controls.
+
+The forward-all second position also seeds an ordinary Upper with
+probing off at depth 2 and window (-1, 0). An actual probing-on search
+at clock 98 and depth 2 offers a move. The physical slot keeps its
+score, depth, clock, plies and off state while taking the new move and
+generation. Separate reads at the original clock allow its upper bound
+with probing off and refuse it with probing on. The on search tries the
+refreshed move first and reaches the lower bound. The reverse direct
+probe slot also receives a move-only write. Its score still has direct
+probe origin and follows the same clock, depth, window and effective
+limit rules after the write.
+
+The D128 Loss lookup reads the existing direct Upper at the same ply,
+depth, zero clock and decisive window in two copies. Probing on returns
+the score. Probing off matches the slot and refuses it. Its fault admits
+only direct Upper scores with probing off.
+
 ## At production activation
 
 Populate the observations with values read from the actual implementation.
@@ -177,10 +226,25 @@ a whole-table clear. Repeat both zero-limit permission directions, the
 positive-limit direct permission and zero-limit refusal, and the faults
 that deny a fitting ordinary or direct score. Repeat the refresh with the
 explicit off write and the ranked transition clears in either direction.
+Repeat the D128 Loss permission and refusal with the same decisive
+window and the fault admitting only direct Upper scores with probing off.
+Repeat the ordinary refresh with the actual probing-on writer at clock
+98, fitting and mismatching reads, and the isolated off-to-on retagging
+fault. After a move-only write to the reverse direct probe slot, repeat
+the direct reads and the isolated fault converting that score to ordinary.
+Separately deny earlier-generation ordinary cutoffs under ranked roots
+with probing on and off while preserving fits and hints. Repeat omission
+of fit on ordinary cuts in each state, ranked direct matches and direct
+cuts, and omission of observed ordinary state at positive clocks and
+with probing off. Check the same physical slots and actual attempt
+returns against the candidate.
 `controls.py` lists the exact registrations and
 diagnostics for the isolated preparation. Re-run the full activated suite
 and the test layout and heavy-check self-tests on that candidate. Recheck
 the existing clock, depth, origin and table audits on the same fixtures.
+Keep the existing 24-byte table entry and run `an_entry_is_still_24_bytes`
+on the actual candidate. The disposable state markers serve only to
+exercise the verifier.
 The candidate owes the full local checks, coverage, current mutation proof
 and diff mutation, bench comparison, independent reviews and hosted gates.
 
@@ -200,6 +264,10 @@ main before merge and records the disposition of any changed game.
 | Ranking transitions preserve Game's table | A clear on either direction passes either A, B, A control | D83, D200 and the merged reverse and C2 seed replies | Both intact orders pass. Clearing on either transition separately restores cleared work and fails both orders. | 79253639, disposable corrected activation |
 | Legacy table lookups receive an explicit probing state | A known permitted Syzygy score fails to return, or no-table lookup behavior changes | Existing four Syzygy cases and no-table tests | All four pass on the activated parent. Forcing off refuses the expected scores in separate runs. | 79253639 and 5bcccd29, disposable corrected activation |
 | Loaded tables with effective limit zero behave as off | A direct score can return at zero limit, ordinary compatible reuse loses either direction, or a denied fitting score passes its focused test | D128 and D200, with the existing direct and ordinary seeds | The direct zero-limit fault and each denied ordinary and direct permission were refused individually. Positive copies and all focused intact cases pass. | 79253639, disposable corrected activation |
+| Compatible ordinary scores still end searches below ranked roots | An earlier fitting bound reaches the live window but its score fails to end the reply attempt | D137, D200, the independently staged WDL eligible moves and reverse-retained positions | Intact ranked controls exercise probing on and off. Each denial passes all 19 prior registrations and fails its corrected registration. | d7154264, disposable original and corrected activations |
+| Successful use, rank and positive clocks leave observation fields intact | A matched score loses its probing fit or an ordinary write omits its stored state | D200 and the independently known states of the seeds and receiving searches | Each of the three reported omissions and three symmetric omissions is rejected separately in the corrected registrations. | d7154264, disposable original and corrected activations |
+| A move-only write leaves the score's probing state and kind in place | A probing-on writer can retag an off score, or a direct probe score becomes ordinary | D128, D200 and the merged forward-all and reverse seeds | Both isolated faults pass all 19 prior registrations and fail their corrected registrations. Intact refreshes preserve the stored metadata and the original read decisions. | d7154264, disposable original and corrected activations |
+| A direct Upper requires probing on | The same D128 Loss bound returns with probing off or fails to return with probing on | D128 Loss lookup and D200 | The on copy uses the score and the off copy refuses it. An Upper-only permission fault passes the prior registrations and fails the paired lookup. | d7154264, disposable original and corrected activations |
 | W4 continues to independently check the clock | The successor accepts a mixed-state score, loses its hint, or refuses the companion score | D200 parts one and two, existing W4 evidence | Activated retained search fails the mixed baseline as intended. Same-state clock checks and the marked successor pass. | 79253639, disposable activation |
 | Dormant files activate and reverse mechanically | A pinned input differs, test layout changes illegally, or reversal changes the original index | Exact manifests and existing static and heavy-check fixtures | See the activation, reversal and gate record on fisher-18i8.2. | Dormant verifier head |
 | Dormant staging preserves the bench | The six-position bench total for the staged head differs from its parent | Existing bench signature | Parent 275187. See the staged-head measurement and D80 status on fisher-18i8.2. | 79253639 and dormant verifier head |

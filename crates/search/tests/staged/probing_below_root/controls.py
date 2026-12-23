@@ -97,7 +97,16 @@ pub(crate) fn probing_below_root(active: bool) {
     control_on: Option<bool>,
     #[cfg(test)]
     control_limit_zero: bool,""")
-    replace(root, TABLE, "            probes_below_root: None,", """            probes_below_root: self.score.and_then(|score| score.control_on),""")
+    replace(root, TABLE, "            probes_below_root: None,", """            probes_below_root: self.score.and_then(|score| {
+                use crate::tests::observer::control_is;
+                if (control_is("unreported-positive-store") && !score.from_probe && score.clock != 0)
+                    || (control_is("unreported-off-store") && score.control_on == Some(false))
+                {
+                    None
+                } else {
+                    score.control_on
+                }
+            }),""")
     replace(root, TABLE, "            from_probe: false,", """            from_probe: false,
             #[cfg(test)]
             control_on: Some(crate::tests::observer::control_write_state(ply)),
@@ -117,6 +126,7 @@ pub(crate) fn probing_below_root(active: bool) {
                 && !(control_is("ranked-table-read-off") && crate::tests::observer::CONTROL_RANKED.get());
             if score.from_probe {
                 on || control_is("direct-off") || (ply > 1 && control_is("descendant"))
+                    || (control_is("direct-upper-off") && matches!(score.bound, Bound::Upper))
                     || (control_is("direct-at-zero-limit") && crate::tests::observer::CONTROL_ZERO.get())
             } else {
                 score.control_on == Some(on)
@@ -145,9 +155,12 @@ pub(crate) fn probing_below_root(active: bool) {
                     allowed""")
     replace(root, TABLE, "        let cutoff = cutoff.filter(|value| !crate::tests::observer::withholds_score(value.score));",
             """        let cutoff = cutoff.filter(|value| {
-            use crate::tests::observer::{CONTROL_PATH, CONTROL_ZERO, control_is, withholds_score};
+            use crate::tests::observer::{CONTROL_ON, CONTROL_PATH, CONTROL_RANKED, CONTROL_ZERO, control_is, withholds_score};
             let denied = entry.generation != self.generation && entry.score.is_some_and(|score| {
                 (score.from_probe && control_is("deny-fitting-probe"))
+                    || (!score.from_probe && CONTROL_RANKED.get()
+                        && ((CONTROL_ON.get() && control_is("deny-fitting-ranked-on"))
+                            || (!CONTROL_ON.get() && control_is("deny-fitting-ranked-off"))))
                     || (!score.from_probe && control_is("deny-fitting-ordinary")
                         && !CONTROL_PATH.get() && !score.control_limit_zero)
                     || (!score.from_probe && control_is("deny-fitting-to-zero-limit")
@@ -164,11 +177,16 @@ pub(crate) fn probing_below_root(active: bool) {
                 cutoff.map(|value| value.score),
             ),
             {
-                use crate::tests::observer::control_is;
+                use crate::tests::observer::{CONTROL_ON, CONTROL_RANKED, control_is};
                 let reported = probing_fits.filter(|_| {
                     let direct = entry.score.is_some_and(|score| score.from_probe);
                     !(control_is("unreported")
                         || (direct && control_is("unreported-direct"))
+                        || (direct && CONTROL_RANKED.get() && control_is("unreported-ranked-direct"))
+                        || (direct && cutoff.is_some() && control_is("unreported-cutting-direct"))
+                        || (!direct && cutoff.is_some()
+                            && ((!CONTROL_ON.get() && control_is("unreported-off-cut"))
+                                || (CONTROL_ON.get() && control_is("unreported-on-cut"))))
                         || (!direct && control_is("unreported-ordinary"))
                         || (control_is("unreported-clock") && halfmove_clock == 99)
                         || (control_is("unreported-depth") && !direct && entry.remaining_depth != remaining_depth)
@@ -194,8 +212,15 @@ pub(crate) fn probing_below_root(active: bool) {
                 });""", """                    generation,
                     #[cfg(test)]
                     score: entry.score.map(|mut score| {
-                        if crate::tests::observer::control_is("refresh") {
-                            score.control_on = Some(crate::tests::observer::control_state());
+                        use crate::tests::observer::{control_is, control_state};
+                        if control_is("refresh")
+                            || (control_is("refresh-to-on") && !score.from_probe && control_state())
+                        {
+                            score.control_on = Some(control_state());
+                        }
+                        if control_is("refresh-direct-as-ordinary") && score.from_probe {
+                            score.from_probe = false;
+                            score.control_on = Some(control_state());
                         }
                         score
                     }),
@@ -321,6 +346,10 @@ def run(root, results):
         "an_ordinary_write_after_a_non_ending_probe_keeps_its_state",
         "an_unrestricted_root_write_keeps_its_state_for_an_interior_read",
         "a_miss_and_a_move_only_slot_have_no_probing_verdict",
+        "ranked_reads::a_later_ranked_go_with_probing_off_uses_a_matching_ordinary_score",
+        "a_move_only_write_with_probing_on_keeps_an_ordinary_score_from_probing_off",
+        "a_move_only_write_keeps_a_direct_probe_score",
+        "a_direct_upper_requires_probing_on_at_the_same_decisive_window",
     ]
     for index, name in enumerate(names):
         test(root, results / f"search-{index}.log", prefix + name)
@@ -330,7 +359,15 @@ def run(root, results):
     )):
         test(root, results / f"w4-{index}.log", "tests::halfmove_clock::entries::" + direction)
     faults = [
-        ("path", 0, "forward-retained: remembered score"),
+        ("path", 0, "ordinary write below a ranked seed: stored probing state"),
+        ("deny-fitting-ranked-on", 12, "all to all: ranked ordinary score: remembered score"),
+        ("deny-fitting-ranked-off", 19, "ranked go with probing off: remembered score"),
+        ("unreported-off-cut", 6, "retained compatible score: probing verdict"),
+        ("unreported-on-cut", 12, "all to all: ranked ordinary score: probing verdict"),
+        ("unreported-ranked-direct", 3, "reverse e7e6, reverse-retained: probing verdict"),
+        ("unreported-cutting-direct", 15, "later go with tables: probing verdict"),
+        ("unreported-positive-store", 10, "ordinary seed write: stored probing state"),
+        ("unreported-off-store", 6, "retained compatible score: stored probing state"),
         ("off-to-on", 1, "forward-all-retained: remembered score"),
         ("off-to-on", 2, "c2-retained: remembered score"),
         ("direct-at-zero-limit", 5, "direct probe at effective limit zero: remembered score"),
@@ -343,8 +380,11 @@ def run(root, results):
         ("on-to-off", 8, "above-limit on to off: remembered score"),
         ("direct-off", 3, "reverse e7e6, reverse-retained: remembered score"),
         ("direct-off", 4, "reverse e7e5, reverse-retained: remembered score"),
+        ("direct-upper-off", 22, "D128 Loss: remembered score with probing false"),
         ("hint", 13, "refreshed open window: remembered move"),
         ("refresh", 13, "refresh changed the score's state"),
+        ("refresh-to-on", 20, "refresh changed the score's state"),
+        ("refresh-direct-as-ordinary", 21, "refresh changed the score's kind"),
         ("unreported", 14, "open window: probing verdict"),
         ("unreported-ordinary", 14, "open window: probing verdict"),
         ("unreported-direct", 5, "matching direct probe: probing verdict"),
@@ -436,11 +476,44 @@ def reproduce_original_gaps(root, results):
              setting={"FISHER_STAGED_CLEAR": "ranked-transition", "FISHER_STAGED_SESSIONS": "four"})
 
 
+
+def reproduce_review_gaps(root, results):
+    """Run the review faults against activated d7154264."""
+    mark_slots(root)
+    suite = "tests::syzygy::probing_below_root::"
+    for mode, passed, failed in (
+        ("deny-fitting-ranked-on", 19, 0),
+        ("deny-fitting-ranked-off", 19, 0),
+        ("unreported-off-cut", 19, 0),
+        ("unreported-ranked-direct", 19, 0),
+        ("unreported-positive-store", 19, 0),
+        ("refresh-to-on", 19, 0),
+        ("refresh-direct-as-ordinary", 19, 0),
+        ("direct-upper-off", 19, 0),
+        ("unreported-on-cut", 15, 4),
+        ("unreported-cutting-direct", 18, 1),
+        ("unreported-off-store", 17, 2),
+    ):
+        log = results / f"original-{mode}.log"
+        result = subprocess.run(
+            ["cargo", "test", "--locked", "-p", "search", "--lib", suite],
+            cwd=root, env={**os.environ, "FISHER_STAGED_FAULT": mode},
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
+        )
+        log.write_text(result.stdout)
+        verdict = f"{passed} passed; {failed} failed"
+        if result.returncode != (101 if failed else 0) or verdict not in result.stdout:
+            raise RuntimeError(f"{mode}: unexpected original suite result in {log}")
+        print(f"{mode}: {verdict}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("activated", type=Path)
     parser.add_argument("results", type=Path)
-    parser.add_argument("--original-gaps", action="store_true")
+    original = parser.add_mutually_exclusive_group()
+    original.add_argument("--original-gaps", action="store_true")
+    original.add_argument("--review-gaps", action="store_true")
     args = parser.parse_args()
     results = args.results.resolve()
     results.mkdir()
@@ -449,6 +522,8 @@ def main():
         shutil.copytree(args.activated.resolve(), copy, ignore=shutil.ignore_patterns(".git", "target"))
         if args.original_gaps:
             reproduce_original_gaps(copy, results)
+        elif args.review_gaps:
+            reproduce_review_gaps(copy, results)
         else:
             run(copy, results)
 

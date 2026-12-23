@@ -285,6 +285,26 @@ Run `fisher bench` for a change to search, evaluation or time management. Put `B
 
 A change that claims to preserve behaviour must keep the signature unchanged. A change intended to alter the search reports the old and new totals and explains why they differ.
 
+### Requiring an unchanged bench signature
+
+Before the work starts, the ticket's author picks one row by what the change does to the engine's play.
+
+| The change | Bench signature | The ticket also names |
+|---|---|---|
+| Changes nothing the `fisher` binary is built from: documentation, tests, or expected values and checks staged but not yet activated | No requirement and no report. Both revisions build the same engine, and `scripts/check` runs the signature test on every commit. | No check of the engine's play |
+| Changes search, evaluation, time management or code they run on, and intends no difference in play: a refactor, an optimization, a faster representation of the position | Must stay unchanged | The [identical games check](#testing-that-a-change-preserves-behaviour) |
+| Intends a difference in play | Report the old and new totals and explain them, also when they are equal | Evidence from outside the implementer for each intended difference, and a [gain or no-loss test](#testing-a-claim-of-strength) when the claim is strength |
+
+The diff decides the row. A label, a tier, a title, or a file's name or folder does not: the binary embeds the bench positions from a file under `verification/`, and a test hook, a dependency or a build setting can end up in it. Any other change to the binary takes the second row if it could alter the engine's moves. When that is unclear, use the second row.
+
+Split a change that both preserves and alters play. The part that preserves it lands first under the second row, and the intended difference follows under the third. A change that cannot be split takes the third row, and its claims table names a separate observation for what it claims to leave alone.
+
+A ticket in the third row may also require an unchanged signature. The identical games check then applies in full and fails on any changed game, intended or not. Require it only where the intended difference cannot arise in the check's games, for example a difference that needs Syzygy tables, which those games do not load. Elsewhere, name an observation that can pass.
+
+An unchanged signature is the weaker observation: six positions against 200 games. It does not replace an identical games check the ticket names, and it does not show that an intended difference left everything else alone. Once a ticket names the check, run all 100 opening pairs and record the verdict, pass or fail. After the work starts, dropping a named check changes which claims matter, and that is the owner's decision.
+
+These rows are the default for a new ticket. They change no ticket already written, which keeps every check it names.
+
 ## Testing that a change preserves behaviour
 
 When a ticket requires the bench signature to stay the same, also name the
@@ -294,7 +314,10 @@ changed revision and the revision it is based on. Selecting `main` runs the
 reviewed judge independently of the branch under test. Ten jobs play the
 opening ranges in parallel, then one job validates all 200 games and compares
 every pair. Put the verdict and workflow run link in the claims table. GitHub
-does not require this check on every pull request.
+does not require this check on every pull request, and neither does the
+process: only a ticket that
+[requires an unchanged signature](#requiring-an-unchanged-bench-signature)
+carries it.
 
 ## What the human reads, in order
 

@@ -15,7 +15,8 @@ the working files do not change the result. No check or test runs it.
 The rule for the sessions is in README.md, under "How a session is sorted".
 The other suites and tests were sorted by reading them. For those, `check`
 shows that nothing the rules in this file name is left out. It cannot show
-that a row says the right thing about its test.
+that a row says the right thing about its test. A "test" there is a #[test]
+declaration in the source, which a macro can turn into many Cargo tests.
 """
 
 from collections import Counter
@@ -66,7 +67,8 @@ GROUPS = {"d200", "binary", "option-list", "uci-library", "game", "tool", "reade
 SEARCHES = ("default", "direct", "scripted", "none")
 EXPECTS = ("literal", "relation", "list", "none")
 
-# A Rust test's name, past the attributes and comments between it and #[test].
+# The name a Rust test is declared with, past the attributes and comments
+# between it and #[test]. In a macro's body that is a parameter: $test.
 TEST = re.compile(
     r"#\[test\]\n(?:[ \t]*(?:#\[|//|reason|\)\]|clippy).*\n)*[ \t]*(?:pub )?fn (\$?\w+)"
 )
@@ -74,10 +76,11 @@ TEST = re.compile(
 # What must be listed, found without reading either table. These rules check
 # that a row is there. None of them reads what a test means.
 #
-# 1. Every test of these crates.
+# 1. Every test declared in these crates.
 WHOLE_CRATES = ("crates/bench/", "crates/deepening/", "crates/fisher/", "crates/uci/")
-# 2. D200: every test of a file that its two commits add, and every test that
-#    the controls beside its staged files name.
+# 2. D200: every test of a file that its two commits add, every test that the
+#    controls beside its staged files name one by one, and every test that they
+#    select together, by its module.
 D200_COMMITS = (
     "79253639f43c0d1089207c89e8e7c4e43159c49e",
     "e55e9c0cd635cf1eb114a3c29fd03fe29b3cf298",
@@ -86,11 +89,20 @@ D200_CONTROLS = (
     "crates/search/tests/staged/halfmove_clock/controls.py",
     "crates/search/tests/staged/probing_below_root/controls.py",
 )
+# The module filters of those controls, with what they skip and how many tests
+# they require to pass, which BASE must still declare. Cargo runs each test
+# whose path holds the filter.
+SEARCH_SOURCES = "crates/search/src/"
+D200_MODULES = (
+    (D200_CONTROLS[0], "aspiration_windows::",
+     "each_aspiration_attempt_and_actual_table_slot_carries_the_replayed_plies", 16),
+    (D200_CONTROLS[1], "tests::syzygy::probing_below_root::", None, 25),
+)
 # 3. Every program under verification/ that starts a process.
 STARTS = re.compile(rb"\bsubprocess\.(?:run|Popen)\(")
-# 4. The tests that two reviews of the first version of this inventory found
-#    missing or wrongly sorted. Each sort was read from the test's code again
-#    and is pinned here, so that a later edit cannot quietly undo it.
+# 4. The tests and tools that reviews of this inventory found missing or
+#    wrongly sorted. Each sort was read from the code again and is pinned
+#    here, so that a later edit cannot quietly undo it.
 UCI, DEEPENING, SEARCH = "crates/uci/", "crates/deepening/", "crates/search/src/tests/"
 REVIEWED = {
     (UCI + "tests/session.rs", "reports_a_flush_failure_on_each_protocol_response"):
@@ -99,11 +111,13 @@ REVIEWED = {
         ("default,direct", "literal,relation"),
     (DEEPENING + "tests/table_age.rs", "advances_table_age_once_per_go"):
         ("default,direct", "relation"),
+    # Its depths, number of variations, bestmove and ponder move are judged on
+    # their own. Only the equal first variation compares two searches.
     (DEEPENING + "tests/search.rs", "first_variation_matches_setting_one_when_root_moves_tie"):
-        ("default", "relation"),
+        ("default", "literal,relation"),
     (DEEPENING + "src/tests/syzygy.rs",
      "catalog_replacement_preserves_the_current_tables_on_error_and_clears_scores_on_success"):
-        ("default", "relation"),
+        ("default", "literal,relation"),
     (DEEPENING + "src/tests/syzygy.rs", "a_probe_limit_change_discards_scores_under_the_tables"):
         ("default", "literal,relation"),
     (DEEPENING + "src/tests/syzygy.rs",
@@ -132,6 +146,13 @@ REVIEWED = {
         ("none", "none"),
     (SEARCH + "syzygy.rs", "an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound"):
         ("direct", "literal"),
+}
+REVIEWED_TOOLS = {
+    "strength/tools/outside_match.py": ("default", "literal,relation"),
+    "strength/tools/check-clock-match": ("default", "literal"),
+    "strength/tools/check-ponder-match": ("default", "literal,list"),
+    # It becomes the tool above, except with --fixtures.
+    "strength/tools/run-ponder-match": ("default", "literal,list"),
 }
 
 # 5. Code that can start fisher, enter its session or its game, or read a
@@ -222,14 +243,30 @@ def classify(path, text):
     return sort, cause, "yes" if sort == "exact" and depth_1_only else "no", searched, repeated
 
 
+def registrations(source):
+    """The sessions of each Cargo test that register_transcripts! generates."""
+    block = source.split("    register_transcripts! {\n", 1)[1].split("\n    }\n", 1)[0]
+    return [
+        re.findall(r'"([^"]+)"', line.split("=>", 1)[1])
+        for line in block.split("\n") if "=>" in line
+    ]
+
+
 def registered(source):
     """The sessions register_transcripts! names, once for each time."""
-    block = source.split("    register_transcripts! {\n", 1)[1].split("\n    }\n", 1)[0]
-    names = []
-    for line in block.split("\n"):
-        if "=>" in line:
-            names += re.findall(r'"([^"]+)"', line.split("=>", 1)[1])
-    return names
+    return [name for names in registrations(source) for name in names]
+
+
+def macro_note(source):
+    """What the row of $test says of the Cargo tests behind that declaration."""
+    played = Counter(map(len, registrations(source)))
+    require(set(played) == {1, 2}, "a registration names neither one session nor two")
+    return (
+        "one declaration in the register_transcripts! macro, not a Cargo test name: it "
+        f"generates {sum(played.values())} Cargo tests, which play the "
+        f"{played[1] + 2 * played[2]} live sessions of sessions.tsv, "
+        f"{2 * played[2]} of them in {played[2]} pairs"
+    )
 
 
 def sessions():
@@ -303,7 +340,7 @@ def check_successor(name, text):
 
 
 def rust_tests(path, source):
-    """The names of the tests of a Rust file, in order."""
+    """The names of the tests a Rust file declares, in order."""
     found = TEST.findall(source)
     require(len(found) == source.count("#[test]"), f"cannot read every test of {path}")
     require(len(set(found)) == len(found), f"{path} has two tests of one name")
@@ -325,11 +362,26 @@ def union(cells, known):
     return ",".join(word for word in known if word in held)
 
 
+def selected(crates, module, skipped):
+    """The declared tests of `search` that a module filter runs, as Cargo names them."""
+    for path in crates:
+        if path.startswith(SEARCH_SOURCES):
+            inside = path[len(SEARCH_SOURCES):-len(".rs")].replace("/", "::")
+            for test in crates[path]:
+                name = f"{inside}::{test}"
+                if module in name and not (skipped and skipped in name):
+                    yield path, test
+
+
 def check_required(suites, tests, names):
-    """The rules above that need no table: what is listed, not what it means."""
+    """The rules above that need no table: what is listed, not what it means.
+    `suites` holds (search, expects, listed) for each file."""
     for key, sort in REVIEWED.items():
         require(key in tests, f"a reviewed test is missing: {key[1]} of {key[0]}")
         require(tests[key] == sort, f"{key[1]} of {key[0]} is {tests[key]}, not {sort}")
+    for path, sort in REVIEWED_TOOLS.items():
+        require(path in suites, f"a reviewed tool is missing: {path}")
+        require(suites[path][:2] == sort, f"{path} is {suites[path][:2]}, not {sort}")
 
     sources = contents([
         path for path in names
@@ -348,7 +400,7 @@ def check_required(suites, tests, names):
                     "--diff-filter=A", commit, "--", ":/crates").decode().split("\n")
         whole |= {path for path in added if crates.get(path)}
     for path in sorted(whole):
-        require(path in suites and suites[path] == "all", f"does not list every test of {path}")
+        require(path in suites and suites[path][2] == "all", f"does not list every test of {path}")
 
     for control in D200_CONTROLS:
         named = set(re.findall(r"\w+", sources[control].decode()))
@@ -356,6 +408,15 @@ def check_required(suites, tests, names):
             if path.startswith(("crates/search/", "crates/fisher/")):
                 for test in named & set(crates[path]):
                     require((path, test) in tests, f"{control} names {test} of {path}, not listed")
+    for control, module, skipped, count in D200_MODULES:
+        text = sources[control].decode()
+        for used in filter(None, (module, skipped)):
+            require(f'"{used}"' in text, f"{control} does not use {used}")
+        found = list(selected(crates, module, skipped))
+        require(len(found) == count, f"{module} selects {len(found)} tests, not {count}")
+        for path, test in found:
+            require((path, test) in tests,
+                    f"{control} selects {test} of {path} by {module}, not listed")
 
     for path, source in sources.items():
         if path.startswith("verification/") and STARTS.search(source):
@@ -387,9 +448,12 @@ def check_others(suites_text, tests_text):
         require((path, test) not in listed, f"{path} {test} is listed twice")
         listed[path, test] = search, expects
     require({path for path, _ in listed} <= set(paths), "a test's file has no row")
-    check_required({row[6]: row[3] for row in suites}, listed, names)
+    check_required({row[6]: row[1:4] for row in suites}, listed, names)
 
     found = contents(paths)
+    generated = [row[2:] for row in tests if row[3].startswith("$")]
+    note = macro_note(found[RUNNER].decode())
+    require(generated == [(RUNNER, "$test", note)], f"$test needs one row, with the note: {note}")
     for group, search, expects, kind, count, digest, path, note in suites:
         require(group in GROUPS and kind in ("all", "named", "no") and note,
                 f"unknown word in {path}'s row")
@@ -416,7 +480,8 @@ def check_others(suites_text, tests_text):
     return (
         f"other-suites.tsv: {len(suites)} files: "
         + ", ".join(f"{name} {count}" for name, count in sorted(groups.items())),
-        f"other-tests.tsv: {len(listed)} tests of {len({path for path, _ in listed})} files: "
+        f"other-tests.tsv: {len(listed)} test declarations of "
+        f"{len({path for path, _ in listed})} files: "
         + ", ".join(f"{name} {kinds[name]}" for name in SEARCHES),
     )
 
@@ -490,6 +555,37 @@ def broken_copies():
     yield from broken_suites()
 
 
+# The thirteen tests that a D200 control selects by module, that none names and
+# that no D200 commit adds.
+ASPIRATION = {
+    "aspiration_windows.rs": (
+        "every_finished_depth_matches_plain_minimax_and_replays_every_place",
+        "rust_plain_minimax_reproduces_every_staged_root_move_score",
+        "an_interruption_on_the_retained_search_keeps_only_the_finished_depth",
+        "the_d181_refusal_follows_the_mating_root_move",
+        "replayed_plays_apply_the_horizon_rule_after_the_root",
+    ),
+    "aspiration_windows/candidate_registration.rs": (
+        "every_named_interruption_discards_the_unfinished_depth",
+        "failed_attempts_really_return_both_mate_signs_and_probe_the_tables",
+        "worked_starts_and_equalities_follow_the_staged_rule",
+    ),
+    "aspiration_windows/data.rs": (
+        "every_staged_aspiration_root_record_is_present",
+        "every_staged_aspiration_run_record_is_present",
+    ),
+    "aspiration_windows/supplemental.rs": (
+        "a_fresh_go_does_not_start_from_the_previous_gos_depth_four_entry",
+    ),
+    "aspiration_windows/variations.rs": (
+        "every_staged_complete_variation_selects_its_own_attempt_branch",
+    ),
+    "aspiration_windows/worked.rs": (
+        "the_candidate_rejects_the_retained_placeholder_for_either_start",
+    ),
+}
+
+
 def without(path, test=None):
     """Both tables without a file, or without one test and with its count and
     mark changed to match, so that only a rule outside the tables can object."""
@@ -540,6 +636,8 @@ def broken_suites():
     yield "an unknown sort", test("scripted\tnone\t", "script\tnone\t"), "unknown words script"
     digest = sha256(contents([RUNNER])[RUNNER]).hexdigest()
     yield "another file digest", suite(digest, digest[::-1]), f"other digest: {RUNNER}"
+    yield "$test counted as one Cargo test for each session", \
+        test("generates 178 Cargo tests", "generates 186 Cargo tests"), "$test needs one row"
     row = next(line for line in suites.split("\n") if f"\t{RUNNER}\t" in line)
     yield "a file listed twice", suite(row, f"{row}\n{row}"), f"{RUNNER} is listed twice"
 
@@ -549,6 +647,26 @@ def broken_suites():
     flush = f"\t{UCI}tests/session.rs\treports_a_flush_failure_on_each_protocol_response\t"
     yield "the flush test sorted with the handshake", \
         test("default\tliteral,list" + flush, "none\tlist" + flush), "not ('default', 'literal,list')"
+    tie = f"\t{DEEPENING}tests/search.rs\tfirst_variation_matches_setting_one_when_root_moves_tie\t"
+    yield "the tie test sorted by its relation alone", \
+        test("literal,relation" + tie, "relation" + tie), "not ('default', 'literal,relation')"
+    for path, old in (
+        ("strength/tools/outside_match.py", "relation"),
+        ("strength/tools/check-clock-match", "none"),
+        ("strength/tools/check-ponder-match", "none"),
+        ("strength/tools/run-ponder-match", "none"),
+    ):
+        row = next(line for line in suites.split("\n") if f"\t{path}\t" in line)
+        cells = row.split("\t")
+        cells[2] = old
+        yield f"{path} without its own judgements", suite(row, "\t".join(cells)), \
+            f"{path} is ('default', '{old}'), not"
+    # The tests that only the module filter of a D200 control finds.
+    for name, test_names in ASPIRATION.items():
+        path = SEARCH + name
+        for one in test_names:
+            yield f"without {one}", without(path, one if len(test_names) > 1 else None), \
+                f"selects {one} of {path} by aspiration_windows::, not listed"
     for path in (
         "crates/uci/tests/threaded_session/clocks.rs",
         "crates/uci/tests/threaded_session/movetime.rs",

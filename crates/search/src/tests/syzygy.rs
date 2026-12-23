@@ -1179,6 +1179,16 @@ fn assert_same_root_scores(
     );
 }
 
+const DIRECT_LOSS_WINDOW: (i32, i32) = (-19_996, 0);
+
+fn remember_direct_loss(table: &mut TranspositionTable) {
+    table.remember_probe(
+        1,
+        (3, 250),
+        crate::syzygy::Probe::from_wdl(tablebase::Wdl::Loss, 3, true),
+    );
+}
+
 #[test]
 fn tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind() {
     use crate::syzygy::Probe as TablebaseProbe;
@@ -1201,13 +1211,26 @@ fn tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind() {
         (9, 0, 19_996, None),
         (8, 1, 19_996, None),
     ] {
-        assert_eq!(table.probe(1, (4, depth), clock, (0, beta)).1, expected);
+        assert_eq!(
+            table
+                .probe_with_probing(1, (4, depth), clock, (0, beta), true)
+                .1,
+            expected
+        );
     }
 
-    table.remember_probe(1, (3, 250), TablebaseProbe::from_wdl(Wdl::Loss, 3, true));
+    remember_direct_loss(&mut table);
     assert_eq!(table.entry(1).map(|entry| entry.remaining_depth), Some(254));
-    assert_eq!(table.probe(1, (4, 8), 0, (-19_996, 0)).1, Some(-19_996));
-    assert_eq!(table.probe(1, (4, 8), 0, (-19_997, 0)).1, None);
+    assert_eq!(
+        table
+            .probe_with_probing(1, (4, 8), 0, DIRECT_LOSS_WINDOW, true)
+            .1,
+        Some(-19_996)
+    );
+    assert_eq!(
+        table.probe_with_probing(1, (4, 8), 0, (-19_997, 0), true).1,
+        None
+    );
 }
 
 #[test]
@@ -1240,8 +1263,14 @@ fn exact_tablebase_scores_keep_their_value_across_plies() {
         let probe = TablebaseProbe::from_wdl(wdl, 3, true);
         assert!(probe.ends_search((-2, 2)));
         table.remember_probe(1, (3, 2), probe);
-        assert_eq!(table.probe(1, (4, 1), 0, (score, 2)).1, Some(score));
-        assert_eq!(table.probe(1, (4, 1), 0, (-2, score)).1, Some(score));
+        assert_eq!(
+            table.probe_with_probing(1, (4, 1), 0, (score, 2), true).1,
+            Some(score)
+        );
+        assert_eq!(
+            table.probe_with_probing(1, (4, 1), 0, (-2, score), true).1,
+            Some(score)
+        );
     }
 }
 
@@ -1272,7 +1301,9 @@ fn records_probe_write_offers_and_slots_at_the_observed_root() {
             TablebaseProbe::from_wdl(Wdl::Loss, 3, true),
         );
         assert_eq!(
-            table.probe(other_hash, (4, 254), 0, (-19_996, 0)).1,
+            table
+                .probe_with_probing(other_hash, (4, 254), 0, (-19_996, 0), true)
+                .1,
             Some(-19_996),
             "the unrelated descendant still writes its slot"
         );
@@ -1478,6 +1509,8 @@ fn new_temp_directory(label: &str) -> Result<std::path::PathBuf, Box<dyn Error>>
     Ok(path)
 }
 
+mod probing_below_root;
+
 struct WdlDirectory(std::path::PathBuf);
 
 impl WdlDirectory {
@@ -1604,6 +1637,7 @@ fn an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound() -> TestRe
             crate::TablebaseProbing::default(),
         ));
         let mut variation = [Vec::new()];
+        progress.observe_probing();
         let value = crate::search(
             &position,
             1,
@@ -1618,9 +1652,16 @@ fn an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound() -> TestRe
         assert_eq!(variation, [Vec::<Move>::new()]);
         // Stockfish 19 search.cpp step 24 writes an upper bound when bestMove is unset.
         let hash = position.position_hash();
-        assert_eq!(table.probe(hash, (1, 1), 0, (0, value)).1, None);
         assert_eq!(
-            table.probe(hash, (1, 1), 0, (value, i32::MAX)).1,
+            table
+                .probe_with_probing(hash, (1, 1), 0, (0, value), true)
+                .1,
+            None
+        );
+        assert_eq!(
+            table
+                .probe_with_probing(hash, (1, 1), 0, (value, i32::MAX), true)
+                .1,
             Some(value)
         );
         Ok(())

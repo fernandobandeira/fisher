@@ -1,0 +1,47 @@
+# Staged by fisher-d4k.2.1 on 2026-12-23. Dormant: no test plays this file.
+# The successor of
+# verification/expectations/multipv/sessions/handshake.uci
+# at 984e3b24, SHA-256
+# 1bc4b30051bfff72d6850baa84b090ccb4e69b4e9a71ee8c63dd85b7a7f3a18d.
+# Its records are the original's plus one line, the SelectiveSearch option
+# right after SyzygyProbeLimit.
+# D201 (fisher-r6y, 2026-12-23) gives that line, its form and its place. The
+# owner approved the option and its default in D202 (Q1, the same day). The
+# April 2006 UCI option passage gives the form of a check option, "a checkbox
+# that can either be true or false", and D155 its spelling in fisher, that of
+# Stockfish 19's operator<< (sf_19, edb0d9d, src/ucioption.cpp lines 187 to
+# 213). Nothing comes from fisher's output.
+# The original's comments follow unchanged. The path in them is relative to
+# the original's directory: it is ../syzygy/options/README.md from here.
+#
+# Staged by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03. See
+# ../../syzygy/options/README.md. Run from the repository root.
+# In its reply to uci, fisher lists SyzygyPath and then
+# declares the three options.
+# The April 2006 UCI uci/id/option/uciok passages give the response order.
+# The fisher-l7f owner decisions (2026-11-22) supply the id name, the
+# {version} placeholder and the id author. D100 gives the Hash line, D110 the
+# Ponder line, D12 the MultiPV line and D129 the SyzygyPath line (fisher-r6y).
+# D155 (fisher-r6y, 2026-12-03): Stockfish 19's three lines, verbatim, right
+# after SyzygyPath and in Stockfish's order. Stockfish 19 (sf_19, edb0d9d)
+# adds SyzygyProbeDepth, Syzygy50MoveRule and SyzygyProbeLimit after
+# SyzygyPath in Engine::Engine (src/engine.cpp lines 124 to 133), and
+# operator<< in src/ucioption.cpp writes a spin as "type spin default D min
+# m max M" and a check as "type check default true".
+
+> uci
+< id name fisher {version}
+< id author Fernando Bandeira
+< option name Hash type spin default 16 min 1 max 33554432
+< option name Ponder type check default false
+< option name MultiPV type spin default 1 min 1 max 255
+< option name SyzygyPath type string default <empty>
+< option name SyzygyProbeDepth type spin default 1 min 1 max 100
+< option name Syzygy50MoveRule type check default true
+< option name SyzygyProbeLimit type spin default 7 min 0 max 7
+< option name SelectiveSearch type check default true
+< uciok
+> isready
+< readyok
+> quit
+! exit

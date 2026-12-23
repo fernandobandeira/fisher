@@ -496,6 +496,7 @@ fn verify_and_store(
             from_probe,
             entry,
             clock_and_plies: None,
+            probes_below_root: None,
         },
     );
     verify_written_cluster(image, cluster, slots);
@@ -516,6 +517,7 @@ fn verify_written_cluster(
         // cluster. Only after that comparison carry the observed D200 fields.
         let structure = |slot: TableSlot| TableSlot {
             clock_and_plies: None,
+            probes_below_root: None,
             ..slot
         };
         assert_eq!(
@@ -525,6 +527,7 @@ fn verify_written_cluster(
         );
         if let (Some(expected), Some(actual)) = (image.entries.get_mut(&index), actual) {
             expected.clock_and_plies = actual.clock_and_plies;
+            expected.probes_below_root = actual.probes_below_root;
         }
     }
 }

@@ -38,6 +38,7 @@ fn inside_with_probes(
         SearchProgress::new(&[], position, &mut order.killers, &mut order.history, table);
     progress.tablebase = probing.map(|(tables, options)| Probing::new(tables, options));
     let (score, record) = observer::observe_root(position, || {
+        progress.observe_probing();
         let mut interrupted = observer::asking(|| false);
         let attempt = observer::enter(position, 1, window, 1, (0, 0));
         let score = search(
@@ -205,25 +206,27 @@ fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
     let tables = Tablebase::open(table_rules::COMMITTED)?;
     let stored = at_clock(&child, stored_clock)?;
     let position = at_clock(&child, clock)?;
-    // At zero, a real clock-0 probe would store a probe result instead
-    // of the ordinary score this direction needs. At a positive clock
-    // the seed can keep the same tables and probing context as the read.
-    let (mut table, replay) =
-        observe_seed_with_tables(&stored, FULL, (stored_clock > 0).then_some(&tables))?;
+    // At clock zero, skip the depth-one probe in both searches so the
+    // seed can hold an ordinary score without changing the probing state.
+    let probing = if stored_clock == 0 {
+        w4_probing(&child, &tables, 2)
+    } else {
+        with_default_probing(Some(&tables))
+    };
+    let (mut table, replay) = observe_seed_with_probes(&stored, FULL, probing)?;
     let source = real_slot(&table, &stored)?;
+    assert!(source.entry.movement.is_some());
     let wide = source
         .entry
         .score
         .ok_or("no ordinary score in the real slot")?
         .0;
     let bounds = (-i32::MAX, wide);
-    let (_, baseline) = inside(&position, &mut table.clone(), None, bounds)?;
-    assert!(
-        first_read(&baseline, &position, 1)?.1.is_some(),
-        "safe reuse with no tables"
-    );
+
+    check_w4_off_reads(&stored, &position, &table, source, bounds)?;
+
     let before = table.observed_image();
-    let (_, observed) = inside(&position, &mut table, Some(&tables), bounds)?;
+    let (_, observed) = inside_with_probes(&position, &mut table, probing, bounds)?;
     let (movement, cutoff) = first_read(&observed, &position, 1)?;
     assert!(
         movement == source.entry.movement && movement.is_some(),
@@ -246,6 +249,47 @@ fn check_zero_transition(stored_clock: u64, clock: u64) -> TestResult {
             "the clock-0 read was refused, but D128 did not find its answer"
         );
     }
+    Ok(())
+}
+
+fn check_w4_off_reads(
+    stored: &Position,
+    position: &Position,
+    table: &TranspositionTable,
+    source: observer::TableSlot,
+    bounds: (i32, i32),
+) -> TestResult {
+    // A score searched with probing on cannot be used with probing off,
+    // even where the halfmove-clock rule alone would allow the read.
+    if stored.halfmove_clock() > 0 {
+        let (_, mixed) = inside(position, &mut table.clone(), None, bounds)?;
+        let (movement, cutoff) = first_read(&mixed, position, 1)?;
+        assert!(
+            movement == source.entry.movement,
+            "W4 lost the original hint"
+        );
+        assert_eq!(cutoff, None, "W4 probing on to off reused the score");
+    }
+
+    let (mut companion, _) = observe_seed(stored, FULL)?;
+    let own = real_slot(&companion, stored)?;
+    let value = own
+        .entry
+        .score
+        .ok_or("no ordinary score in the W4 companion")?
+        .0;
+    let (_, off) = inside(position, &mut companion, None, (-i32::MAX, value))?;
+    let (movement, answer) = first_read(&off, position, 1)?;
+    assert!(
+        movement.is_some() && movement == own.entry.movement,
+        "W4 off-to-off hint"
+    );
+    assert_eq!(answer, Some(value), "W4 off-to-off score");
+    assert!(
+        off.plays.is_empty(),
+        "W4 off-to-off score did not end the search"
+    );
+
     Ok(())
 }
 

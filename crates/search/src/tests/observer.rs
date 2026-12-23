@@ -109,6 +109,7 @@ pub(crate) struct Attempt {
     /// Unset only while the attempt is open.
     pub(crate) exit: Option<Marks>,
     pub(crate) outcome: Option<Outcome>,
+    pub(crate) origin: Option<crate::ScoreOrigin>,
     /// From the return value itself, before any caller combines attempts.
     pub(crate) plies_before_reset: Option<usize>,
 }
@@ -148,6 +149,8 @@ pub(crate) struct TableSlot {
     pub(crate) entry: RootEntry,
     /// From the ordinary score in this physical slot, if any.
     pub(crate) clock_and_plies: Option<(u64, usize)>,
+    /// The state carried by the ordinary score in this slot.
+    pub(crate) probes_below_root: Option<bool>,
 }
 
 #[derive(Clone)]
@@ -228,6 +231,8 @@ pub(crate) struct TableEvent {
     /// Actual ordinary score eligibility, before applying the bound to the
     /// window. Only a read of a matching ordinary score reports a decision.
     pub(crate) ordinary_eligible: Option<bool>,
+    /// The real probing decision for a matched score, before the window.
+    pub(crate) probing_fits: Option<bool>,
     pub(crate) access: TableAccess,
     pub(crate) plays: usize,
 }
@@ -351,6 +356,7 @@ pub(crate) struct Record {
     pub(crate) unbalanced: usize,
     pub(crate) roots: Vec<RootAttempt>,
     pub(crate) ranking_starts: usize,
+    pub(crate) probes_below_root: Option<bool>,
     pub(crate) ranking_plays: Vec<Move>,
     pub(crate) probes: Vec<SuccessfulProbe>,
     pub(crate) probe_calls: Vec<ProbeCall>,
@@ -664,6 +670,7 @@ pub(crate) fn enter(
             entry,
             exit: None,
             outcome: None,
+            origin: None,
             plies_before_reset: None,
         });
         recorder.open.push(index);
@@ -690,10 +697,17 @@ pub(crate) fn leave(
 pub(crate) fn leave_search(
     attempt: Option<usize>,
     result: &Result<crate::SearchValue, DepthError>,
+    origin: crate::ScoreOrigin,
     marks: (u64, u64),
 ) {
     if let Ok(value) = result {
         returned_plies(attempt, value.plies_before_reset);
+        with_recorder(|recorder| {
+            if let Some(attempt) = attempt.and_then(|index| recorder.record.attempts.get_mut(index))
+            {
+                attempt.origin = Some(origin);
+            }
+        });
     }
     leave_with_outcome(
         attempt,
@@ -903,9 +917,13 @@ pub(crate) fn successful_probe(probe: crate::syzygy::Probe) {
     });
 }
 
+pub(crate) fn probing_below_root(active: bool) {
+    with_recorder(|recorder| recorder.record.probes_below_root = Some(active));
+}
+
 pub(crate) fn table_access(
     site: TableSite,
-    ordinary_eligible: Option<bool>,
+    (ordinary_eligible, probing_fits): (Option<bool>, Option<bool>),
     access: impl FnOnce() -> TableAccess,
 ) {
     with_recorder(|recorder| {
@@ -914,6 +932,7 @@ pub(crate) fn table_access(
                 attempt: recorder.open.last().copied(),
                 site,
                 ordinary_eligible,
+                probing_fits,
                 access: access(),
                 plays: recorder.record.plays.len(),
             });

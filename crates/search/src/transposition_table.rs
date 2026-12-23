@@ -48,14 +48,23 @@ impl Entry {
         crate::tests::observer::TableSlot {
             hash: self.hash,
             generation: self.generation,
-            from_probe: self.score.is_some_and(|score| score.from_probe),
+            from_probe: self
+                .score
+                .is_some_and(|score| score.kind == ScoreKind::Probe),
             entry: self.observed(),
-            clock_and_plies: self.score.filter(|score| !score.from_probe).map(|score| {
-                (
-                    u64::from(score.clock),
-                    usize::from(score.plies_before_reset),
-                )
+            probes_below_root: self.score.and_then(|score| match score.kind {
+                ScoreKind::Ordinary { probes_below_root } => Some(probes_below_root),
+                ScoreKind::Probe => None,
             }),
+            clock_and_plies: self
+                .score
+                .filter(|score| score.kind != ScoreKind::Probe)
+                .map(|score| {
+                    (
+                        u64::from(score.clock),
+                        usize::from(score.plies_before_reset),
+                    )
+                }),
         }
     }
 }
@@ -67,11 +76,17 @@ pub(super) enum Bound {
     Exact,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum ScoreKind {
+    Ordinary { probes_below_root: bool },
+    Probe,
+}
+
 #[derive(Clone, Copy)]
 struct StoredScore {
     value: i32,
     bound: Bound,
-    from_probe: bool,
+    kind: ScoreKind,
     clock: u8,
     plies_before_reset: u8,
 }
@@ -85,6 +100,7 @@ impl StoredScore {
         (alpha, beta): (i32, i32),
         ply: u8,
         clock: u64,
+        probes_below_root: bool,
     ) -> Self {
         let bound = if score <= alpha {
             Bound::Upper
@@ -96,7 +112,7 @@ impl StoredScore {
         Self {
             value: Self::shift_distance(score, i32::from(ply)),
             bound,
-            from_probe: false,
+            kind: ScoreKind::Ordinary { probes_below_root },
             // D117 keeps every stored ordinary clock below 100.
             clock: u8::try_from(clock).unwrap_or(u8::MAX),
             plies_before_reset,
@@ -230,6 +246,7 @@ impl TranspositionTable {
         (ply, remaining_depth): (u8, u8),
         halfmove_clock: u64,
         window: (i32, i32),
+        probes_below_root: bool,
         within_probe_limit: impl FnOnce() -> bool,
     ) -> (Option<MoveKey>, Option<SearchValue>) {
         let Some(entry) = self.entry(hash) else {
@@ -240,23 +257,30 @@ impl TranspositionTable {
                 halfmove_clock,
                 window,
                 (None, None, None),
-                None,
+                (None, None),
             );
             return (None, None);
         };
-        let ordinary_eligible = entry.score.filter(|score| !score.from_probe).map(|score| {
-            entry.remaining_depth == remaining_depth
-                && score_can_be_reused(halfmove_clock, remaining_depth)
-                && score.can_share_clock(halfmove_clock, within_probe_limit)
+        let ordinary_eligible = entry
+            .score
+            .filter(|score| score.kind != ScoreKind::Probe)
+            .map(|score| {
+                entry.remaining_depth == remaining_depth
+                    && score_can_be_reused(halfmove_clock, remaining_depth)
+                    && score.can_share_clock(halfmove_clock, within_probe_limit)
+            });
+        let probing_fits = entry.score.map(|score| match score.kind {
+            ScoreKind::Ordinary {
+                probes_below_root: stored,
+            } => stored == probes_below_root,
+            ScoreKind::Probe => probes_below_root,
         });
         let cutoff = entry
             .score
-            .filter(|score| {
-                if score.from_probe {
-                    halfmove_clock == 0 && entry.remaining_depth >= remaining_depth
-                } else {
-                    ordinary_eligible == Some(true)
-                }
+            .filter(|_| probing_fits == Some(true))
+            .filter(|score| match score.kind {
+                ScoreKind::Ordinary { .. } => ordinary_eligible == Some(true),
+                ScoreKind::Probe => halfmove_clock == 0 && entry.remaining_depth >= remaining_depth,
             })
             .and_then(|score| score.cutoff_at(ply, window));
         #[cfg(test)]
@@ -272,7 +296,7 @@ impl TranspositionTable {
                 entry.movement(),
                 cutoff.map(|value| value.score),
             ),
-            ordinary_eligible,
+            (ordinary_eligible, probing_fits),
         );
         (entry.movement(), cutoff)
     }
@@ -285,7 +309,21 @@ impl TranspositionTable {
         clock: u64,
         window: (i32, i32),
     ) -> (Option<MoveKey>, Option<i32>) {
-        let (movement, cutoff) = self.probe_value(hash, depth, clock, window, || false);
+        self.probe_with_probing(hash, depth, clock, window, false)
+    }
+
+    /// The receiving state is independent of the slot and the clock guard.
+    #[cfg(test)]
+    pub(super) fn probe_with_probing(
+        &self,
+        hash: u64,
+        depth: (u8, u8),
+        clock: u64,
+        window: (i32, i32),
+        probes_below_root: bool,
+    ) -> (Option<MoveKey>, Option<i32>) {
+        let (movement, cutoff) =
+            self.probe_value(hash, depth, clock, window, probes_below_root, || false);
         (movement, cutoff.map(|value| value.score))
     }
 
@@ -296,10 +334,10 @@ impl TranspositionTable {
         clock: u64,
         bounds: (i32, i32),
         (matched, movement, cutoff): (Option<Entry>, Option<MoveKey>, Option<i32>),
-        ordinary_eligible: Option<bool>,
+        eligibility: (Option<bool>, Option<bool>),
     ) {
         use crate::tests::observer::{TableAccess, TableSite, table_access};
-        table_access(TableSite { hash, ply, depth }, ordinary_eligible, || {
+        table_access(TableSite { hash, ply, depth }, eligibility, || {
             TableAccess::Read {
                 clock,
                 bounds,
@@ -319,7 +357,7 @@ impl TranspositionTable {
         offered: crate::tests::observer::RootEntry,
     ) {
         use crate::tests::observer::{TableAccess, TableSite, table_access};
-        table_access(TableSite { hash, ply, depth }, None, || {
+        table_access(TableSite { hash, ply, depth }, (None, None), || {
             TableAccess::Write {
                 offer,
                 offered,
@@ -339,14 +377,17 @@ impl TranspositionTable {
         (ply, remaining_depth): (u8, u8),
         halfmove_clock: u64,
         (value, window): (SearchValue, (i32, i32)),
+        probes_below_root: bool,
     ) {
-        let stored = score_can_be_reused(halfmove_clock, remaining_depth)
-            .then(|| StoredScore::from_search(value, window, ply, halfmove_clock));
+        let stored = score_can_be_reused(halfmove_clock, remaining_depth).then(|| {
+            StoredScore::from_search(value, window, ply, halfmove_clock, probes_below_root)
+        });
         self.store(hash, movement, remaining_depth, stored);
         #[cfg(test)]
         {
             use crate::tests::observer::{RootEntry, TableOffer, root_write};
-            let normalized = StoredScore::from_search(value, window, ply, halfmove_clock);
+            let normalized =
+                StoredScore::from_search(value, window, ply, halfmove_clock, probes_below_root);
             let offered = RootEntry {
                 depth: remaining_depth,
                 movement,
@@ -375,7 +416,20 @@ impl TranspositionTable {
         movement: Option<MoveKey>,
         depth: (u8, u8),
         clock: u64,
+        score_and_window: (i32, (i32, i32)),
+    ) {
+        self.remember_with_probing(hash, movement, depth, clock, score_and_window, false);
+    }
+
+    #[cfg(test)]
+    pub(super) fn remember_with_probing(
+        &mut self,
+        hash: u64,
+        movement: Option<MoveKey>,
+        depth: (u8, u8),
+        clock: u64,
         (score, window): (i32, (i32, i32)),
+        probes_below_root: bool,
     ) {
         self.remember_value(
             hash,
@@ -383,6 +437,7 @@ impl TranspositionTable {
             depth,
             clock,
             (SearchValue::at_position(score), window),
+            probes_below_root,
         );
     }
 
@@ -394,7 +449,7 @@ impl TranspositionTable {
             Some(StoredScore {
                 value: StoredScore::shift_distance(probe.value, i32::from(ply)),
                 bound: probe.bound,
-                from_probe: true,
+                kind: ScoreKind::Probe,
                 clock: 0,
                 plies_before_reset: 0,
             }),

@@ -287,6 +287,8 @@ pub fn minimax_variations_with_tablebase(
     } else {
         progress.tablebase = probing;
     }
+    #[cfg(test)]
+    progress.observe_probing();
     progress.tablebase_hits = root_hits;
     let root = RootSearch::new(
         position,
@@ -323,6 +325,7 @@ pub fn minimax_variations_with_tablebase(
     Ok((Some(result), hits))
 }
 
+#[cfg_attr(test, derive(Debug, Eq, PartialEq))]
 #[derive(Clone, Copy)]
 enum ScoreOrigin {
     Evaluation,
@@ -677,6 +680,16 @@ impl<'a> SearchProgress<'a> {
         }
     }
 
+    fn probes_below_root(&self) -> bool {
+        self.tablebase
+            .is_some_and(syzygy::Probing::probes_below_root)
+    }
+
+    #[cfg(test)]
+    fn observe_probing(&self) {
+        tests::observer::probing_below_root(self.probes_below_root());
+    }
+
     fn scored(&mut self, value: SearchValue, origin: ScoreOrigin) -> SearchValue {
         self.score_origin = origin;
         value
@@ -900,6 +913,7 @@ fn finish_root(
                 },
                 (-i32::MAX, i32::MAX),
             ),
+            progress.probes_below_root(),
         );
     }
     let (reported, origin) = ranked.first().map_or_else(
@@ -1032,6 +1046,7 @@ fn search_position(
         (ply, remaining_depth),
         position.halfmove_clock(),
         window,
+        progress.probes_below_root(),
         || {
             progress
                 .tablebase
@@ -1155,6 +1170,7 @@ fn search_position(
         position.halfmove_clock(),
         // A table win raised alpha. If no move beat it, remember an upper bound.
         (value, (alpha, beta)),
+        progress.probes_below_root(),
     );
     Ok(progress.scored(value, origin))
 }
@@ -1240,6 +1256,7 @@ fn search_move(
                     tests::observer::leave_search(
                         attempt,
                         &value,
+                        progress.score_origin,
                         (progress.nodes, progress.tablebase_hits),
                     );
                     value

@@ -7,6 +7,8 @@ mod new_game;
 mod halfmove_clock;
 #[path = "support/principal_variation.rs"]
 mod principal_variation;
+#[path = "support/probing_below_root.rs"]
+mod probing_below_root;
 #[path = "support/scripted_transcripts.rs"]
 mod scripted_transcripts;
 

@@ -151,15 +151,7 @@ fn answer(
             within_limit,
         )?
     };
-    // Mate and tablebase distances in a slot are relative to its position.
-    let magnitude = score.abs();
-    let value = if (CHECKMATE - i32::from(u8::MAX)..).contains(&magnitude)
-        || (TABLEBASE_WIN - i32::from(u8::MAX)..=TABLEBASE_WIN).contains(&magnitude)
-    {
-        score - i32::from(site.ply) * score.signum()
-    } else {
-        score
-    };
+    let value = score_at_ply(score, site.ply);
     let reaches_edge = match bound {
         TableBound::Exact => value <= alpha || value >= beta,
         TableBound::Upper => value <= alpha,
@@ -169,6 +161,18 @@ fn answer(
         (movement, (usable && reaches_edge).then_some(value)),
         (!slot.seen.from_probe).then_some(usable),
     ))
+}
+
+pub(in crate::tests) fn score_at_ply(score: i32, ply: u8) -> i32 {
+    // Mate and tablebase distances in a slot are relative to its position.
+    let magnitude = score.abs();
+    if (CHECKMATE - i32::from(u8::MAX)..).contains(&magnitude)
+        || (TABLEBASE_WIN - i32::from(u8::MAX)..=TABLEBASE_WIN).contains(&magnitude)
+    {
+        score - i32::from(ply) * score.signum()
+    } else {
+        score
+    }
 }
 
 pub(in crate::tests) fn ordinary_allowed(

@@ -1,0 +1,39 @@
+# Staged for fisher-d4k.2.6 on 2026-12-24, from a case first found in review, by
+# an author who writes no verifier and no production code in iteration 18 (D192).
+# Dormant: nothing reads this file. No value came from fisher, and the author did
+# not read the candidate's source.
+#
+# The question: in which window is the search after a null move asked? Two copies
+# of the candidate, each with one sign removed from that window, passed every
+# check of the crate.
+#
+# The rows: id, alpha and beta are copied from
+# verification/expectations/iteration-18/cutoff.tsv (SHA-256
+# 46ded1154143368f605397e6fb4200c058aee43ebfe8cb1693f43c85b3128540), which also
+# gives the position, the ply and the remaining depth. A null move is tried in
+# every row. It cuts off in all but less-3-not-4 and its mirror, where it fails.
+# child-alpha and child-beta are the window handed to the search after the null
+# move, from the view of the color then to move.
+#
+# The calculation: scores are integers, beta is alpha + 1, and a score s is -s to
+# the other color. s >= beta is -s <= -beta, and s <= alpha is -s >= -alpha. So
+# child-alpha is -beta and child-beta is -alpha, and no other window one
+# centipawn wide tells the two apart. A null move is no legal ply (D202), so
+# neither end is moved by a ply.
+#
+# The witness: Stockfish 19 at edb0d9db6731067ec50ce619ff372b463bc4dd5d,
+# src/search.cpp (SHA-256
+# a934524dd2f386ec38cdf95b7b2e41cecdc85c9b17e12c0668621e6ae16be28a). Line 1020
+# hands its search after a null move -beta and -beta + 1. Lines 744 and 745 assert
+# that alpha is below beta and, outside a PV node, equal to beta - 1.
+#
+# To repeat the rows, in any order, from the root of the repository:
+#   awk -F'\t' -v OFS='\t' '$1 ~ /^(control|less-3-not-4|beta-12751)(-mirrored)?$/ {
+#     print $1, $8, $9, -$9, -$8 }' verification/expectations/iteration-18/cutoff.tsv
+id	alpha	beta	child-alpha	child-beta
+control	144	145	-145	-144
+control-mirrored	144	145	-145	-144
+less-3-not-4	-127	-126	126	127
+less-3-not-4-mirrored	-127	-126	126	127
+beta-12751	-12752	-12751	12751	12752
+beta-12751-mirrored	-12752	-12751	12751	12752

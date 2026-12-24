@@ -150,10 +150,10 @@ _Avoid_: stand-pat score, passing
 A hypothetical change of the side to move that lets the search examine the other color's replies. Standing pat keeps the evaluation of the position in hand. A null move is unavailable in play and never appears in a variation.
 
 **Exact search**:
-Inside the depth, exact search leaves legal continuations unsearched only when a draw by rule, a cutoff, a usable remembered score or bound, or a tablebase probe settles the position for the search.
+Exact search starts from the eligible root moves and uses the requested depth unless it can settle a score or bound sooner. For example, fisher scores a second occurrence as zero when both occurrences are strictly after the root. The score ends the variation there, and play can continue.
 
 **Selective search**:
-Search that may skip some legal continuations inside the depth before they are proved unable to change the result.
+Search that may skip moves inside the depth before it has proved that they cannot change the result.
 
 **Remaining depth**:
 The number of plies left between a position and the horizon. At the root it is the depth in hand, and it falls by one with each ply the search plays.

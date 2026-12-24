@@ -1,5 +1,4 @@
 #![cfg(test)]
-
 //! Direct callers can select the kind of search on an already used memory.
 //! The relations come from fisher-d4k.2.5 comment b90f2761.
 

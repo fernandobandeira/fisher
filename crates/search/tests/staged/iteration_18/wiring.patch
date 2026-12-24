@@ -1,0 +1,230 @@
+diff --git a/crates/deepening/src/tests.rs b/crates/deepening/src/tests.rs
+index c3482ebb..fe8766b8 100644
+--- a/crates/deepening/src/tests.rs
++++ b/crates/deepening/src/tests.rs
+@@ -2,0 +3,3 @@
++#[path = "../tests/staged/iteration_18/mod.rs"]
++mod search_mode;
++
+@@ -319 +322,3 @@ fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn st
+-    try_search(&mut Game::default(), &request, &mut |report, _| {
++    let mut game = Game::default();
++    game.set_selective_search(false);
++    try_search(&mut game, &request, &mut |report, _| {
+diff --git a/crates/deepening/src/tests/syzygy.rs b/crates/deepening/src/tests/syzygy.rs
+index 6476944b..a82407b8 100644
+--- a/crates/deepening/src/tests/syzygy.rs
++++ b/crates/deepening/src/tests/syzygy.rs
+@@ -107,0 +108 @@ fn check_sessions(sessions: [&str; 6]) -> TestResult {
++        game.set_selective_search(false);
+@@ -257,0 +259 @@ fn an_empty_directory_leaves_the_bench_at_275187_nodes() -> TestResult {
++        game.set_selective_search(false);
+@@ -283,0 +286 @@ fn an_interrupted_depth_counts_its_successful_tablebase_probe() -> TestResult {
++        first.set_selective_search(false);
+@@ -302,0 +306 @@ fn an_interrupted_depth_counts_its_successful_tablebase_probe() -> TestResult {
++        game.set_selective_search(false);
+@@ -455,0 +460 @@ fn probe_limit_sequence(limits: [(usize, i32); 3]) -> TestResult {
++    game.set_selective_search(false);
+@@ -471,0 +477 @@ fn probe_limit_sequence(limits: [(usize, i32); 3]) -> TestResult {
++        fresh.set_selective_search(false);
+diff --git a/crates/deepening/tests/game.rs b/crates/deepening/tests/game.rs
+index de3d41a9..4220ed04 100644
+--- a/crates/deepening/tests/game.rs
++++ b/crates/deepening/tests/game.rs
+@@ -132,0 +133 @@ fn earlier_go_does_not_break_ties(
++    game.set_selective_search(false);
+diff --git a/crates/deepening/tests/search.rs b/crates/deepening/tests/search.rs
+index 2c6eda47..44b55f54 100644
+--- a/crates/deepening/tests/search.rs
++++ b/crates/deepening/tests/search.rs
+@@ -14 +14 @@ use rules::{Move, Position};
+-fn reports_for(fen: &str) -> Result<Vec<SearchReport>, Box<dyn Error>> {
++fn reports_for(fen: &str, selective: bool) -> Result<Vec<SearchReport>, Box<dyn Error>> {
+@@ -17,0 +18 @@ fn reports_for(fen: &str) -> Result<Vec<SearchReport>, Box<dyn Error>> {
++        selective,
+@@ -21,2 +22,2 @@ fn reports_for(fen: &str) -> Result<Vec<SearchReport>, Box<dyn Error>> {
+-fn reports_with_limits(position: Position, limits: Limits) -> Vec<SearchReport> {
+-    reports_with_setting(position, limits, NonZeroU8::MIN)
++fn reports_with_limits(position: Position, limits: Limits, selective: bool) -> Vec<SearchReport> {
++    reports_with_setting(position, limits, NonZeroU8::MIN, selective)
+@@ -28,0 +30 @@ fn reports_with_setting(
++    selective: bool,
+@@ -41,3 +43,3 @@ fn reports_with_setting(
+-    search(&mut Game::default(), request, &mut |report| {
+-        reports.push(report)
+-    });
++    let mut game = Game::default();
++    game.set_selective_search(selective);
++    search(&mut game, request, &mut |report| reports.push(report));
+@@ -67,2 +69,2 @@ fn first_variation_matches_setting_one_when_root_moves_tie() -> Result<(), Box<d
+-        let single = reports_with_limits(position, limits.clone());
+-        let several = reports_with_setting(position, limits, setting);
++        let single = reports_with_limits(position, limits.clone(), false);
++        let several = reports_with_setting(position, limits.clone(), setting, false);
+@@ -75,0 +78,4 @@ fn first_variation_matches_setting_one_when_root_moves_tie() -> Result<(), Box<d
++        let default_one = reports_with_setting(position, limits.clone(), NonZeroU8::MIN, true);
++        let default_several = reports_with_setting(position, limits, setting, true);
++        first_variation_at_depth_two(&default_one, 1)?;
++        first_variation_at_depth_two(&default_several, count)?;
+@@ -102,0 +109,4 @@ fn reports_terminal_positions_without_searching_a_depth() -> Result<(), Box<dyn
++    check_terminal_positions(false)
++}
++
++fn check_terminal_positions(selective: bool) -> Result<(), Box<dyn Error>> {
+@@ -114 +124 @@ fn reports_terminal_positions_without_searching_a_depth() -> Result<(), Box<dyn
+-        let reports = reports_for(fen)?;
++        let reports = reports_for(fen, selective)?;
+@@ -140 +150 @@ fn reports_the_finished_depth_before_the_best_move_past_the_horizon() -> Result<
+-    check_the_finished_depth_before_the_best_move(&PAST_THE_HORIZON)
++    check_the_finished_depth_before_the_best_move(&PAST_THE_HORIZON, false)
+@@ -143,2 +153,5 @@ fn reports_the_finished_depth_before_the_best_move_past_the_horizon() -> Result<
+-fn check_the_finished_depth_before_the_best_move(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
+-    let reports = reports_for("7k/8/5K1Q/8/8/8/8/8 b - - 0 1")?;
++fn check_the_finished_depth_before_the_best_move(
++    bounds: &Bounds,
++    selective: bool,
++) -> Result<(), Box<dyn Error>> {
++    let reports = reports_for("7k/8/5K1Q/8/8/8/8/8 b - - 0 1", selective)?;
+@@ -248 +261 @@ fn explicit_limits_can_search_beyond_four_plies_past_the_horizon() -> Result<(),
+-    check_explicit_limits(&PAST_THE_HORIZON)
++    check_explicit_limits(&PAST_THE_HORIZON, false)
+@@ -251 +264 @@ fn explicit_limits_can_search_beyond_four_plies_past_the_horizon() -> Result<(),
+-fn check_explicit_limits(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
++fn check_explicit_limits(bounds: &Bounds, selective: bool) -> Result<(), Box<dyn Error>> {
+@@ -258,0 +272 @@ fn check_explicit_limits(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
++        selective,
+@@ -269,0 +284 @@ fn check_explicit_limits(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
++        selective,
+@@ -320,0 +336,12 @@ fn zero_limits_return_the_first_legal_move_or_the_terminal_score() -> Result<(),
++    check_zero_limits(false)
++}
++
++#[test]
++fn limits_and_terminal_reports_also_hold_at_the_default() -> Result<(), Box<dyn Error>> {
++    check_terminal_positions(true)?;
++    check_the_finished_depth_before_the_best_move(&PAST_THE_HORIZON, true)?;
++    check_explicit_limits(&PAST_THE_HORIZON, true)?;
++    check_zero_limits(true)
++}
++
++fn check_zero_limits(selective: bool) -> Result<(), Box<dyn Error>> {
+@@ -336 +363 @@ fn zero_limits_return_the_first_legal_move_or_the_terminal_score() -> Result<(),
+-            reports_with_limits(position, limits.clone()),
++            reports_with_limits(position, limits.clone(), selective),
+@@ -340 +367 @@ fn zero_limits_return_the_first_legal_move_or_the_terminal_score() -> Result<(),
+-            reports_with_limits(terminal, limits),
++            reports_with_limits(terminal, limits, selective),
+diff --git a/crates/deepening/tests/table_age.rs b/crates/deepening/tests/table_age.rs
+index d5360def..b461e52f 100644
+--- a/crates/deepening/tests/table_age.rs
++++ b/crates/deepening/tests/table_age.rs
+@@ -21,0 +22 @@ fn deepening_nodes(position: Position) -> Result<NodeTotals, Box<dyn Error>> {
++    game.set_selective_search(false);
+diff --git a/crates/fisher/tests/transcripts.rs b/crates/fisher/tests/transcripts.rs
+index d5987621..e974bc00 100644
+--- a/crates/fisher/tests/transcripts.rs
++++ b/crates/fisher/tests/transcripts.rs
+@@ -135,0 +136,12 @@ mod transcript_documents {
++        play_transcript {
++            selective_search_accepted_values => "iteration-18/option-sessions/accepted-values",
++            selective_search_default_after_value => "iteration-18/option-sessions/default-after-value",
++            selective_search_during_search => "iteration-18/option-sessions/during-search",
++            selective_search_empty_value => "iteration-18/option-sessions/empty-value",
++            selective_search_kept_across_new_game_and_hash => "iteration-18/option-sessions/kept-across-new-game-and-hash",
++            selective_search_lowercase_name => "iteration-18/option-sessions/lowercase-name",
++            selective_search_no_value => "iteration-18/option-sessions/no-value",
++            selective_search_not_a_word => "iteration-18/option-sessions/not-a-word",
++            selective_search_number => "iteration-18/option-sessions/number",
++            selective_search_two_values => "iteration-18/option-sessions/two-values",
++        }
+@@ -329,27 +341 @@ mod transcript_documents {
+-    const STAGED_TRANSCRIPTS: &[(&str, &str)] = &[
+-        (
+-            "iteration-18/option-sessions/accepted-values",
+-            "fisher-d4k.2.5",
+-        ),
+-        (
+-            "iteration-18/option-sessions/default-after-value",
+-            "fisher-d4k.2.5",
+-        ),
+-        (
+-            "iteration-18/option-sessions/during-search",
+-            "fisher-d4k.2.5",
+-        ),
+-        ("iteration-18/option-sessions/empty-value", "fisher-d4k.2.5"),
+-        (
+-            "iteration-18/option-sessions/kept-across-new-game-and-hash",
+-            "fisher-d4k.2.5",
+-        ),
+-        (
+-            "iteration-18/option-sessions/lowercase-name",
+-            "fisher-d4k.2.5",
+-        ),
+-        ("iteration-18/option-sessions/no-value", "fisher-d4k.2.5"),
+-        ("iteration-18/option-sessions/not-a-word", "fisher-d4k.2.5"),
+-        ("iteration-18/option-sessions/number", "fisher-d4k.2.5"),
+-        ("iteration-18/option-sessions/two-values", "fisher-d4k.2.5"),
+-    ];
++    const STAGED_TRANSCRIPTS: &[(&str, &str)] = &[];
+@@ -562 +548 @@ mod transcript_documents {
+-    const SELECTIVE_OPTION_ACTIVE: bool = false;
++    const SELECTIVE_OPTION_ACTIVE: bool = true;
+diff --git a/crates/search/src/tests.rs b/crates/search/src/tests.rs
+index af28b067..58543236 100644
+--- a/crates/search/src/tests.rs
++++ b/crates/search/src/tests.rs
+@@ -28,0 +29,3 @@ mod within_class;
++#[path = "../tests/staged/iteration_18/mode.rs"]
++pub(super) mod search_mode;
++
+diff --git a/crates/uci/tests/session.rs b/crates/uci/tests/session.rs
+index df1ecafb..93b2a5bd 100644
+--- a/crates/uci/tests/session.rs
++++ b/crates/uci/tests/session.rs
+@@ -209,0 +210 @@ fn answers_the_handshake_and_quits_before_a_later_command() -> io::Result<()> {
++            "option name SelectiveSearch type check default true\n",
+@@ -398 +399 @@ fn reports_a_flush_failure_on_each_protocol_response() -> io::Result<()> {
+-    // Two ID responses, seven option declarations, uciok, readyok, the
++    // Two ID responses, eight option declarations, uciok, readyok, the
+@@ -401 +402 @@ fn reports_a_flush_failure_on_each_protocol_response() -> io::Result<()> {
+-    const RESPONSES: usize = 24;
++    const RESPONSES: usize = 25;
+diff --git a/crates/uci/tests/session_rules.rs b/crates/uci/tests/session_rules.rs
+index f41171f3..e488d7c7 100644
+--- a/crates/uci/tests/session_rules.rs
++++ b/crates/uci/tests/session_rules.rs
+@@ -66,0 +67,3 @@ fn uci_response(hash: bool) -> Vec<Event<'static>> {
++    response.push(Response(
++        "option name SelectiveSearch type check default true\n",
++    ));
+diff --git a/crates/uci/tests/support/session_rules.rs b/crates/uci/tests/support/session_rules.rs
+index b25a611a..e13b3961 100644
+--- a/crates/uci/tests/support/session_rules.rs
++++ b/crates/uci/tests/support/session_rules.rs
+@@ -351,0 +352 @@ enum CommandResponse {
++    SelectiveSearchOption,
+@@ -627,0 +629,3 @@ impl<'a> Session<'a> {
++            ("option name SelectiveSearch type check default true", _) => {
++                CommandResponse::SelectiveSearchOption
++            }
+@@ -737,0 +742 @@ impl<'a> Session<'a> {
++                | CommandResponse::SelectiveSearchOption
+@@ -835,0 +841 @@ fn uci_responses() -> impl Iterator<Item = CommandResponse> {
++    .chain([CommandResponse::SelectiveSearchOption])
+@@ -887,0 +894,3 @@ fn option_response<'a>(
++    if name.eq_ignore_ascii_case("SelectiveSearch") {
++        return busy.then_some(CommandResponse::SetOptionRejected);
++    }
+diff --git a/crates/uci/tests/threaded_session.rs b/crates/uci/tests/threaded_session.rs
+index 93fb9dce..3480ea10 100644
+--- a/crates/uci/tests/threaded_session.rs
++++ b/crates/uci/tests/threaded_session.rs
+@@ -10,0 +11,2 @@ mod pondering_schedules;
++#[path = "staged/iteration_18/mod.rs"]
++mod selective_search;
+@@ -645,0 +648 @@ fn interrupt_real_search_on_exit(quit: bool, fork: ForkScores) -> io::Result<()>
++    session.command("setoption name SelectiveSearch value false")?;
+@@ -943,0 +947 @@ fn hold_the_move_at_the_production_depth_cap(depth_one_cp: i32) -> io::Result<()
++    session.command("setoption name SelectiveSearch value false")?;
+@@ -990,0 +995 @@ fn depth_limit_with_command(
++    session.command("setoption name SelectiveSearch value false")?;

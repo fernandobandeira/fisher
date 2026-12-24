@@ -1,0 +1,115 @@
+# Staged for fisher-d4k.2.4 on 2026-12-23, from a case found in the technical
+# review of #398 at 31ddb98614630ef881aa221ea0bb643b4c1297c5, by an author who
+# writes no verifier and no production code in iteration 18 (D192). No value
+# came from fisher, and the author did not read its search for them.
+#
+# The question: what length does a score carry when a null move was tried and
+# failed? D200 has a score carry the greatest number of legal plies searched
+# before a first pawn move or capture, over every branch it used. D202 keeps
+# that for a null move, which adds no ply of its own. A null move that failed
+# was still searched, so its replies count beside the legal moves.
+#
+# Here every legal move is a pawn move, so the legal moves give 0. After the
+# null move the other color has two king moves and nothing else, both quiet, and
+# at remaining depth 4 - 3 = 1 the horizon follows, with no check and no capture.
+# The null move gives 1, so the score carries 1. Both replies score below beta
+# (484 and 463 against 504), so the null move fails whichever is searched first
+# and whether or not the second is searched. No legal move reaches beta either.
+#
+# What a wrong search carries instead:
+#   the failed null move left out                                   0
+#   the null move counted as a ply                                  2
+#   the null move taken for a pawn move or capture                  0
+#   the same, only because the halfmove clock after it is 0         0 at clock 0,
+#                                                                   1 at clock 1
+#
+# Columns, separated by tabs. The first ten are the question and its answer:
+#   id, fen, ply, remaining, alpha, beta   the position, asked directly
+#   after-null-move   the position after the null move, both counters kept
+#   trial-plies       the plies the null move's replies give, the null move not
+#                     counted
+#   legal-plies       the plies the legal moves give, which is also what exact
+#                     search carries
+#   returned-plies    what the score carries in selective search
+# The rest say why, in the words of iteration-18/cutoff.tsv:
+#   evaluation, null-move-score, exact-score   from the side to move of fen
+#   null-move, exact-search, selective-search  what each does with the window
+#   legal-moves, replies                       in python-chess's text order
+#
+# Ask each row with an empty table, no tablebases and no earlier position. A
+# remembered score brings its own length and would be a different question.
+#
+# Sources: D200 and D202 in fisher-r6y; python-chess 1.11.2 for the moves; the
+# merged verification/expectations/iteration-18/rule.py for the scores, with
+# PeSTO's evaluation from piece-square-tables/. The lengths are counted below,
+# apart from rule.py, over the whole tree.
+#
+# To derive the rows again, from the repository root, with python-chess 1.11.2:
+#   f=crates/search/tests/staged/iteration_18/failed-trial.tsv
+#   sed -n 's/^#| \{0,1\}//p' $f > $out/derive.py
+#   python3 -I -B $out/derive.py verification/expectations/iteration-18 > $out/rows
+#   grep -v '^#' $f | cmp - $out/rows
+#
+#| import sys
+#| import chess
+#| sys.path.insert(0, sys.argv[1])
+#| import rule
+#|
+#| def plies(board, remaining):
+#|     """Greatest number of plies before a first pawn move or capture."""
+#|     if rule.drawn(board, 0):
+#|         return 0
+#|     found = 0
+#|     for move in list(board.legal_moves):
+#|         if board.is_zeroing(move) or (remaining == 0 and not board.is_check()):
+#|             continue
+#|         board.push(move)
+#|         found = max(found, 1 + plies(board, max(0, remaining - 1)))
+#|         board.pop()
+#|     return found
+#|
+#| def text(moves):
+#|     return " ".join(sorted(move.uci() for move in moves))
+#|
+#| before = chess.Board("1k6/p7/p7/P7/8/8/5PPP/6BK b - - 0 1")
+#| before.push_uci("b8a8")
+#| mirror = chess.Board("6bk/5ppp/8/8/p7/P7/P7/1K6 w - - 0 1")
+#| mirror.push_uci("b1a1")
+#| ROWS = [
+#|     ("failed-null-move", "k7/p7/p7/P7/8/8/5PPP/6BK w - - 0 1"),
+#|     ("failed-null-move-mirrored", "6bk/5ppp/8/8/p7/P7/P7/K7 b - - 0 1"),
+#|     ("failed-null-move-clock-1", before.fen()),
+#|     ("failed-null-move-clock-1-mirrored", mirror.fen()),
+#| ]
+#| print(*"""id fen ply remaining alpha beta after-null-move trial-plies legal-plies
+#|     returned-plies evaluation null-move-score exact-score null-move exact-search
+#|     selective-search legal-moves replies""".split(), sep="\t")
+#| for name, fen in ROWS:
+#|     board, remaining = chess.Board(fen), 4
+#|     assert board.is_valid()
+#|     beta = rule.pesto.evaluate(board)
+#|     assert not rule.refusals(board, remaining, beta - 1, beta)
+#|     after, left = rule.switched(board), remaining - 3
+#|     replies = list(after.legal_moves)
+#|     for move in replies:  # each alone makes the null move fail and gives 1
+#|         after.push(move)
+#|         assert -rule.score(after, left - 1) > -beta and plies(after, left - 1) == 0
+#|         after.pop()
+#|     assert not any(rule.Selective(color).null_cuts(board, remaining, beta) for color in chess.COLORS)
+#|     exact, trial, legal = rule.score(board, remaining), plies(after, left), plies(board, remaining)
+#|     selective = rule.answer(board, remaining, beta - 1, beta)
+#|     print(name, fen, 1, remaining, beta - 1, beta, after.fen(), trial, legal, max(trial, legal),
+#|           beta, rule.null_score(board, remaining), exact, "fails", "at least" if exact >= beta else "below",
+#|           selective, text(board.legal_moves), text(replies), sep="\t")
+#
+# Limits. No game reaches these positions: with pawns on f2 and h2 no bishop can
+# get to g1 (g8 in the mirror). iteration-18/cutoff.tsv asks no-legal-move with
+# the same corner. The move that leads to the clock-1 rows is legal, b8a8 or
+# b1a1, and no larger clock has a legal line of quiet moves behind it. The rows
+# fix the length alone. They do not show that a later search reads the entry
+# correctly, that a null move is tried elsewhere, or what a cutoff carries.
+id	fen	ply	remaining	alpha	beta	after-null-move	trial-plies	legal-plies	returned-plies	evaluation	null-move-score	exact-score	null-move	exact-search	selective-search	legal-moves	replies
+failed-null-move	k7/p7/p7/P7/8/8/5PPP/6BK w - - 0 1	1	4	503	504	k7/p7/p7/P7/8/8/5PPP/6BK b - - 0 1	1	0	1	504	463	483	fails	below	below	f2f3 f2f4 g2g3 g2g4 h2h3 h2h4	a8b7 a8b8
+failed-null-move-mirrored	6bk/5ppp/8/8/p7/P7/P7/K7 b - - 0 1	1	4	503	504	6bk/5ppp/8/8/p7/P7/P7/K7 w - - 0 1	1	0	1	504	463	483	fails	below	below	f7f5 f7f6 g7g5 g7g6 h7h5 h7h6	a1b1 a1b2
+failed-null-move-clock-1	k7/p7/p7/P7/8/8/5PPP/6BK w - - 1 2	1	4	503	504	k7/p7/p7/P7/8/8/5PPP/6BK b - - 1 2	1	0	1	504	463	483	fails	below	below	f2f3 f2f4 g2g3 g2g4 h2h3 h2h4	a8b7 a8b8
+failed-null-move-clock-1-mirrored	6bk/5ppp/8/8/p7/P7/P7/K7 b - - 1 1	1	4	503	504	6bk/5ppp/8/8/p7/P7/P7/K7 w - - 1 1	1	0	1	504	463	483	fails	below	below	f7f5 f7f6 g7g5 g7g6 h7h5 h7h6	a1b1 a1b2

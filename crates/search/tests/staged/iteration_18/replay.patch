@@ -1,0 +1,347 @@
+diff --git a/crates/fisher/tests/staged/hash.rs b/crates/fisher/tests/staged/hash.rs
+index b50a963b..33d1b16e 100644
+--- a/crates/fisher/tests/staged/hash.rs
++++ b/crates/fisher/tests/staged/hash.rs
+@@ -96 +96 @@ fn start(commands: &[&str]) -> io::Result<Engine> {
+-    configure(Engine::start()?, commands)
++    configure(Engine::start_exact()?, commands)
+@@ -211 +211 @@ fn fresh_at_size(mib: Option<u32>) -> io::Result<Search> {
+-    fresh_reference(&FRESH, mib, Engine::start)
++    fresh_reference(&FRESH, mib, Engine::start_exact)
+diff --git a/crates/fisher/tests/staged/new_game.rs b/crates/fisher/tests/staged/new_game.rs
+index c32d35f2..1c2d484e 100644
+--- a/crates/fisher/tests/staged/new_game.rs
++++ b/crates/fisher/tests/staged/new_game.rs
+@@ -66 +66 @@ fn start() -> io::Result<Engine> {
+-    let mut engine = Engine::start()?;
++    let mut engine = Engine::start_exact()?;
+@@ -151 +151 @@ fn repeating_the_position_command_after_ucinewgame_matches_a_fresh_process() ->
+-    let (expected, first, second) = repeated_position_searches(&commands, Engine::start)?;
++    let (expected, first, second) = repeated_position_searches(&commands, Engine::start_exact)?;
+diff --git a/crates/fisher/tests/support/halfmove_clock.rs b/crates/fisher/tests/support/halfmove_clock.rs
+index bd70af88..ff9e0579 100644
+--- a/crates/fisher/tests/support/halfmove_clock.rs
++++ b/crates/fisher/tests/support/halfmove_clock.rs
+@@ -182 +182 @@ fn session(case: &Case<'_>, form: Form) -> io::Result<()> {
+-    let mut engine = Engine::start()?;
++    let mut engine = Engine::start_exact()?;
+diff --git a/crates/fisher/tests/support/principal_variation.rs b/crates/fisher/tests/support/principal_variation.rs
+index 90974baf..5f22c596 100644
+--- a/crates/fisher/tests/support/principal_variation.rs
++++ b/crates/fisher/tests/support/principal_variation.rs
+@@ -110,0 +111,110 @@ impl Tables {
++    pub(super) fn rank_of(
++        &self,
++        earlier: &[Chess],
++        root: &Chess,
++        eligible: &[String],
++        movement: &str,
++    ) -> io::Result<Option<i32>> {
++        let mut game = earlier.to_vec();
++        game.push(root.clone());
++        let Some(ranking) = self.ranking(&game, eligible).map_err(io::Error::other)? else {
++            return Ok(None);
++        };
++        // DTZ uses the reversible history through the root for every move.
++        // A third occurrence reached by one particular move is judged separately.
++        let repeated = game
++            .iter()
++            .rev()
++            .take(1 + usize::try_from(root.halfmoves()).unwrap_or(usize::MAX / 2))
++            .enumerate()
++            .any(|(index, position)| {
++                game.iter()
++                    .rev()
++                    .take(index)
++                    .any(|later| sameness(later) == sameness(position))
++            });
++        let ranks = root_move_lines(&game, root, eligible)
++            .into_iter()
++            .map(|line| {
++                self.rank_order(&line, root, ranking, repeated)
++                    .map_err(io::Error::other)
++            })
++            .collect::<io::Result<Vec<_>>>()?;
++        let mut child = root.clone();
++        child.play_unchecked(
++            reference_move(root, movement)
++                .ok_or_else(|| io::Error::other("illegal ranked root move"))?,
++        );
++        game.push(child);
++        let selected = self
++            .rank_order(&game, root, ranking, repeated)
++            .map_err(io::Error::other)?;
++        let higher = ranks.iter().filter(|rank| **rank > selected).count();
++        Ok(Some(-i32::try_from(higher).map_err(io::Error::other)?))
++    }
++
++    // The rank bands and the DTZ tie breaker come from the Stockfish 19
++    // root probe described in verification/expectations/syzygy/search/.
++    fn rank_order(
++        &self,
++        line: &[Chess],
++        root: &Chess,
++        ranking: Ranking,
++        repeated: bool,
++    ) -> Result<i64, String> {
++        let child = line.last().ok_or_else(|| "empty root move".to_owned())?;
++        if ranking == Ranking::Wdl {
++            return if root_move_drawn(line) {
++                Ok(0)
++            } else {
++                match self.wdl(child)? {
++                    Some(Wdl::Loss) => Ok(2),
++                    Some(Wdl::BlessedLoss) => Ok(1),
++                    Some(Wdl::Draw) => Ok(0),
++                    Some(Wdl::CursedWin) => Ok(-1),
++                    Some(Wdl::Win) => Ok(-2),
++                    None => Err("missing WDL for ranked root move".to_owned()),
++                }
++            };
++        }
++        if self.dtz_drawn(line) {
++            return Ok(0);
++        }
++        let dtz = self.root_dtz(child)?;
++        let distance = i64::from(dtz.unsigned_abs());
++        let clock = i64::from(root.halfmoves());
++        let distance_breaks_ties = root.board().pawns().is_empty()
++            && (root.board().occupied().count() == 3
++                || (root.board().occupied().count() == 4
++                    && root.board().rooks().is_empty()
++                    && root.board().queens().is_empty()));
++        let tie = if distance_breaks_ties { distance } else { 0 };
++        const BEST: i64 = 1 << 18;
++        Ok(match dtz.cmp(&0) {
++            std::cmp::Ordering::Greater if clock + distance < 100 && !repeated => BEST - tie,
++            std::cmp::Ordering::Greater => BEST / 2 - clock - distance,
++            std::cmp::Ordering::Equal => 0,
++            std::cmp::Ordering::Less if clock + 2 * distance < 100 => -BEST + tie,
++            std::cmp::Ordering::Less => -BEST / 2 + clock + distance,
++        })
++    }
++
++    fn root_dtz(&self, child: &Chess) -> Result<i32, String> {
++        let missing = || "tablebase rank needs the result for every eligible move".to_owned();
++        if child.halfmoves() == 0 {
++            return Ok(match -self.wdl(child)?.ok_or_else(missing)? {
++                Wdl::Win => 1,
++                Wdl::CursedWin => 101,
++                Wdl::Draw => 0,
++                Wdl::BlessedLoss => -101,
++                Wdl::Loss => -1,
++            });
++        }
++        let dtz = -self.dtz(child)?.ok_or_else(missing)?;
++        if child.is_checkmate() {
++            Ok(1)
++        } else {
++            Ok(dtz + dtz.signum())
++        }
++    }
++
+@@ -932 +1042 @@ pub(super) fn second_occurrence_after_root(game: &[Chess], root: usize) -> bool
+-fn drawn_by_rule(game: &[Chess]) -> bool {
++pub(super) fn drawn_by_rule(game: &[Chess]) -> bool {
+diff --git a/crates/fisher/tests/support/probing_below_root.rs b/crates/fisher/tests/support/probing_below_root.rs
+index 52f7e95d..f90ff4ae 100644
+--- a/crates/fisher/tests/support/probing_below_root.rs
++++ b/crates/fisher/tests/support/probing_below_root.rs
+@@ -53 +53 @@ fn after_handshake() -> io::Result<Engine> {
+-    let mut engine = Engine::start()?;
++    let mut engine = Engine::start_exact()?;
+diff --git a/crates/fisher/tests/transcripts.rs b/crates/fisher/tests/transcripts.rs
+index f1dceee7..d5987621 100644
+--- a/crates/fisher/tests/transcripts.rs
++++ b/crates/fisher/tests/transcripts.rs
+@@ -14,0 +15,3 @@ mod scripted_transcripts;
++#[path = "staged/iteration_18/mod.rs"]
++mod transcript_replay;
++
+@@ -326 +329,27 @@ mod transcript_documents {
+-    const STAGED_TRANSCRIPTS: &[(&str, &str)] = &[];
++    const STAGED_TRANSCRIPTS: &[(&str, &str)] = &[
++        (
++            "iteration-18/option-sessions/accepted-values",
++            "fisher-d4k.2.5",
++        ),
++        (
++            "iteration-18/option-sessions/default-after-value",
++            "fisher-d4k.2.5",
++        ),
++        (
++            "iteration-18/option-sessions/during-search",
++            "fisher-d4k.2.5",
++        ),
++        ("iteration-18/option-sessions/empty-value", "fisher-d4k.2.5"),
++        (
++            "iteration-18/option-sessions/kept-across-new-game-and-hash",
++            "fisher-d4k.2.5",
++        ),
++        (
++            "iteration-18/option-sessions/lowercase-name",
++            "fisher-d4k.2.5",
++        ),
++        ("iteration-18/option-sessions/no-value", "fisher-d4k.2.5"),
++        ("iteration-18/option-sessions/not-a-word", "fisher-d4k.2.5"),
++        ("iteration-18/option-sessions/number", "fisher-d4k.2.5"),
++        ("iteration-18/option-sessions/two-values", "fisher-d4k.2.5"),
++    ];
+@@ -331,0 +361,9 @@ mod transcript_documents {
++        let option_sessions: BTreeSet<_> = PLAYED_TRANSCRIPTS
++            .iter()
++            .filter(|name| name.starts_with("iteration-18/option-sessions/"))
++            .map(|name| transcript_path(name))
++            .collect();
++        super::transcript_replay::verify_classes(
++            &expectations_directory(),
++            &played.difference(&option_sessions).cloned().collect(),
++        )?;
+@@ -379 +417,3 @@ mod transcript_documents {
+-            !line.starts_with("< option name Ponder ") && !line.starts_with("< option name Syzygy")
++            !line.starts_with("< option name Ponder ")
++                && !line.starts_with("< option name Syzygy")
++                && !line.starts_with("< option name SelectiveSearch ")
+@@ -418,0 +459,5 @@ mod transcript_documents {
++        collect_transcript_paths(
++            &root,
++            Path::new("iteration-18/option-sessions"),
++            &mut documents,
++        )?;
+@@ -504 +549,3 @@ mod transcript_documents {
+-        run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start)
++        let mut moves = run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start)?;
++        super::transcript_replay::comparison_input(name, &mut moves);
++        Ok(moves)
+@@ -508 +555,12 @@ mod transcript_documents {
+-        fs::read_to_string(expectations_directory().join(transcript_path(name)))
++        super::transcript_replay::selected_document(
++            &expectations_directory(),
++            &transcript_path(name),
++            SELECTIVE_OPTION_ACTIVE,
++        )
++    }
++
++    const SELECTIVE_OPTION_ACTIVE: bool = false;
++
++    #[test]
++    fn exact_documents_also_run_at_the_default() -> io::Result<()> {
++        super::transcript_replay::structural_sessions(&expectations_directory())
+@@ -550,0 +609,7 @@ mod transcript_documents {
++        // The reused session was already set to exact search before its first
++        // go. Compare the original replies after the fresh session's prefix.
++        let [ready, fresh @ ..] = fresh.as_slice() else {
++            return Err(io::Error::other("missing exact-search readiness reply"));
++        };
++        assert_eq!(ready, "readyok");
++        let fresh = fresh.to_vec();
+@@ -600,0 +666 @@ mod transcript_documents {
++        super::transcript_replay::comparison_input(name, &mut responses);
+@@ -602,0 +669,55 @@ mod transcript_documents {
++
++    #[test]
++    fn all_ten_registered_comparisons_reject_a_difference_after_playback() -> io::Result<()> {
++        super::transcript_replay::reject_comparison_fault(
++            "uci/sessions/equal-scores",
++            1,
++            equal_scores,
++        )?;
++        super::transcript_replay::reject_comparison_fault(
++            "searchmoves/sessions/tied-list-order",
++            0,
++            searchmoves_tied_list_order,
++        )?;
++        super::transcript_replay::reject_comparison_fault(
++            "pondering/sessions/scores-ponder",
++            0,
++            pondering_changes_no_score,
++        )?;
++        super::transcript_replay::reject_comparison_fault(
++            "syzygy/sessions/options/defaults/castling-right-kept",
++            0,
++            syzygy_options_defaults_castling_right_kept,
++        )?;
++        super::transcript_replay::reject_comparison_fault(
++            "syzygy/sessions/options/defaults/drawn-capture",
++            0,
++            syzygy_options_defaults_drawn_capture,
++        )?;
++        super::transcript_replay::reject_comparison_fault(
++            "syzygy/sessions/options/defaults/lost-capture",
++            0,
++            syzygy_options_defaults_lost_capture,
++        )?;
++        super::transcript_replay::reject_comparison_fault(
++            "syzygy/sessions/options/defaults/won-capture-castling",
++            0,
++            syzygy_options_defaults_won_capture_castling,
++        )?;
++        super::transcript_replay::reject_comparison_fault(
++            "syzygy/sessions/options/defaults/won-capture-mate",
++            0,
++            syzygy_options_defaults_won_capture_mate,
++        )?;
++        super::transcript_replay::reject_comparison_fault(
++            "syzygy/sessions/options/defaults/won-capture",
++            0,
++            syzygy_options_defaults_won_capture,
++        )?;
++        super::transcript_replay::reject_comparison_fault(
++            "pondering/sessions/unchanged-false",
++            0,
++            ponder_option_changes_nothing,
++        )?;
++        Ok(())
++    }
+@@ -1591,0 +1713,6 @@ impl Engine {
++    fn start_exact() -> io::Result<Self> {
++        let mut session = Session::new(Self::start()?, HANG_TIMEOUT);
++        transcript_replay::play_prefix(&mut session)?;
++        Ok(session.io)
++    }
++
+@@ -1733,0 +1861,2 @@ struct Session<I> {
++    requested_variations: std::num::NonZeroU8,
++    input_closed: Option<()>,
+@@ -1747,0 +1877,4 @@ struct Search {
++    requested_variations: std::num::NonZeroU8,
++    limits: transcript_replay::playback::Limits,
++    ranked_score: Option<(i32, i32)>,
++    first_score: Option<i32>,
+@@ -1758,0 +1892 @@ impl Search {
++        requested_variations: std::num::NonZeroU8,
+@@ -1764 +1898,3 @@ impl Search {
+-        let mut tokens = tokens.peekable();
++        let tokens: Vec<_> = tokens.collect();
++        let limits = transcript_replay::playback::Limits::read(tokens.iter().copied());
++        let mut tokens = tokens.into_iter().peekable();
+@@ -1801,0 +1938,4 @@ impl Search {
++            requested_variations,
++            limits,
++            ranked_score: None,
++            first_score: None,
+@@ -1882,0 +2023,2 @@ impl<I: TranscriptIo> Session<I> {
++            requested_variations: std::num::NonZeroU8::MIN,
++            input_closed: None,
+@@ -1915,0 +2058 @@ impl<I: TranscriptIo> Session<I> {
++                self.input_closed = Some(());
+@@ -1965,0 +2109 @@ impl<I: TranscriptIo> Session<I> {
++                self.requested_variations,
+@@ -1998,0 +2143,3 @@ impl<I: TranscriptIo> Session<I> {
++        if let Some(count) = transcript_replay::playback::changed_multipv(name, option) {
++            self.requested_variations = count;
++        }
+@@ -2926,0 +3074 @@ fn multipv_setoption_whitespace([first, second]: [i32; 2]) -> io::Result<()> {
++        run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start_exact)?;
+@@ -3022,0 +3171 @@ fn position_kept_after_a_castling_alias(score: i32) -> io::Result<()> {
++            run_transcript(&fen, &transcript, HANG_TIMEOUT, Engine::start_exact)?;
+diff --git a/crates/search/src/tests.rs b/crates/search/src/tests.rs
+index 69528993..af28b067 100644
+--- a/crates/search/src/tests.rs
++++ b/crates/search/src/tests.rs
+@@ -28,0 +29,5 @@ mod within_class;
++#[path = "../tests/staged/iteration_18/history.rs"]
++mod predecessor_history;
++#[path = "../tests/staged/iteration_18/predicate.rs"]
++mod predicate;
++

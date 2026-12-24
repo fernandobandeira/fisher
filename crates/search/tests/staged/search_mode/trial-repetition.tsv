@@ -1,0 +1,213 @@
+# Staged for fisher-d4k.2.6 on 2026-12-24, from a case first found in the review
+# of #400, by an author who writes no verifier and no production code in
+# iteration 18 (D192). Dormant: nothing reads this file. No value came from
+# fisher, and the author did not read the candidate's source.
+#
+# The question: the search after a null move plays back to the position it began
+# with. Is that a second occurrence, and may the null move still cut off?
+#
+# The rule. D121 counts a repetition "when its earlier occurrence lies after the
+# root". The position after the null move stands below the root, and so does its
+# return four legal plies later. Both stand after the null move, so nothing is
+# found across it, which is what D202 forbids. The return scores 0. The null move
+# then leaves its side 149, which is under 418: it fails. "Only an ordinary fail
+# high counts" (D202), so it may not cut off.
+#
+# Stockfish 19 at edb0d9db6731067ec50ce619ff372b463bc4dd5d has the same rule.
+# In src/position.cpp (SHA-256
+# 79bb06e1f73768e1a7e6ce39766fde94f481327168cf0aa2580f55a0865f8dec)
+# do_null_move sets pliesFromNull to 0 in the new state. After four moves do_move
+# compares the position with that state and records a repetition of 4 plies, and
+# is_repetition counts one shorter than the ply. This was read, not run.
+#
+# What to observe: whether the null move tried at `fen` itself cuts off, at `ply`
+# with `remaining` depth in the window from alpha to beta. One is tried in every
+# row. Three other things do not answer it:
+# - The position's answer. Its legal moves reach beta too, so it is "at least"
+#   with the right rule and the wrong one.
+# - The score a fail-soft search brings back. In 300 shuffled orders it ran from
+#   160 to 417 in the first row. Only its side of beta is fixed.
+# - The variation, which changed with the order as well.
+#
+# Columns, where cutoff.tsv in verification/expectations/iteration-18 does not
+# already give the meaning:
+#   start, played-move    the root, and the legal move that leads to fen
+#   cycle                 legal moves from after-null-move back to it
+#   returns               whether the search after the null move, at remaining
+#                         less 3, is deep enough to play the whole cycle
+#   null-move-score       what the null move leaves its side by exact minimax
+#   null-move             what becomes of it: "cuts off" or "fails"
+#   uncounted-score,      the same two for the wrong rule that does not count the
+#   uncounted-null-move   position after the null move as an earlier one
+#   exact-search          the answer by legal moves alone
+#   selective-search      the answer by the whole rule
+#
+# The rows, each with its mirror (ranks mirrored, colors exchanged, derived again
+# from its own start):
+#   back-to-the-switched-position  Tells the rules apart: fails, or cuts off.
+#   one-ply-too-short              The same window with one ply less, so nothing
+#                                  returns. Cuts off under either rule.
+#   beta-within-reach              The same depth and cycle with beta 149. Cuts
+#                                  off under either rule, at exactly beta.
+# The last two are controls. A search that tries no null move, or refuses them
+# all, passes the first row and fails these.
+#
+# Ask as iteration-18/README.md says: each row alone, an empty table, no
+# tablebases, no earlier position but start.
+#
+# What would disprove a row: a move of the cycle that is not legal, a cycle that
+# ends elsewhere, a condition of D202 that forbids the null move, or an order of
+# the moves in which the null move does otherwise.
+#
+# Sources: D121 and D202 in fisher-r6y; python-chess 1.11.2 for the moves and
+# positions; rule.py of iteration-18 as merged at 952bfe27. The derivation below
+# also walks every line without pruning, with its own record of earlier positions,
+# and agrees. It asserts that the cycle alone moves the score: every other move
+# after the forced reply scores the same under both rules, and this one 0 or 418.
+#
+# To derive the rows again, from the repository root, with python-chess 1.11.2:
+#   f=crates/search/tests/staged/search_mode/trial-repetition.tsv
+#   sed -n 's/^#| \{0,1\}//p' $f > $out/derive.py
+#   python3 -I -B $out/derive.py verification/expectations/iteration-18 > $out/rows
+#   grep -v '^#' $f | cmp - $out/rows
+#
+# Limits. Both calculations share PeSTO's evaluation, the exchange values and the
+# legal moves of python-chess. The shuffled orders came from a third search, not
+# committed. The rows notice a lost occurrence of the position after the null
+# move. They have no earlier position that could be repeated across it: that is
+# repeated-across in cutoff.tsv, and its longer form.
+id	start	played-move	fen	ply	remaining	alpha	beta	evaluation	after-null-move	cycle	returns	null-move-score	null-move	uncounted-score	uncounted-null-move	exact-search	selective-search
+back-to-the-switched-position	8/8/8/3p1P2/4P3/3P1R1K/7p/7k b - - 0 1	d5d4	8/8/8/5P2/3pP3/3P1R1K/7p/7k w - - 0 2	1	7	417	418	418	8/8/8/5P2/3pP3/3P1R1K/7p/7k b - - 0 2	h1g1 f3g3 g1h1 g3f3	yes	149	fails	418	cuts off	at least	at least
+back-to-the-switched-position-mirrored	7K/7P/3p1r1k/4p3/3P1p2/8/8/8 w - - 0 1	d4d5	7K/7P/3p1r1k/3Pp3/5p2/8/8/8 b - - 0 1	1	7	417	418	418	7K/7P/3p1r1k/3Pp3/5p2/8/8/8 w - - 0 1	h8g8 f6g6 g8h8 g6f6	yes	149	fails	418	cuts off	at least	at least
+one-ply-too-short	8/8/8/3p1P2/4P3/3P1R1K/7p/7k b - - 0 1	d5d4	8/8/8/5P2/3pP3/3P1R1K/7p/7k w - - 0 2	1	6	417	418	418	8/8/8/5P2/3pP3/3P1R1K/7p/7k b - - 0 2	h1g1 f3g3 g1h1 g3f3	no	421	cuts off	421	cuts off	at least	at least
+one-ply-too-short-mirrored	7K/7P/3p1r1k/4p3/3P1p2/8/8/8 w - - 0 1	d4d5	7K/7P/3p1r1k/3Pp3/5p2/8/8/8 b - - 0 1	1	6	417	418	418	7K/7P/3p1r1k/3Pp3/5p2/8/8/8 w - - 0 1	h8g8 f6g6 g8h8 g6f6	no	421	cuts off	421	cuts off	at least	at least
+beta-within-reach	8/8/8/3p1P2/4P3/3P1R1K/7p/7k b - - 0 1	d5d4	8/8/8/5P2/3pP3/3P1R1K/7p/7k w - - 0 2	1	7	148	149	418	8/8/8/5P2/3pP3/3P1R1K/7p/7k b - - 0 2	h1g1 f3g3 g1h1 g3f3	yes	149	cuts off	418	cuts off	at least	at least
+beta-within-reach-mirrored	7K/7P/3p1r1k/4p3/3P1p2/8/8/8 w - - 0 1	d4d5	7K/7P/3p1r1k/3Pp3/5p2/8/8/8 b - - 0 1	1	7	148	149	418	7K/7P/3p1r1k/3Pp3/5p2/8/8/8 w - - 0 1	h8g8 f6g6 g8h8 g6f6	yes	149	cuts off	418	cuts off	at least	at least
+#| import sys
+#| import chess
+#| sys.path.insert(0, sys.argv[1])
+#| import rule
+#|
+#| START, PLAYED = "8/8/8/3p1P2/4P3/3P1R1K/7p/7k b - - 0 1", "d5d4"
+#| CYCLE = "h1g1 f3g3 g1h1 g3f3"
+#| PLY = 1
+#| CASES = [  # id, remaining, beta
+#|     ("back-to-the-switched-position", 7, 418),
+#|     ("one-ply-too-short", 6, 418),
+#|     ("beta-within-reach", 7, 149),
+#| ]
+#|
+#|
+#| def mirrored(move):
+#|     move = chess.Move.from_uci(move)
+#|     return chess.Move(move.from_square ^ 56, move.to_square ^ 56).uci()
+#|
+#|
+#| def same(board):
+#|     """What makes two positions the same one, read from the FEN."""
+#|     return board.fen(en_passant="legal").split()[:4]
+#|
+#|
+#| def walk(board, depth, seen, returns):
+#|     """Minimax with no pruning, sharing no search code with rule.py. `seen`
+#|     holds the positions that count as earlier ones. `returns` collects the
+#|     lines that end at one of them."""
+#|     moves = list(board.legal_moves)
+#|     if not moves:
+#|         return -rule.MATE if board.is_check() else 0
+#|     best = None
+#|     if depth <= 0 and not board.is_check():
+#|         best = rule.pesto.evaluate(board)
+#|         moves = [move for move in moves if rule.in_capture_group(board, move)]
+#|     for move in moves:
+#|         board.push(move)
+#|         assert board.halfmove_clock < 100 and not board.is_insufficient_material()
+#|         if same(board) in seen:
+#|             returns.append(" ".join(move.uci() for move in board.move_stack))
+#|             found = 0
+#|         else:
+#|             found = -rule.farther(walk(board, depth - 1, seen + [same(board)], returns))
+#|         board.pop()
+#|         best = found if best is None else max(best, found)
+#|     return best
+#|
+#|
+#| def null_move_score(board, remaining, counted):
+#|     """What the null move brings back, each second move's score for the same
+#|     color, and the lines that end at an earlier position. `counted` says whether
+#|     the switched position is one."""
+#|     after = rule.switched(board)
+#|     seen, returns = [same(after)] if counted else [], []
+#|     found = -walk(after, remaining - 3, seen, returns)
+#|     # rule.py agrees. Without `second` it drops D121 altogether.
+#|     assert found == -rule.score(after, remaining - 3, second=counted)
+#|     (only,) = after.legal_moves  # the other color has one reply
+#|     after.push(only)
+#|     seen, scores = seen + [same(after)], {}
+#|     for move in list(after.legal_moves):
+#|         after.push(move)
+#|         scores[move.uci()] = -walk(after, remaining - 5, seen + [same(after)], [])
+#|         after.pop()
+#|     assert found == max(scores.values())
+#|     return found, scores, returns
+#|
+#|
+#| def row(name, start, played, cycle, remaining, beta):
+#|     board = chess.Board(start)
+#|     assert board.is_valid() and board.parse_uci(played) in board.legal_moves
+#|     board.push_uci(played)
+#|     assert board.is_valid() and board.halfmove_clock == 0
+#|     alpha = beta - 1
+#|     assert rule.refusals(board, remaining, alpha, beta, PLY) == []
+#|
+#|     after = rule.switched(board)
+#|     assert after.is_valid()
+#|     line = after.copy()
+#|     for ply, move in enumerate(cycle.split(), 1):
+#|         line.push(line.parse_uci(move))
+#|         assert (same(line) == same(after)) == (ply == 4)
+#|     assert line.halfmove_clock == 4
+#|
+#|     found, scores, returns = null_move_score(board, remaining, True)
+#|     forgotten, others, rest = null_move_score(board, remaining, False)
+#|     # Four plies are the fewest that can repeat a position, and lead back to the
+#|     # switched one. A longer line, by a king move out of check past the horizon,
+#|     # repeats a later position.
+#|     assert [one for one in returns if one not in rest] == [one for one in returns if len(one.split()) == 4]
+#|     assert (cycle in returns) == (remaining == 7) and (remaining == 7 or returns == [])
+#|     # The cycle alone decides: no other second move scores differently.
+#|     second_move = cycle.split()[1]
+#|     assert [move for move in scores if scores[move] != others[move]] == ([second_move] if returns else [])
+#|     if returns:
+#|         assert (scores[second_move], others[second_move]) == (0, 418)
+#|
+#|     def trial(value):
+#|         assert abs(value) <= rule.ORDINARY
+#|         return "cuts off" if value >= beta else "fails"
+#|
+#|     # What rule.py's window and every order of the moves make of it.
+#|     for favored in chess.COLORS:
+#|         for second, value in ((True, found), (False, forgotten)):
+#|             assert rule.Selective(favored, second).null_cuts(board, remaining, beta) == (value >= beta)
+#|
+#|     # The position answered by its legal moves alone, and by the whole rule.
+#|     exact = {rule.Selective(color).reaches(board, remaining, beta, 0, True, PLY) for color in chess.COLORS}
+#|     exact = "at least" if exact == {True} else "below"
+#|     whole = rule.answer(board, remaining, alpha, beta, PLY)
+#|     assert (whole == "beta") == (trial(found) == "cuts off")
+#|     return [
+#|         name, start, played, board.fen(), PLY, remaining, alpha, beta, rule.pesto.evaluate(board),
+#|         after.fen(), cycle, "yes" if returns else "no", found, trial(found), forgotten, trial(forgotten),
+#|         exact, "at least" if whole == "beta" else whole,
+#|     ]
+#|
+#|
+#| print(*"""id start played-move fen ply remaining alpha beta evaluation after-null-move cycle returns
+#| null-move-score null-move uncounted-score uncounted-null-move exact-search selective-search""".split(), sep="\t")
+#| for name, remaining, beta in CASES:
+#|     one = row(name, START, PLAYED, CYCLE, remaining, beta)
+#|     other = row(name + "-mirrored", chess.Board(START).mirror().fen(), mirrored(PLAYED),
+#|                 " ".join(map(mirrored, CYCLE.split())), remaining, beta)
+#|     assert one[4:9] + one[11:] == other[4:9] + other[11:]
+#|     print(*one, sep="\t")
+#|     print(*other, sep="\t")

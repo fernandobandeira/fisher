@@ -1370,6 +1370,8 @@ fn try_null_move(
         history: progress.earlier.hashes(),
     });
     let earlier = std::mem::take(&mut progress.earlier);
+    // Legal replies can repeat the first position of the trial.
+    progress.earlier.push(&switched);
     let parent_origin = progress.score_origin;
     let below = std::mem::replace(&mut progress.below_null_move, true);
     let reduced = replies

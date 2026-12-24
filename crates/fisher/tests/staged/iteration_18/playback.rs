@@ -34,9 +34,9 @@ impl Limits {
         limits
     }
 
-    fn depth_bound(&self, unbounded: bool) -> u8 {
+    fn depth_bound(&self, unbounded: bool, timed: bool) -> u8 {
         let implicit = if unbounded
-            || self.time_limited()
+            || timed
             || self.nodes.is_some()
             || self.mate.is_some_and(|mate| mate != 0)
         {
@@ -46,10 +46,26 @@ impl Limits {
         };
         u8::try_from(self.depth.unwrap_or(implicit)).unwrap_or(u8::MAX)
     }
+}
 
-    fn time_limited(&self) -> bool {
-        self.movetime.is_some() || self.wtime.is_some() || self.btime.is_some()
-    }
+fn time_limited(search: &Search) -> bool {
+    use shakmaty::Color;
+    let Limits {
+        movetime,
+        wtime,
+        btime,
+        ..
+    } = search.limits;
+    movetime.is_some()
+        || match search
+            .position
+            .as_ref()
+            .map(|position| super::mates::side_to_move(&position.chess))
+        {
+            Some(Color::White) => wtime.is_some(),
+            Some(Color::Black) => btime.is_some(),
+            None => wtime.is_some() || btime.is_some(),
+        }
 }
 
 fn number(word: &str, clock: bool) -> Option<u64> {
@@ -138,7 +154,11 @@ fn first_at_depth(search: &Search, finished: Option<&FinishedDepth>, depth: u8) 
             "expected finished depth {expected}, got {depth}"
         )));
     }
-    if depth > search.limits.depth_bound(search.infinite) {
+    if depth
+        > search
+            .limits
+            .depth_bound(search.infinite, time_limited(search))
+    {
         return Err(io::Error::other(format!(
             "reported depth {depth} beyond the depth limit"
         )));
@@ -188,7 +208,7 @@ pub(super) fn checkpoint(
 }
 
 fn may_end_early(search: &Search, closing: bool) -> bool {
-    closing || search.stopped || search.limits.time_limited() || qualifying_first_place_mate(search)
+    closing || search.stopped || time_limited(search) || qualifying_first_place_mate(search)
 }
 
 fn qualifying_first_place_mate(search: &Search) -> bool {
@@ -251,7 +271,9 @@ pub(super) fn verify_end(
             "bestmove released before stop or ponderhit",
         ));
     }
-    let expected = search.limits.depth_bound(search.infinite);
+    let expected = search
+        .limits
+        .depth_bound(search.infinite, time_limited(search));
     let depth = session
         .finished_depth
         .as_ref()
@@ -440,6 +462,53 @@ mod controls {
             ]),
             None,
         )
+    }
+
+    #[test]
+    fn only_the_side_to_moves_clock_changes_the_default_depth() -> io::Result<()> {
+        const PARAMETERS: &str = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../verification/expectations/uci/sessions/go-parameters.uci"
+        ));
+        let other_clock = PARAMETERS
+            .lines()
+            .find(|line| *line == "> go btime 60000")
+            .unwrap();
+        let own_clock = PARAMETERS
+            .lines()
+            .find(|line| *line == "> go wtime 60000")
+            .unwrap();
+        let reports = [
+            "info depth 1 seldepth 1 multipv 1 score cp 36 nodes 20 nps 20000 time 1 pv g1f3",
+            "info depth 2 seldepth 2 multipv 1 score cp 0 nodes 40 nps 40000 time 1 pv g1f3",
+            "info depth 3 seldepth 3 multipv 1 score cp 35 nodes 60 nps 60000 time 1 pv g1f3",
+            "info depth 4 seldepth 4 multipv 1 score cp 0 nodes 80 nps 80000 time 1 pv g1f3",
+            "info depth 5 seldepth 5 multipv 1 score cp 33 nodes 100 nps 100000 time 1 pv g1f3",
+        ];
+        let replay = |go, reports: &[&'static str]| {
+            let document =
+                format!("> position startpos\n{go}\n< bestmove {{legal}}\n> quit\n! exit\n");
+            let mut replies = reports.to_vec();
+            replies.push("bestmove g1f3");
+            play(
+                "go-parameters",
+                &document,
+                fake([vec![], replies, vec![]]),
+                None,
+            )
+        };
+        replay(other_clock, &reports[..4])?;
+        replay(own_clock, &reports[..1])?;
+        replay(own_clock, &reports)?;
+        for (reports, diagnostic) in [
+            (&reports[..1], "search ended at depth 1, expected 4"),
+            (&reports[..], "reported depth 5 beyond the depth limit"),
+        ] {
+            let error =
+                replay(other_clock, reports).expect_err("the other clock changed the search");
+            assert!(error.to_string().contains(diagnostic), "{error}");
+        }
+        Ok(())
     }
 
     fn staged_replay(first: &[&'static str], second: &[&'static str]) -> io::Result<()> {

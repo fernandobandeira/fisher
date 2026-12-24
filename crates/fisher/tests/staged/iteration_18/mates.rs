@@ -46,7 +46,7 @@ pub(super) fn prove(
     }
 }
 
-fn side_to_move(position: &Chess) -> Color {
+pub(super) fn side_to_move(position: &Chess) -> Color {
     position.turn() // glossary-allow: turn -- shakmaty names its operation this way.
 }
 
@@ -109,7 +109,10 @@ fn repetition_counts_the_root_for_threefold_but_not_for_a_second_occurrence() ->
         game.push(current.clone());
     }
     // The first return to the root is only the second occurrence.
-    assert!(!drawn_below_root(&game[..5], 0));
+    let first_cycle = game
+        .get(..5)
+        .ok_or_else(|| io::Error::other("missing the first legal repetition cycle"))?;
+    assert!(!drawn_below_root(first_cycle, 0));
     // With the first return as the root, the last position occurs for the
     // third time (plies 0, 4 and 8). The current root itself is exempt.
     assert!(drawn_below_root(&game, 4));

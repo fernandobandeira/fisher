@@ -1,12 +1,7 @@
-#![expect(
-    clippy::unwrap_used,
-    reason = "the mate and endgame judges require fields from the pinned TSVs"
-)]
-
 use std::{collections::BTreeMap, io};
 
 use super::{HANG_TIMEOUT, Session, TranscriptIo, bestmove_words, cases, search_info};
-use super::{verify_bestmove, verify_info};
+use super::{RequiredFields, verify_bestmove, verify_info};
 
 const COMMANDS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -79,42 +74,49 @@ fn in_mate_limit(score: &str, limit: u16) -> bool {
 }
 
 fn check_go_mate(case: &BTreeMap<&str, &str>, searched: &[Report]) {
-    let last_depth = case["last-depth"].parse::<u8>().unwrap();
-    let mate_limit = case["command"]
+    let last_depth = case.number::<u8>("last-depth");
+    let mate = case
+        .required("command")
         .split_whitespace()
         .nth(2)
-        .unwrap()
+        .unwrap_or_else(|| unreachable!("missing mate limit: {case:?}"));
+    let mate_limit = mate
         .parse()
-        .unwrap();
+        .unwrap_or_else(|_| unreachable!("invalid mate limit: {case:?}"));
     let first: Vec<_> = searched.iter().filter(|report| report.place == 1).collect();
     assert_eq!(
         first.iter().map(|report| report.depth).collect::<Vec<_>>(),
         (1..=last_depth).collect::<Vec<_>>(),
         "{case:?}"
     );
-    for report in &first[..first.len() - 1] {
+    let (last, earlier) = first
+        .split_last()
+        .unwrap_or_else(|| unreachable!("no finished first-place report: {case:?}"));
+    for report in earlier {
         assert!(
             !in_mate_limit(&report.score, mate_limit),
             "late stop: {case:?} {report:?}"
         );
     }
-    let score = &first.last().unwrap().score;
-    if case["report"] == "-" {
+    let score = &last.score;
+    if case.required("report") == "-" {
         assert!(!in_mate_limit(score, mate_limit), "{case:?} {score}");
     } else {
-        assert_eq!(score, case["report"], "{case:?}");
+        assert_eq!(score, case.required("report"), "{case:?}");
     }
     check_lower_mates(case, searched, last_depth);
 }
 
 fn check_lower_mates(case: &BTreeMap<&str, &str>, searched: &[Report], last_depth: u8) {
-    if case["lower-mate"] == "-" {
+    if case.required("lower-mate") == "-" {
         return;
     }
-    let depth: u8 = case["any-place-would-stop-at"].parse().unwrap();
+    let depth: u8 = case.number("any-place-would-stop-at");
     assert!(depth < last_depth);
-    for lower in case["lower-mate"].split(',') {
-        let (movement, score) = lower.split_once(' ').unwrap();
+    for lower in case.required("lower-mate").split(',') {
+        let (movement, score) = lower
+            .split_once(' ')
+            .unwrap_or_else(|| unreachable!("invalid lower mate {lower:?}: {case:?}"));
         assert!(
             searched.iter().any(|report| report.depth == depth
                 && report.place > 1
@@ -129,20 +131,32 @@ fn check_lower_mates(case: &BTreeMap<&str, &str>, searched: &[Report], last_dept
 fn mate_commands_stop_at_the_first_qualifying_first_place() -> io::Result<()> {
     let roots: BTreeMap<_, _> = cases(super::MATES)
         .into_iter()
-        .map(|case| (case["id"], case["fen"]))
+        .map(|case| (case.required("id"), case.required("fen")))
         .collect();
     let mut node_limited_mate = [false; 2];
     for case in cases(COMMANDS) {
         for exact in [false, true] {
-            if !exact && case["holds-for"] == "exact" {
+            if !exact && case.required("holds-for") == "exact" {
                 continue;
             }
-            let searched = reports(roots[case["id"]], case["multipv"], case["command"], exact)
-                .map_err(|error| io::Error::other(format!("{case:?} exact={exact}: {error}")))?;
-            if case["command"].starts_with("go mate ") {
+            let id = case.required("id");
+            let fen = roots
+                .get(id)
+                .ok_or_else(|| io::Error::other(format!("unknown mate case {id}")))?;
+            let searched = reports(
+                fen,
+                case.required("multipv"),
+                case.required("command"),
+                exact,
+            )
+            .map_err(|error| io::Error::other(format!("{case:?} exact={exact}: {error}")))?;
+            if case.required("command").starts_with("go mate ") {
                 check_go_mate(&case, &searched);
             } else {
-                node_limited_mate[usize::from(exact)] |= searched
+                let found = node_limited_mate
+                    .get_mut(usize::from(exact))
+                    .expect("an observation exists for both modes");
+                *found |= searched
                     .iter()
                     .any(|report| report.score.starts_with("mate "));
             }
@@ -161,22 +175,22 @@ fn mate_positions_keep_the_staged_move_scores() -> io::Result<()> {
     for root in cases(super::MATES) {
         for exact in [false, true] {
             let mut by_depth = BTreeMap::<u8, BTreeMap<_, _>>::new();
-            for case in scores
-                .iter()
-                .filter(|case| case["id"] == root["id"] && (exact || case["holds-for"] == "both"))
-            {
-                let depth = case["depth"].parse().unwrap();
+            for case in scores.iter().filter(|case| {
+                case.required("id") == root.required("id")
+                    && (exact || case.required("holds-for") == "both")
+            }) {
+                let depth = case.number("depth");
                 assert!(
                     by_depth
                         .entry(depth)
                         .or_default()
-                        .insert(case["move"], case["score"])
+                        .insert(case.required("move"), case.required("score"))
                         .is_none()
                 );
             }
             let (&last, moves) = by_depth.last_key_value().expect("staged scores");
             let searched = reports(
-                root["fen"],
+                root.required("fen"),
                 &moves.len().to_string(),
                 &format!("go depth {last}"),
                 exact,
@@ -188,9 +202,10 @@ fn mate_positions_keep_the_staged_move_scores() -> io::Result<()> {
                     .map(|report| (report.movement.as_str(), report.score.as_str()))
                     .collect::<BTreeMap<_, _>>();
                 assert_eq!(
-                    actual, expected,
+                    actual,
+                    expected,
                     "{} exact={exact} depth {depth}",
-                    root["id"]
+                    root.required("id")
                 );
             }
         }
@@ -204,28 +219,34 @@ fn seven_piece_roots_keep_the_staged_scores_and_agree_at_every_finished_depth() 
     for root in cases(ENDGAMES) {
         let expected: Vec<_> = scores
             .iter()
-            .filter(|case| case["id"] == root["id"])
+            .filter(|case| case.required("id") == root.required("id"))
             .collect();
         let depth = expected
             .iter()
-            .map(|case| case["depth"].parse::<u8>().unwrap())
+            .map(|case| case.number::<u8>("depth"))
             .max()
-            .unwrap();
+            .unwrap_or_else(|| unreachable!("missing staged endgame scores: {root:?}"));
         let go = format!("go depth {depth}");
-        let exact = reports(root["fen"], "2", &go, true)?;
-        let selective = reports(root["fen"], "2", &go, false)?;
-        assert_eq!(exact, selective, "{}", root["id"]);
+        let exact = reports(root.required("fen"), "2", &go, true)?;
+        let selective = reports(root.required("fen"), "2", &go, false)?;
+        assert_eq!(exact, selective, "{}", root.required("id"));
         for case in expected {
             let at_depth: Vec<_> = exact
                 .iter()
-                .filter(|report| report.depth.to_string() == case["depth"])
+                .filter(|report| report.depth.to_string() == case.required("depth"))
                 .collect();
-            assert_eq!(at_depth.len(), 2, "{case:?}");
-            assert_eq!(at_depth[0].movement, case["best-move"], "{case:?}");
-            assert_eq!(at_depth[0].score, endgame_score(case["score"]), "{case:?}");
+            let [first, second] = at_depth.as_slice() else {
+                unreachable!("expected two variations at this depth: {case:?}");
+            };
+            assert_eq!(first.movement, case.required("best-move"), "{case:?}");
             assert_eq!(
-                at_depth[1].score,
-                endgame_score(case["next-best-score"]),
+                first.score,
+                endgame_score(case.required("score")),
+                "{case:?}"
+            );
+            assert_eq!(
+                second.score,
+                endgame_score(case.required("next-best-score")),
                 "{case:?}"
             );
         }
@@ -237,8 +258,13 @@ fn endgame_score(score: &str) -> String {
     if let Ok(cp) = score.parse::<i32>() {
         return format!("cp {cp}");
     }
-    let (kind, distance) = score.split_once("-in-").unwrap();
-    let plies: i32 = distance.strip_suffix("-plies").unwrap().parse().unwrap();
+    let (kind, distance) = score
+        .split_once("-in-")
+        .unwrap_or_else(|| unreachable!("invalid staged score: {score:?}"));
+    let plies: i32 = distance
+        .strip_suffix("-plies")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or_else(|| unreachable!("invalid mate distance: {score:?}"));
     let mate = if kind == "mated" {
         -plies / 2
     } else {

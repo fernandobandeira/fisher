@@ -1,7 +1,3 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "literal TSV keys are required and control inputs are fixed"
-)]
 mod commands;
 mod mates;
 pub(super) mod playback;
@@ -32,20 +28,61 @@ const MATES: &str = include_str!(concat!(
     "/../../verification/expectations/iteration-18/mates.tsv"
 ));
 
+pub(super) trait RequiredFields<'a> {
+    fn required(&self, name: &str) -> &'a str;
+
+    fn number<T: std::str::FromStr>(&self, name: &str) -> T {
+        let value = self.required(name);
+        value
+            .parse()
+            .unwrap_or_else(|_| unreachable!("invalid {name} in staged data: {value:?}"))
+    }
+}
+
+impl<'a> RequiredFields<'a> for BTreeMap<&str, &'a str> {
+    fn required(&self, name: &str) -> &'a str {
+        self.get(name)
+            .copied()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| unreachable!("missing {name} in {self:?}"))
+    }
+}
+
 fn cases(text: &str) -> Vec<BTreeMap<&str, &str>> {
     let mut cases = text
         .lines()
-        .filter(|line| !line.is_empty() && !line.starts_with('#'));
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .peekable();
     let columns: Vec<_> = cases
         .next()
         .unwrap_or_else(|| unreachable!("missing table header"))
         .split('\t')
         .collect();
+    assert!(
+        cases.peek().is_some(),
+        "no rows under staged header {columns:?}"
+    );
+    assert!(
+        columns.iter().all(|name| !name.trim().is_empty()),
+        "empty staged column: {columns:?}"
+    );
     cases
         .map(|case| {
             let values: Vec<_> = case.split('\t').collect();
-            assert_eq!(columns.len(), values.len(), "{case}");
-            columns.iter().copied().zip(values).collect()
+            assert_eq!(columns.len(), values.len(), "wrong field count: {case}");
+            for (name, value) in columns.iter().zip(&values) {
+                assert!(
+                    !value.trim().is_empty(),
+                    "missing {name} in staged row: {case}"
+                );
+            }
+            let entry: BTreeMap<_, _> = columns.iter().copied().zip(values).collect();
+            assert_eq!(
+                entry.len(),
+                columns.len(),
+                "duplicate field in the staged header: {columns:?}"
+            );
+            entry
         })
         .collect()
 }
@@ -53,11 +90,14 @@ fn cases(text: &str) -> Vec<BTreeMap<&str, &str>> {
 pub(super) fn classes() -> BTreeMap<String, &'static str> {
     let mut classes = BTreeMap::new();
     for case in cases(INVENTORY) {
-        let path = case["path"]
+        let path = case
+            .required("path")
             .strip_prefix("verification/expectations/")
             .unwrap_or_else(|| unreachable!("unexpected inventory path"));
         assert!(
-            classes.insert(path.to_owned(), case["class"]).is_none(),
+            classes
+                .insert(path.to_owned(), case.required("class"))
+                .is_none(),
             "duplicate class: {path}"
         );
     }
@@ -130,7 +170,11 @@ fn records(document: &str) -> &str {
         .split_inclusive('\n')
         .find(|line| !line.starts_with('#') && !line.trim().is_empty())
         .and_then(|first| document.find(first))
-        .map_or("", |first| &document[first..])
+        .map_or("", |first| {
+            document.get(first..).unwrap_or_else(|| {
+                unreachable!("the first protocol record starts at a character boundary")
+            })
+        })
 }
 
 fn preserve_handshake(original: &str, successor: &str) -> io::Result<()> {
@@ -538,7 +582,10 @@ pub(super) fn comparison_input(name: &str, responses: &mut [String]) {
                     .iter()
                     .rposition(|reply| reply.starts_with("bestmove "))
                     .unwrap_or_else(|| responses.len() - 1);
-                responses[last].push_str(" (different)");
+                responses
+                    .get_mut(last)
+                    .unwrap_or_else(|| unreachable!("fault response {last} must be present"))
+                    .push_str(" (different)");
             } else {
                 fault.count -= 1;
             }
@@ -577,11 +624,11 @@ pub(super) fn reject_comparison_fault(
 fn the_structural_runner_rejects_a_false_mate_even_with_a_legal_variation() {
     let case = cases(MATES)
         .into_iter()
-        .find(|case| case["id"] == "mated-below-the-first-place")
+        .find(|case| case.required("id") == "mated-below-the-first-place")
         .unwrap_or_else(|| unreachable!("missing staged mate case"));
     let input = format!(
         "> position fen {}\n> go depth 2\n<* info depth {{depth}} multipv 1 score {{score}} nodes {{nodes}} nps {{nps}} time {{time}} pv {{pv}}\n< bestmove {{legal}}\n> quit\n! exit\n",
-        case["fen"]
+        case.required("fen")
     );
     // This is a legal line and a mate after h7h6, but the root can choose
     // another move. A first-place losing mate must survive that choice.

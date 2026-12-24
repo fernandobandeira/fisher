@@ -25,6 +25,7 @@ STRUCTURAL = "transcript_documents::exact_documents_also_run_at_the_default"
 MATE_COMMANDS = "transcript_replay::commands::mate_commands_stop_at_the_first_qualifying_first_place"
 INTERRUPTED_MATE = "transcript_replay::playback::controls::an_interrupted_mate_cannot_replace_the_last_finished_depth"
 HELD_MATE = "transcript_replay::playback::controls::a_held_mate_finishes_its_group_but_refuses_a_later_depth"
+SIDE_CLOCK = "transcript_replay::playback::controls::only_the_side_to_moves_clock_changes_the_default_depth"
 
 COMPARISONS = (
     "equal_scores",
@@ -121,12 +122,14 @@ def node_trace(text, corrupt=False):
 
 
 def run(root):
-    for name in (CLASSES, COMPARE, FALSE_MATE, PROOF, PREDICATE, BOARD, STRUCTURAL, MATE_COMMANDS, MULTIPV, DTZ, REPETITION, HISTORY, LEGAL_EP, INTERRUPTED_MATE, HELD_MATE):
+    for name in (CLASSES, COMPARE, FALSE_MATE, PROOF, PREDICATE, BOARD, STRUCTURAL, MATE_COMMANDS, MULTIPV, DTZ, REPETITION, HISTORY, LEGAL_EP, INTERRUPTED_MATE, HELD_MATE, SIDE_CLOCK):
         test(root, name)
         print(f"intact: {name}", flush=True)
     for fault, path, old, new, name, diagnostic in (
         ("lost prefix", FISHER, "Ok(prefix() + &original)", "Ok(original)", CLASSES, "prefix removal"),
-        ("wrong class", FISHER, 'case["class"]).is_none()', 'if path == "uci/sessions/equal-scores.uci" { "default" } else { case["class"] }).is_none()', CLASSES, "searched info in wrong class"),
+        ("wrong class", FISHER, '.insert(path.to_owned(), case.required("class"))',
+         '.insert(path.to_owned(), if path == "uci/sessions/equal-scores.uci" { "default" } else { case.required("class") })',
+         CLASSES, "searched info in wrong class"),
         ("mate proof bypassed", FISHER, "prove_report(&root, selected, full.multipv, movement, info.score)?;", 'if info.score != "mate -1" { prove_report(&root, selected, full.multipv, movement, info.score)?; }', FALSE_MATE, "called `Result::unwrap_err()` on an `Ok` value"),
     ):
         with changed(root, path, lambda text: replace_once(text, old, new)):
@@ -160,6 +163,7 @@ def run(root):
 
 
 def test_playback_rules(root):
+    playback = "crates/fisher/tests/staged/iteration_18/playback.rs"
     support = "crates/fisher/tests/support/principal_variation.rs"
     mates = "crates/fisher/tests/staged/iteration_18/mates.rs"
     history = "crates/search/tests/staged/iteration_18/history.rs"
@@ -179,6 +183,9 @@ def test_playback_rules(root):
         (LEGAL_EP, history, "if played.en_passant_square().is_some() {",
          "if played.en_passant_square().is_some() && played.halfmove_clock() != 0 {",
          "matches_staged_position(&position, fen)"),
+        (SIDE_CLOCK, playback, "Some(Color::White) => wtime.is_some(),",
+         "Some(Color::White) => wtime.is_some() || btime.is_some(),",
+         "the other clock changed the search"),
     ):
         with changed(root, file, lambda text: replace_once(text, old, new)):
             test(root, name, failure)

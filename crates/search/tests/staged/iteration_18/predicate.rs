@@ -1,8 +1,4 @@
 #![cfg(test)]
-#![expect(
-    clippy::indexing_slicing,
-    reason = "a missing fixture field or expected test observation fails the check"
-)]
 
 use std::collections::BTreeMap;
 
@@ -13,15 +9,73 @@ pub(super) const CUTOFF: &str = include_str!(concat!(
     "/../../verification/expectations/iteration-18/cutoff.tsv"
 ));
 
+pub(super) trait RequiredFields<'a> {
+    fn required(&self, name: &str) -> &'a str;
+
+    fn flag(&self, name: &str) -> bool {
+        match self.required(name) {
+            "yes" => true,
+            "no" => false,
+            value => unreachable!("invalid {name} in staged data: {value:?}"),
+        }
+    }
+
+    fn number<T: std::str::FromStr>(&self, name: &str) -> T {
+        let value = self.required(name);
+        value
+            .parse()
+            .unwrap_or_else(|_| unreachable!("invalid {name} in staged data: {value:?}"))
+    }
+
+    fn trial_outcome(&self) -> Option<bool> {
+        match self.required("null-move") {
+            "not tried" => None,
+            "fails" => Some(false),
+            "cuts off" => Some(true),
+            value => unreachable!("invalid null-move outcome in staged data: {value:?}"),
+        }
+    }
+}
+
+impl<'a> RequiredFields<'a> for BTreeMap<&str, &'a str> {
+    fn required(&self, name: &str) -> &'a str {
+        self.get(name)
+            .copied()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| unreachable!("missing {name} in {self:?}"))
+    }
+}
+
 pub(super) fn cases(text: &str) -> impl Iterator<Item = BTreeMap<&str, &str>> {
     let mut lines = text
         .lines()
-        .filter(|line| !line.is_empty() && !line.starts_with('#'));
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .peekable();
     let names: Vec<_> = lines.next().expect("table header").split('\t').collect();
+    assert!(
+        lines.peek().is_some(),
+        "no rows under staged header {names:?}"
+    );
+    assert!(
+        names.iter().all(|name| !name.trim().is_empty()),
+        "empty staged column: {names:?}"
+    );
     lines.map(move |line| {
         let fields: Vec<_> = line.split('\t').collect();
-        assert_eq!(names.len(), fields.len(), "{line}");
-        names.iter().copied().zip(fields).collect()
+        assert_eq!(names.len(), fields.len(), "wrong field count: {line}");
+        for (name, value) in names.iter().zip(&fields) {
+            assert!(
+                !value.trim().is_empty(),
+                "missing {name} in staged row: {line}"
+            );
+        }
+        let case: BTreeMap<_, _> = names.iter().copied().zip(fields).collect();
+        assert_eq!(
+            case.len(),
+            names.len(),
+            "duplicate field in the staged header: {names:?}"
+        );
+        case
     })
 }
 
@@ -93,23 +147,19 @@ fn eligibility_positions_match_the_frozen_board_facts() {
         "/../../verification/expectations/iteration-18/eligibility.tsv"
     ));
     for case in cases(table) {
-        let position = Position::from_fen(case["fen"]).unwrap();
+        let position = Position::from_fen(case.required("fen")).unwrap();
         let (count, has_piece) = pieces(&position);
-        assert_eq!(count, case["pieces"].parse::<usize>().unwrap(), "{case:?}");
+        assert_eq!(count, case.number::<usize>("pieces"), "{case:?}");
         assert_eq!(
             has_piece,
-            case["piece-besides-king-and-pawns"] == "yes",
+            case.flag("piece-besides-king-and-pawns"),
             "{case:?}"
         );
-        assert_eq!(
-            position.is_in_check(),
-            case["in-check"] == "yes",
-            "{case:?}"
-        );
+        assert_eq!(position.is_in_check(), case.flag("in-check"), "{case:?}");
         verify_terminal_case(&case, &position);
         let mut actual = safeguards(&position);
         actual.sort_unstable();
-        assert_eq!(actual, labels(case["forbidden-by"]), "{case:?}");
+        assert_eq!(actual, labels(case.required("forbidden-by")), "{case:?}");
     }
 }
 
@@ -122,24 +172,24 @@ fn labels(staged: &str) -> Vec<&str> {
 #[test]
 fn eligibility_predicate_rejects_the_frozen_forbidden_cases() {
     for case in cases(CUTOFF) {
-        let staged = labels(case["forbidden-by"]);
-        let position = Position::from_fen(case["fen"]).unwrap();
-        let ply = case["ply"].parse().unwrap();
+        let staged = labels(case.required("forbidden-by"));
+        let position = Position::from_fen(case.required("fen")).unwrap();
+        let ply = case.number("ply");
         let question = Question {
             position: &position,
             ply,
-            remaining: case["remaining"].parse().unwrap(),
-            alpha: bound(case["alpha"], ply),
-            beta: bound(case["beta"], ply),
-            evaluation: case["evaluation"].parse().unwrap(),
-            below: case["below-a-null-move"] == "yes",
+            remaining: case.number("remaining"),
+            alpha: bound(case.required("alpha"), ply),
+            beta: bound(case.required("beta"), ply),
+            evaluation: case.number("evaluation"),
+            below: case.flag("below-a-null-move"),
             drawn: staged.contains(&"draw-by-rule"),
             probe_ended: false,
         };
         assert_eq!(question.forbidden(), staged, "{case:?}");
         assert_eq!(
             staged.is_empty(),
-            case["null-move"] != "not tried",
+            case.trial_outcome().is_some(),
             "{case:?}"
         );
     }
@@ -149,23 +199,28 @@ pub(super) fn bound(value: &str, ply: u8) -> i32 {
     if let Ok(cp) = value.parse() {
         return cp;
     }
-    let (kind, distance) = value.split_once("-in-").unwrap();
-    let plies: i32 = distance.strip_suffix("-plies").unwrap().parse().unwrap();
+    let (kind, distance) = value
+        .split_once("-in-")
+        .unwrap_or_else(|| unreachable!("invalid staged bound: {value:?}"));
+    let plies: i32 = distance
+        .strip_suffix("-plies")
+        .and_then(|word| word.parse().ok())
+        .unwrap_or_else(|| unreachable!("invalid mate distance in staged bound: {value:?}"));
     let mate = crate::CHECKMATE - plies - i32::from(ply);
-    if kind == "mated" { -mate } else { mate }
+    match kind {
+        "mated" => -mate,
+        "mates" => mate,
+        _ => unreachable!("invalid mate direction in staged bound: {value:?}"),
+    }
 }
 
 fn verify_terminal_case(case: &BTreeMap<&str, &str>, position: &Position) {
     let legal = position.legal_moves().len();
-    assert_eq!(
-        legal,
-        case["legal-moves"].parse::<usize>().unwrap(),
-        "{case:?}"
-    );
+    assert_eq!(legal, case.number::<usize>("legal-moves"), "{case:?}");
     let terminal = match (legal == 0, position.is_in_check()) {
         (false, _) => "no",
         (true, false) => "stalemate",
         (true, true) => "checkmate",
     };
-    assert_eq!(terminal, case["terminal"], "{case:?}");
+    assert_eq!(terminal, case.required("terminal"), "{case:?}");
 }

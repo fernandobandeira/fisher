@@ -150,7 +150,7 @@ _Avoid_: stand-pat score, passing
 A hypothetical change of the side to move that lets the search examine the other color's replies. Standing pat keeps the evaluation of the position in hand. A null move is unavailable in play and never appears in a variation.
 
 **Exact search**:
-Exact search starts from the eligible root moves and uses the requested depth unless it can settle a score or bound sooner. For example, fisher scores a second occurrence as zero when both occurrences are strictly after the root. The score ends the variation there, and play can continue.
+Exact search starts from the eligible root moves and uses the requested depth unless it can settle a score or bound sooner.
 
 **Selective search**:
 Search that may skip moves inside the depth before it has proved that they cannot change the result.

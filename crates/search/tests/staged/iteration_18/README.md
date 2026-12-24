@@ -252,7 +252,9 @@ at its first use, after the refusal can take effect. The forbidden in-check
 copy must be caught before scoring an illegal position. At recursive entry
 emit `Enter` from the actual position, remaining depth, legal ply, node
 counter and the previous variation passed to it. That variation must be
-empty after a null move. At completion or interruption emit `Leave` with the actual returned
+empty after a null move. Emit exactly one `Enter` between every `Trial`
+and `Leave`, including an interruption before the first legal reply.
+At completion or interruption emit `Leave` with the actual returned
 score, provenance and D200 length and, if it cut off, the actual chosen
 score and length. Observe the earlier-null-move state on the caller after
 return, including a failed trial and interruption. Legal replies emit
@@ -261,9 +263,11 @@ at the original position emits `LegalSearch` so that rejecting a mate then
 abandoning the real search fails.
 
 Emit score reads, writes, history and killer writes and repetition from
-their actual operations below the hypothetical position. A scored table
-read is an accepted score or bound, including a cutoff. Looking up a
-remembered move alone is permitted. The separate seeded control puts an
+their actual operations below the hypothetical position. D202 permits a
+move-only lookup. Emit `TableReadScore` at any lookup that asks the table
+for a score or bound. Emit it on a miss and when the caller would discard
+the answer, as well as on a scored cutoff. A lookup below the pass may ask
+for the remembered move alone. The separate seeded control puts an
 exact score of -500 at ply 1 and remaining depth 1 on the frozen failed
 trial and mirror's null position. Ordinary search must consume that seed.
 The same fresh seed must fail to answer the actual trial. Keep the
@@ -296,8 +300,14 @@ played-move path, with an empty prior history and no charged edge. The
 third-occurrence cases use their actual last legal move and recorded
 history. Replay them wholly beneath a trial as well to check that
 repetition within that history still draws. The `repeated-across` cases
-check the exclusion of history on the other side of the trial. The first
-four moves of each `third-occurrence` case also supply a second occurrence
+check old history held across a trial without pushing the switched position.
+Replay both originals and both `repeated-across-long.tsv` games through
+the real played-move path. The longer histories also catch retaining old
+history while pushing the switched position. Pushing shifts the earlier
+match beyond the shorter history's clock. These four histories have no
+behavioral witness for retaining old positions, pushing nothing and
+comparing only every second entry. The first four moves of each
+`third-occurrence` case also supply a second occurrence
 at legal ply 5. Search the real final move with three plies remaining both
 inside and outside a trial. It must draw with D121's second-occurrence
 provenance before searching any replies.
@@ -309,11 +319,35 @@ They check the dependency in both the cutoff event and the value returned
 to the caller. The four direct questions in `failed-trial.tsv` check that
 a failed trial contributes to the maximum dependency while its score and
 origin do not replace the result of legal search. Emit `LegalResult` from
-the continuation's chosen legal score and origin. Probe the real stored
-score at the same clock, depth and window to check its dependency as well.
-The five previously checked failed trials do not distinguish omission of
-that dependency. The old pair at remaining depth seven was outside that
-comparison. The mixed mate check takes every permissible return from
+the continuation's chosen legal score, its origin and the maximum length
+from its own searched legal moves, before combining with the trial.
+Compare the actual returns on the direct failed trials, including
+`tried-and-failed-then-a-move` and its mirror where a legal move reaches
+beta, and the continuation after refusing a trial mate. Require the
+returned score and origin to match the legal result and the returned
+length to equal the greater of the two observed lengths. Where D117
+permits storing the score, probe the real entry at the same clock, depth
+and window and check both score and length. The clock-99 mate cases
+still check the return. Use the staged independent bounds for a narrow
+window. `legal-dependency.tsv` exercises the other direction of the
+maximum. On `less-3-not-4` and its mirror, the trial carries 0 or 1 and
+the legal moves carry 4 or 5. In particular, `c4c5` and its mirror reset
+the clock. Check the staged ranges and the actual maximum. The
+`king-alone-to-face` rows carry trial length 1 and legal length 4 for
+every order at beta 1009, which distinguishes replacement (1) and
+addition (5) from 4. Both fixtures check the entry just stored at the
+given clock, depth and window. The retained table checks cover the
+reuse rules.
+
+The five previously checked failed trials do not distinguish omission
+of the trial dependency. The old pair at remaining depth seven was
+outside that comparison. The legal-cutoff and rejected-mate controls
+require the general rule on both paths. The staged length witnesses do
+not establish that an omission, replacement or sum restricted to either
+path changes an observed length. A score-raising fault can only be seen
+when the rejected score is greater than the legal result. Record equal
+outcomes as limits and name the actual operands for each live fault.
+The mixed mate check takes every permissible return from
 `mate-behind-a-null-move.tsv`. It rejects an unlisted ordinary result even
 when that result would reach beta. The ten played predecessors use their
 actual positions and history. The comparison uses legal en passant for
@@ -353,13 +387,19 @@ and the activating ticket.
 | Remove the refusal from the actual descendant probe | `tablebase_provenance_is_preserved_even_inside_the_ordinary_score_range` verifies a real hit for each of the committed controls outside a trial and no hits with the same tables beneath a trial. |
 | Preserve the earlier-null-move state on return, or suppress every repetition beneath a trial | `real_windows_match_frozen_bounds_and_observed_trials`, the interrupted node cases, and `repetitions_wholly_below_a_trial_still_draw`. Check the real state after each kind of return. |
 | Probe result allowed to feed the return, including an in-range tablebase score, or a table score written below the trial | `tablebase_provenance_is_preserved_even_inside_the_ordinary_score_range` and the real trial observation, with successful probes outside the speculative line as controls |
-| Remove only the scored-read guard beneath a trial | `a_trial_refuses_a_matching_score_that_answers_an_ordinary_search` must observe normal consumption of the seed and reject its consumption during the real trial. A move-only lookup is allowed. |
+| Remove only the scored-read guard beneath a trial | `a_trial_refuses_a_matching_score_that_answers_an_ordinary_search` must observe normal use of the seed and reject any scored lookup during the real trial. Also run the fault with the scored answer discarded. Retain a move-only lookup as an intact control. |
 | Suppress only D121 beneath a trial, or pass ply zero to repetition beneath it | Run each fault separately against `a_second_occurrence_after_root_keeps_its_legal_ply_below_a_trial`. Keep the third-occurrence and cross-boundary controls. |
 | Skip every trial whenever Syzygy tables are configured | `loaded_tables_do_not_disable_a_trial_above_the_probe_limit` must observe the frozen cutoff of 145 with the tables open in both colors. Both reached positions are above the probe limit. |
 | Read killers at either index beneath a trial, or forward the parent's previous variation | `a_trial_ignores_killers_in_both_relevant_slots` with a live ordering observation and a nonempty parent variation. Try each fault separately. |
-| Node charged, legal ply added, repetition reached across the trial, PVS threshold changed, history or killer written | `each_reply_counts_once_and_a_refused_reply_stops_the_trial`, `real_windows_match_frozen_bounds_and_observed_trials` on `repeated-across`, and `pvs_below_a_trial_uses_the_legal_ply_and_remaining_depth`. Check each observer diagnostic independently |
+| Omit or duplicate `Enter` | Alter the observed entry alone, including on the seeded killer path and on interruption. The trace must refuse both faults. Separately forward a nonempty previous variation with the trace intact. |
+| Node charged, legal ply added, PVS threshold changed, history or killer written | `each_reply_counts_once_and_a_refused_reply_stops_the_trial` and `pvs_below_a_trial_uses_the_legal_ply_and_remaining_depth`. Check each observer diagnostic independently |
+| Keep old history across the trial | Run `real_windows_match_frozen_bounds_and_observed_trials` on the original `repeated-across` and mirror with the actual earlier positions retained. |
+| Keep old history and push the switched position | The same test uses both independently staged `repeated-across-long.tsv` histories and the same live cutoff. Isolate this fault from the one that keeps only the old history. |
 | Returned dependency differs from the cutoff event | `each_reply_counts_once_and_a_refused_reply_stops_the_trial` on the ten nonzeroing replies and their mirror. Change the actual caller return to zero and keep the event intact. |
 | Drop the failed trial's dependency, count the null move as an edge, or treat it as a reset | `a_failed_trial_contributes_its_legal_plies_to_the_returned_and_stored_score` on all four composed rows. Run each fault separately, including a clock-zero-only reset. Check the actual search return and the real stored score, with the legal-only run and the real failed trial as controls. |
+| Replace the legal dependency with the trial dependency | Run `a_failed_trial_keeps_the_longer_legal_dependency_in_the_return_and_table`. On both `king-alone-to-face` rows return 1 in place of 4 with the observations intact. Repeat for the stored score alone. Retain the composed cases where the trial length is greater. |
+| Sum the legal and trial dependencies | Use the same `king-alone-to-face` rows and change the return to 5. Isolate the stored-score fault with the correct return and the same observations. |
+| Raise the legal score with a rejected trial score or carry its origin | Check the actual legal result against the combined result. Exercise an ordinary failed trial, a legal cutoff after a failed trial, and a refused mate. A score-only fault with equal operands is indistinguishable on that run. |
 | Limit ignored within the replies | `each_reply_counts_once_and_a_refused_reply_stops_the_trial` on every limit in `nodes.tsv`, including an interrupted reply and the same limit that exactly finishes another row |
 | Mate stopping on a lower variation or overlong mate stopping early | `mate_commands_stop_at_the_first_qualifying_first_place`, including the mirrored lower-place reports and the rows capped beyond depth 3. Require an actual proved mate at a node limit |
 | Reached seven-piece position tries a trial | `both_endgame_sets_reach_real_positions_where_a_trial_is_forbidden` and the staged capture which leaves seven pieces |

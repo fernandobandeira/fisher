@@ -22,6 +22,8 @@ const MATE_TRIALS: &str = include_str!(concat!(
     "/../../verification/expectations/iteration-18/mate-behind-a-null-move.tsv"
 ));
 const FAILED_TRIALS: &str = include_str!("failed-trial.tsv");
+const LEGAL_DEPENDENCY: &str = include_str!("legal-dependency.tsv");
+const REPEATED_ACROSS_LONG: &str = include_str!("repeated-across-long.tsv");
 
 #[derive(Debug)]
 pub(crate) enum Event {
@@ -71,13 +73,15 @@ pub(crate) enum Event {
         position: u64,
         ply: u8,
     },
-    /// The chosen legal score and its origin, before combining with a failed trial.
+    /// The legal result before combining its length with a failed trial's.
     LegalResult {
         position: u64,
         ply: u8,
         score: i32,
         origin: ScoreOrigin,
+        length: u8,
     },
+    /// A lookup that asks the table for a score, even when it returns none.
     TableReadScore,
     TableWriteScore,
     HistoryWrite,
@@ -199,6 +203,22 @@ fn node_request<'a>(case: &BTreeMap<&str, &str>, position: &'a Position) -> Requ
     }
 }
 
+fn direct_window<'a>(
+    case: &BTreeMap<&str, &str>,
+    position: &'a Position,
+    selective: bool,
+) -> Request<'a> {
+    Request {
+        ply: case.number("ply"),
+        ..Request::direct(
+            position,
+            case.number("remaining"),
+            (case.number("alpha"), case.number("beta")),
+            selective,
+        )
+    }
+}
+
 fn ask(request: &Request<'_>) -> (Answer, Vec<Event>) {
     observe_question(request, None)
 }
@@ -316,6 +336,14 @@ fn search_question(
     }
 }
 
+struct TrialObservation {
+    ply: u8,
+    remaining: u8,
+    beta: i32,
+    nodes: u64,
+    entered: bool,
+}
+
 fn verify_events(events: &[Event], selective: bool, below: bool) {
     let mut trial = None;
     for event in events {
@@ -348,7 +376,13 @@ fn verify_events(events: &[Event], selective: bool, below: bool) {
                     "forbidden trial: {:?}: {event:?}",
                     question.forbidden()
                 );
-                trial = Some((*ply, *remaining, window.1, *nodes));
+                trial = Some(TrialObservation {
+                    ply: *ply,
+                    remaining: *remaining,
+                    beta: window.1,
+                    nodes: *nodes,
+                    entered: false,
+                });
             }
             Event::Enter {
                 ply,
@@ -358,7 +392,9 @@ fn verify_events(events: &[Event], selective: bool, below: bool) {
                 ..
             } => {
                 verify_trial_entry(
-                    trial.expect("trial had no eligibility observation"),
+                    trial
+                        .as_mut()
+                        .expect("trial had no eligibility observation"),
                     (*ply, *remaining, *nodes),
                     *has_previous,
                 );
@@ -368,8 +404,9 @@ fn verify_events(events: &[Event], selective: bool, below: bool) {
                 cutoff,
                 below_after,
             } => {
-                let (_, _, beta, _) = trial.take().expect("unpaired trial return");
-                verify_cutoff(beta, *returned, *cutoff, *below_after);
+                let trial = trial.take().expect("unpaired trial return");
+                assert!(trial.entered, "trial ended without an Enter observation");
+                verify_cutoff(trial.beta, *returned, *cutoff, *below_after);
             }
             Event::TableReadScore
             | Event::TableWriteScore
@@ -389,13 +426,86 @@ fn verify_events(events: &[Event], selective: bool, below: bool) {
 }
 
 fn verify_trial_entry(
-    (parent_ply, parent_depth, _, before_nodes): (u8, u8, i32, u64),
+    trial: &mut TrialObservation,
     (ply, remaining, nodes): (u8, u8, u64),
     has_previous: bool,
 ) {
-    assert_eq!((ply, remaining), (parent_ply, parent_depth - 3));
-    assert_eq!(nodes, before_nodes, "trial consumed a node");
+    assert!(!trial.entered, "trial has more than one Enter observation");
+    assert_eq!((ply, remaining), (trial.ply, trial.remaining - 3));
+    assert_eq!(nodes, trial.nodes, "trial consumed a node");
     assert!(!has_previous, "previous variation crossed the trial");
+    trial.entered = true;
+}
+
+fn trial_trace(interrupted: bool) -> [Event; 3] {
+    let case = cases(CUTOFF)
+        .find(|case| case.required("id") == "control-tried-and-failed")
+        .unwrap();
+    let position = Position::from_fen(case.required("fen")).unwrap();
+    let after = Position::from_fen(case.required("after-null-move")).unwrap();
+    let request = request(&case, &position, &[], true);
+    [
+        Event::Trial {
+            position,
+            ply: request.ply,
+            remaining: request.remaining,
+            window: request.window,
+            evaluation: case.number("evaluation"),
+            nodes: 0,
+            parents: 0,
+            drawn: false,
+            probe_ended: false,
+        },
+        Event::Enter {
+            position: after,
+            ply: request.ply,
+            remaining: request.remaining - 3,
+            nodes: 0,
+            has_previous: false,
+        },
+        Event::Leave {
+            returned: (!interrupted)
+                .then(|| (case.number("null-move-score"), ScoreOrigin::Evaluation, 0)),
+            cutoff: None,
+            below_after: false,
+        },
+    ]
+}
+
+#[test]
+fn completed_and_interrupted_trials_each_admit_one_entry() {
+    for interrupted in [false, true] {
+        verify_events(&trial_trace(interrupted), true, false);
+    }
+}
+
+#[test]
+#[should_panic(expected = "trial ended without an Enter observation")]
+fn a_completed_trial_without_entry_fails() {
+    let [trial, _, leave] = trial_trace(false);
+    verify_events(&[trial, leave], true, false);
+}
+
+#[test]
+#[should_panic(expected = "trial ended without an Enter observation")]
+fn an_interrupted_trial_without_entry_fails() {
+    let [trial, _, leave] = trial_trace(true);
+    verify_events(&[trial, leave], true, false);
+}
+
+#[test]
+#[should_panic(expected = "trial has more than one Enter observation")]
+fn a_trial_with_two_entries_fails() {
+    let [trial, entry, leave] = trial_trace(true);
+    let [_, duplicate, _] = trial_trace(true);
+    verify_events(&[trial, entry, duplicate, leave], true, false);
+}
+
+#[test]
+#[should_panic(expected = "forbidden effect below the trial: TableReadScore")]
+fn even_a_discarded_looked_up_score_fails_below_a_trial() {
+    let [trial, entry, leave] = trial_trace(false);
+    verify_events(&[trial, entry, Event::TableReadScore, leave], true, false);
 }
 
 fn ordinary(score: i32, origin: ScoreOrigin) -> bool {
@@ -461,7 +571,7 @@ fn first_trial(events: &[Event], position: &Position, ply: u8) -> bool {
 
 #[test]
 fn real_windows_match_frozen_bounds_and_observed_trials() {
-    for case in cases(CUTOFF) {
+    for case in cases(CUTOFF).chain(cases(REPEATED_ACROSS_LONG)) {
         let position = Position::from_fen(case.required("fen")).unwrap();
         let earlier = history(&case, &position);
         for selective in [false, true] {
@@ -470,8 +580,9 @@ fn real_windows_match_frozen_bounds_and_observed_trials() {
                 check_staged_root(&case, &request);
                 continue;
             }
-            let (answer, events) = ask(&request);
-            check_window(&case, &request, answer, &events);
+            let mut table = TranspositionTable::with_entries(4096);
+            let (answer, events) = observe_question_in_table(&request, None, &mut table);
+            check_window(&case, &request, answer, &events, &table);
         }
     }
 }
@@ -492,8 +603,9 @@ fn loaded_tables_do_not_disable_a_trial_above_the_probe_limit() {
         assert!(!probing.within_probe_limit(&after));
         for selective in [false, true] {
             let request = request(&case, &position, &[], selective);
-            let (answer, events) = observe_question(&request, Some(&tables));
-            check_window(&case, &request, answer, &events);
+            let mut table = TranspositionTable::with_entries(4096);
+            let (answer, events) = observe_question_in_table(&request, Some(&tables), &mut table);
+            check_window(&case, &request, answer, &events, &table);
         }
     }
 }
@@ -505,17 +617,58 @@ fn a_failed_trial_contributes_its_legal_plies_to_the_returned_and_stored_score()
         let after = Position::from_fen(case.required("after-null-move")).unwrap();
         check_failed_trial_moves(&case, &position, &after);
         for selective in [false, true] {
-            let request = Request {
-                ply: case.number("ply"),
-                ..Request::direct(
-                    &position,
-                    case.number("remaining"),
-                    (case.number("alpha"), case.number("beta")),
-                    selective,
-                )
-            };
+            let request = direct_window(&case, &position, selective);
             check_failed_trial_dependency(&case, &request);
         }
+    }
+}
+
+#[test]
+fn a_failed_trial_keeps_the_longer_legal_dependency_in_the_return_and_table() {
+    for case in cases(LEGAL_DEPENDENCY) {
+        let position = Position::from_fen(case.required("fen")).unwrap();
+        let request = direct_window(&case, &position, true);
+        let mut table = TranspositionTable::with_entries(4096);
+        let (answer, events) = observe_question_in_table(&request, None, &mut table);
+        check_legal_dependency(&case, &request, answer, &events, &table);
+    }
+}
+
+fn check_legal_dependency(
+    case: &BTreeMap<&str, &str>,
+    request: &Request<'_>,
+    answer: Answer,
+    events: &[Event],
+    table: &TranspositionTable,
+) {
+    assert!(
+        first_trial(events, request.position, request.ply),
+        "{case:?}"
+    );
+    assert_eq!(case.trial_outcome(), Some(false), "{case:?}");
+    let trial = trial_return(events);
+    assert!(
+        trial.score < request.window.1,
+        "trial reached beta: {case:?}"
+    );
+    let value = answer.value.unwrap();
+    check_bound(
+        case.required("selective-search"),
+        value.score,
+        request.window.1,
+    );
+    let legal = check_failed_trial_result(request, (value, answer.origin), events, table);
+    for (kind, length) in [
+        ("trial", trial.length),
+        ("legal", legal.plies_before_reset),
+        ("returned", value.plies_before_reset),
+    ] {
+        let least = case.number(&format!("{kind}-at-least"));
+        let most = case.number(&format!("{kind}-at-most"));
+        assert!(
+            (least..=most).contains(&length),
+            "{kind} length {length} outside the staged range {least}..={most}: {case:?}"
+        );
     }
 }
 
@@ -573,18 +726,62 @@ fn check_failed_trial_dependency(case: &BTreeMap<&str, &str>, request: &Request<
         value.plies_before_reset, length,
         "returned length: {case:?}"
     );
-    check_stored_dependency(request, &table, value, length);
     if request.selective {
-        check_failed_trial_return(case, request, value, answer.origin, &events);
+        check_composed_failed_trial(case, request, (value, answer.origin), &events, &table);
+    } else {
+        check_stored_dependency(request, &table, value);
     }
+}
+
+fn check_composed_failed_trial(
+    case: &BTreeMap<&str, &str>,
+    request: &Request<'_>,
+    returned: (SearchValue, ScoreOrigin),
+    events: &[Event],
+    table: &TranspositionTable,
+) {
+    assert!(
+        first_trial(events, request.position, request.ply),
+        "{case:?}"
+    );
+    assert!(!check_trial_outcome(case, events), "{case:?}");
+    let trial = trial_return(events);
+    assert!(
+        trial.score < request.window.1,
+        "trial reached beta: {case:?}"
+    );
+    assert_eq!(
+        trial.length,
+        case.number("trial-plies"),
+        "trial length: {case:?}"
+    );
+    let legal = check_failed_trial_result(request, returned, events, table);
+    assert_eq!(
+        legal.plies_before_reset,
+        case.number("legal-plies"),
+        "{case:?}"
+    );
 }
 
 fn check_stored_dependency(
     request: &Request<'_>,
     table: &TranspositionTable,
     returned: SearchValue,
-    length: u8,
 ) {
+    // D117 permits an ordinary score only if the clock plus depth is below 100.
+    // The old clock-99 mate cases still check the return and the combination.
+    if request
+        .position
+        .halfmove_clock()
+        .saturating_add(u64::from(request.remaining))
+        >= 100
+    {
+        return;
+    }
+    assert!(
+        returned.score <= request.window.0 || returned.score >= request.window.1,
+        "the staged window cannot read the stored score: {request:?}"
+    );
     let (_, stored) = table.probe_value(
         request.position.position_hash(),
         (request.ply, request.remaining),
@@ -595,7 +792,7 @@ fn check_stored_dependency(
     );
     let stored = stored.unwrap_or_else(|| unreachable!("missing stored score: {request:?}"));
     assert_eq!(
-        stored.plies_before_reset, length,
+        stored.plies_before_reset, returned.plies_before_reset,
         "stored length: {request:?}"
     );
     assert_eq!(
@@ -604,40 +801,119 @@ fn check_stored_dependency(
     );
 }
 
-fn check_failed_trial_return(
-    case: &BTreeMap<&str, &str>,
+fn check_failed_trial_result(
     request: &Request<'_>,
-    returned: SearchValue,
-    origin: ScoreOrigin,
+    returned: (SearchValue, ScoreOrigin),
     events: &[Event],
-) {
+    table: &TranspositionTable,
+) -> SearchValue {
+    let trial = trial_return(events);
+    assert!(trial.cutoff.is_none(), "the trial cut off: {request:?}");
+    let legal = legal_result_after_trial(request, events);
+    check_legal_combination(legal, trial.length, returned);
+    check_stored_dependency(request, table, returned.0);
+    legal.0
+}
+
+fn legal_result_after_trial(request: &Request<'_>, events: &[Event]) -> (SearchValue, ScoreOrigin) {
+    let site = (request.position.position_hash(), request.ply);
+    let mut continuation = after_trial(events);
     assert!(
-        first_trial(events, request.position, request.ply),
-        "{case:?}"
+        continuation.any(|event| matches!(event, Event::LegalSearch { position, ply }
+            if (*position, *ply) == site)),
+        "real legal search did not continue: {request:?}"
     );
-    check_trial_outcome(case, request, events);
-    let TrialReturn { score, length, .. } = trial_return(events);
-    assert!(score < request.window.1, "trial reached beta: {case:?}");
-    assert_eq!(length, case.number("trial-plies"), "trial length: {case:?}");
-    let legal = after_trial(events)
-        .find_map(|event| {
-            let Event::LegalResult {
-                position,
-                ply,
-                score,
-                origin,
-            } = event
-            else {
-                return None;
-            };
-            ((*position, *ply) == (request.position.position_hash(), request.ply))
-                .then_some((*score, *origin))
-        })
+    let mut results = continuation.filter_map(|event| {
+        let Event::LegalResult {
+            position,
+            ply,
+            score,
+            origin,
+            length,
+        } = event
+        else {
+            return None;
+        };
+        ((*position, *ply) == site).then_some((
+            SearchValue {
+                score: *score,
+                plies_before_reset: *length,
+            },
+            *origin,
+        ))
+    });
+    let legal = results
+        .next()
         .expect("the real continuation must choose a legal score and origin");
+    assert!(
+        results.next().is_none(),
+        "more than one legal result: {request:?}"
+    );
+    legal
+}
+
+fn check_legal_combination(
+    (legal, legal_origin): (SearchValue, ScoreOrigin),
+    trial_length: u8,
+    (returned, origin): (SearchValue, ScoreOrigin),
+) {
     assert_eq!(
         (returned.score, origin),
-        legal,
-        "failed trial replaced the legal result: {case:?}"
+        (legal.score, legal_origin),
+        "failed trial changed the legal score or origin"
+    );
+    assert_eq!(
+        returned.plies_before_reset,
+        legal.plies_before_reset.max(trial_length),
+        "returned length must be the maximum of legal length {} and trial length {trial_length}",
+        legal.plies_before_reset,
+    );
+}
+
+fn combination_control(trial_length: u8, returned_length: u8) {
+    // Synthetic observations exercise the judge independently of search order.
+    let legal = SearchValue {
+        score: 0,
+        plies_before_reset: 2,
+    };
+    let returned = SearchValue {
+        plies_before_reset: returned_length,
+        ..legal
+    };
+    check_legal_combination(
+        (legal, ScoreOrigin::Evaluation),
+        trial_length,
+        (returned, ScoreOrigin::Evaluation),
+    );
+}
+
+#[test]
+fn the_combination_keeps_the_larger_of_two_positive_lengths() {
+    combination_control(1, 2);
+    combination_control(3, 3);
+}
+
+#[test]
+#[should_panic(expected = "returned length must be the maximum")]
+fn a_legal_dependency_replaced_by_a_smaller_trial_dependency_fails() {
+    combination_control(1, 1);
+}
+
+#[test]
+#[should_panic(expected = "returned length must be the maximum")]
+fn summing_two_positive_dependencies_fails() {
+    combination_control(1, 3);
+}
+
+#[test]
+#[should_panic(expected = "failed trial changed the legal score or origin")]
+fn raising_the_legal_score_with_a_rejected_trial_fails() {
+    let legal = SearchValue::at_position(0);
+    let raised = SearchValue::at_position(1);
+    check_legal_combination(
+        (legal, ScoreOrigin::Evaluation),
+        0,
+        (raised, ScoreOrigin::Evaluation),
     );
 }
 
@@ -742,7 +1018,7 @@ fn a_trial_refuses_a_matching_score_that_answers_an_ordinary_search() {
             !used_trial_score(&trace, &ordinary),
             "trial used the seeded score"
         );
-        check_window(&case, &request, answer, &events);
+        check_window(&case, &request, answer, &events, &table);
     }
 }
 
@@ -958,9 +1234,10 @@ fn a_mate_from_a_trial_is_rejected_and_legal_search_continues() {
         let position = Position::from_fen(case.required("fen")).unwrap();
         let beta = bound(case.required("beta"), 1);
         let request = Request::direct(&position, 5, (beta - 1, beta), true);
-        let (answer, events) = ask(&request);
+        let mut table = TranspositionTable::with_entries(4096);
+        let (answer, events) = observe_question_in_table(&request, None, &mut table);
         assert!(first_trial(&events, &position, request.ply), "{case:?}");
-        check_mate_return(&case, &request, answer, &events);
+        check_mate_return(&case, &request, answer, &events, &table);
     }
 }
 
@@ -1301,8 +1578,10 @@ fn check_window(
     request: &Request<'_>,
     answer: Answer,
     events: &[Event],
+    table: &TranspositionTable,
 ) {
-    let score = answer.value.unwrap().score;
+    let value = answer.value.unwrap();
+    let score = value.score;
     check_bound(
         case.required(if request.selective {
             "selective-search"
@@ -1318,8 +1597,8 @@ fn check_window(
         attempted,
         "{case:?}, {events:?}"
     );
-    if attempted {
-        check_trial_outcome(case, request, events);
+    if attempted && !check_trial_outcome(case, events) {
+        check_failed_trial_result(request, (value, answer.origin), events, table);
     }
     check_cutoff_score(case, request.selective, score, answer.origin);
     if case.required("forbidden-by") == "draw-by-rule" {
@@ -1366,6 +1645,7 @@ fn check_mate_return(
     request: &Request<'_>,
     answer: Answer,
     events: &[Event],
+    table: &TranspositionTable,
 ) {
     let TrialReturn {
         score: value,
@@ -1379,7 +1659,7 @@ fn check_mate_return(
         "trial returned {value} outside the staged replies: {case:?}"
     );
     if value >= CHECKMATE - i32::from(u8::MAX) {
-        check_rejected_trial_mate(case, request, ending, cutoff, events);
+        check_rejected_trial_mate(case, request, (ending, answer.origin), events, table);
         return;
     }
     assert!(case.required("comes-back").contains("ordinary"), "{case:?}");
@@ -1395,14 +1675,13 @@ fn check_mate_return(
 fn check_rejected_trial_mate(
     case: &BTreeMap<&str, &str>,
     request: &Request<'_>,
-    ending: SearchValue,
-    cutoff: Option<(i32, u8)>,
+    returned: (SearchValue, ScoreOrigin),
     events: &[Event],
+    table: &TranspositionTable,
 ) {
     assert!(case.required("comes-back").contains("mate"), "{case:?}");
-    assert!(cutoff.is_none(), "{case:?}");
-    check_legal_continuation(request, events);
-    assert!(ending.score < request.window.1, "{case:?}");
+    assert!(returned.0.score < request.window.1, "{case:?}");
+    check_failed_trial_result(request, returned, events, table);
 }
 
 struct TrialReturn {
@@ -1452,7 +1731,7 @@ fn a_mixed_trial_accepts_only_an_independently_staged_return() {
     assert!(!permitted_trial_return(case.required("id"), 1, score + 1));
 }
 
-fn check_trial_outcome(case: &BTreeMap<&str, &str>, request: &Request<'_>, events: &[Event]) {
+fn check_trial_outcome(case: &BTreeMap<&str, &str>, events: &[Event]) -> bool {
     assert!(
         events
             .iter()
@@ -1470,14 +1749,7 @@ fn check_trial_outcome(case: &BTreeMap<&str, &str>, request: &Request<'_>, event
         Some(cutoff.is_some())
     });
     assert_eq!(first_return, Some(cuts_off), "{case:?}");
-    if !cuts_off {
-        check_legal_continuation(request, events);
-    }
-}
-
-fn check_legal_continuation(request: &Request<'_>, events: &[Event]) {
-    assert!(after_trial(events).any(|event| matches!(event,
-        Event::LegalSearch { position: hash, ply } if *hash == request.position.position_hash() && *ply == request.ply)), "real legal search did not continue");
+    cuts_off
 }
 
 fn after_trial(events: &[Event]) -> impl Iterator<Item = &Event> {

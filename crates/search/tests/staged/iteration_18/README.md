@@ -254,17 +254,31 @@ emit `Enter` from the actual position, remaining depth, legal ply, node
 counter and the previous variation passed to it. That variation must be
 empty after a null move. Emit exactly one `Enter` between every `Trial`
 and `Leave`, including an interruption before the first legal reply.
+The actual reduced entry must be observed before any `Reply`. Its FEN
+keeps the placement, castling rights and both counters, switches the side
+to move and clears en passant. The verifier builds this FEN independently
+from the recorded parent and compares the actual hash to a fresh parse.
+Inspect both record sites on the candidate to confirm that they observe
+the actual positions and entry order.
 At completion or interruption emit `Leave` with the actual returned
 score, provenance and D200 length and, if it cut off, the actual chosen
-score and length. Observe the earlier-null-move state on the caller after
-return, including a failed trial and interruption. Legal replies emit
+score and length. Include the caller's ordered earlier-position hashes
+in `Trial` before the pass changes them and in `Leave` after restoration.
+The test compares the two sequences on failure, cutoff and interruption.
+Observe the earlier-null-move state at the same return boundary. Legal replies emit
 `Reply` with the actual move after charging. The real move loop
 at the original position emits `LegalSearch` so that rejecting a mate then
 abandoning the real search fails.
 
 Emit score reads, writes, history and killer writes and repetition from
-their actual operations below the hypothetical position. D202 permits a
-move-only lookup. Emit `TableReadScore` at any lookup that asks the table
+their actual operations below the hypothetical position. Emit
+`TableWriteScore` at a write that stores a scored entry, including a
+replacement. Review every actual write path on the candidate and confirm
+the fault emits the record from that path. The write check depends on
+this observation. A search that starts with an empty earlier game for the
+trial needs no artificial `RepetitionAcross` record. The staged negative
+stream exercises that event, and the repetition windows also check behavior.
+D202 permits a move-only lookup. Emit `TableReadScore` at any lookup that asks the table
 for a score or bound. Emit it on a miss and when the caller would discard
 the answer, as well as on a scored cutoff. A lookup below the pass may ask
 for the remembered move alone. The separate seeded control puts an
@@ -339,6 +353,26 @@ addition (5) from 4. Both fixtures check the entry just stored at the
 given clock, depth and window. The retained table checks cover the
 reuse rules.
 
+For a question reached by a staged last move, keep the real
+`search_played_move` path. The verifier closure captures the value
+returned by `search_position` at the asked position. That value supplies
+the comparison to the legal and trial lengths and to the stored score.
+The return to the preceding caller preserves the score and adds one
+ply on a quiet move. A pawn move or capture makes that caller's length
+zero. The reached question can still draw before the closure runs or
+return an interruption through the existing path.
+
+Both `restored-history.tsv` games take that played-move path. After the
+failed trial the legal search has only the real earlier game. The third
+occurrence is the only legal result that reaches beta. This exercises the
+ordinary window checks and requires a failed trial with a score below
+beta. Use the staged bounds and the actual observed lengths. Either
+discarded history or a switched
+position left in history loses the cutoff. Both faults give the same
+bound. A scan extending past the halfmove clock can still find the draw
+after the extra entry, so the behavior alone does not reject that
+combination.
+
 The five previously checked failed trials do not distinguish omission
 of the trial dependency. The old pair at remaining depth seven was
 outside that comparison. The legal-cutoff and rejected-mate controls
@@ -391,10 +425,13 @@ and the activating ticket.
 | Suppress only D121 beneath a trial, or pass ply zero to repetition beneath it | Run each fault separately against `a_second_occurrence_after_root_keeps_its_legal_ply_below_a_trial`. Keep the third-occurrence and cross-boundary controls. |
 | Skip every trial whenever Syzygy tables are configured | `loaded_tables_do_not_disable_a_trial_above_the_probe_limit` must observe the frozen cutoff of 145 with the tables open in both colors. Both reached positions are above the probe limit. |
 | Read killers at either index beneath a trial, or forward the parent's previous variation | `a_trial_ignores_killers_in_both_relevant_slots` with a live ordering observation and a nonempty parent variation. Try each fault separately. |
-| Omit or duplicate `Enter` | Alter the observed entry alone, including on the seeded killer path and on interruption. The trace must refuse both faults. Separately forward a nonempty previous variation with the trace intact. |
+| Omit, duplicate or delay `Enter` until after a reply | Alter the observed entry alone, including on the seeded killer path and on interruption. The trace must refuse each fault. Separately forward a nonempty previous variation with the trace intact. |
+| Enter with the parent's turn or alter the clock against a lone king | Observe the actual reduced position before its first reply. Fault the entered position with the parent side retained or the halfmove clock changed, independently. Keep the frozen exact position comparisons. |
 | Node charged, legal ply added, PVS threshold changed, history or killer written | `each_reply_counts_once_and_a_refused_reply_stops_the_trial` and `pvs_below_a_trial_uses_the_legal_ply_and_remaining_depth`. Check each observer diagnostic independently |
 | Keep old history across the trial | Run `real_windows_match_frozen_bounds_and_observed_trials` on the original `repeated-across` and mirror with the actual earlier positions retained. |
 | Keep old history and push the switched position | The same test uses both independently staged `repeated-across-long.tsv` histories and the same live cutoff. Isolate this fault from the one that keeps only the old history. |
+| Drop the caller's earlier positions after a failed trial, or leave the switched position appended when legal search resumes | Run `legal_search_after_a_failed_trial_keeps_the_callers_history` on both `restored-history.tsv` rows. Try the faults separately and check the legal repetition and the frozen bound. Check the ordered history snapshots even when an interrupted trial or a cutoff ends the search. |
+| Drop or double the preceding quiet edge, skip a pawn or capture reset, or change the score at the caller | Change the actual `search_played_move` return while leaving the reached-position observation intact. Use `zugzwang.002-reached` for a quiet predecessor, `pawn-root-reached` for a pawn move, and `a_played_capture_resets_the_callers_length` for a capture with a positive reached length. Probe at the reached position when D117 allows it. |
 | Returned dependency differs from the cutoff event | `each_reply_counts_once_and_a_refused_reply_stops_the_trial` on the ten nonzeroing replies and their mirror. Change the actual caller return to zero and keep the event intact. |
 | Drop the failed trial's dependency, count the null move as an edge, or treat it as a reset | `a_failed_trial_contributes_its_legal_plies_to_the_returned_and_stored_score` on all four composed rows. Run each fault separately, including a clock-zero-only reset. Check the actual search return and the real stored score, with the legal-only run and the real failed trial as controls. |
 | Replace the legal dependency with the trial dependency | Run `a_failed_trial_keeps_the_longer_legal_dependency_in_the_return_and_table`. On both `king-alone-to-face` rows return 1 in place of 4 with the observations intact. Repeat for the stored score alone. Retain the composed cases where the trial length is greater. |

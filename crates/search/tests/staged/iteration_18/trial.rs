@@ -24,6 +24,7 @@ const MATE_TRIALS: &str = include_str!(concat!(
 const FAILED_TRIALS: &str = include_str!("failed-trial.tsv");
 const LEGAL_DEPENDENCY: &str = include_str!("legal-dependency.tsv");
 const REPEATED_ACROSS_LONG: &str = include_str!("repeated-across-long.tsv");
+const RESTORED_HISTORY: &str = include_str!("restored-history.tsv");
 
 #[derive(Debug)]
 pub(crate) enum Event {
@@ -49,6 +50,7 @@ pub(crate) enum Event {
         parents: usize,
         drawn: bool,
         probe_ended: bool,
+        history: Vec<u64>,
     },
     Enter {
         position: Position,
@@ -61,6 +63,7 @@ pub(crate) enum Event {
         returned: Option<(i32, ScoreOrigin, u8)>,
         cutoff: Option<(i32, u8)>,
         below_after: bool,
+        history: Vec<u64>,
     },
     /// An entered legal node below the hypothesized position, after charging.
     Reply {
@@ -156,6 +159,7 @@ impl<'a> Request<'a> {
 
 pub(crate) struct Answer {
     pub(crate) value: Result<SearchValue, DepthError>,
+    at_position: Option<SearchValue>,
     pub(crate) origin: ScoreOrigin,
     pub(crate) nodes: u64,
     pub(crate) deepest: u8,
@@ -300,11 +304,13 @@ fn search_question(
         charged += 1;
         Ok(())
     };
+    let mut at_position = None;
     let mut ask = |position: &Position,
                    progress: &mut SearchProgress<'_>,
                    before: &mut dyn FnMut() -> Result<(), DepthError>| {
         assert_eq!(position.position_hash(), request.position.position_hash());
-        search_position(
+        assert_eq!(position.halfmove_clock(), request.position.halfmove_clock());
+        let result = search_position(
             position,
             request.ply,
             request.window,
@@ -312,7 +318,9 @@ fn search_question(
             &mut lines,
             &memory.principal_variation,
             before,
-        )
+        );
+        at_position = result.as_ref().ok().copied();
+        result
     };
     let value = if let Some(last_move) = request.last_move {
         search_played_move(last_move, request.ply, &mut progress, &mut before_node, ask)
@@ -327,8 +335,15 @@ fn search_question(
             |position, progress| ask(position, progress, &mut before_node),
         )
     };
+    if let (Some(_), Some(child)) = (request.last_move, at_position) {
+        let caller = *value
+            .as_ref()
+            .expect("caller failed after a completed search of the played position");
+        check_played_return(request.position, child, caller);
+    }
     Answer {
         value,
+        at_position,
         origin: progress.score_origin,
         nodes: progress.nodes - edge,
         deepest: progress.selective_depth,
@@ -336,12 +351,49 @@ fn search_question(
     }
 }
 
-struct TrialObservation {
+fn check_played_return(reached: &Position, child: SearchValue, caller: SearchValue) {
+    let length = if reached.halfmove_clock() == 0 {
+        0
+    } else {
+        child.plies_before_reset + 1
+    };
+    assert_eq!(
+        caller.score, child.score,
+        "the played edge changed the score"
+    );
+    assert_eq!(
+        caller.plies_before_reset,
+        length,
+        "wrong caller length for the played edge at {}",
+        reached.to_fen()
+    );
+}
+
+struct TrialObservation<'a> {
+    position: &'a Position,
     ply: u8,
     remaining: u8,
     beta: i32,
     nodes: u64,
+    history: &'a [u64],
     entered: bool,
+}
+
+impl TrialObservation<'_> {
+    fn verify_return(
+        self,
+        history: &[u64],
+        returned: Option<(i32, ScoreOrigin, u8)>,
+        cutoff: Option<(i32, u8)>,
+        below_after: bool,
+    ) {
+        assert!(self.entered, "trial ended without an Enter observation");
+        assert_eq!(
+            history, self.history,
+            "the trial did not restore its caller's history"
+        );
+        verify_cutoff(self.beta, returned, cutoff, below_after);
+    }
 }
 
 fn verify_events(events: &[Event], selective: bool, below: bool) {
@@ -358,6 +410,7 @@ fn verify_events(events: &[Event], selective: bool, below: bool) {
                 parents,
                 drawn,
                 probe_ended,
+                history,
             } => {
                 assert!(selective, "exact search took a trial branch");
                 let question = Question {
@@ -377,36 +430,49 @@ fn verify_events(events: &[Event], selective: bool, below: bool) {
                     question.forbidden()
                 );
                 trial = Some(TrialObservation {
+                    position,
                     ply: *ply,
                     remaining: *remaining,
                     beta: window.1,
                     nodes: *nodes,
+                    history,
                     entered: false,
                 });
             }
             Event::Enter {
+                position,
                 ply,
                 remaining,
                 nodes,
                 has_previous,
-                ..
             } => {
                 verify_trial_entry(
                     trial
                         .as_mut()
                         .expect("trial had no eligibility observation"),
                     (*ply, *remaining, *nodes),
+                    position,
                     *has_previous,
+                );
+            }
+            Event::Reply { .. } => {
+                assert!(
+                    trial.as_ref().map_or(below, |trial| trial.entered),
+                    "trial searched a Reply before its Enter observation"
                 );
             }
             Event::Leave {
                 returned,
                 cutoff,
                 below_after,
+                history,
             } => {
-                let trial = trial.take().expect("unpaired trial return");
-                assert!(trial.entered, "trial ended without an Enter observation");
-                verify_cutoff(trial.beta, *returned, *cutoff, *below_after);
+                trial.take().expect("unpaired trial return").verify_return(
+                    history,
+                    *returned,
+                    *cutoff,
+                    *below_after,
+                );
             }
             Event::TableReadScore
             | Event::TableWriteScore
@@ -417,7 +483,6 @@ fn verify_events(events: &[Event], selective: bool, below: bool) {
             | Event::MoveOrder { .. } => verify_effect(event, trial.is_some() || below),
             Event::Reached { .. }
             | Event::Interior { .. }
-            | Event::Reply { .. }
             | Event::LegalSearch { .. }
             | Event::LegalResult { .. } => {}
         }
@@ -426,35 +491,85 @@ fn verify_events(events: &[Event], selective: bool, below: bool) {
 }
 
 fn verify_trial_entry(
-    trial: &mut TrialObservation,
+    trial: &mut TrialObservation<'_>,
     (ply, remaining, nodes): (u8, u8, u64),
+    entered_position: &Position,
     has_previous: bool,
 ) {
     assert!(!trial.entered, "trial has more than one Enter observation");
     assert_eq!((ply, remaining), (trial.ply, trial.remaining - 3));
     assert_eq!(nodes, trial.nodes, "trial consumed a node");
     assert!(!has_previous, "previous variation crossed the trial");
+    check_entered_position(trial.position, entered_position);
     trial.entered = true;
 }
 
+fn check_entered_position(parent: &Position, entered: &Position) {
+    let fen = parent.to_fen();
+    let fields: Vec<_> = fen.split_ascii_whitespace().collect();
+    let [placement, side, castling, _, halfmove, fullmove] = fields.as_slice() else {
+        unreachable!("trial parent has an invalid FEN: {fen}");
+    };
+    let other = match *side {
+        "w" => "b",
+        "b" => "w",
+        _ => unreachable!("trial parent has an invalid side to move: {fen}"),
+    };
+    let expected = format!("{placement} {other} {castling} - {halfmove} {fullmove}");
+    assert_eq!(
+        entered.to_fen(),
+        expected,
+        "the actual trial position differs from the D202 switch"
+    );
+    let parsed = Position::from_fen(&expected).expect("the independently switched FEN must parse");
+    assert_eq!(
+        entered.position_hash(),
+        parsed.position_hash(),
+        "the actual trial hash differs from the independently switched FEN"
+    );
+}
+
 fn trial_trace(interrupted: bool) -> [Event; 3] {
+    trial_trace_for("control-tried-and-failed", interrupted)
+}
+
+fn trial_trace_for(id: &str, interrupted: bool) -> [Event; 3] {
     let case = cases(CUTOFF)
-        .find(|case| case.required("id") == "control-tried-and-failed")
+        .find(|case| case.required("id") == id)
         .unwrap();
     let position = Position::from_fen(case.required("fen")).unwrap();
     let after = Position::from_fen(case.required("after-null-move")).unwrap();
     let request = request(&case, &position, &[], true);
+    let cuts_off = !interrupted && case.trial_outcome() == Some(true);
+    scripted_trial_trace(
+        &request,
+        after,
+        case.number("evaluation"),
+        (!interrupted).then(|| case.number("null-move-score")),
+        cuts_off,
+    )
+}
+
+fn scripted_trial_trace(
+    request: &Request<'_>,
+    after: Position,
+    evaluation: i32,
+    returned: Option<i32>,
+    cuts_off: bool,
+) -> [Event; 3] {
+    let history = vec![request.position.position_hash()];
     [
         Event::Trial {
-            position,
+            position: *request.position,
             ply: request.ply,
             remaining: request.remaining,
             window: request.window,
-            evaluation: case.number("evaluation"),
+            evaluation,
             nodes: 0,
             parents: 0,
             drawn: false,
             probe_ended: false,
+            history: history.clone(),
         },
         Event::Enter {
             position: after,
@@ -464,19 +579,116 @@ fn trial_trace(interrupted: bool) -> [Event; 3] {
             has_previous: false,
         },
         Event::Leave {
-            returned: (!interrupted)
-                .then(|| (case.number("null-move-score"), ScoreOrigin::Evaluation, 0)),
-            cutoff: None,
+            returned: returned.map(|score| (score, ScoreOrigin::Evaluation, 0)),
+            cutoff: cuts_off.then_some((request.window.1, 0)),
             below_after: false,
+            history,
         },
     ]
+}
+
+fn scripted_reply(entry: &Event) -> Event {
+    let Event::Enter {
+        position,
+        ply,
+        nodes,
+        ..
+    } = entry
+    else {
+        unreachable!("missing trial entry");
+    };
+    Event::Reply {
+        movement: position.legal_moves().into_iter().next().unwrap(),
+        ply: ply + 1,
+        nodes: nodes + 1,
+    }
+}
+
+fn lone_king_trace(change_clock: bool) -> [Event; 3] {
+    let case = cases(LEGAL_DEPENDENCY)
+        .find(|case| case.required("id") == "king-alone-to-face")
+        .unwrap();
+    let position = Position::from_fen(case.required("fen")).unwrap();
+    let request = direct_window(&case, &position, true);
+    let switched = position.to_fen().replacen(" w ", " b ", 1);
+    let fen = if change_clock {
+        switched.replace(" 0 1", " 1 1")
+    } else {
+        switched
+    };
+    let after = Position::from_fen(&fen).unwrap();
+    scripted_trial_trace(&request, after, request.window.1, None, false)
 }
 
 #[test]
 fn completed_and_interrupted_trials_each_admit_one_entry() {
     for interrupted in [false, true] {
         verify_events(&trial_trace(interrupted), true, false);
+        let [trial, entry, leave] = trial_trace(interrupted);
+        let reply = scripted_reply(&entry);
+        verify_events(&[trial, entry, reply, leave], true, false);
     }
+    verify_events(&trial_trace_for("control-deeper", false), true, false);
+    verify_events(&lone_king_trace(false), true, false);
+}
+
+#[test]
+#[should_panic(expected = "trial searched a Reply before its Enter observation")]
+fn a_trial_that_searches_a_reply_before_entering_fails() {
+    let [trial, entry, leave] = trial_trace(true);
+    let reply = scripted_reply(&entry);
+    verify_events(&[trial, reply, entry, leave], true, false);
+}
+
+#[test]
+#[should_panic(expected = "the actual trial position differs from the D202 switch")]
+fn a_trial_that_keeps_the_parents_side_to_move_fails() {
+    let mut events = lone_king_trace(false);
+    let [
+        Event::Trial {
+            position: parent, ..
+        },
+        Event::Enter { position, .. },
+        _,
+    ] = &mut events
+    else {
+        unreachable!("missing trial parent or entry");
+    };
+    *position = *parent;
+    verify_events(&events, true, false);
+}
+
+#[test]
+#[should_panic(expected = "the actual trial position differs from the D202 switch")]
+fn a_trial_that_alters_the_clock_against_a_lone_king_fails() {
+    verify_events(&lone_king_trace(true), true, false);
+}
+
+#[test]
+#[should_panic(expected = "the trial did not restore its caller's history")]
+fn an_interrupted_trial_that_loses_its_caller_history_fails() {
+    let mut events = trial_trace(true);
+    let [_, _, Event::Leave { history, .. }] = &mut events else {
+        unreachable!("missing trial return");
+    };
+    history.clear();
+    verify_events(&events, true, false);
+}
+
+#[test]
+#[should_panic(expected = "the trial did not restore its caller's history")]
+fn a_trial_cutoff_that_leaves_the_switched_position_in_history_fails() {
+    let mut events = trial_trace_for("control-deeper", false);
+    let [
+        _,
+        Event::Enter { position, .. },
+        Event::Leave { history, .. },
+    ] = &mut events
+    else {
+        unreachable!("missing trial entry or return");
+    };
+    history.push(position.position_hash());
+    verify_events(&events, true, false);
 }
 
 #[test]
@@ -506,6 +718,13 @@ fn a_trial_with_two_entries_fails() {
 fn even_a_discarded_looked_up_score_fails_below_a_trial() {
     let [trial, entry, leave] = trial_trace(false);
     verify_events(&[trial, entry, Event::TableReadScore, leave], true, false);
+}
+
+#[test]
+#[should_panic(expected = "forbidden effect below the trial: RepetitionAcross")]
+fn a_trial_that_consults_earlier_positions_across_the_pass_fails() {
+    let [trial, entry, leave] = trial_trace(false);
+    verify_events(&[trial, entry, Event::RepetitionAcross, leave], true, false);
 }
 
 fn ordinary(score: i32, origin: ScoreOrigin) -> bool {
@@ -584,6 +803,55 @@ fn real_windows_match_frozen_bounds_and_observed_trials() {
             let (answer, events) = observe_question_in_table(&request, None, &mut table);
             check_window(&case, &request, answer, &events, &table);
         }
+    }
+}
+
+#[test]
+fn legal_search_after_a_failed_trial_keeps_the_callers_history() {
+    for case in cases(RESTORED_HISTORY) {
+        assert_eq!(case.trial_outcome(), Some(false), "{case:?}");
+        let position = Position::from_fen(case.required("fen")).unwrap();
+        let earlier = history(&case, &position);
+        for selective in [false, true] {
+            let request = request(&case, &position, &earlier, selective);
+            assert!(
+                request.last_move.is_some(),
+                "missing staged last move: {case:?}"
+            );
+            let mut table = TranspositionTable::with_entries(4096);
+            let (answer, events) = observe_question_in_table(&request, None, &mut table);
+            check_window(&case, &request, answer, &events, &table);
+            if selective {
+                assert!(
+                    trial_return(&events).score < request.window.1,
+                    "the staged failed trial reached beta: {case:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_played_capture_resets_the_callers_length() {
+    for case in cases(CUTOFF).filter(|case| case.required("id").starts_with("capture-leaves-seven"))
+    {
+        let before = Position::from_fen(case.required("fen")).unwrap();
+        let capture = before
+            .legal_moves()
+            .into_iter()
+            .find(|movement| before.piece_at(movement.to()).is_some())
+            .expect("the staged position has a legal capture");
+        let reached = before.play(capture).unwrap();
+        let request = Request {
+            last_move: Some((&before, capture)),
+            ..Request::direct(&reached, 1, (-i32::MAX, i32::MAX), false)
+        };
+        let (answer, _) = ask(&request);
+        assert!(
+            answer.at_position.unwrap().plies_before_reset > 0,
+            "the capture control needs a positive child length: {case:?}"
+        );
+        assert_eq!(answer.value.unwrap().plies_before_reset, 0, "{case:?}");
     }
 }
 
@@ -1598,7 +1866,14 @@ fn check_window(
         "{case:?}, {events:?}"
     );
     if attempted && !check_trial_outcome(case, events) {
-        check_failed_trial_result(request, (value, answer.origin), events, table);
+        let child = if request.last_move.is_some() {
+            answer
+                .at_position
+                .expect("the trial had no completed search at the asked position")
+        } else {
+            value
+        };
+        check_failed_trial_result(request, (child, answer.origin), events, table);
     }
     check_cutoff_score(case, request.selective, score, answer.origin);
     if case.required("forbidden-by") == "draw-by-rule" {
@@ -1808,6 +2083,7 @@ fn a_valid_cutoff_event_does_not_excuse_a_wrong_caller_length() {
             returned: Some((score, ScoreOrigin::Evaluation, 1)),
             cutoff: Some((score, 1)),
             below_after: false,
+            history: Vec::new(),
         }];
         let correct = SearchValue {
             score,

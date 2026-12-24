@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-#[path = "../tests/staged/iteration_18/mod.rs"]
 mod search_mode;
 
 mod mate;

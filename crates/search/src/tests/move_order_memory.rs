@@ -8,7 +8,6 @@ use crate::tests::{MemoryWithTable, search_depth};
 use crate::{SearchResult, minimax};
 
 mod real_root_attempts;
-#[path = "../../tests/staged/search_mode/reuse.rs"]
 mod reuse;
 mod selected_origins;
 mod terminal_root_depths;

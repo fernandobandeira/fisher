@@ -1,0 +1,112 @@
+# Staged for fisher-d4k.2.4 on 2026-12-23, from a case found in the technical
+# review of #398 at 1e5304cc8b9334069172d0e23a69b613306526a9, by an author who
+# writes no verifier and no production code in iteration 18 (D192). No value
+# came from fisher, and the author did not read its search for them.
+#
+# The question: does a search find a repetition across a null move? D202 says it
+# must not. repeated-across in verification/expectations/iteration-18/cutoff.tsv
+# asks that, and its values stand. But the first of its three occurrences is the
+# start itself, as far back as the halfmove clock allows. A search that keeps the
+# earlier positions and also puts the position after the null move among them
+# moves that occurrence one step beyond the clock, finds two, and gives the
+# right answer. These rows play c8b7 g8f7 first (c1b2 g1f2 in the mirror). The
+# clock is then 10, and the occurrence stays within reach.
+#
+# The position asked about has occurred once. After a null move f6f7 (f3f2 in the
+# mirror) gives the position that stood after plies 2 and 6 of the game. What a
+# search makes of that reply, with the clock at 9 in cutoff.tsv and 11 here:
+#   the earlier positions after a null move   repeated-across   this file
+#   dropped at once, as D202 has it           at least          at least
+#   kept                                      below             below
+#   kept, with the new position added         at least          below
+# Where the reply is taken for a draw the null move brings back 0, under beta 84.
+# The legal moves then answer, and none reaches beta.
+#
+# Columns: those of cutoff.tsv in the same order, with the meaning that
+# iteration-18/README.md gives them. Ask as it says: an empty table, no
+# tablebases, and the game of start and earlier-moves, whose last move leads from
+# the root to the position at ply 1.
+#
+# What would disprove a row: a third occurrence at the position asked about, a
+# game that leads elsewhere, an order of the moves in which a null move does not
+# cut off, or a legal move that reaches beta.
+#
+# Sources: D119, D121 and D202 in fisher-r6y; python-chess 1.11.2 for the game;
+# the merged iteration-18/derive.py and rule.py, which derive the row as they
+# derived cutoff.tsv and check that neither the order of the moves nor D121
+# changes it. The two wrong lines of the table are asserted below for all four
+# games.
+# iteration-18/witness.py, given these rows in place of cutoff.tsv, agrees with
+# every value it checks, and rejects a changed evaluation, score and answer. A
+# second search, not committed, gave the table's answers in each of 200 shuffled
+# orders (300 for cutoff.tsv's rows).
+#
+# To derive the rows again, from the repository root, with python-chess 1.11.2:
+#   f=crates/search/tests/staged/iteration_18/repeated-across-long.tsv
+#   sed -n 's/^#| \{0,1\}//p' $f > $out/derive.py
+#   python3 -I -B $out/derive.py verification/expectations/iteration-18 > $out/rows
+#   grep -v '^#' $f | cmp - $out/rows
+#
+# Limits. The rows notice earlier positions that are kept, not every way to keep
+# them. A search that keeps them, adds nothing and compares only every second one
+# finds no repetition across a single null move, here or in cutoff.tsv. The null
+# move's score is exact minimax's. Only its reaching beta is claimed of a search.
+id	fen	start	earlier-moves	ply	below-a-null-move	remaining	alpha	beta	pieces	evaluation	after-null-move	null-move-score	exact-score	forbidden-by	null-move	exact-search	selective-search	cutoff-score
+repeated-across-long	8/1B2n2p/5k1P/3p4/3P4/3K4/8/8 w - - 10 6	2B3k1/4n2p/7P/3p4/3P4/3K4/8/8 w - - 0 1	c8b7 g8f7 b7c8 f7e8 c8b7 e8f7 b7c8 f7g6 c8b7 g6f6	1	no	4	83	84	8	103	8/1B2n2p/5k1P/3p4/3P4/3K4/8/8 b - - 10 6	84	-31	none	cuts off	below	at least	84
+repeated-across-long-mirrored	8/8/3k4/3p4/3P4/5K1p/1b2N2P/8 b - - 10 6	8/8/3k4/3p4/3P4/7p/4N2P/2b3K1 b - - 0 1	c1b2 g1f2 b2c1 f2e1 c1b2 e1f2 b2c1 f2g3 c1b2 g3f3	1	no	4	83	84	8	103	8/8/3k4/3p4/3P4/5K1p/1b2N2P/8 w - - 10 6	84	-31	none	cuts off	below	at least	84
+#| import sys
+#| import chess
+#| sys.path.insert(0, sys.argv[1])
+#| import derive
+#| import rule
+#|
+#| START = "2B3k1/4n2p/7P/3p4/3P4/3K4/8/8 w - - 0 1"
+#| MOVES = f"c8b7 g8f7 {derive.ROUND} {derive.TRIANGLE}"
+#| BETA, REMAINING = 84, 4
+#|
+#| def occurrences(board, reply, pushed):
+#|     """How often the position after a null move and `reply` counts as reached
+#|     when the earlier positions are kept, with the position after the null move
+#|     put among them or not. The halfmove clock limits how far back it looks."""
+#|     after = rule.switched(board)
+#|     kept, walk = [], board.copy()
+#|     while True:
+#|         kept.insert(0, walk._transposition_key())
+#|         if not walk.move_stack:
+#|             break
+#|         walk.pop()
+#|     if pushed:
+#|         kept.append(after._transposition_key())
+#|     after.push(reply)
+#|     reach = kept[-after.halfmove_clock:] if after.halfmove_clock else []
+#|     return 1 + reach.count(after._transposition_key())
+#|
+#| def wrong(board, pushed):
+#|     """The answer, and the replies that draw, when the null move keeps the
+#|     earlier positions."""
+#|     after, best, draws = rule.switched(board), -rule.MATE, []
+#|     for reply in list(after.legal_moves):
+#|         if occurrences(board, reply, pushed) >= 3:
+#|             draws.append(reply.uci())
+#|             found = 0
+#|         else:
+#|             after.push(reply)
+#|             found = -rule.score(after, REMAINING - 4)
+#|             after.pop()
+#|         best = max(best, found)
+#|     if -best >= BETA:
+#|         return "at least", draws
+#|     for color in chess.COLORS:  # the null move fails, so the legal moves answer
+#|         search = rule.Selective(color)
+#|         assert not any(search._move_reaches(board, move, REMAINING, BETA, 0, False, 1) for move in list(board.legal_moves))
+#|     return "below", draws
+#|
+#| board = derive.played(START, MOVES)
+#| derive.CUTOFFS = [derive.case("repeated-across-long", board.fen(), BETA, [], remaining=REMAINING, earlier=(START, MOVES))]
+#| for row in derive.cutoffs():
+#|     print(*row, sep="\t")
+#| for name, moves, pushed_answer in (("frozen", MOVES[10:], "at least"), ("long", MOVES, "below")):
+#|     start = derive.REPEATED if name == "frozen" else START
+#|     for board, reply in zip((derive.played(start, moves), derive.mirrored(derive.played(start, moves))), ("f6f7", "f3f2")):
+#|         assert wrong(board, False) == ("below", [reply])
+#|         assert wrong(board, True) == (pushed_answer, [reply] if name == "long" else [])

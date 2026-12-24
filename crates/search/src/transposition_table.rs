@@ -265,6 +265,8 @@ impl TranspositionTable {
         probes_below_root: bool,
         within_probe_limit: impl FnOnce() -> bool,
     ) -> (Option<MoveKey>, Option<SearchValue>) {
+        #[cfg(test)]
+        crate::record_trial(|| crate::TrialEvent::TableReadScore);
         let Some(entry) = self.entry(hash) else {
             #[cfg(test)]
             Self::observe_read(
@@ -527,6 +529,10 @@ impl TranspositionTable {
                     ..entry
                 });
                 return;
+            }
+            #[cfg(test)]
+            if score.is_some() {
+                crate::record_trial(|| crate::TrialEvent::TableWriteScore);
             }
             *slot = Some(Entry {
                 hash,

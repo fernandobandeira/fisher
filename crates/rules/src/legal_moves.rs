@@ -89,6 +89,24 @@ impl Position {
         Some(next)
     }
 
+    /// Switches the side to move and clears en passant for a hypothetical search.
+    /// The board, castling rights and clocks are preserved. Returns `None` in check.
+    #[must_use]
+    pub fn after_null_move(&self) -> Option<Self> {
+        if self.is_in_check() {
+            return None;
+        }
+        let mut next = *self;
+        if let Some(target) = next.en_passant_square() {
+            next.position_hash ^= crate::en_passant_key(target);
+        }
+        next.en_passant = None;
+        next.hashed_en_passant = false;
+        next.side_to_move = next.side_to_move.opposite();
+        next.position_hash ^= crate::WHITE_TO_MOVE;
+        Some(next)
+    }
+
     fn legal_move_details(&self, movement: Move) -> Option<(Piece, PseudoLegalMove)> {
         let Move {
             from,

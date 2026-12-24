@@ -1,0 +1,178 @@
+# Staged for fisher-d4k.2.4 on 2026-12-23, from a case found in the technical
+# review of #398 at 1e5304cc8b9334069172d0e23a69b613306526a9, by an author who
+# writes no verifier and no production code in iteration 18 (D192). No value
+# came from fisher, and the author did not read its search for them.
+#
+# The question: what does a score carry when a null move was tried and failed,
+# and the legal moves were searched deeper than it was? D200 has a score carry
+# the greatest number of legal plies searched before a first pawn move or
+# capture, over every branch it used. D202 keeps that for a null move, which adds
+# no ply of its own. So the score carries the greater of the two lengths. In
+# failed-trial.tsv the null move gives the greater one. Here the legal moves do.
+#
+# A length can depend on which move cuts off first, so a row gives the least and
+# the greatest over every order of the moves, at every position below too.
+#
+# king-alone-to-face has one answer for every order, and these are the reasons.
+# After the null move Black has five quiet king moves and nothing else, and the
+# horizon follows with White not in check: 1. For the legal moves, every White
+# move fails, so all are searched at the first ply and the third, and White's
+# king always has a quiet one. Black's king answers it with a quiet move: no pawn
+# comes within its reach, and it can take only a rook just moved beside it. So
+# four plies are reached. White is never in check at the horizon, and Black has no
+# piece for a null move, so there are no more: 4. A repetition on the fourth ply
+# is a draw and still counts that ply.
+#
+# less-3-not-4 has a range. The null move gives 0 when the pawn move c4c5 is the
+# reply that cuts off, and 1 otherwise. The legal moves give 4, or 5 where a check
+# at the horizon is answered by a quiet move.
+#
+# What a wrong search carries instead, and which rows notice:
+#   wrong rule                              king-alone-to-face   less-3-not-4
+#   the null move's length in place of
+#   the legal moves'                        1, always noticed    0 or 1, always
+#   both lengths added                      5, always noticed    4 to 6, only a 6
+#   the failed null move left out           4, not noticed       not noticed
+# failed-trial.tsv notices the last one.
+#
+# Columns, separated by tabs:
+#   id   a position of verification/expectations/iteration-18/: less-3-not-4 is
+#        the question of cutoff.tsv unchanged. king-alone-to-face is a position of
+#        eligibility.tsv, asked here with beta at its evaluation. That question
+#        is new
+#   fen, ply, remaining, alpha, beta   the position, asked directly
+#   trial-at-least, trial-at-most         plies the null move's replies give, the
+#                                         null move not counted
+#   legal-at-least, legal-at-most         plies the legal moves give alone
+#   returned-at-least, returned-at-most   what the score carries, returned or
+#                                         stored
+#   null-move, selective-search           as in cutoff.tsv
+#
+# Ask each row with an empty table, no tablebases and no earlier position. The
+# table may fill during the question: an entry it uses is one of the same position
+# and remaining depth, and the ranges allow any such entry at every position
+# searched. An entry left by another question is a different question.
+#
+# What would disprove a row: a move order that carries a length outside its
+# range, a null move that reaches beta, or a legal move that does.
+#
+# Sources: D121, D200 and D202 in fisher-r6y; python-chess 1.11.2 for the moves;
+# the merged verification/expectations/iteration-18/rule.py for the scores, the
+# draws and the null-move rule, with PeSTO's evaluation from
+# piece-square-tables/. The lengths are counted below, apart from rule.py, over
+# every order: past the horizon and below other null moves, and with draws by
+# repetition. witness.py, run on the two king-alone-to-face rows in cutoff.tsv's
+# columns, gives the same scores and answers: evaluation 1009, null move 974,
+# exact score 1004. A second search, not committed, played shuffled orders with and
+# without a table: 1500 each for king-alone-to-face and its mirror, 300 each for
+# less-3-not-4 and its mirror. It gave 1, 4 and 4 every time for the first. For
+# the second it met both ends of every range and nothing outside.
+#
+# To derive the rows again, from the repository root, with python-chess 1.11.2:
+#   f=crates/search/tests/staged/iteration_18/legal-dependency.tsv
+#   sed -n 's/^#| \{0,1\}//p' $f > $out/derive.py
+#   python3 -I -B $out/derive.py verification/expectations/iteration-18 > $out/rows
+#   grep -v '^#' $f | cmp - $out/rows
+#
+# Limits. less-3-not-4 does not notice added lengths in every order, so it is no
+# proof against them by itself. The rows fix lengths alone. They do not show that
+# a later search uses the entry rightly, and an exact score is not what a search
+# in this window has to return.
+id	fen	ply	remaining	alpha	beta	trial-at-least	trial-at-most	legal-at-least	legal-at-most	returned-at-least	returned-at-most	null-move	selective-search
+king-alone-to-face	4k3/8/8/8/8/8/PPPPP3/R5K1 w - - 0 1	1	4	1008	1009	1	1	4	4	4	4	fails	below
+king-alone-to-face-mirrored	r5k1/ppppp3/8/8/8/8/8/4K3 b - - 0 1	1	4	1008	1009	1	1	4	4	4	4	fails	below
+less-3-not-4	1N6/8/7k/8/1pP5/1P6/1P6/4n2K b - - 0 1	1	4	-127	-126	0	1	4	5	4	5	fails	below
+less-3-not-4-mirrored	4N2k/1p6/1p6/1Pp5/8/7K/8/1n6 w - - 0 1	1	4	-127	-126	0	1	4	5	4	5	fails	below
+#| import sys
+#| from pathlib import Path
+#| import chess
+#| sys.path.insert(0, sys.argv[1])
+#| import rule
+#|
+#| KNOWN = {}  # what a table filled by this question alone can hold
+#|
+#| def edges(board, moves, remaining, beta, since, below, ply, failed):
+#|     """Every (beta or more, plies) that some order of `moves` can give. `failed`
+#|     holds the plies already carried: 0, or those of a failed null move."""
+#|     found = []
+#|     for move in moves:
+#|         reset = board.is_zeroing(move)
+#|         board.push(move)
+#|         if rule.drawn(board, since + 1):
+#|             below_it = {(0 < beta, 0)}
+#|         else:
+#|             below_it = outcomes(board, max(0, remaining - 1), rule.nearer(1 - beta), since + 1, below, ply + 1)
+#|         board.pop()
+#|         found.append({(not reached, 0 if reset else 1 + plies) for reached, plies in below_it})
+#|     fails = [{plies for reached, plies in one if not reached} for one in found]
+#|     result = set()
+#|     for index, one in enumerate(found):  # this move cuts off, after any of the others
+#|         others = set().union({0}, *fails[:index], *fails[index + 1:])
+#|         result |= {(True, max(plies, other, carried)) for reached, plies in one if reached
+#|                    for other in others for carried in failed}
+#|     if all(fails):  # no move does, so every move is searched
+#|         least = max(map(min, [failed, *fails]))
+#|         result |= {(False, plies) for plies in set().union(failed, *fails) if plies >= least}
+#|     return result
+#|
+#| def trial(board, remaining, beta, ply):
+#|     kinds = rule.Selective(True).null_kinds(board, remaining, beta)
+#|     assert rule.MATE_SCORE not in kinds
+#|     return {(not reached, plies) for reached, plies in
+#|             outcomes(rule.switched(board), remaining - 3, 1 - beta, 0, True, ply)}
+#|
+#| def outcomes(board, remaining, beta, since, below, ply):
+#|     moves = list(board.legal_moves)
+#|     if not moves:
+#|         return {((-rule.MATE if board.is_check() else 0) >= beta, 0)}
+#|     if remaining == 0 and not board.is_check():
+#|         if rule.pesto.evaluate(board) >= beta:
+#|             return {(True, 0)}
+#|         moves = [move for move in moves if rule.in_capture_group(board, move)]
+#|     result, failed = set(), {0}
+#|     if remaining and not rule.refusals(board, remaining, beta - 1, beta, ply, below):
+#|         tried = trial(board, remaining, beta, ply)
+#|         result = {one for one in tried if one[0]}
+#|         failed = {plies for reached, plies in tried if not reached}
+#|     if failed:
+#|         result |= edges(board, moves, remaining, beta, since, below, ply, failed)
+#|     if remaining and not below:
+#|         kept = KNOWN.setdefault((board._transposition_key(), remaining, beta), set())
+#|         kept |= result
+#|         return set(kept)
+#|     return result
+#|
+#| def settled(board, remaining, beta):
+#|     """The legal moves alone, until no entry of the table adds an outcome."""
+#|     KNOWN.clear()
+#|     while True:
+#|         before = {key: set(kept) for key, kept in KNOWN.items()}
+#|         legal = edges(board, list(board.legal_moves), remaining, beta, 0, False, 1, {0})
+#|         if before == KNOWN:
+#|             return legal
+#|
+#| def ends(plies):
+#|     return [min(plies), max(plies)]
+#|
+#| def table(path):
+#|     lines = [line.split("\t") for line in Path(path).read_text().splitlines() if line[:1] != "#"]
+#|     return {line[0]: dict(zip(lines[0], line)) for line in lines[1:]}
+#|
+#| here = Path(sys.argv[1])
+#| cutoffs, positions = table(here / "cutoff.tsv"), table(here / "eligibility.tsv")
+#| print(*"""id fen ply remaining alpha beta trial-at-least trial-at-most legal-at-least legal-at-most
+#|     returned-at-least returned-at-most null-move selective-search""".split(), sep="\t")
+#| for name in ("king-alone-to-face", "less-3-not-4"):
+#|     for name in (name, name + "-mirrored"):
+#|         row = cutoffs.get(name)
+#|         board = chess.Board((row or positions[name])["fen"])
+#|         beta = int(row["beta"]) if row else rule.pesto.evaluate(board)
+#|         assert not row or [row[key] for key in ("ply", "remaining", "start")] == ["1", "4", "-"]
+#|         assert not rule.refusals(board, 4, beta - 1, beta)
+#|         assert rule.answer(board, 4, beta - 1, beta) == "below" and rule.score(board, 4) < beta
+#|         tried, legal = trial(board, 4, beta, 1), settled(board, 4, beta)
+#|         assert not any(reached for reached, plies in tried | legal)
+#|         tried, legal = ({plies for reached, plies in one} for one in (tried, legal))
+#|         returned = {max(one, other) for one in tried for other in legal}
+#|         print(name, board.fen(), 1, 4, beta - 1, beta, *ends(tried), *ends(legal), *ends(returned),
+#|               "fails", "below", sep="\t")

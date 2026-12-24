@@ -37,8 +37,8 @@ use crate::{
 /// Returns an error if a thread cannot start, the search dies or returns
 /// without a best move, the search reports after its best move, input cannot
 /// be read, a finished depth is invalid, or output cannot be written or flushed.
-/// An invalid Hash or Syzygy setting or a tablebase probe error ends the
-/// session after reporting its reason on UCI output.
+/// An invalid Hash, Syzygy or `SelectiveSearch` setting or a tablebase probe
+/// error ends the session after reporting its reason on UCI output.
 pub fn run_session(
     input: impl Read + Send + 'static,
     output: impl Write,
@@ -127,6 +127,7 @@ enum Work {
     SetTableSize(usize, mpsc::Sender<bool>),
     SetTablebaseDirectories(Vec<String>, mpsc::Sender<io::Result<TablebaseCounts>>),
     SetTablebaseProbing(TablebaseProbing, mpsc::Sender<()>),
+    SetSelectiveSearch(bool, mpsc::Sender<()>),
 }
 
 trait WorkerTable {
@@ -134,6 +135,7 @@ trait WorkerTable {
     fn empty(&mut self);
     fn set_directories(&mut self, directories: &[String]) -> io::Result<TablebaseCounts>;
     fn set_probing(&mut self, options: TablebaseProbing);
+    fn set_selective_search(&mut self, selective: bool);
 }
 
 impl WorkerTable for Game {
@@ -151,6 +153,10 @@ impl WorkerTable for Game {
 
     fn set_probing(&mut self, options: TablebaseProbing) {
         self.set_tablebase_probing(options);
+    }
+
+    fn set_selective_search(&mut self, selective: bool) {
+        Game::set_selective_search(self, selective);
     }
 }
 
@@ -174,6 +180,11 @@ fn run_searches<T: WorkerTable>(
             }
             Work::SetTablebaseProbing(options, done) => {
                 table.set_probing(options);
+                let _sent = done.send(());
+                continue;
+            }
+            Work::SetSelectiveSearch(selective, done) => {
+                table.set_selective_search(selective);
                 let _sent = done.send(());
                 continue;
             }
@@ -332,6 +343,7 @@ impl Session {
                 send(output, &Response::SyzygyProbeDepthOption)?;
                 send(output, &Response::SyzygyFiftyMoveRuleOption)?;
                 send(output, &Response::SyzygyProbeLimitOption)?;
+                send(output, &Response::SelectiveSearchOption)?;
                 send(output, &Response::UciOk)
             }
             Command::IsReady => self.ready(output),
@@ -418,6 +430,7 @@ impl Session {
         }
         match option {
             OptionValue::TablebaseProbing(option) => return self.set_probing(output, option),
+            OptionValue::SelectiveSearch(value) => return self.set_selective_search(output, value),
             OptionValue::Hash(mib) => return self.set_table_size(output, mib),
             OptionValue::SyzygyPath(path) => return self.set_tablebase(output, &path),
             OptionValue::MultiPv(Some(value)) => self.requested_variations = value,
@@ -439,6 +452,23 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    fn set_selective_search(&self, output: &mut dyn Write, value: Option<bool>) -> io::Result<()> {
+        let Some(selective) = value else {
+            send(
+                output,
+                &Response::InfoString(
+                    "setoption failed: SelectiveSearch requires true or false; exiting",
+                ),
+            )?;
+            return Err(io::ErrorKind::InvalidInput.into());
+        };
+        let (done, updated) = mpsc::channel();
+        self.requests
+            .send(Work::SetSelectiveSearch(selective, done))
+            .map_err(io::Error::other)?;
+        receive_message(&updated)
     }
 
     fn set_probing(

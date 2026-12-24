@@ -207,6 +207,7 @@ fn answers_the_handshake_and_quits_before_a_later_command() -> io::Result<()> {
             "option name SyzygyProbeDepth type spin default 1 min 1 max 100\n",
             "option name Syzygy50MoveRule type check default true\n",
             "option name SyzygyProbeLimit type spin default 7 min 0 max 7\n",
+            "option name SelectiveSearch type check default true\n",
             "uciok\nreadyok\n",
         )
     );
@@ -395,10 +396,10 @@ fn reports_a_flush_failure_on_each_protocol_response() -> io::Result<()> {
     // and the searched and terminal responses are specified in verification/expectations/uci/sessions.
     const COMMANDS: &[u8] = b"uci\nisready\nposition\n        position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\n        go infinite\nposition startpos\ngo\nstop\ngo depth\nquit\n";
     let successful = session_output(COMMANDS, finished_search)?;
-    // Two ID responses, seven option declarations, uciok, readyok, the
+    // Two ID responses, eight option declarations, uciok, readyok, the
     // position diagnostic, four info lines, two rejected commands, the
     // released move, then four info lines and the finite bestmove.
-    const RESPONSES: usize = 24;
+    const RESPONSES: usize = 25;
     assert_eq!(successful.lines().count(), RESPONSES);
 
     for response in 0..RESPONSES {

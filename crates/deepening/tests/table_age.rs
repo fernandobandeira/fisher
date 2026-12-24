@@ -19,6 +19,7 @@ enum Advance {
 
 fn deepening_nodes(position: Position) -> Result<NodeTotals, Box<dyn Error>> {
     let mut game = Game::default();
+    game.set_selective_search(false);
     assert!(game.set_table_size(TABLE_MIB));
     (0..GOS)
         .map(|_| {

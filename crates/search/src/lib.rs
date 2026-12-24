@@ -73,7 +73,7 @@ impl From<FinishedResult> for SearchResult {
     }
 }
 
-/// The eligible root moves, Syzygy settings, and search state shared across
+/// The eligible root moves, search settings, and search state shared across
 /// depths of one go for the same root and tables.
 #[derive(Default)]
 pub struct MoveOrderMemory {
@@ -84,6 +84,7 @@ pub struct MoveOrderMemory {
     history: History,
     root_tablebase: RootTablebase,
     tablebase_probing: TablebaseProbing,
+    selective_search: bool,
     #[cfg(test)]
     raw_root_scores: Vec<(Move, i32)>,
 }
@@ -108,6 +109,25 @@ impl MoveOrderMemory {
             tablebase_probing: options,
             ..Self::default()
         }
+    }
+
+    /// Chooses selective or exact search.
+    /// Changing the mode discards the previous depth's score, principal variation,
+    /// killer moves and history, including move order learned during an interrupted
+    /// depth. The eligible root moves, Syzygy settings and prepared root ranking
+    /// still apply. The transposition table tracks its own searches separately.
+    #[must_use]
+    pub fn with_selective_search(mut self, selective: bool) -> Self {
+        if self.selective_search != selective {
+            self.selective_search = selective;
+            self.previous_depth = None;
+            self.principal_variation.clear();
+            self.killers.clear();
+            self.history = History::default();
+            #[cfg(test)]
+            self.raw_root_scores.clear();
+        }
+        self
     }
 
     /// Ranks the eligible root moves once for a go and returns a best-ranked fallback
@@ -253,6 +273,10 @@ pub fn minimax_variations_with_tablebase(
     (table, tables): (&mut TranspositionTable, Option<&Tablebase>),
     interrupted: &mut dyn FnMut() -> bool,
 ) -> io::Result<(Option<FinishedResult>, u64)> {
+    let selective = memory.selective_search;
+    table.start_search(selective);
+    #[cfg(test)]
+    tests::search_mode::record(tests::search_mode::Event::Search(selective));
     let before_node = &mut || {
         (!interrupted())
             .then_some(())

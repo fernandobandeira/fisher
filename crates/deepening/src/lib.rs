@@ -26,12 +26,23 @@ pub struct TablebaseCounts {
     pub largest_piece_count: usize,
 }
 
-/// The transposition table and tablebase kept from one go to the next.
-#[derive(Default)]
+/// The transposition table, tablebase and search settings kept from one go to the next.
 pub struct Game {
     table: TranspositionTable,
     tablebase: Option<Tablebase>,
     tablebase_probing: TablebaseProbing,
+    selective_search: bool,
+}
+
+impl Default for Game {
+    fn default() -> Self {
+        Self {
+            table: TranspositionTable::default(),
+            tablebase: None,
+            tablebase_probing: TablebaseProbing::default(),
+            selective_search: true,
+        }
+    }
 }
 
 #[cfg(not(test))]
@@ -103,6 +114,12 @@ impl Game {
             self.table.clear();
         }
         self.tablebase_probing = options;
+    }
+
+    /// Chooses selective or exact search for later searches.
+    /// The transposition table is cleared when a search first uses the other mode.
+    pub fn set_selective_search(&mut self, selective: bool) {
+        self.selective_search = selective;
     }
 
     /// Starts a game with an empty transposition table.
@@ -442,7 +459,8 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
     let mut memory = MoveOrderMemory::with_tablebase_probing(
         game.tablebase_probing,
         &request.eligible_root_moves,
-    );
+    )
+    .with_selective_search(game.selective_search);
     let ranked = if let Some(tables) = &game.tablebase {
         memory.prepare_tablebase(&request.position, &request.earlier, tables)?
     } else {

@@ -8,6 +8,8 @@ mod pondering;
 mod pondering_model;
 #[path = "threaded_session/pondering_schedules.rs"]
 mod pondering_schedules;
+#[path = "staged/iteration_18/mod.rs"]
+mod selective_search;
 #[path = "support/session_rules.rs"]
 mod session_rules;
 
@@ -643,6 +645,7 @@ fn interrupt_real_search_on_exit(quit: bool, fork: ForkScores) -> io::Result<()>
             }
         });
     });
+    session.command("setoption name SelectiveSearch value false")?;
     // The fork's depth 1 holds whether the search looks past the horizon or
     // not (fisher-esh.10); the puzzle's does not.
     session.command(FORK)?;
@@ -941,6 +944,7 @@ fn hold_the_move_at_the_production_depth_cap(depth_one_cp: i32) -> io::Result<()
             }
         });
     });
+    session.command("setoption name SelectiveSearch value false")?;
     session.command("position fen 6bk/5p1p/5P1P/8/8/p1p5/P7/K7 b - - 0 1")?;
     session.command("go infinite")?;
     for depth in 1..=255 {
@@ -988,6 +992,7 @@ fn depth_limit_with_command(
     fork: ForkScores,
 ) -> io::Result<()> {
     let mut session = search_to_depth_limit(command_first);
+    session.command("setoption name SelectiveSearch value false")?;
     let depth_one_move = search_to_depth_one(&session, fork)?;
     if !command_first {
         expect_depth_two(&session, fork)?;

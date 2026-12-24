@@ -93,7 +93,7 @@ fn hash(mib: u32) -> String {
 /// Starts fisher and sends `commands`, then `isready`, and reads `readyok`:
 /// whatever the commands changed has taken effect (D105).
 fn start(commands: &[&str]) -> io::Result<Engine> {
-    configure(Engine::start()?, commands)
+    configure(Engine::start_exact()?, commands)
 }
 
 fn configure<I: TranscriptIo>(mut engine: I, commands: &[&str]) -> io::Result<I> {
@@ -208,7 +208,7 @@ impl FreshSearches {
 /// Other failures apply to the requested size. A panic poisons the lock.
 fn fresh_at_size(mib: Option<u32>) -> io::Result<Search> {
     static FRESH: Mutex<FreshSearches> = Mutex::new(FreshSearches::new());
-    fresh_reference(&FRESH, mib, Engine::start)
+    fresh_reference(&FRESH, mib, Engine::start_exact)
 }
 
 fn fresh_reference<I: TranscriptIo>(

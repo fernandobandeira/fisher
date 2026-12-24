@@ -108,6 +108,116 @@ impl Tables {
         })
     }
 
+    pub(super) fn rank_of(
+        &self,
+        earlier: &[Chess],
+        root: &Chess,
+        eligible: &[String],
+        movement: &str,
+    ) -> io::Result<Option<i32>> {
+        let mut game = earlier.to_vec();
+        game.push(root.clone());
+        let Some(ranking) = self.ranking(&game, eligible).map_err(io::Error::other)? else {
+            return Ok(None);
+        };
+        // DTZ uses the reversible history through the root for every move.
+        // A third occurrence reached by one particular move is judged separately.
+        let repeated = game
+            .iter()
+            .rev()
+            .take(1 + usize::try_from(root.halfmoves()).unwrap_or(usize::MAX / 2))
+            .enumerate()
+            .any(|(index, position)| {
+                game.iter()
+                    .rev()
+                    .take(index)
+                    .any(|later| sameness(later) == sameness(position))
+            });
+        let ranks = root_move_lines(&game, root, eligible)
+            .into_iter()
+            .map(|line| {
+                self.rank_order(&line, root, ranking, repeated)
+                    .map_err(io::Error::other)
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        let mut child = root.clone();
+        child.play_unchecked(
+            reference_move(root, movement)
+                .ok_or_else(|| io::Error::other("illegal ranked root move"))?,
+        );
+        game.push(child);
+        let selected = self
+            .rank_order(&game, root, ranking, repeated)
+            .map_err(io::Error::other)?;
+        let higher = ranks.iter().filter(|rank| **rank > selected).count();
+        Ok(Some(-i32::try_from(higher).map_err(io::Error::other)?))
+    }
+
+    // The rank bands and the DTZ tie breaker come from the Stockfish 19
+    // root probe described in verification/expectations/syzygy/search/.
+    fn rank_order(
+        &self,
+        line: &[Chess],
+        root: &Chess,
+        ranking: Ranking,
+        repeated: bool,
+    ) -> Result<i64, String> {
+        let child = line.last().ok_or_else(|| "empty root move".to_owned())?;
+        if ranking == Ranking::Wdl {
+            return if root_move_drawn(line) {
+                Ok(0)
+            } else {
+                match self.wdl(child)? {
+                    Some(Wdl::Loss) => Ok(2),
+                    Some(Wdl::BlessedLoss) => Ok(1),
+                    Some(Wdl::Draw) => Ok(0),
+                    Some(Wdl::CursedWin) => Ok(-1),
+                    Some(Wdl::Win) => Ok(-2),
+                    None => Err("missing WDL for ranked root move".to_owned()),
+                }
+            };
+        }
+        if self.dtz_drawn(line) {
+            return Ok(0);
+        }
+        let dtz = self.root_dtz(child)?;
+        let distance = i64::from(dtz.unsigned_abs());
+        let clock = i64::from(root.halfmoves());
+        let distance_breaks_ties = root.board().pawns().is_empty()
+            && (root.board().occupied().count() == 3
+                || (root.board().occupied().count() == 4
+                    && root.board().rooks().is_empty()
+                    && root.board().queens().is_empty()));
+        let tie = if distance_breaks_ties { distance } else { 0 };
+        const BEST: i64 = 1 << 18;
+        Ok(match dtz.cmp(&0) {
+            std::cmp::Ordering::Greater if clock + distance < 100 && !repeated => BEST - tie,
+            std::cmp::Ordering::Greater => BEST / 2 - clock - distance,
+            std::cmp::Ordering::Equal => 0,
+            std::cmp::Ordering::Less if clock + 2 * distance < 100 => -BEST + tie,
+            std::cmp::Ordering::Less => -BEST / 2 + clock + distance,
+        })
+    }
+
+    fn root_dtz(&self, child: &Chess) -> Result<i32, String> {
+        let missing = || "tablebase rank needs the result for every eligible move".to_owned();
+        if child.halfmoves() == 0 {
+            return Ok(match -self.wdl(child)?.ok_or_else(missing)? {
+                Wdl::Win => 1,
+                Wdl::CursedWin => 101,
+                Wdl::Draw => 0,
+                Wdl::BlessedLoss => -101,
+                Wdl::Loss => -1,
+            });
+        }
+        let dtz = -self.dtz(child)?.ok_or_else(missing)?;
+        if child.is_checkmate() {
+            Ok(1)
+        } else {
+            Ok(dtz + dtz.signum())
+        }
+    }
+
     /// The same tables probed under `options` (D159).
     pub(super) fn with_options(self, options: TableOptions) -> Self {
         Self { options, ..self }
@@ -929,7 +1039,7 @@ pub(super) fn second_occurrence_after_root(game: &[Chess], root: usize) -> bool 
 /// game, oldest first: its third occurrence; a halfmove clock of 100 or more
 /// unless the side to move is checkmated; or insufficient material, in the
 /// cases of D120 that shakmaty answers.
-fn drawn_by_rule(game: &[Chess]) -> bool {
+pub(super) fn drawn_by_rule(game: &[Chess]) -> bool {
     let Some((newest, before)) = game.split_last() else {
         return false;
     };

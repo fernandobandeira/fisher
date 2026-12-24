@@ -12,6 +12,9 @@ mod probing_below_root;
 #[path = "support/scripted_transcripts.rs"]
 mod scripted_transcripts;
 
+#[path = "staged/iteration_18/mod.rs"]
+mod transcript_replay;
+
 use std::{
     collections::VecDeque,
     io::{self, BufRead, BufReader, Write},
@@ -130,6 +133,18 @@ mod transcript_documents {
     }
 
     register_transcripts! {
+        play_transcript {
+            selective_search_accepted_values => "iteration-18/option-sessions/accepted-values",
+            selective_search_default_after_value => "iteration-18/option-sessions/default-after-value",
+            selective_search_during_search => "iteration-18/option-sessions/during-search",
+            selective_search_empty_value => "iteration-18/option-sessions/empty-value",
+            selective_search_kept_across_new_game_and_hash => "iteration-18/option-sessions/kept-across-new-game-and-hash",
+            selective_search_lowercase_name => "iteration-18/option-sessions/lowercase-name",
+            selective_search_no_value => "iteration-18/option-sessions/no-value",
+            selective_search_not_a_word => "iteration-18/option-sessions/not-a-word",
+            selective_search_number => "iteration-18/option-sessions/number",
+            selective_search_two_values => "iteration-18/option-sessions/two-values",
+        }
         play_transcript {
             go_mate_stops_mating => "go-mate/sessions/stops-mating",
             go_mate_stops_mated => "go-mate/sessions/stops-mated",
@@ -329,6 +344,15 @@ mod transcript_documents {
     fn every_transcript_is_played_or_staged() -> io::Result<()> {
         let documents = documented_transcript_paths()?;
         let played = registered_transcript_paths();
+        let option_sessions: BTreeSet<_> = PLAYED_TRANSCRIPTS
+            .iter()
+            .filter(|name| name.starts_with("iteration-18/option-sessions/"))
+            .map(|name| transcript_path(name))
+            .collect();
+        super::transcript_replay::verify_classes(
+            &expectations_directory(),
+            &played.difference(&option_sessions).cloned().collect(),
+        )?;
         let staged: BTreeMap<_, _> = STAGED_TRANSCRIPTS
             .iter()
             .map(|(name, ticket)| (transcript_path(name), ticket))
@@ -376,7 +400,9 @@ mod transcript_documents {
         };
         let mut active_records = records(&active);
         active_records.retain(|line| {
-            !line.starts_with("< option name Ponder ") && !line.starts_with("< option name Syzygy")
+            !line.starts_with("< option name Ponder ")
+                && !line.starts_with("< option name Syzygy")
+                && !line.starts_with("< option name SelectiveSearch ")
         });
         assert_eq!(active_records, records(&historical));
         play_transcript("multipv/sessions/handshake")
@@ -416,6 +442,11 @@ mod transcript_documents {
                 Err(error) => return Err(error),
             }
         }
+        collect_transcript_paths(
+            &root,
+            Path::new("iteration-18/option-sessions"),
+            &mut documents,
+        )?;
         Ok(documents)
     }
 
@@ -501,11 +532,24 @@ mod transcript_documents {
 
     fn collect_legal_best_moves(name: &str) -> io::Result<Vec<String>> {
         let transcript = read_transcript(name)?;
-        run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start)
+        let mut moves = run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start)?;
+        super::transcript_replay::comparison_input(name, &mut moves);
+        Ok(moves)
     }
 
     fn read_transcript(name: &str) -> io::Result<String> {
-        fs::read_to_string(expectations_directory().join(transcript_path(name)))
+        super::transcript_replay::selected_document(
+            &expectations_directory(),
+            &transcript_path(name),
+            SELECTIVE_OPTION_ACTIVE,
+        )
+    }
+
+    const SELECTIVE_OPTION_ACTIVE: bool = true;
+
+    #[test]
+    fn exact_documents_also_run_at_the_default() -> io::Result<()> {
+        super::transcript_replay::structural_sessions(&expectations_directory())
     }
 
     fn compare_responses(first: &str, second: &str) -> io::Result<()> {
@@ -548,6 +592,13 @@ mod transcript_documents {
             &with_position_replaced,
         )?;
         let fresh = transcript_responses("draws/sessions/opening-4-fen", &fen)?;
+        // The reused session was already set to exact search before its first
+        // go. Compare the original replies after the fresh session's prefix.
+        let [ready, fresh @ ..] = fresh.as_slice() else {
+            return Err(io::Error::other("missing exact-search readiness reply"));
+        };
+        assert_eq!(ready, "readyok");
+        let fresh = fresh.to_vec();
         // The second search can use entries from the first search's table,
         // changing the number of nodes and deepest ply reached.
         let without_search_counts = |mut replies: Vec<String>| {
@@ -598,7 +649,63 @@ mod transcript_documents {
             );
             responses.push(reply);
         })?;
+        super::transcript_replay::comparison_input(name, &mut responses);
         Ok(responses)
+    }
+
+    #[test]
+    fn all_ten_registered_comparisons_reject_a_difference_after_playback() -> io::Result<()> {
+        super::transcript_replay::reject_comparison_fault(
+            "uci/sessions/equal-scores",
+            1,
+            equal_scores,
+        )?;
+        super::transcript_replay::reject_comparison_fault(
+            "searchmoves/sessions/tied-list-order",
+            0,
+            searchmoves_tied_list_order,
+        )?;
+        super::transcript_replay::reject_comparison_fault(
+            "pondering/sessions/scores-ponder",
+            0,
+            pondering_changes_no_score,
+        )?;
+        super::transcript_replay::reject_comparison_fault(
+            "syzygy/sessions/options/defaults/castling-right-kept",
+            0,
+            syzygy_options_defaults_castling_right_kept,
+        )?;
+        super::transcript_replay::reject_comparison_fault(
+            "syzygy/sessions/options/defaults/drawn-capture",
+            0,
+            syzygy_options_defaults_drawn_capture,
+        )?;
+        super::transcript_replay::reject_comparison_fault(
+            "syzygy/sessions/options/defaults/lost-capture",
+            0,
+            syzygy_options_defaults_lost_capture,
+        )?;
+        super::transcript_replay::reject_comparison_fault(
+            "syzygy/sessions/options/defaults/won-capture-castling",
+            0,
+            syzygy_options_defaults_won_capture_castling,
+        )?;
+        super::transcript_replay::reject_comparison_fault(
+            "syzygy/sessions/options/defaults/won-capture-mate",
+            0,
+            syzygy_options_defaults_won_capture_mate,
+        )?;
+        super::transcript_replay::reject_comparison_fault(
+            "syzygy/sessions/options/defaults/won-capture",
+            0,
+            syzygy_options_defaults_won_capture,
+        )?;
+        super::transcript_replay::reject_comparison_fault(
+            "pondering/sessions/unchanged-false",
+            0,
+            ponder_option_changes_nothing,
+        )?;
+        Ok(())
     }
 }
 
@@ -1589,6 +1696,12 @@ impl Engine {
         Self::start_with_args(&[])
     }
 
+    fn start_exact() -> io::Result<Self> {
+        let mut session = Session::new(Self::start()?, HANG_TIMEOUT);
+        transcript_replay::play_prefix(&mut session)?;
+        Ok(session.io)
+    }
+
     fn start_with_args(args: &[&str]) -> io::Result<Self> {
         let mut command = Command::new(env!("CARGO_BIN_EXE_fisher"));
         command.args(args).current_dir(repository_root());
@@ -1731,6 +1844,8 @@ struct Session<I> {
     /// The last byte sent was CR. Every record ends a line, so no line spans
     /// two records, but an LF that starts one may end no line.
     previous_cr: bool,
+    requested_variations: std::num::NonZeroU8,
+    input_closed: Option<()>,
     finished_depth: Option<FinishedDepth>,
     legal_best_moves: Vec<String>,
 }
@@ -1745,6 +1860,10 @@ struct Search {
     pondering: bool,
     /// `stop` was sent: fisher finishes this search before it reads on.
     stopped: bool,
+    requested_variations: std::num::NonZeroU8,
+    limits: transcript_replay::playback::Limits,
+    ranked_score: Option<(i32, i32)>,
+    first_score: Option<i32>,
 }
 
 impl Search {
@@ -1756,12 +1875,15 @@ impl Search {
         position: Option<Tracked>,
         tablebase_path: Option<String>,
         table_options: principal_variation::TableOptions,
+        requested_variations: std::num::NonZeroU8,
         tokens: impl Iterator<Item = &'a str>,
     ) -> Self {
         let mut infinite = false;
         let mut pondering = false;
         let mut listed = None;
-        let mut tokens = tokens.peekable();
+        let tokens: Vec<_> = tokens.collect();
+        let limits = transcript_replay::playback::Limits::read(tokens.iter().copied());
+        let mut tokens = tokens.into_iter().peekable();
         while let Some(token) = tokens.next() {
             match token {
                 "infinite" => infinite = true,
@@ -1799,6 +1921,10 @@ impl Search {
             infinite,
             pondering,
             stopped: false,
+            requested_variations,
+            limits,
+            ranked_score: None,
+            first_score: None,
         }
     }
 
@@ -1880,6 +2006,8 @@ impl<I: TranscriptIo> Session<I> {
             lost: false,
             quit: false,
             previous_cr: false,
+            requested_variations: std::num::NonZeroU8::MIN,
+            input_closed: None,
             finished_depth: None,
             legal_best_moves: Vec::new(),
         }
@@ -1913,6 +2041,7 @@ impl<I: TranscriptIo> Session<I> {
             }
             Record::CloseInput => {
                 self.io.close_input();
+                self.input_closed = Some(());
                 Ok(())
             }
             Record::Observe(pattern, delimiter) => {
@@ -1963,6 +2092,7 @@ impl<I: TranscriptIo> Session<I> {
                 self.position.clone(),
                 self.tablebase_path.clone(),
                 self.table_options,
+                self.requested_variations,
                 tokens,
             )),
             Some("setoption") => self.track_tablebase_option(tokens, maybe_running),
@@ -1995,6 +2125,9 @@ impl<I: TranscriptIo> Session<I> {
                 ["value", directories @ ..] => self.tablebase_path = Some(directories.join(" ")),
                 _ => {}
             }
+        }
+        if let Some(count) = transcript_replay::playback::changed_multipv(name, option) {
+            self.requested_variations = count;
         }
         track_table_option(&mut self.table_options, name, option);
     }
@@ -2924,6 +3057,7 @@ fn multipv_setoption_whitespace([first, second]: [i32; 2]) -> io::Result<()> {
              {second_variation}< bestmove {{legal}}\n> quit\n! exit\n"
         );
         run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start)?;
+        run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start_exact)?;
     }
     Ok(())
 }
@@ -3020,6 +3154,7 @@ fn position_kept_after_a_castling_alias(score: i32) -> io::Result<()> {
                  < bestmove {{legal}}\n> quit\n! exit\n"
             );
             run_transcript(&fen, &transcript, HANG_TIMEOUT, Engine::start)?;
+            run_transcript(&fen, &transcript, HANG_TIMEOUT, Engine::start_exact)?;
         }
     }
     Ok(())

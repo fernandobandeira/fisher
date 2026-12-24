@@ -64,6 +64,9 @@ fn uci_response(hash: bool) -> Vec<Event<'static>> {
     if SYZYGY_OPTIONS_DECLARED {
         response.extend(SYZYGY_OPTIONS);
     }
+    response.push(Response(
+        "option name SelectiveSearch type check default true\n",
+    ));
     response.push(Response("uciok\n"));
     response
 }

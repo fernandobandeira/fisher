@@ -159,6 +159,7 @@ impl StoredScore {
 pub struct TranspositionTable {
     pub(super) entries: Box<[Option<Entry>]>,
     generation: u8,
+    last_selective_search: Option<bool>,
 }
 
 fn empty_entries(entries: usize) -> Vec<Option<Entry>> {
@@ -211,13 +212,27 @@ impl TranspositionTable {
         Some(Self {
             entries: entries.into_boxed_slice(),
             generation: 0,
+            last_selective_search: None,
         })
     }
 
     /// Discards all entries and resets their generation.
     pub fn clear(&mut self) {
+        #[cfg(test)]
+        crate::tests::search_mode::record(crate::tests::search_mode::Event::Clear);
         self.entries.fill(None);
         self.generation = 0;
+    }
+
+    /// Records the mode before the search can write entries, even if it is interrupted.
+    pub(super) fn start_search(&mut self, selective: bool) {
+        if self
+            .last_selective_search
+            .replace(selective)
+            .is_some_and(|previous| previous != selective)
+        {
+            self.clear();
+        }
     }
 
     /// Advances the generation once at the start of a go.
@@ -229,6 +244,7 @@ impl TranspositionTable {
         Self {
             entries: empty_entries(entries).into_boxed_slice(),
             generation: 0,
+            last_selective_search: None,
         }
     }
 

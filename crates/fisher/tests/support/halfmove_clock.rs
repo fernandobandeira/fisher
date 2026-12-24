@@ -179,7 +179,7 @@ fn judge(case: &Case<'_>, ranks: usize, replies: &[String]) -> io::Result<()> {
 }
 
 fn session(case: &Case<'_>, form: Form) -> io::Result<()> {
-    let mut engine = Engine::start()?;
+    let mut engine = Engine::start_exact()?;
     if case.tables {
         engine.send(b"setoption name SyzygyPath value verification/fixtures/syzygy\n")?;
     }

@@ -63,7 +63,7 @@ impl Search {
 }
 
 fn start() -> io::Result<Engine> {
-    let mut engine = Engine::start()?;
+    let mut engine = Engine::start_exact()?;
     engine.send(POSITION.as_bytes())?;
     engine.send(MULTIPV.as_bytes())?;
     Ok(engine)
@@ -148,7 +148,7 @@ fn repeating_the_position_command_after_ucinewgame_matches_a_fresh_process() -> 
         .ok_or_else(|| io::Error::other("opening 4 has no position command"))?;
     let commands = format!("{position}\n{GO}");
 
-    let (expected, first, second) = repeated_position_searches(&commands, Engine::start)?;
+    let (expected, first, second) = repeated_position_searches(&commands, Engine::start_exact)?;
     assert_eq!(first, expected);
     assert_eq!(second, expected);
     Ok(())

@@ -26,6 +26,14 @@ mod table_positions;
 mod transposition_table;
 mod within_class;
 
+#[path = "../tests/staged/iteration_18/mode.rs"]
+pub(super) mod search_mode;
+
+#[path = "../tests/staged/iteration_18/history.rs"]
+mod predecessor_history;
+#[path = "../tests/staged/iteration_18/predicate.rs"]
+mod predicate;
+
 #[path = "tests/support/draw_policy.rs"]
 mod draw_policy;
 #[path = "tests/support/draw_rules.rs"]

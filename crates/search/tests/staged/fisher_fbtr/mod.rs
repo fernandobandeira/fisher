@@ -43,6 +43,7 @@ struct Report {
     movement: &'static str,
     score: &'static str,
     rule: &'static str,
+    kept_mate: Option<Score>,
     full: &'static str,
     shown: &'static str,
 }
@@ -77,13 +78,22 @@ fn reports() -> Result<Vec<Report>, Box<dyn Error>> {
                 movement,
                 score,
                 rule,
-                _,
+                plies,
                 _,
                 full,
                 shown,
             ] = fields.as_slice()
             else {
                 return Err(format!("invalid staged report {fields:?}").into());
+            };
+            let kept_mate = if *rule == "kept" {
+                let signed: i16 = plies.parse()?;
+                Some(Score::Mate {
+                    plies: u8::try_from(signed.unsigned_abs())?,
+                    winning: signed > 0,
+                })
+            } else {
+                None
             };
             Ok(Report {
                 session,
@@ -92,6 +102,7 @@ fn reports() -> Result<Vec<Report>, Box<dyn Error>> {
                 movement,
                 score,
                 rule,
+                kept_mate,
                 full,
                 shown,
             })
@@ -280,12 +291,7 @@ fn check_report(
     assert_eq!(result.variations.len(), expected.len(), "{context}: places");
     for ((score, line), report) in result.variations.iter().zip(expected) {
         let place = report.place;
-        let actual_score = uci_score(*score);
-        assert!(
-            accepts(report.score, &actual_score),
-            "{context} place {place}: score {actual_score}, expected {}",
-            report.score
-        );
+        check_report_score(*score, report, context);
         let actual_line = variation(line);
         assert_eq!(
             actual_line.split_whitespace().next(),
@@ -300,6 +306,19 @@ fn check_report(
     }
     check_shown_prefix(result, memory, expected, context);
     check_first_score(result, memory, expected, context)
+}
+
+fn check_report_score(score: Score, report: &Report, context: &str) {
+    let place = report.place;
+    if let Some(mate) = report.kept_mate {
+        assert_eq!(score, mate, "{context} place {place}: kept mate score");
+    }
+    let actual_score = uci_score(score);
+    assert!(
+        accepts(report.score, &actual_score),
+        "{context} place {place}: score {actual_score}, expected {}",
+        report.score
+    );
 }
 
 fn check_shown_prefix(
@@ -340,8 +359,24 @@ fn check_first_score(
         remembered.score, *score,
         "{context}: remembered report score"
     );
-    if matches!(memory.root_tablebase, RootTablebase::Ranked(_))
-        && matches!(score, Score::Centipawns(_))
+    check_score_origin(first, remembered, &memory.root_tablebase, context);
+    Ok(())
+}
+
+fn check_score_origin(
+    first: &Report,
+    remembered: crate::PreviousDepth,
+    root_tablebase: &RootTablebase,
+    context: &str,
+) {
+    if first.kept_mate.is_some() {
+        assert_ne!(
+            remembered.origin,
+            ScoreOrigin::Tablebase,
+            "{context}: kept mate score origin"
+        );
+    } else if matches!(root_tablebase, RootTablebase::Ranked(_))
+        && matches!(remembered.score, Score::Centipawns(_))
     {
         assert_eq!(
             remembered.origin,
@@ -349,7 +384,6 @@ fn check_first_score(
             "{context}: score origin"
         );
     }
-    Ok(())
 }
 
 fn check_ordering(

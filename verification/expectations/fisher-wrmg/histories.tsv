@@ -1,0 +1,43 @@
+# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2 (https://pypi.org/project/chess/1.11.2/),
+# never from fisher. README.md names the rule, the decisions and the sources.
+# Receiving histories. repeats lists the plies at which one position since the last reset recurs.
+name	fen	game	path	ply	clock	current	since_reset	repeats	repeated	reach	why
+unique-ply3	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	b1a3 b8a6 a3b5 a6b4 b5c3	b4c6 g1f3 g8f6	3	8	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 8 5	0	-	no	read	control for the next row
+earlier-ply3	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	g1f3 g8f6 f3g1 f6g8 b1c3	b8c6 g1f3 g8f6	3	8	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 8 5	0	0=4	yes	read	both occurrences before the root
+unique-ply4	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	b1a3 b8a6 a3b5 a6b4	b5c3 b4c6 g1f3 g8f6	4	8	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 8 5	0	-	no	read	control for the next row
+game-and-root	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	g1f3 g8f6 f3g1 f6g8	b1c3 b8c6 g1f3 g8f6	4	8	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 8 5	0	0=4	yes	read	the root is the second occurrence
+unique-ply7	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	b1a3	b8a6 a3b5 a6b4 b5c3 b4c6 g1f3 g8f6	7	8	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 8 5	0	-	no	read	control for the next row
+game-and-path	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	g1f3	g8f6 f3g1 f6g8 b1c3 b8c6 g1f3 g8f6	7	8	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 8 5	0	0=4	yes	read	one before the root, one on the path
+unique-ply8	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	-	b1a3 b8a6 a3b5 a6b4 b5c3 b4c6 g1f3 g8f6	8	8	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 8 5	0	-	no	read	control for the next row
+root-and-path	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	-	g1f3 g8f6 f3g1 f6g8 b1c3 b8c6 g1f3 g8f6	8	8	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 8 5	0	0=4	yes	read	the root and a position on the path
+unique-ply2	r1bqkbnr/pppppppp/8/1N6/1n6/8/PPPPPPPP/R1BQKBNR w KQkq - 0 1	b5c3 b4c6	c3b1 c6b8	2	4	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 4 3	0	-	no	read	control for the next row
+game-and-current	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	g1f3 g8f6	f3g1 f6g8	2	4	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 4 3	0	0=4	yes	read	the current position is the second occurrence
+root-and-current	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	-	g1f3 g8f6 f3g1 f6g8	4	4	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 4 3	0	0=4	yes	read	the current position repeats the root
+pawn-reset-game	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	g1f3 g8f6 f3g1 f6g8 e2e4 e7e5	g1f3	1	1	rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 4	6	-	no	read	a pawn move in the game ends the repeat
+pawn-reset-path	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	g1f3 g8f6 f3g1 f6g8	e2e4 e7e5 g1f3	3	1	rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 4	6	-	no	read	a pawn move on the path ends the repeat
+pawn-reset-current	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	g1f3 g8f6 f3g1 f6g8	e2e4	1	0	rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 3	5	-	no	read	the pawn move reaches the current position, clock 0
+pawn-reset-small	4k3/p7/8/8/8/8/P7/4K3 w - - 0 1	e1d1 e8d8 d1e1 d8e8	a2a4	1	0	4k3/p7/8/8/P7/8/8/4K3 b - - 0 3	5	-	no	read	the same with 4 pieces
+capture-reset-game	4k3/8/8/3p4/8/2N5/8/4K1N1 w - - 0 1	g1f3 e8e7 f3g1 e7e8 c3d5 e8f7	g1f3	1	2	8/5k2/8/3N4/8/5N2/8/4K3 b - - 2 4	5	-	no	read	a capture in the game ends the repeat
+capture-reset-path	4k3/8/8/3p4/8/2N5/8/4K1N1 w - - 0 1	g1f3 e8e7 f3g1 e7e8	c3d5 e8f7 g1f3	3	2	8/5k2/8/3N4/8/5N2/8/4K3 b - - 2 4	5	-	no	read	a capture on the path ends the repeat
+capture-reset-current	4k3/8/8/3p4/8/2N5/8/4K1N1 w - - 0 1	g1f3 e8e7 f3g1 e7e8	c3d5	1	0	4k3/8/8/3N4/8/8/8/4K1N1 b - - 0 3	5	-	no	read	the capture reaches the current position, clock 0
+repeat-after-pawn	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	g1f3 g8f6 f3g1 f6g8 e2e4 g8f6 g1f3 f6g8 f3g1	b8c6	1	5	r1bqkbnr/pppppppp/2n5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 5 6	5	5=9	yes	read	a new repeat after the reset; its first occurrence is the position the pawn move reached
+repeat-after-capture	4k3/8/8/3p4/8/2N5/8/4K1N1 w - - 0 1	g1f3 e8e7 f3g1 e7e8 c3d5 e8f7 g1f3 f7e8 f3g1	e8d7	1	5	8/3k4/8/3N4/8/8/8/4K1N1 w - - 5 6	5	5=9	yes	read	a new repeat after the reset; its first occurrence is the position the capture reached
+fen-clock-unique	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 20 1	b1a3 b8a6 a3b5 a6b4 b5c3	b4c6 g1f3 g8f6	3	28	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 28 5	0	-	no	read	the clock counts plies before the FEN; no position is known there
+fen-clock-earlier	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 20 1	g1f3 g8f6 f3g1 f6g8 b1c3	b8c6 g1f3 g8f6	3	28	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 28 5	0	0=4	yes	read	the FEN's own position counts
+near-hundred-unique	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 90 1	b1a3 b8a6 a3b5 a6b4 b5c3	b4c6 g1f3 g8f6	3	98	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 98 5	0	-	no	read	clock 98
+near-hundred-earlier	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 90 1	g1f3 g8f6 f3g1 f6g8 b1c3	b8c6 g1f3 g8f6	3	98	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 98 5	0	0=4	yes	read	clock 98
+castling-lost	r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1	h1g1 h8g8 g1h1 g8h8	e1d1	1	5	r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R2K3R b q - 5 3	0	-	no	read	same placement, castling rights lost
+castling-same	r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1	h1g1 h8g8 g1h1 g8h8 h1g1 h8g8	g1h1	1	7	r3k1r1/pppppppp/8/8/8/8/PPPPPPPP/R3K2R b Qq - 7 4	0	2=6,3=7	yes	read	castling rights equal at plies 2 and 6, and at 3 and 7
+other-side-to-move	4k3/p7/8/8/8/8/P7/4K3 w - - 0 1	e1d1 e8d8 d1d2	d8e8 d2e1	2	5	4k3/p7/8/8/8/8/P7/4K3 b - - 5 3	0	-	no	read	same placement at plies 0 and 5, the other side to move
+en-passant-gone	rnbqkbnr/ppp1pppp/8/8/3p4/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	e2e4 g8f6 g1f3 f6g8 f3g1	b8c6	1	5	r1bqkbnr/ppp1pppp/2n5/8/3pP3/8/PPPP1PPP/RNBQKBNR w KQkq - 5 4	1	-	no	read	d4e3 is legal at ply 1 and gone at ply 5
+small-unique	4k3/p7/8/8/8/8/P7/4K3 w - - 0 1	e1e2 e8e7 e2d2	e7d7 d2d1 d7d8	3	6	3k4/p7/8/8/8/8/P7/3K4 w - - 6 4	0	-	no	read	control for the next row
+small-earlier	4k3/p7/8/8/8/8/P7/4K3 w - - 0 1	e1d1 e8d8 d1e1	d8e8 e1d1 e8d8	3	6	3k4/p7/8/8/8/8/P7/3K4 w - - 6 4	0	0=4,1=5,2=6	yes	read	4 pieces
+black-session	8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2	a2b1	1	7	8/8/8/Q7/8/b7/3Q4/1k4K1 w - - 7 5	0	0=4,1=5,2=6,3=7	yes	read	after a2b1 in the first session
+white-session	8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1	b1a2 d3d2 a2b1 d2d3 b1a2	d3d2 a2b1	2	7	8/8/8/Q7/8/b7/3Q4/1k4K1 w - - 7 5	0	0=4,1=5,2=6,3=7	yes	read	after d3d2 a2b1 in the second session
+third-session	8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1e2 b2b1	2	9	8/8/8/Q7/8/b7/4Q3/1k4K1 w - - 9 6	0	0=4	yes	read	after d1e2 b2b1 in the MultiPV session
+path-and-current	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	-	b1c3 g8f6 g1f3 f6g8 f3g1	5	5	rnbqkbnr/pppppppp/8/8/8/2N5/PPPPPPPP/R1BQKBNR b KQkq - 5 3	0	1=5	yes	drawn	second occurrence after the root (D121): scored 0 before any read
+third-occurrence	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	g1f3 g8f6 f3g1 f6g8 g1f3 g8f6	f3g1 f6g8	2	8	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 8 5	0	0=4=8,1=5,2=6,3=7	yes	drawn	third occurrence (D119): scored 0 before any read
+six-unique	4k3/p7/8/8/8/8/P7/4K3 w - - 0 1	e1d1 e8d8 d1d2 d8d7 d2e2 d7e8	e2f1	1	7	4k3/p7/8/8/8/8/P7/5K2 b - - 7 4	0	-	no	read	control for the next row
+six-apart	4k3/p7/8/8/8/8/P7/4K3 w - - 0 1	e1d1 e8d8 d1d2 d8d7 d2e1 d7e8	e1f1	1	7	4k3/p7/8/8/8/8/P7/5K2 b - - 7 4	0	0=6	yes	read	the root repeats the supplied position after 6 plies, and nothing repeats after 4
+twelve-unique	4k3/p7/8/8/8/8/P7/4K3 w - - 0 1	e1d1 e8d8 d1d2 d8e8 d2e1 e8d8 e1d1 d8e8 d1d2 e8d8 d2e2 d8e8	e2f1	1	13	4k3/p7/8/8/8/8/P7/5K2 b - - 13 7	0	-	no	read	control for the next row
+twelve-apart	4k3/p7/8/8/8/8/P7/4K3 w - - 0 1	e1d1 e8d8 d1d2 d8e8 d2e1 e8d8 e1d1 d8e8 d1d2 e8d8 d2e1 d8e8	e1f1	1	13	4k3/p7/8/8/8/8/P7/5K2 b - - 13 7	0	0=12	yes	read	the same after 12 plies, and nothing repeats sooner

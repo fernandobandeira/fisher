@@ -1,0 +1,433 @@
+# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2 (https://pypi.org/project/chess/1.11.2/),
+# never from fisher. README.md names the rule, the decisions and the sources.
+# The shortest forced checkmate after each root move, with the supplied game counted.
+root	moves	root_move	eligible	shortest_plies	uci
+black	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2	a2b3	yes	-4	mate -2
+black	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2	a2b1	yes	-6	mate -3
+black	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2	a2a1	yes	-4	mate -2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5d8	no	9	mate 5
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5a8	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5c7	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5a7	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5b6	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5a6	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5h5	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5g5	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5f5	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5e5	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5d5	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5c5	no	none-9	-
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5b5	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5b4	no	none-9	-
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5a4	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5c3	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5a3	no	1	mate 1
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5d2	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	a5e1	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3d8	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3h7	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3d7	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3g6	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3d6	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3a6	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3f5	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3d5	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3b5	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3e4	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3d4	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3c4	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3h3	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3g3	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3f3	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3e3	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3c3	no	5	mate 3
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3b3	no	none-9	-
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3a3	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3e2	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3d2	yes	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3c2	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3f1	no	7	mate 4
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3d1	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	d3b1	no	none-9	-
+white	b1a2 d3d2 a2b1 d2d3 b1a2	g1h2	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	g1g2	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	g1f2	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	g1h1	no	3	mate 2
+white	b1a2 d3d2 a2b1 d2d3 b1a2	g1f1	no	3	mate 2
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5d8	yes	9	mate 5
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5a8	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5c7	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5a7	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5b6	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5a6	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5h5	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5g5	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5f5	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5e5	yes	3	mate 2
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5d5	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5c5	yes	none-9	-
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5b5	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5b4	yes	none-9	-
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5a4	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5c3	yes	none-9	-
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5a3	yes	none-9	-
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5d2	yes	1	mate 1
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	a5e1	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	g1h2	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	g1g2	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	g1f2	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	g1h1	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	g1f1	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1d8	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1d7	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1d6	yes	none-9	-
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1h5	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1d5	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1g4	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1d4	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1a4	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1f3	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1d3	yes	5	mate 3
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1b3	yes	none-9	-
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1e2	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1d2	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1c2	yes	none-9	-
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1f1	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1e1	yes	7	mate 4
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1c1	yes	none-9	-
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1b1	yes	none-9	-
+third	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	d1a1	yes	none-9	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5d8	yes	9	mate 5
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5a8	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5c7	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5a7	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5b6	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5a6	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5h5	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5g5	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5f5	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5e5	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5d5	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5c5	yes	none-9	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5b5	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5b4	yes	none-9	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5a4	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5c3	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	a5a3	yes	draw	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2d8	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2d7	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2h6	yes	9	mate 5
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2d6	yes	none-9	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2g5	yes	9	mate 5
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2d5	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2f4	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2d4	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2b4	yes	none-9	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2e3	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2d3	yes	draw	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2c3	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2h2	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2g2	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2f2	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2e2	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2c2	yes	none-9	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2b2	yes	none-9	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2a2	yes	none-9	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2e1	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2d1	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	d2c1	yes	none-9	-
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	g1h2	yes	7	mate 4
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	g1g2	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	g1f2	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	g1h1	yes	5	mate 3
+after-defence	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2 a2b1	g1f1	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	a5d8	yes	9	mate 5
+after-defence-short	b1a2 d3d2 a2b1	a5a8	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	a5c7	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	a5a7	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	a5b6	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	a5a6	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	a5h5	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	a5g5	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	a5f5	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	a5e5	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	a5d5	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	a5c5	yes	none-9	-
+after-defence-short	b1a2 d3d2 a2b1	a5b5	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	a5b4	yes	none-9	-
+after-defence-short	b1a2 d3d2 a2b1	a5a4	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	a5c3	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	a5a3	yes	draw	-
+after-defence-short	b1a2 d3d2 a2b1	d2d8	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	d2d7	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	d2h6	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	d2d6	yes	none-9	-
+after-defence-short	b1a2 d3d2 a2b1	d2g5	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	d2d5	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	d2f4	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	d2d4	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	d2b4	yes	none-9	-
+after-defence-short	b1a2 d3d2 a2b1	d2e3	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	d2d3	yes	3	mate 2
+after-defence-short	b1a2 d3d2 a2b1	d2c3	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	d2h2	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	d2g2	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	d2f2	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	d2e2	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	d2c2	yes	none-9	-
+after-defence-short	b1a2 d3d2 a2b1	d2b2	yes	none-9	-
+after-defence-short	b1a2 d3d2 a2b1	d2a2	yes	none-9	-
+after-defence-short	b1a2 d3d2 a2b1	d2e1	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	d2d1	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	d2c1	yes	none-9	-
+after-defence-short	b1a2 d3d2 a2b1	g1h2	yes	7	mate 4
+after-defence-short	b1a2 d3d2 a2b1	g1g2	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	g1f2	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	g1h1	yes	5	mate 3
+after-defence-short	b1a2 d3d2 a2b1	g1f1	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5d8	yes	9	mate 5
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5a8	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5c7	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5a7	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5b6	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5a6	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5h5	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5g5	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5f5	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5e5	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5d5	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5c5	yes	none-9	-
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5b5	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5b4	yes	none-9	-
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5a4	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5c3	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5a3	yes	draw	-
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5d2	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	a5e1	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2e8	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2e7	yes	none-9	-
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2e6	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2a6	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2h5	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2e5	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2b5	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2g4	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2e4	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2c4	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2f3	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2e3	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2d3	yes	draw	-
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2h2	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2g2	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2f2	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2d2	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2c2	yes	none-9	-
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2b2	yes	none-9	-
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2a2	yes	none-9	-
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2f1	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2e1	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	e2d1	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	g1h2	yes	7	mate 4
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	g1g2	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	g1f2	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	g1h1	yes	5	mate 3
+after-third-defence	b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2 d1e2 b2b1	g1f1	yes	5	mate 3
+black-mirror	b8a7 d6d7 a7b8 d7d6 b8a7 d6d7	a7b8	yes	-6	mate -3
+black-mirror	b8a7 d6d7 a7b8 d7d6 b8a7 d6d7	a7a8	yes	-4	mate -2
+black-mirror	b8a7 d6d7 a7b8 d7d6 b8a7 d6d7	a7b6	yes	-4	mate -2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	g8h8	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	g8f8	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	g8h7	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	g8g7	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	g8f7	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6f8	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6d8	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6b8	no	none-9	-
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6e7	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6d7	yes	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6c7	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6h6	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6g6	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6f6	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6e6	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6c6	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6b6	no	none-9	-
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6a6	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6e5	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6d5	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6c5	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6f4	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6d4	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6b4	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6g3	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6d3	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6a3	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6h2	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6d2	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	d6d1	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4e8	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4d7	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4c6	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4a6	no	1	mate 1
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4b5	no	none-9	-
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4a5	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4h4	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4g4	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4f4	no	7	mate 4
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4e4	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4d4	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4c4	no	none-9	-
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4b4	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4b3	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4a3	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4c2	no	5	mate 3
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4a2	no	3	mate 2
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4d1	no	9	mate 5
+white-mirror	b8a7 d6d7 a7b8 d7d6 b8a7	a4a1	no	3	mate 2
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	g8h8	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	g8f8	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	g8h7	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	g8g7	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	g8f7	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8f8	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8e8	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8c8	yes	none-9	-
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8b8	yes	none-9	-
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8a8	yes	none-9	-
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8e7	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8d7	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8c7	yes	none-9	-
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8f6	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8d6	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8b6	yes	none-9	-
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8g5	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8d5	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8a5	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8h4	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8d4	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8d3	yes	none-9	-
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8d2	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	d8d1	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4e8	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4d7	yes	1	mate 1
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4c6	yes	none-9	-
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4a6	yes	none-9	-
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4b5	yes	none-9	-
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4a5	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4h4	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4g4	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4f4	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4e4	yes	3	mate 2
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4d4	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4c4	yes	none-9	-
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4b4	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4b3	yes	5	mate 3
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4a3	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4c2	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4a2	yes	7	mate 4
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4d1	yes	9	mate 5
+third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4a1	yes	7	mate 4
+earlier-black	b1a2 d3d2	a2b3	yes	-4	mate -2
+earlier-black	b1a2 d3d2	a2b1	yes	-4	mate -2
+earlier-black	b1a2 d3d2	a2a1	yes	-4	mate -2
+earlier-black-mirror	b8a7 d6d7	a7b8	yes	-4	mate -2
+earlier-black-mirror	b8a7 d6d7	a7a8	yes	-4	mate -2
+earlier-black-mirror	b8a7 d6d7	a7b6	yes	-4	mate -2
+earlier-white	b1b2	a5d8	yes	9	mate 5
+earlier-white	b1b2	a5a8	yes	7	mate 4
+earlier-white	b1b2	a5c7	yes	5	mate 3
+earlier-white	b1b2	a5a7	yes	7	mate 4
+earlier-white	b1b2	a5b6	yes	5	mate 3
+earlier-white	b1b2	a5a6	yes	7	mate 4
+earlier-white	b1b2	a5h5	yes	7	mate 4
+earlier-white	b1b2	a5g5	yes	7	mate 4
+earlier-white	b1b2	a5f5	yes	7	mate 4
+earlier-white	b1b2	a5e5	yes	5	mate 3
+earlier-white	b1b2	a5d5	yes	5	mate 3
+earlier-white	b1b2	a5c5	yes	none-9	-
+earlier-white	b1b2	a5b5	yes	5	mate 3
+earlier-white	b1b2	a5b4	yes	none-9	-
+earlier-white	b1b2	a5a4	yes	5	mate 3
+earlier-white	b1b2	a5c3	yes	3	mate 2
+earlier-white	b1b2	a5a3	yes	1	mate 1
+earlier-white	b1b2	a5d2	yes	5	mate 3
+earlier-white	b1b2	a5e1	yes	5	mate 3
+earlier-white	b1b2	d3d8	yes	7	mate 4
+earlier-white	b1b2	d3h7	yes	7	mate 4
+earlier-white	b1b2	d3d7	yes	7	mate 4
+earlier-white	b1b2	d3g6	yes	7	mate 4
+earlier-white	b1b2	d3d6	yes	none-9	-
+earlier-white	b1b2	d3a6	yes	7	mate 4
+earlier-white	b1b2	d3f5	yes	7	mate 4
+earlier-white	b1b2	d3d5	yes	7	mate 4
+earlier-white	b1b2	d3b5	yes	7	mate 4
+earlier-white	b1b2	d3e4	yes	7	mate 4
+earlier-white	b1b2	d3d4	yes	5	mate 3
+earlier-white	b1b2	d3c4	yes	7	mate 4
+earlier-white	b1b2	d3h3	yes	7	mate 4
+earlier-white	b1b2	d3g3	yes	7	mate 4
+earlier-white	b1b2	d3f3	yes	7	mate 4
+earlier-white	b1b2	d3e3	yes	7	mate 4
+earlier-white	b1b2	d3c3	yes	5	mate 3
+earlier-white	b1b2	d3b3	yes	none-9	-
+earlier-white	b1b2	d3a3	yes	5	mate 3
+earlier-white	b1b2	d3e2	yes	5	mate 3
+earlier-white	b1b2	d3d2	yes	5	mate 3
+earlier-white	b1b2	d3c2	yes	none-9	-
+earlier-white	b1b2	d3f1	yes	7	mate 4
+earlier-white	b1b2	d3d1	yes	5	mate 3
+earlier-white	b1b2	d3b1	yes	none-9	-
+earlier-white	b1b2	g1h2	yes	7	mate 4
+earlier-white	b1b2	g1g2	yes	5	mate 3
+earlier-white	b1b2	g1f2	yes	5	mate 3
+earlier-white	b1b2	g1h1	yes	5	mate 3
+earlier-white	b1b2	g1f1	yes	5	mate 3
+earlier-white-mirror	b8b7	g8h8	yes	5	mate 3
+earlier-white-mirror	b8b7	g8f8	yes	5	mate 3
+earlier-white-mirror	b8b7	g8h7	yes	7	mate 4
+earlier-white-mirror	b8b7	g8g7	yes	5	mate 3
+earlier-white-mirror	b8b7	g8f7	yes	5	mate 3
+earlier-white-mirror	b8b7	d6f8	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d8	yes	5	mate 3
+earlier-white-mirror	b8b7	d6b8	yes	none-9	-
+earlier-white-mirror	b8b7	d6e7	yes	5	mate 3
+earlier-white-mirror	b8b7	d6d7	yes	5	mate 3
+earlier-white-mirror	b8b7	d6c7	yes	none-9	-
+earlier-white-mirror	b8b7	d6h6	yes	7	mate 4
+earlier-white-mirror	b8b7	d6g6	yes	7	mate 4
+earlier-white-mirror	b8b7	d6f6	yes	7	mate 4
+earlier-white-mirror	b8b7	d6e6	yes	7	mate 4
+earlier-white-mirror	b8b7	d6c6	yes	5	mate 3
+earlier-white-mirror	b8b7	d6b6	yes	none-9	-
+earlier-white-mirror	b8b7	d6a6	yes	5	mate 3
+earlier-white-mirror	b8b7	d6e5	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d5	yes	5	mate 3
+earlier-white-mirror	b8b7	d6c5	yes	7	mate 4
+earlier-white-mirror	b8b7	d6f4	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d4	yes	7	mate 4
+earlier-white-mirror	b8b7	d6b4	yes	7	mate 4
+earlier-white-mirror	b8b7	d6g3	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d3	yes	none-9	-
+earlier-white-mirror	b8b7	d6a3	yes	7	mate 4
+earlier-white-mirror	b8b7	d6h2	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d2	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d1	yes	7	mate 4
+earlier-white-mirror	b8b7	a4e8	yes	5	mate 3
+earlier-white-mirror	b8b7	a4d7	yes	5	mate 3
+earlier-white-mirror	b8b7	a4c6	yes	3	mate 2
+earlier-white-mirror	b8b7	a4a6	yes	1	mate 1
+earlier-white-mirror	b8b7	a4b5	yes	none-9	-
+earlier-white-mirror	b8b7	a4a5	yes	5	mate 3
+earlier-white-mirror	b8b7	a4h4	yes	7	mate 4
+earlier-white-mirror	b8b7	a4g4	yes	7	mate 4
+earlier-white-mirror	b8b7	a4f4	yes	7	mate 4
+earlier-white-mirror	b8b7	a4e4	yes	5	mate 3
+earlier-white-mirror	b8b7	a4d4	yes	5	mate 3
+earlier-white-mirror	b8b7	a4c4	yes	none-9	-
+earlier-white-mirror	b8b7	a4b4	yes	5	mate 3
+earlier-white-mirror	b8b7	a4b3	yes	5	mate 3
+earlier-white-mirror	b8b7	a4a3	yes	7	mate 4
+earlier-white-mirror	b8b7	a4c2	yes	5	mate 3
+earlier-white-mirror	b8b7	a4a2	yes	7	mate 4
+earlier-white-mirror	b8b7	a4d1	yes	9	mate 5
+earlier-white-mirror	b8b7	a4a1	yes	7	mate 4

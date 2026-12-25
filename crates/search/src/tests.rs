@@ -28,6 +28,9 @@ mod within_class;
 
 pub(super) mod search_mode;
 
+pub(super) mod null_move_trial;
+mod null_move_trial_repetition;
+pub(super) mod null_move_window;
 mod predecessor_history;
 mod predicate;
 

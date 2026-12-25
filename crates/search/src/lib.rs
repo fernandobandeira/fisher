@@ -1,6 +1,6 @@
 use std::{cmp::Reverse, io, num::NonZeroU8};
 
-use rules::{Move, Position};
+use rules::{Move, PieceKind, Position, Square};
 use tablebase::Tablebase;
 
 mod draws;
@@ -18,11 +18,15 @@ pub use syzygy::TablebaseProbing;
 use transposition_table::Bound;
 pub use transposition_table::TranspositionTable;
 
+#[cfg(test)]
+use tests::null_move_trial::{Event as TrialEvent, record as record_trial};
+
 // The excess-material rule permits at most eight promotions per color,
 // each worth no more than a queen. The opening and endgame totals bound
 // the absolute evaluation by 12,751, below the tablebase band (19,745)
 // and the mate band.
 const CHECKMATE: i32 = 100_000;
+const MAX_EVALUATION: u32 = 12_751;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Score {
@@ -303,6 +307,7 @@ pub fn minimax_variations_with_tablebase(
         &mut memory.history,
         table,
     );
+    progress.selective_search = selective;
     if let RootTablebase::Ranked(ranked) = &memory.root_tablebase {
         progress.root_ranks = Some(&ranked.ranks);
         if ranked.probes_inside {
@@ -673,6 +678,8 @@ struct SearchProgress<'a> {
     tablebase: Option<syzygy::Probing<'a>>,
     root_ranks: Option<&'a [syzygy::Rank]>,
     tablebase_hits: u64,
+    selective_search: bool,
+    below_null_move: bool,
     #[cfg(test)]
     raw_root_scores: Vec<(Move, i32)>,
 }
@@ -699,6 +706,8 @@ impl<'a> SearchProgress<'a> {
             tablebase: None,
             root_ranks: None,
             tablebase_hits: 0,
+            selective_search: false,
+            below_null_move: false,
             #[cfg(test)]
             raw_root_scores: Vec::new(),
         }
@@ -719,6 +728,55 @@ impl<'a> SearchProgress<'a> {
         value
     }
 
+    fn table_move_and_cutoff(
+        &self,
+        position: &Position,
+        depth: (u8, u8),
+        window: (i32, i32),
+    ) -> (Option<MoveKey>, Option<SearchValue>) {
+        let hash = position.position_hash();
+        if self.below_null_move {
+            return (
+                self.table
+                    .entry(hash)
+                    .and_then(transposition_table::Entry::movement),
+                None,
+            );
+        }
+        self.table.probe_value(
+            hash,
+            depth,
+            position.halfmove_clock(),
+            window,
+            self.probes_below_root(),
+            || {
+                self.tablebase
+                    .is_some_and(|probing| probing.within_probe_limit(position))
+            },
+        )
+    }
+
+    fn remember_value(
+        &mut self,
+        hash: u64,
+        movement: Option<MoveKey>,
+        depth: (u8, u8),
+        clock: u64,
+        value: SearchValue,
+        window: (i32, i32),
+    ) {
+        if !self.below_null_move {
+            self.table.remember_value(
+                hash,
+                movement,
+                depth,
+                clock,
+                (value, window),
+                self.probes_below_root(),
+            );
+        }
+    }
+
     fn remember_cutoff(
         &mut self,
         position: &Position,
@@ -729,10 +787,15 @@ impl<'a> SearchProgress<'a> {
     ) {
         // A remembered variation is searched first with a full window, so
         // its remembered moves cannot cause a cutoff.
-        if priority.is_quiet()
+        if !self.below_null_move
+            && priority.is_quiet()
             && let Some(killers) = self.killers.get_mut(ply)
         {
+            #[cfg(test)]
+            record_trial(|| TrialEvent::KillerWrite);
             killers.remember(movement);
+            #[cfg(test)]
+            record_trial(|| TrialEvent::HistoryWrite);
             self.history
                 .remember(position.side_to_move(), movement, depth);
         }
@@ -743,15 +806,33 @@ impl<'a> SearchProgress<'a> {
         position: &Position,
         depth: (u8, u8),
     ) -> Result<Option<syzygy::Probe>, DepthError> {
+        if self.below_null_move {
+            return Ok(None);
+        }
         let Some(probing) = self.tablebase else {
             return Ok(None);
         };
         let probe = probing
             .probe(position, depth)
             .map_err(DepthError::Tablebase)?;
+        #[cfg(test)]
+        if let Some(probe) = probe {
+            record_trial(|| TrialEvent::ProbeResult {
+                hash: position.position_hash(),
+                ply: depth.0,
+                score: probe.value,
+                accepted_as_ordinary: false,
+            });
+        }
         self.tablebase_hits += u64::from(probe.is_some());
         Ok(probe)
     }
+}
+
+#[cfg(test)]
+fn iteration_18_set_state(progress: &mut SearchProgress<'_>, selective: bool, below: bool) {
+    progress.selective_search = selective;
+    progress.below_null_move = below;
 }
 
 impl RootVariation {
@@ -1056,6 +1137,14 @@ fn search_position(
     previous: &[Move],
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
 ) -> Result<SearchValue, DepthError> {
+    #[cfg(test)]
+    tests::null_move_window::record(progress.below_null_move, ply, window);
+    #[cfg(test)]
+    record_trial(|| TrialEvent::Interior {
+        hash: position.position_hash(),
+        ply,
+        remaining: u8::try_from(variations.len()).unwrap_or(u8::MAX),
+    });
     let Some((best_variation, replies)) = variations.split_first_mut() else {
         let mut variation = std::mem::take(&mut progress.horizon_variation);
         let score = search_horizon(position, ply, window, progress, &mut variation, before_node);
@@ -1065,18 +1154,8 @@ fn search_position(
     best_variation.clear();
     let hash = position.position_hash();
     let remaining_depth = u8::try_from(1 + replies.len()).unwrap_or(u8::MAX);
-    let (table_move, cutoff) = progress.table.probe_value(
-        hash,
-        (ply, remaining_depth),
-        position.halfmove_clock(),
-        window,
-        progress.probes_below_root(),
-        || {
-            progress
-                .tablebase
-                .is_some_and(|probing| probing.within_probe_limit(position))
-        },
-    );
+    let (table_move, cutoff) =
+        progress.table_move_and_cutoff(position, (ply, remaining_depth), window);
     // A score inside the window can put this variation in the result. The
     // probe only supplies cutoffs, so those variations come from the move loop.
     if let Some(score) = cutoff {
@@ -1098,6 +1177,19 @@ fn search_position(
             ScoreOrigin::Tablebase,
         ));
     }
+    let trial_length = match try_null_move(
+        position,
+        (ply, remaining_depth),
+        window,
+        progress,
+        replies,
+        before_node,
+    )? {
+        NullMoveResult::Continue(length) => length,
+        NullMoveResult::Cutoff(value) => {
+            return Ok(progress.scored(value, ScoreOrigin::Unresolved));
+        }
+    };
     let lower = probe.filter(|probe| probe.bound == Bound::Lower);
     let upper = probe.filter(|probe| probe.bound == Bound::Upper);
     let alpha = lower.map_or(window.0, |probe| window.0.max(probe.value));
@@ -1108,7 +1200,11 @@ fn search_position(
         table_order: None,
     };
     let ply_index = usize::from(ply);
-    let killers = progress.killers.get(ply_index).copied().unwrap_or_default();
+    let killer_index = (!progress.below_null_move).then_some(ply_index);
+    let killers = killer_index
+        .and_then(|index| progress.killers.get(index))
+        .copied()
+        .unwrap_or_default();
     let ordered = ordered_moves(
         position,
         &moves,
@@ -1126,6 +1222,19 @@ fn search_position(
         let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
         let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
         let narrow = use_principal_variation_search && tried > 0 && has_room_to_retry;
+        #[cfg(test)]
+        record_trial(|| TrialEvent::MoveOrder {
+            ply,
+            killer_index,
+            remaining: remaining_depth,
+            pvs_enabled: use_principal_variation_search,
+            narrow,
+        });
+        #[cfg(test)]
+        record_trial(|| TrialEvent::LegalSearch {
+            position: hash,
+            ply,
+        });
         let value = search_move(
             (position, movement),
             ply + 1,
@@ -1178,6 +1287,16 @@ fn search_position(
                 .extend_from_slice(replies.first().unwrap_or(&progress.horizon_variation));
         }
     }
+    #[cfg(test)]
+    if probe.is_none() {
+        record_trial(|| TrialEvent::LegalResult {
+            position: hash,
+            ply,
+            score: best.score,
+            origin,
+            length: plies_before_reset,
+        });
+    }
     if let Some(probe) = upper.filter(|probe| best.score >= probe.value) {
         best.score = probe.value;
         origin = ScoreOrigin::Tablebase;
@@ -1185,18 +1304,127 @@ fn search_position(
     }
     let value = SearchValue {
         score: best.score,
-        plies_before_reset,
+        plies_before_reset: plies_before_reset.max(trial_length),
     };
-    progress.table.remember_value(
+    progress.remember_value(
         hash,
         improved_move,
         (ply, remaining_depth),
         position.halfmove_clock(),
+        value,
         // A table win raised alpha. If no move beat it, remember an upper bound.
-        (value, (alpha, beta)),
-        progress.probes_below_root(),
+        (alpha, beta),
     );
     Ok(progress.scored(value, origin))
+}
+
+enum NullMoveResult {
+    Continue(u8),
+    Cutoff(SearchValue),
+}
+
+fn try_null_move(
+    position: &Position,
+    (ply, remaining): (u8, u8),
+    (alpha, beta): (i32, i32),
+    progress: &mut SearchProgress<'_>,
+    replies: &mut [Vec<Move>],
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<NullMoveResult, DepthError> {
+    if !progress.selective_search
+        || progress.below_null_move
+        || ply == 0
+        || remaining < 3
+        || beta.unsigned_abs() > MAX_EVALUATION
+        || alpha != beta - 1
+    {
+        return Ok(NullMoveResult::Continue(0));
+    }
+    let evaluation = evaluate(position);
+    if evaluation < beta
+        || syzygy::pieces(position).take(8).count() < 8
+        || !Square::all()
+            .filter_map(|square| position.piece_at(square))
+            .any(|piece| {
+                piece.color() == position.side_to_move()
+                    && !matches!(piece.kind(), PieceKind::King | PieceKind::Pawn)
+            })
+    {
+        return Ok(NullMoveResult::Continue(0));
+    }
+    let Some(switched) = position.after_null_move() else {
+        return Ok(NullMoveResult::Continue(0));
+    };
+    #[cfg(test)]
+    record_trial(|| TrialEvent::Trial {
+        position: *position,
+        ply,
+        remaining,
+        window: (alpha, beta),
+        evaluation,
+        nodes: progress.nodes,
+        parents: usize::from(progress.below_null_move),
+        // Reached draws and ending tablebase probes return before this call.
+        drawn: false,
+        probe_ended: false,
+        history: progress.earlier.hashes(),
+    });
+    let earlier = std::mem::take(&mut progress.earlier);
+    // Legal replies can repeat the first position of the trial.
+    progress.earlier.push(&switched);
+    let parent_origin = progress.score_origin;
+    let below = std::mem::replace(&mut progress.below_null_move, true);
+    let reduced = replies
+        .get_mut(..usize::from(remaining - 3))
+        .unwrap_or_default();
+    let previous: &[Move] = &[];
+    #[cfg(test)]
+    record_trial(|| TrialEvent::Enter {
+        position: switched,
+        ply,
+        remaining: u8::try_from(reduced.len()).unwrap_or(u8::MAX),
+        nodes: progress.nodes,
+        has_previous: !previous.is_empty(),
+    });
+    let searched = search_position(
+        &switched,
+        ply,
+        (-beta, -alpha),
+        progress,
+        reduced,
+        previous,
+        before_node,
+    );
+    let origin = progress.score_origin;
+    progress.earlier = earlier;
+    progress.below_null_move = below;
+    progress.score_origin = parent_origin;
+    let returned = searched.as_ref().ok().map(|value| SearchValue {
+        score: -value.score,
+        ..*value
+    });
+    let cutoff = returned
+        .filter(|value| {
+            value.score >= beta
+                && value.score.unsigned_abs() <= MAX_EVALUATION
+                && !matches!(origin, ScoreOrigin::Tablebase)
+        })
+        .map(|value| SearchValue {
+            score: beta,
+            ..value
+        });
+    #[cfg(test)]
+    record_trial(|| TrialEvent::Leave {
+        returned: returned.map(|value| (value.score, origin, value.plies_before_reset)),
+        cutoff: cutoff.map(|value| (value.score, value.plies_before_reset)),
+        below_after: progress.below_null_move,
+        history: progress.earlier.hashes(),
+    });
+    let value = searched?;
+    Ok(cutoff.map_or(
+        NullMoveResult::Continue(value.plies_before_reset),
+        NullMoveResult::Cutoff,
+    ))
 }
 
 struct BestReply {
@@ -1327,21 +1555,55 @@ fn search_played_move(
     let position = play_legal_move(position, movement);
     #[cfg(test)]
     tests::observer::counted(progress.nodes);
-    let repetition = progress.earlier.repetition(&position, usize::from(ply));
-    let result = if matches!(repetition, Some(draws::Repetition::Threefold))
-        || fifty_move_draw(&position)
+    #[cfg(test)]
+    if progress.below_null_move {
+        record_trial(|| TrialEvent::Reply {
+            ply,
+            nodes: progress.nodes,
+            movement,
+        });
+    }
+    search_reached(&position, ply, progress, |position, progress| {
+        search(position, progress, before_node)
+    })
+    .map(|value| value.before_move(&position))
+}
+
+fn search_reached(
+    position: &Position,
+    ply: u8,
+    progress: &mut SearchProgress<'_>,
+    search: impl FnOnce(&Position, &mut SearchProgress<'_>) -> Result<SearchValue, DepthError>,
+) -> Result<SearchValue, DepthError> {
+    #[cfg(test)]
+    record_trial(|| TrialEvent::Reached {
+        hash: position.position_hash(),
+        ply,
+    });
+    let repetition = progress.earlier.repetition(position, usize::from(ply));
+    if matches!(repetition, Some(draws::Repetition::Threefold))
+        || fifty_move_draw(position)
         || position.is_insufficient_material()
     {
         Ok(progress.scored(SearchValue::at_position(0), ScoreOrigin::DrawByRule))
     } else if matches!(repetition, Some(draws::Repetition::SecondAfterRoot)) {
         Ok(progress.scored(SearchValue::at_position(0), ScoreOrigin::SecondOccurrence))
     } else {
-        progress.earlier.push(&position);
-        let result = search(&position, progress, before_node);
+        progress.earlier.push(position);
+        let result = search(position, progress);
         progress.earlier.pop();
         result
-    };
-    result.map(|value| value.before_move(&position))
+    }
+}
+
+#[cfg(test)]
+fn iteration_18_reached(
+    position: &Position,
+    ply: u8,
+    progress: &mut SearchProgress<'_>,
+    search: impl FnOnce(&Position, &mut SearchProgress<'_>) -> Result<SearchValue, DepthError>,
+) -> Result<SearchValue, DepthError> {
+    search_reached(position, ply, progress, search)
 }
 
 /// For moves generated from this position.

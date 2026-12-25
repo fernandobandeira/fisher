@@ -113,3 +113,5 @@ fn assert_builds_only_on_play(position: &Position, name: &str) -> usize {
     }
     moves.len()
 }
+
+mod null_move;

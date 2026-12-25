@@ -1,0 +1,125 @@
+# Staged for fisher-d4k.2.4 on 2026-12-23, from a case found in the technical
+# review of #398 at c38ff6ddc395991c5f4e9e0daf40b726ffecdd6a, by an author who
+# writes no verifier and no production code in iteration 18 (D192). No value
+# came from fisher, and the author did not read its search for them.
+#
+# The question: after a null move that failed, do the legal moves still see the
+# caller's earlier positions? D202 has no repetition found across a null move, so
+# a search sets them aside for it. The legal moves come after, in the real game,
+# and the draws of D119 and D121 need every earlier position back, and no other.
+#
+# The position, window and remaining depth are those of less-3-not-4 in
+# verification/expectations/iteration-18/cutoff.tsv, here at the end of a game.
+# The null move fails as it does there: it brings back -180, under beta -126. The
+# kings then stand where they stood once before. h6g6 (h3g3 in the mirror) gives
+# the start of the game for the third time, a draw. That scores 0, which is above
+# beta, and no other legal move reaches beta. So the answer rests on that one
+# draw. What a search finds, by the earlier positions it has after the null move:
+#   earlier positions                             third occurrence   answer
+#   as they were                                  found              at least
+#   lost                                          missed             below
+#   as they were, with the position after the
+#   null move left at the end                     missed             below
+# In the last case the start lies 9 and 5 steps before the third occurrence, not 8
+# and 4. The halfmove clock is 8 there, so only one of the two is within reach.
+#
+# With no game behind it the position scores -162 and answers below, as
+# less-3-not-4 does. No row of cutoff.tsv with a failed null move has a game.
+#
+# Columns: those of cutoff.tsv in the same order, with the meaning that
+# iteration-18/README.md gives them. Ask as it says: an empty table, no
+# tablebases, and the game of start and earlier-moves, whose last move leads from
+# the root to the position at ply 1.
+#
+# What would disprove a row: a game that leads elsewhere, a third occurrence at
+# the position asked about, a null move that reaches beta, a second legal move
+# that does, or an answer that changes with the order of the moves.
+#
+# Sources: D119, D121 and D202 in fisher-r6y; python-chess 1.11.2 for the game and
+# its repetitions; the merged iteration-18/derive.py and rule.py, which derive the
+# row as they derived cutoff.tsv and check that neither the order of the moves nor
+# D121 changes it. The table above is asserted below for both colors.
+# iteration-18/witness.py, given these rows in place of cutoff.tsv, agrees with
+# every value it checks, and rejects a changed position, evaluation, score and
+# answer. A second search, not committed, gave the table's answers in each of 200
+# shuffled orders for each line and color, with a transposition table and without.
+#
+# To derive the rows again, from the repository root, with python-chess 1.11.2:
+#   f=crates/search/tests/staged/iteration_18/restored-history.tsv
+#   sed -n 's/^#| \{0,1\}//p' $f > $out/derive.py
+#   python3 -I -B $out/derive.py verification/expectations/iteration-18 > $out/rows
+#   grep -v '^#' $f | cmp - $out/rows
+#
+# Limits. The rows tell each wrong history from the right one, not one from the
+# other: both answer below. A search that looks back past the halfmove clock still
+# finds the draw with a position left at the end. The null move fails whether or
+# not the earlier positions are kept for it, so the rows do not notice a
+# repetition found across one. The repeated-across rows do. What length the score
+# carries depends on the order of the moves and is not claimed.
+id	fen	start	earlier-moves	ply	below-a-null-move	remaining	alpha	beta	pieces	evaluation	after-null-move	null-move-score	exact-score	forbidden-by	null-move	exact-search	selective-search	cutoff-score
+restored-history	1N6/8/7k/8/1pP5/1P6/1P6/4n2K b - - 7 4	1N6/8/6k1/8/1pP5/1P6/1P6/4n2K w - - 0 1	h1g1 g6h6 g1h1 h6g6 h1g1 g6h6 g1h1	1	no	4	-127	-126	8	-126	1N6/8/7k/8/1pP5/1P6/1P6/4n2K w - - 7 4	-180	0	none	fails	at least	at least	-
+restored-history-mirrored	4N2k/1p6/1p6/1Pp5/8/7K/8/1n6 w - - 7 5	4N2k/1p6/1p6/1Pp5/8/6K1/8/1n6 b - - 0 1	h8g8 g3h3 g8h8 h3g3 h8g8 g3h3 g8h8	1	no	4	-127	-126	8	-126	4N2k/1p6/1p6/1Pp5/8/7K/8/1n6 b - - 7 5	-180	0	none	fails	at least	at least	-
+#| import sys
+#| import chess
+#| sys.path.insert(0, sys.argv[1])
+#| import derive
+#| import rule
+#|
+#| START = "1N6/8/6k1/8/1pP5/1P6/1P6/4n2K w - - 0 1"
+#| MOVES = "h1g1 g6h6 g1h1 h6g6 h1g1 g6h6 g1h1"
+#| BETA, REMAINING = -126, 4
+#| ASKED = len(MOVES.split())  # the place of the position asked about in its game
+#| by_the_game = rule.drawn
+#|
+#| def draws(history):
+#|     """rule.drawn after the null move failed, with the caller's earlier
+#|     positions as `history` says. A halfmove clock of n looks n positions back."""
+#|     def drawn(board, second_after):
+#|         if len(board.move_stack) <= ASKED:  # below a null move, or not yet moved
+#|             return by_the_game(board, second_after)
+#|         if board.is_insufficient_material() or board.halfmove_clock >= 100 and not board.is_checkmate():
+#|             return True
+#|         kept, walk = [], board.copy()
+#|         while walk.move_stack:
+#|             walk.pop()
+#|             kept.insert(0, walk._transposition_key())
+#|             if len(walk.move_stack) == ASKED:
+#|                 asked = walk.copy()
+#|         after_root = kept[ASKED:]
+#|         earlier = {"intact": kept[:ASKED], "lost": [],
+#|                    "appended": kept[:ASKED] + [rule.switched(asked)._transposition_key()]}[history]
+#|         clock, here = board.halfmove_clock, board._transposition_key()
+#|         reach = (earlier + after_root)[-clock:] if clock else []
+#|         return reach.count(here) >= 2 or here in (after_root[-clock:] if clock else [])
+#|     return drawn
+#|
+#| def reaching(board, history):
+#|     """The legal moves that reach beta, whichever way a null move in doubt goes."""
+#|     rule.drawn = draws(history)
+#|     found = []
+#|     for color in chess.COLORS:
+#|         search = rule.Selective(color)
+#|         found.append([move.uci() for move in list(board.legal_moves)
+#|                       if search._move_reaches(board, move, REMAINING, BETA, 0, False, 1)])
+#|     rule.drawn = by_the_game
+#|     assert found[0] == found[1]
+#|     return found[0]
+#|
+#| board = derive.played(START, MOVES)
+#| derive.CUTOFFS = [derive.case("restored-history", board.fen(), BETA, [], remaining=REMAINING, earlier=(START, MOVES))]
+#| for row in derive.cutoffs():
+#|     print(*row, sep="\t")
+#| for board, third in ((board, "h6g6"), (derive.mirrored(board), "h3g3")):
+#|     assert not rule.Selective(True).null_kinds(board, REMAINING, BETA)
+#|     before = [seen for seen in range(1, ASKED + 1) if board.is_repetition(seen)]
+#|     assert before == [1, 2]
+#|     draw = []
+#|     for move in list(board.legal_moves):
+#|         board.push(move)
+#|         draw += [move.uci()] * rule.drawn(board, 1)
+#|         board.pop()
+#|     assert draw == [third]
+#|     assert reaching(board, "intact") == [third]
+#|     assert reaching(board, "lost") == reaching(board, "appended") == []
+#|     alone = chess.Board(board.fen())  # the same with no game behind it
+#|     assert rule.answer(alone, REMAINING, BETA - 1, BETA) == "below" and rule.score(alone, REMAINING) == -162

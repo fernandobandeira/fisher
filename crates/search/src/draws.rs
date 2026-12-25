@@ -7,6 +7,7 @@ pub(super) fn fifty_move_draw(position: &Position) -> bool {
         && (!position.is_in_check() || !position.legal_moves().is_empty())
 }
 
+#[derive(Default)]
 pub(super) struct EarlierPositions(Vec<u64>);
 
 pub(super) enum Repetition {
@@ -59,6 +60,11 @@ impl EarlierPositions {
 
     pub(super) fn pop(&mut self) {
         let _hash = self.0.pop();
+    }
+
+    #[cfg(test)]
+    pub(super) fn hashes(&self) -> Vec<u64> {
+        self.0.clone()
     }
 }
 

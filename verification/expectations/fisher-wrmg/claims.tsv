@@ -1,0 +1,42 @@
+# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2, never from fisher. See README.md.
+# Reported mates and whether each is proved. A verifier's judge must agree with every row.
+root	place	root_move	claim	verdict	reason	claim_from
+black	1	a2b3	mate -2	false	a2b1: mate -3	observed on bd232365 (fisher-wrmg)
+black-mirror	1	a7b6	mate -2	false	a7b8: mate -3	mirrored
+black	1	a2b1	mate -2	false	a2b1: mate -3	stager
+black-mirror	1	a7b8	mate -2	false	a7b8: mate -3	mirrored
+black	1	a2b1	mate -3	true	proved	stager
+black-mirror	1	a7b8	mate -3	true	proved	mirrored
+black	1	a2b3	mate -3	true	proved	stager
+black-mirror	1	a7b6	mate -3	true	proved	mirrored
+black	2	a2b3	mate -2	true	proved	stager
+black-mirror	2	a7b6	mate -2	true	proved	mirrored
+black	2	a2b1	mate -2	false	a2b1: mate -3	stager
+black-mirror	2	a7b8	mate -2	false	a7b8: mate -3	mirrored
+black	1	a2b1	mate 3	false	a2b1: mate -3	stager
+black-mirror	1	a7b8	mate 3	false	a7b8: mate -3	mirrored
+white	1	d3d2	mate 3	false	d3d2: mate 4	observed on bd232365 (fisher-wrmg)
+white-mirror	1	d6d7	mate 3	false	d6d7: mate 4	mirrored
+white	1	d3d2	mate 4	true	proved	stager
+white-mirror	1	d6d7	mate 4	true	proved	mirrored
+white	1	d3d2	mate 5	true	proved	stager
+white-mirror	1	d6d7	mate 5	true	proved	mirrored
+white	1	a5a3	mate 1	false	not an eligible move	stager
+white-mirror	1	a4a6	mate 1	false	not an eligible move	mirrored
+third	3	d1e2	mate 3	false	d1e2: mate 4	observed on bd232365 (fisher-wrmg)
+third-mirror	3	d8e7	mate 3	false	d8e7: mate 4	mirrored
+third	1	d1e2	mate 3	false	d1e2: mate 4	stager
+third-mirror	1	d8e7	mate 3	false	d8e7: mate 4	mirrored
+third	3	d1e2	mate 4	true	proved	stager
+third-mirror	3	d8e7	mate 4	true	proved	mirrored
+third	3	g1f1	mate 3	true	proved	observed on bd232365 with no earlier search (fisher-wrmg)
+third-mirror	3	g8f8	mate 3	true	proved	mirrored
+third	1	a5d2	mate 1	true	proved	stager
+third-mirror	1	a4d7	mate 1	true	proved	mirrored
+third	2	a5e5	mate 2	true	proved	stager
+third-mirror	2	a4e4	mate 2	true	proved	mirrored
+third	2	a5e5	mate 1	false	a5e5: mate 2	stager
+third-mirror	2	a4e4	mate 1	false	a4e4: mate 2	mirrored
+after-defence	1	d2d3	mate 2	false	d2d3: draw	stager
+after-defence-short	1	d2d3	mate 2	true	proved	stager
+after-third-defence	1	e2d3	mate 2	false	e2d3: draw	stager

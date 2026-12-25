@@ -1,0 +1,52 @@
+# Stockfish 19, depth 26, one thread, table cleared before each move. Produced by stockfish.py for fisher-wrmg.1.
+black	a2b1	mate -3	agrees
+black	all 3 moves	3 with the staged mate, 0 longer, 0 with none within 9 plies
+white	d3d2	mate 4	agrees
+white	all 49 moves	45 with the staged mate, 0 longer, 4 with none within 9 plies
+third	g1f1	mate 3	agrees
+third	d1e2	mate 4	agrees
+third	all 43 moves	33 with the staged mate, 0 longer, 10 with none within 9 plies
+after-defence	d2f4	mate 5	longer than the staged mate 4
+after-defence	d2d3	cp 0	agrees
+after-defence	all 44 moves	33 with the staged mate, 1 longer, 10 with none within 9 plies
+after-defence-short	d2g5	mate 5	longer than the staged mate 4
+after-defence-short	d2d3	mate 2	agrees
+after-defence-short	all 44 moves	34 with the staged mate, 1 longer, 9 with none within 9 plies
+after-third-defence	e2d3	cp 0	agrees
+after-third-defence	all 47 moves	39 with the staged mate, 0 longer, 8 with none within 9 plies
+history	unique-ply3	-	agrees
+history	earlier-ply3	0=4	agrees
+history	unique-ply4	-	agrees
+history	game-and-root	0=4	agrees
+history	unique-ply7	-	agrees
+history	game-and-path	0=4	agrees
+history	unique-ply8	-	agrees
+history	root-and-path	0=4	agrees
+history	unique-ply2	-	agrees
+history	game-and-current	0=4	agrees
+history	root-and-current	0=4	agrees
+history	pawn-reset-game	-	agrees
+history	pawn-reset-path	-	agrees
+history	pawn-reset-current	-	agrees
+history	pawn-reset-small	-	agrees
+history	capture-reset-game	-	agrees
+history	capture-reset-path	-	agrees
+history	capture-reset-current	-	agrees
+history	repeat-after-pawn	5=9	agrees
+history	repeat-after-capture	5=9	agrees
+history	fen-clock-unique	-	agrees
+history	fen-clock-earlier	0=4	agrees
+history	near-hundred-unique	-	agrees
+history	near-hundred-earlier	0=4	agrees
+history	castling-lost	-	agrees
+history	castling-same	2=6,3=7	agrees
+history	other-side-to-move	-	agrees
+history	en-passant-gone	-	agrees
+history	small-unique	-	agrees
+history	small-earlier	0=4,1=5,2=6	agrees
+history	black-session	0=4,1=5,2=6,3=7	agrees
+history	white-session	0=4,1=5,2=6,3=7	agrees
+history	third-session	0=4	agrees
+history	path-and-current	1=5	agrees
+history	third-occurrence	0=4=8,1=5,2=6,3=7	agrees
+# 0 differences

@@ -55,4 +55,8 @@ history	white-session	0=4,1=5,2=6,3=7	agrees
 history	third-session	0=4	agrees
 history	path-and-current	1=5	agrees
 history	third-occurrence	0=4=8,1=5,2=6,3=7	agrees
+history	six-unique	-	agrees
+history	six-apart	0=6	agrees
+history	twelve-unique	-	agrees
+history	twelve-apart	0=12	agrees
 # 0 differences

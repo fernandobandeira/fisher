@@ -618,6 +618,9 @@ def rule_controls():
     def duplicate(keys):
         return len(set(keys)) < len(keys)
 
+    def apart(keys, counts):
+        return any(keys[i] == keys[j] and counts(j - i) for j in range(len(keys)) for i in range(j))
+
     def since(name):
         b = boards[name]
         return max(0, len(b) - 1 - b[-1].halfmove_clock)
@@ -646,6 +649,10 @@ def rule_controls():
         "the supplied FEN left out": lambda n: duplicate(keys(n, start=max(1, since(n)))),
         "a repeat at any time forbids for good": lambda n: any(duplicate([key(b) for b in boards[n][max(0, i - b.halfmove_clock):i + 1]]) for i, b in enumerate(boards[n])),
         "three occurrences needed": lambda n: any(keys(n).count(k) > 2 for k in keys(n)),
+        "a repeat 4 plies back alone": lambda n: apart(keys(n), lambda gap: gap == 4),
+        "a repeat at a multiple of 4 plies alone": lambda n: apart(keys(n), lambda gap: gap % 4 == 0),
+        "a repeat up to 6 plies back alone": lambda n: apart(keys(n), lambda gap: gap <= 6),
+        "a repeat up to 10 plies back alone": lambda n: apart(keys(n), lambda gap: gap <= 10),
         "castling rights ignored": lambda n: duplicate(keys(n, placement(0, 1, 3))),
         "side to move ignored": lambda n: duplicate(keys(n, placement(0, 2, 3))),
         "en passant ignored": lambda n: duplicate(keys(n, placement(0, 1, 2))),

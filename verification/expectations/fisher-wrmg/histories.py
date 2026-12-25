@@ -177,6 +177,23 @@ for value in (MATE - 3, 2 - MATE):
     for name in PAIRS[0]:
         read("inside", name, value, "exact", "withheld" if name == PAIRS[0][1] else "window", window="inside")
 
+# 6. A repeat that is not 4 plies from its first occurrence, as every one above
+# is. It is the only repeat in its history. Both lines are added here so that
+# the rows above keep their numbers.
+SIX = "e1d1 e8d8 d1d2 d8d7 {} d7e8 {}"
+TWELVE = "e1d1 e8d8 d1d2 d8e8 d2e1 e8d8 e1d1 d8e8 d1d2 e8d8 {} d8e8 {}"
+FAR = [
+    history("six-unique", SMALL, SIX.format("d2e2", "e2f1"), 6, "-", "read", "control for the next row"),
+    history("six-apart", SMALL, SIX.format("d2e1", "e1f1"), 6, "0=6", "read", "the root repeats the supplied position after 6 plies, and nothing repeats after 4"),
+    history("twelve-unique", SMALL, TWELVE.format("d2e2", "e2f1"), 12, "-", "read", "control for the next row"),
+    history("twelve-apart", SMALL, TWELVE.format("d2e1", "e1f1"), 12, "0=12", "read", "the same after 12 plies, and nothing repeats sooner"),
+]
+HISTORIES += FAR
+PAIRS += [("six-unique", "six-apart"), ("twelve-unique", "twelve-apart")]
+for row in FAR:
+    for value, bound in ((MATE - 3, "lower"), (2 - MATE, "upper"), (EDGE - 1, "lower"), (1 - EDGE, "upper")):
+        read("spacing", row["name"], value, bound, "withheld" if abs(value) >= EDGE and row["pairs"] != "-" else "used")
+
 # One table and no write after the first. Each sequence writes through
 # SearchProgress under one history of a pair, then reads under both. The score
 # must still be there after a refusal.

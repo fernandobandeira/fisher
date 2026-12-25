@@ -11,7 +11,7 @@ already occurred twice, so playing it again is a draw.
 
 ## The rule
 
-Fernando approved it on 2026-12-25 (Q3 for fisher-wrmg). It narrows D117 in
+Fernando approved it on 2026-12-25 (Q3 for fisher-wrmg, D204). It narrows D117 in
 both settings of `SelectiveSearch`:
 
 > withholding a saved mate score when a position has already repeated since the
@@ -37,14 +37,18 @@ fisher-wrmg.1 gives the detail the files follow:
 | [`sessions.tsv`](sessions.tsv) | 10 sessions: the 5 of fisher-wrmg and the same with the colors exchanged |
 | [`root-mates.tsv`](root-mates.tsv) | The shortest forced mate after every move of 13 roots, up to 9 plies, with the supplied game counted |
 | [`claims.tsv`](claims.tsv) | 61 reported mates, each proved or not. They test a verifier's judge |
-| [`histories.tsv`](histories.tsv) | 35 receiving games and paths, and whether a position repeats |
-| [`reads.tsv`](reads.tsv) | 436 reads of one stored score, and what each must give |
-| [`sequences.tsv`](sequences.tsv) | 44 sequences of one write and three reads of the same table |
+| [`histories.tsv`](histories.tsv) | 39 receiving games and paths, and whether a position repeats |
+| [`reads.tsv`](reads.tsv) | 452 reads of one stored score, and what each must give |
+| [`sequences.tsv`](sequences.tsv) | 52 sequences of one write and three reads of the same table |
 | [`histories.py`](histories.py) | The cases written by hand, each with its expected outcome |
 | [`derive.py`](derive.py) | The derivation, its checks, its controls and the claim helper |
 | [`king_and_queen.py`](king_and_queen.py) | King and queen against king, solved without python-chess |
 | [`stockfish.txt`](stockfish.txt) | Stockfish 19's answers, from [`stockfish.py`](stockfish.py) |
 | [`SHA256SUMS`](SHA256SUMS) | Digests of the files above |
+
+**Run every read, every sequence and every session in both settings of
+`SelectiveSearch`.** The rule is the same in both, so each row has one expected
+outcome and must meet it twice.
 
 ## The sessions
 
@@ -54,7 +58,8 @@ a fresh process:
 
 - **Warmed:** `earlier_multipv`, `earlier_position` and `earlier_go`, then
   `multipv`, `position` and `go`.
-- **Cleared:** the same with `ucinewgame` between the two searches.
+- **Cleared:** the same with `ucinewgame` and `isready` between the two searches.
+  Wait for `readyok`.
 - **Fresh:** the second search alone.
 
 Judge every searched `info` line that reports a mate, **in both searches**, at
@@ -93,7 +98,9 @@ proved, since a legal line to checkmate alone proves nothing:
 
 It searches at most 15 plies and remembers at most 400,000 positions for each
 root move, about a minute and a half. A mate found sooner proves any longer
-report of it, so `mate 47` can be true. These rows of `claims.tsv` test a judge:
+report of it, so `mate 47` can be true. A loss at place 1 needs every eligible
+root move, so it can take several minutes. These rows of `claims.tsv` test a
+judge. Compare its `verdict` with theirs, not its reason:
 
 | Move in `third` | Shortest | Reports |
 |---|---|---|
@@ -133,7 +140,7 @@ A refused read proves nothing if the table held no score. Each sequence of
   table, score, bound and move included. After the last read they still are.
 - **`value` counts from the root**, at the receiving ply, so the writer stores
   `stored_score`. Every value is one the writer can hold after that change.
-- **Scores.** A mate for each side on all 8 pairs, as a bound. On the first pair
+- **Scores.** A mate for each side on all 10 pairs, as a bound. On the first pair
   also exact, and an ordinary 150 for each side, which is used every time.
 
 ## The reads
@@ -181,9 +188,14 @@ the stored columns.
 | `kept-rules` | 144 | Each rule that stays, allowed and refused, on unique and repeated histories |
 | `probe` | 20 | A direct probe, read at clock 0 after a reset, and refused elsewhere |
 | `inside` | 4 | An exact mate of each side inside the window. It ends no search, and the move is kept |
+| `spacing` | 16 | A repeat 6 or 12 plies apart, with a mate for each side and 99,744 for each side |
 
 - **The pairs.** In `histories.tsv`, each history named as a control has the same
   current position, clock and ply as the next row. Only the repeat differs.
+- **How far apart.** In every other repeated history some repeat is exactly 4
+  plies apart, so a form that looks only 4 plies back passes them all. In
+  `six-apart` and `twelve-apart` the only repeat is 6 and 12 plies apart. Each
+  has a unique partner in which the white king reaches f1 through e2 and not e1.
 - **The boundary.** 99,745 at ply 3 becomes 99,742, outside the range, and is
   still withheld. 99,744 is ordinary and is used.
 - **The values are arithmetic.** The current positions do not have these mates,
@@ -223,14 +235,14 @@ read can hold. They decide no outcome.
 - **`king_and_queen.py`** finds a win in all 144,508 positions with White to
   move, the longest in 10 moves, as published for this ending.
 - **Repeats** are counted from the FEN fields, by python-chess's own count, and
-  from Stockfish's position keys. All three agree on 35 histories.
+  from Stockfish's position keys. All three agree on 39 histories.
 - **The outcomes** were written by hand in `histories.py`. `derive.py` works them
   out from the rules and stops on any difference.
 - **Controls.** `derive.py --controls` breaks one rule at a time. A form is
   caught only when a `score` or `move` changes, never for `refused_by` alone. All
-  47 wrong forms change a read, and 4 more change a sequence. With repetition ignored, all three false
-  reports come out proved. It also shows that the setup check refuses the three
-  kinds of input corrected below.
+  51 wrong forms change a read, and 4 more change a sequence. With repetition
+  ignored, all three false reports come out proved. It also shows that the setup
+  check refuses the three kinds of input corrected below.
 - **Corrected on 2026-12-25**, after reviews of the first commit, `47f1c524`. It
   stored 8 scores that
   the writer refuses (`r301`, `r302`, `r337`, `r338`, `r373`, `r374`, `r409`,
@@ -238,6 +250,9 @@ read can hold. They decide no outcome.
   put 4 reads within a probe limit with probing off (`r415`, `r419`, `r425`,
   `r429`). Only those inputs changed. Every outcome it staged is the same: all its
   reads, root mates, claims, histories and sessions. The rest is added.
+- **Extended on 2026-12-25**, after a review of the second commit, `299a0681`,
+  found that a form looking only 4 plies back passed everything. The last 4
+  histories, 16 reads and 8 sequences are added. Every earlier row is unchanged.
 
 ## What fisher does today
 
@@ -263,6 +278,8 @@ session in every form and both settings, 60 runs.
   is enough for every game.
 - A null move is not covered. The table gives and takes no score below one (D202).
 - A read at ply 0 is not covered.
+- No repeat is staged more than 12 plies apart. A form that looks 12 plies back
+  and no further would pass.
 - That each entry can be stored is worked out from the source. No write or read
   was run against fisher here.
 
@@ -272,22 +289,27 @@ From the repository root, in a virtual environment with `chess==1.11.2`:
 
 ```sh
 (cd verification/expectations/fisher-wrmg && shasum -a 256 -c SHA256SUMS)
-python3 -I verification/expectations/fisher-wrmg/derive.py --check      # about 7 minutes
+python3 -I verification/expectations/fisher-wrmg/derive.py --check      # 6 to 12 minutes
 python3 -I verification/expectations/fisher-wrmg/derive.py --controls
 python3 -I verification/expectations/fisher-wrmg/stockfish.py STOCKFISH
 ```
+
+`--check` took 6 minutes on Python 3.15, and a reviewer saw about 12 on Python
+3.9. Allow more on a busy machine. `--claim` slows in the same way.
 
 ## Claims
 
 | Claim | Proved wrong by | Expected value from | Result | Revision |
 |---|---|---|---|---|
-| The reads tell the approved rule from its wrong forms, and keep moves, ordinary scores, D117, D128 and D200 | A wrong form that changes no read, or an outcome that differs from the one written by hand | Q3, fisher-wrmg.1, D117, D128, D200 | 436 of 436 agree, 47 of 47 wrong forms change a score or a move | bd232365 |
-| A refusal leaves the stored score, bound and move for a later read | A suppressed write, a deleted score or entry, or a rule on the writer's history that changes no read | Q3, fisher-wrmg.1 | 44 sequences, 4 of 4 wrong forms caught | bd232365 |
-| Every staged entry can be stored, and every read made, by the methods on main | An entry whose slot differs from the stored columns, or a probe limit that the read's probing cannot have | D117, D128, D137, and the source for the writer's arithmetic | 436 of 436 reads and 44 of 44 writes. The 16 rows of `47f1c524` that failed are corrected | bd232365 |
+| The reads tell the approved rule from its wrong forms, and keep moves, ordinary scores, D117, D128 and D200 | A wrong form that changes no read, or an outcome that differs from the one written by hand | Q3, fisher-wrmg.1, D117, D128, D200 | 452 of 452 agree, 51 of 51 wrong forms change a score or a move | bd232365 |
+| A refusal leaves the stored score, bound and move for a later read | A suppressed write, a deleted score or entry, or a rule on the writer's history that changes no read | Q3, fisher-wrmg.1 | 52 sequences, 4 of 4 wrong forms caught | bd232365 |
+| Every staged entry can be stored, and every read made, by the methods on main | An entry whose slot differs from the stored columns, or a probe limit that the read's probing cannot have | D117, D128, D137, and the source for the writer's arithmetic | 452 of 452 reads and 52 of 52 writes. The 16 rows of `47f1c524` that failed are corrected | bd232365 |
+| The rule holds however far apart the repeat is, to 12 plies | A form that looks 4, 6 or 10 plies back, or only at multiples of 4, and changes no read | D204, GLOSSARY, Repetition | Each changes a read. The first passed all 436 reads of `299a0681` | bd232365 |
 | `mate -2` for `black` and `mate 3` for `white` are false | One of 44 White moves after a2b1 mates within 3 plies with the whole game counted | python-chess, two walks; Stockfish 19 | None does. The shortest are `mate -3` and `mate 4` | bd232365 |
 | `mate 3` for d1e2 in `third` is false at any place | One of 47 White moves after b2b1 mates within 3 plies | The same | None does. The shortest is `mate 4` | bd232365 |
 | A judge can decide each side of the 9-ply edge | `mate 4` proved or `mate 5` disproved for a5d8, or `mate 7` proved or `mate 8` disproved for a5a3 | For a5d8, the remembering walk, with the whole-stack walk ruling out 7 plies. For a5a3, that walk and `king_and_queen.py`. Stockfish 19 for both | 9 and 15 plies | bd232365 |
-| Every history repeats, or not, as staged | Another count from python-chess, or another pattern of Stockfish keys | GLOSSARY, Repetition | 35 of 35 agree in all three | bd232365 |
+| Every history repeats, or not, as staged | Another count from python-chess, or another pattern of Stockfish keys | GLOSSARY, Repetition | 39 of 39 agree in all three | bd232365 |
 | The files are dormant and add nothing outside this directory | Another path in the diff, or a test that reads them | `git diff --stat` | Additions here only | bd232365 |
 
-Open: the reads and sessions run against fisher are the verifier's to show.
+Open: the reads, sequences and sessions run against fisher, in both settings, are
+the verifier's to show.

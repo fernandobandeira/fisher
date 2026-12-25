@@ -1,4 +1,5 @@
-# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2, never from fisher. See README.md.
+# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2 (https://pypi.org/project/chess/1.11.2/),
+# never from fisher. README.md names the rule, the decisions and the sources.
 # The shortest forced checkmate after each root move, with the supplied game counted.
 root	moves	root_move	eligible	shortest_plies	uci
 black	b1a2 d3d2 a2b1 d2d3 b1a2 d3d2	a2b3	yes	-4	mate -2
@@ -326,3 +327,107 @@ third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4c2	yes	7	mate 4
 third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4a2	yes	7	mate 4
 third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4d1	yes	9	mate 5
 third-mirror	b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	a4a1	yes	7	mate 4
+earlier-black	b1a2 d3d2	a2b3	yes	-4	mate -2
+earlier-black	b1a2 d3d2	a2b1	yes	-4	mate -2
+earlier-black	b1a2 d3d2	a2a1	yes	-4	mate -2
+earlier-black-mirror	b8a7 d6d7	a7b8	yes	-4	mate -2
+earlier-black-mirror	b8a7 d6d7	a7a8	yes	-4	mate -2
+earlier-black-mirror	b8a7 d6d7	a7b6	yes	-4	mate -2
+earlier-white	b1b2	a5d8	yes	9	mate 5
+earlier-white	b1b2	a5a8	yes	7	mate 4
+earlier-white	b1b2	a5c7	yes	5	mate 3
+earlier-white	b1b2	a5a7	yes	7	mate 4
+earlier-white	b1b2	a5b6	yes	5	mate 3
+earlier-white	b1b2	a5a6	yes	7	mate 4
+earlier-white	b1b2	a5h5	yes	7	mate 4
+earlier-white	b1b2	a5g5	yes	7	mate 4
+earlier-white	b1b2	a5f5	yes	7	mate 4
+earlier-white	b1b2	a5e5	yes	5	mate 3
+earlier-white	b1b2	a5d5	yes	5	mate 3
+earlier-white	b1b2	a5c5	yes	none-9	-
+earlier-white	b1b2	a5b5	yes	5	mate 3
+earlier-white	b1b2	a5b4	yes	none-9	-
+earlier-white	b1b2	a5a4	yes	5	mate 3
+earlier-white	b1b2	a5c3	yes	3	mate 2
+earlier-white	b1b2	a5a3	yes	1	mate 1
+earlier-white	b1b2	a5d2	yes	5	mate 3
+earlier-white	b1b2	a5e1	yes	5	mate 3
+earlier-white	b1b2	d3d8	yes	7	mate 4
+earlier-white	b1b2	d3h7	yes	7	mate 4
+earlier-white	b1b2	d3d7	yes	7	mate 4
+earlier-white	b1b2	d3g6	yes	7	mate 4
+earlier-white	b1b2	d3d6	yes	none-9	-
+earlier-white	b1b2	d3a6	yes	7	mate 4
+earlier-white	b1b2	d3f5	yes	7	mate 4
+earlier-white	b1b2	d3d5	yes	7	mate 4
+earlier-white	b1b2	d3b5	yes	7	mate 4
+earlier-white	b1b2	d3e4	yes	7	mate 4
+earlier-white	b1b2	d3d4	yes	5	mate 3
+earlier-white	b1b2	d3c4	yes	7	mate 4
+earlier-white	b1b2	d3h3	yes	7	mate 4
+earlier-white	b1b2	d3g3	yes	7	mate 4
+earlier-white	b1b2	d3f3	yes	7	mate 4
+earlier-white	b1b2	d3e3	yes	7	mate 4
+earlier-white	b1b2	d3c3	yes	5	mate 3
+earlier-white	b1b2	d3b3	yes	none-9	-
+earlier-white	b1b2	d3a3	yes	5	mate 3
+earlier-white	b1b2	d3e2	yes	5	mate 3
+earlier-white	b1b2	d3d2	yes	5	mate 3
+earlier-white	b1b2	d3c2	yes	none-9	-
+earlier-white	b1b2	d3f1	yes	7	mate 4
+earlier-white	b1b2	d3d1	yes	5	mate 3
+earlier-white	b1b2	d3b1	yes	none-9	-
+earlier-white	b1b2	g1h2	yes	7	mate 4
+earlier-white	b1b2	g1g2	yes	5	mate 3
+earlier-white	b1b2	g1f2	yes	5	mate 3
+earlier-white	b1b2	g1h1	yes	5	mate 3
+earlier-white	b1b2	g1f1	yes	5	mate 3
+earlier-white-mirror	b8b7	g8h8	yes	5	mate 3
+earlier-white-mirror	b8b7	g8f8	yes	5	mate 3
+earlier-white-mirror	b8b7	g8h7	yes	7	mate 4
+earlier-white-mirror	b8b7	g8g7	yes	5	mate 3
+earlier-white-mirror	b8b7	g8f7	yes	5	mate 3
+earlier-white-mirror	b8b7	d6f8	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d8	yes	5	mate 3
+earlier-white-mirror	b8b7	d6b8	yes	none-9	-
+earlier-white-mirror	b8b7	d6e7	yes	5	mate 3
+earlier-white-mirror	b8b7	d6d7	yes	5	mate 3
+earlier-white-mirror	b8b7	d6c7	yes	none-9	-
+earlier-white-mirror	b8b7	d6h6	yes	7	mate 4
+earlier-white-mirror	b8b7	d6g6	yes	7	mate 4
+earlier-white-mirror	b8b7	d6f6	yes	7	mate 4
+earlier-white-mirror	b8b7	d6e6	yes	7	mate 4
+earlier-white-mirror	b8b7	d6c6	yes	5	mate 3
+earlier-white-mirror	b8b7	d6b6	yes	none-9	-
+earlier-white-mirror	b8b7	d6a6	yes	5	mate 3
+earlier-white-mirror	b8b7	d6e5	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d5	yes	5	mate 3
+earlier-white-mirror	b8b7	d6c5	yes	7	mate 4
+earlier-white-mirror	b8b7	d6f4	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d4	yes	7	mate 4
+earlier-white-mirror	b8b7	d6b4	yes	7	mate 4
+earlier-white-mirror	b8b7	d6g3	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d3	yes	none-9	-
+earlier-white-mirror	b8b7	d6a3	yes	7	mate 4
+earlier-white-mirror	b8b7	d6h2	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d2	yes	7	mate 4
+earlier-white-mirror	b8b7	d6d1	yes	7	mate 4
+earlier-white-mirror	b8b7	a4e8	yes	5	mate 3
+earlier-white-mirror	b8b7	a4d7	yes	5	mate 3
+earlier-white-mirror	b8b7	a4c6	yes	3	mate 2
+earlier-white-mirror	b8b7	a4a6	yes	1	mate 1
+earlier-white-mirror	b8b7	a4b5	yes	none-9	-
+earlier-white-mirror	b8b7	a4a5	yes	5	mate 3
+earlier-white-mirror	b8b7	a4h4	yes	7	mate 4
+earlier-white-mirror	b8b7	a4g4	yes	7	mate 4
+earlier-white-mirror	b8b7	a4f4	yes	7	mate 4
+earlier-white-mirror	b8b7	a4e4	yes	5	mate 3
+earlier-white-mirror	b8b7	a4d4	yes	5	mate 3
+earlier-white-mirror	b8b7	a4c4	yes	none-9	-
+earlier-white-mirror	b8b7	a4b4	yes	5	mate 3
+earlier-white-mirror	b8b7	a4b3	yes	5	mate 3
+earlier-white-mirror	b8b7	a4a3	yes	7	mate 4
+earlier-white-mirror	b8b7	a4c2	yes	5	mate 3
+earlier-white-mirror	b8b7	a4a2	yes	7	mate 4
+earlier-white-mirror	b8b7	a4d1	yes	9	mate 5
+earlier-white-mirror	b8b7	a4a1	yes	7	mate 4

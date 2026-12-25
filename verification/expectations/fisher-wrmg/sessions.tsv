@@ -1,13 +1,14 @@
-# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2, never from fisher. See README.md.
+# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2 (https://pypi.org/project/chess/1.11.2/),
+# never from fisher. README.md names the rule, the decisions and the sources.
 # The sessions to run, and what a search for a mate may stop on.
-name	root	earlier_multipv	multipv	earlier_position	earlier_go	position	go	depth	shortest_root_mate	stop_before_depth
-black-depth	black	1	1	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2	go depth 2	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2 a2b1 d2d3 b1a2 d3d2	go depth 2	2	mate -3	-
-black-depth-mirror	black-mirror	1	1	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7	go depth 2	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7 a7b8 d7d6 b8a7 d6d7	go depth 2	2	mate -3	-
-black-mate	black	1	1	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2	go depth 2	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2 a2b1 d2d3 b1a2 d3d2	go mate 3 depth 5	5	mate -3	only after mate -3
-black-mate-mirror	black-mirror	1	1	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7	go depth 2	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7 a7b8 d7d6 b8a7 d6d7	go mate 3 depth 5	5	mate -3	only after mate -3
-white-depth	white	1	1	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2	go depth 2	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2 a2b1 d2d3 b1a2	go depth 3 searchmoves d3d2	3	mate 4	-
-white-depth-mirror	white-mirror	1	1	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7	go depth 2	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7 a7b8 d7d6 b8a7	go depth 3 searchmoves d6d7	3	mate 4	-
-white-mate	white	1	1	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2	go depth 2	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2 a2b1 d2d3 b1a2	go mate 3 depth 5 searchmoves d3d2	5	mate 4	never
-white-mate-mirror	white-mirror	1	1	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7	go depth 2	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7 a7b8 d7d6 b8a7	go mate 3 depth 5 searchmoves d6d7	5	mate 4	never
-third-place	third	2	3	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1b2	go depth 3	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	go depth 3	3	mate 1	-
-third-place-mirror	third-mirror	2	3	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8b7	go depth 3	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	go depth 3	3	mate 1	-
+name	root	earlier_root	earlier_multipv	multipv	earlier_position	earlier_go	position	go	depth	shortest_root_mate	stop_before_depth
+black-depth	black	earlier-black	1	1	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2	go depth 2	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2 a2b1 d2d3 b1a2 d3d2	go depth 2	2	mate -3	-
+black-depth-mirror	black-mirror	earlier-black-mirror	1	1	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7	go depth 2	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7 a7b8 d7d6 b8a7 d6d7	go depth 2	2	mate -3	-
+black-mate	black	earlier-black	1	1	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2	go depth 2	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2 a2b1 d2d3 b1a2 d3d2	go mate 3 depth 5	5	mate -3	only after mate -3
+black-mate-mirror	black-mirror	earlier-black-mirror	1	1	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7	go depth 2	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7 a7b8 d7d6 b8a7 d6d7	go mate 3 depth 5	5	mate -3	only after mate -3
+white-depth	white	earlier-black	1	1	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2	go depth 2	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2 a2b1 d2d3 b1a2	go depth 3 searchmoves d3d2	3	mate 4	-
+white-depth-mirror	white-mirror	earlier-black-mirror	1	1	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7	go depth 2	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7 a7b8 d7d6 b8a7	go depth 3 searchmoves d6d7	3	mate 4	-
+white-mate	white	earlier-black	1	1	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2	go depth 2	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1a2 d3d2 a2b1 d2d3 b1a2	go mate 3 depth 5 searchmoves d3d2	5	mate 4	never
+white-mate-mirror	white-mirror	earlier-black-mirror	1	1	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7	go depth 2	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8a7 d6d7 a7b8 d7d6 b8a7	go mate 3 depth 5 searchmoves d6d7	5	mate 4	never
+third-place	third	earlier-white	2	3	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1b2	go depth 3	position fen 8/8/8/Q7/8/b2Q4/8/1k4K1 b - - 0 1 moves b1b2 d3d4 b2b1 d4d3 b1a2 d3d1 a2b2	go depth 3	3	mate 1	-
+third-place-mirror	third-mirror	earlier-white-mirror	2	3	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8b7	go depth 3	position fen 1K4k1/8/B2q4/8/q7/8/8/8 w - - 0 1 moves b8b7 d6d5 b7b8 d5d6 b8a7 d6d8 a7b7	go depth 3	3	mate 1	-

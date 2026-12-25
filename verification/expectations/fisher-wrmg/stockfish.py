@@ -3,7 +3,7 @@ fisher-wrmg.1 on 2026-12-25. It supplies no staged value.
 
     python3 -I stockfish.py /path/to/stockfish > stockfish.txt
 
-1. Every root move of the six roots in derive.py, searched alone to depth 26
+1. Every root move of the eight roots in derive.py, searched alone to depth 26
    after the whole game, with an empty table. A mate shorter than the staged
    one, one within 9 plies where none is staged, or no mate where one is staged
    is a difference. A longer mate than the staged one is only reported: a
@@ -55,8 +55,10 @@ class Engine:
 
 def main(path):
     engine, wrong = Engine(path), 0
-    print(f"# {engine.name}, depth {DEPTH}, one thread, table cleared before each move. Produced by stockfish.py for fisher-wrmg.1.")
-    for name, moves, _ in derive.ROOTS:
+    print(f"# Taken for fisher-wrmg.1 on 2026-12-25 by stockfish.py from {engine.name}, tag sf_19,")
+    print("# edb0d9db6731067ec50ce619ff372b463bc4dd5d (https://github.com/official-stockfish/Stockfish/tree/sf_19).")
+    print(f"# Depth {DEPTH}, one thread, table cleared before each move. A witness only: it supplies no staged value.")
+    for name, moves, _ in derive.ROOTS + derive.EARLIER:
         table = derive.distances(derive.FEN, moves)
         same = none = longer = 0
         for move, staged in table.items():
@@ -74,7 +76,7 @@ def main(path):
                 none += good
             wrong += not good
             if not good or (name, move) in {("black", "a2b1"), ("white", "d3d2"), ("third", "d1e2"), ("third", "g1f1"),
-                                            ("after-defence", "d2d3"), ("after-defence-short", "d2d3"), ("after-third-defence", "e2d3")}:
+                                            ("third", "a5a3"), ("third", "a5d8"), ("after-defence", "d2d3"), ("after-defence-short", "d2d3"), ("after-third-defence", "e2d3")}:
                 print(f"{name}\t{move}\t{kind} {value}\t{'agrees' if good else 'DIFFERS from ' + str(staged)}")
         print(f"{name}\tall {len(table)} moves\t{same} with the staged mate, {longer} longer, {none} with none within {derive.BOUND} plies")
     for row in cases.HISTORIES:

@@ -1,435 +1,440 @@
-# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2, never from fisher. See README.md.
+# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2 (https://pypi.org/project/chess/1.11.2/),
+# never from fisher. README.md names the rule, the decisions and the sources.
 # One stored score and one read of it for each row, and what the read must give.
-id	group	history	kind	stored_score	bound	stored_depth	stored_clock	stored_plies	stored_probing	stored_move	read_depth	read_probing	within_probe_limit	alpha	beta	refused_by	score	move
-r001	range	unique-ply3	ordinary	100000	exact	1	8	0	off	a1b1	1	off	no	99996	99997	-	99997	a1b1
-r002	range	earlier-ply3	ordinary	100000	exact	1	8	0	off	a1b1	1	off	no	99996	99997	withheld	-	a1b1
-r003	range	unique-ply3	ordinary	100000	exact	1	8	0	off	a1b1	1	off	no	99997	99998	-	99997	a1b1
-r004	range	earlier-ply3	ordinary	100000	exact	1	8	0	off	a1b1	1	off	no	99997	99998	withheld	-	a1b1
-r005	range	unique-ply3	ordinary	100000	lower	1	8	0	off	a1b1	1	off	no	99996	99997	-	99997	a1b1
-r006	range	earlier-ply3	ordinary	100000	lower	1	8	0	off	a1b1	1	off	no	99996	99997	withheld	-	a1b1
-r007	range	unique-ply3	ordinary	100000	upper	1	8	0	off	a1b1	1	off	no	99997	99998	-	99997	a1b1
-r008	range	earlier-ply3	ordinary	100000	upper	1	8	0	off	a1b1	1	off	no	99997	99998	withheld	-	a1b1
-r009	range	unique-ply3	ordinary	-100000	exact	1	8	0	off	a1b1	1	off	no	-99998	-99997	-	-99997	a1b1
-r010	range	earlier-ply3	ordinary	-100000	exact	1	8	0	off	a1b1	1	off	no	-99998	-99997	withheld	-	a1b1
-r011	range	unique-ply3	ordinary	-100000	exact	1	8	0	off	a1b1	1	off	no	-99997	-99996	-	-99997	a1b1
-r012	range	earlier-ply3	ordinary	-100000	exact	1	8	0	off	a1b1	1	off	no	-99997	-99996	withheld	-	a1b1
-r013	range	unique-ply3	ordinary	-100000	lower	1	8	0	off	a1b1	1	off	no	-99998	-99997	-	-99997	a1b1
-r014	range	earlier-ply3	ordinary	-100000	lower	1	8	0	off	a1b1	1	off	no	-99998	-99997	withheld	-	a1b1
-r015	range	unique-ply3	ordinary	-100000	upper	1	8	0	off	a1b1	1	off	no	-99997	-99996	-	-99997	a1b1
-r016	range	earlier-ply3	ordinary	-100000	upper	1	8	0	off	a1b1	1	off	no	-99997	-99996	withheld	-	a1b1
-r017	range	unique-ply3	ordinary	99995	exact	1	8	0	off	a1b1	1	off	no	99991	99992	-	99992	a1b1
-r018	range	earlier-ply3	ordinary	99995	exact	1	8	0	off	a1b1	1	off	no	99991	99992	withheld	-	a1b1
-r019	range	unique-ply3	ordinary	99995	exact	1	8	0	off	a1b1	1	off	no	99992	99993	-	99992	a1b1
-r020	range	earlier-ply3	ordinary	99995	exact	1	8	0	off	a1b1	1	off	no	99992	99993	withheld	-	a1b1
-r021	range	unique-ply3	ordinary	99995	lower	1	8	0	off	a1b1	1	off	no	99991	99992	-	99992	a1b1
-r022	range	earlier-ply3	ordinary	99995	lower	1	8	0	off	a1b1	1	off	no	99991	99992	withheld	-	a1b1
-r023	range	unique-ply3	ordinary	99995	upper	1	8	0	off	a1b1	1	off	no	99992	99993	-	99992	a1b1
-r024	range	earlier-ply3	ordinary	99995	upper	1	8	0	off	a1b1	1	off	no	99992	99993	withheld	-	a1b1
-r025	range	unique-ply3	ordinary	-99995	exact	1	8	0	off	a1b1	1	off	no	-99993	-99992	-	-99992	a1b1
-r026	range	earlier-ply3	ordinary	-99995	exact	1	8	0	off	a1b1	1	off	no	-99993	-99992	withheld	-	a1b1
-r027	range	unique-ply3	ordinary	-99995	exact	1	8	0	off	a1b1	1	off	no	-99992	-99991	-	-99992	a1b1
-r028	range	earlier-ply3	ordinary	-99995	exact	1	8	0	off	a1b1	1	off	no	-99992	-99991	withheld	-	a1b1
-r029	range	unique-ply3	ordinary	-99995	lower	1	8	0	off	a1b1	1	off	no	-99993	-99992	-	-99992	a1b1
-r030	range	earlier-ply3	ordinary	-99995	lower	1	8	0	off	a1b1	1	off	no	-99993	-99992	withheld	-	a1b1
-r031	range	unique-ply3	ordinary	-99995	upper	1	8	0	off	a1b1	1	off	no	-99992	-99991	-	-99992	a1b1
-r032	range	earlier-ply3	ordinary	-99995	upper	1	8	0	off	a1b1	1	off	no	-99992	-99991	withheld	-	a1b1
-r033	range	unique-ply3	ordinary	99746	exact	1	8	0	off	a1b1	1	off	no	99742	99743	-	99743	a1b1
-r034	range	earlier-ply3	ordinary	99746	exact	1	8	0	off	a1b1	1	off	no	99742	99743	withheld	-	a1b1
-r035	range	unique-ply3	ordinary	99746	exact	1	8	0	off	a1b1	1	off	no	99743	99744	-	99743	a1b1
-r036	range	earlier-ply3	ordinary	99746	exact	1	8	0	off	a1b1	1	off	no	99743	99744	withheld	-	a1b1
-r037	range	unique-ply3	ordinary	99746	lower	1	8	0	off	a1b1	1	off	no	99742	99743	-	99743	a1b1
-r038	range	earlier-ply3	ordinary	99746	lower	1	8	0	off	a1b1	1	off	no	99742	99743	withheld	-	a1b1
-r039	range	unique-ply3	ordinary	99746	upper	1	8	0	off	a1b1	1	off	no	99743	99744	-	99743	a1b1
-r040	range	earlier-ply3	ordinary	99746	upper	1	8	0	off	a1b1	1	off	no	99743	99744	withheld	-	a1b1
-r041	range	unique-ply3	ordinary	-99746	exact	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99743	a1b1
-r042	range	earlier-ply3	ordinary	-99746	exact	1	8	0	off	a1b1	1	off	no	-99744	-99743	withheld	-	a1b1
-r043	range	unique-ply3	ordinary	-99746	exact	1	8	0	off	a1b1	1	off	no	-99743	-99742	-	-99743	a1b1
-r044	range	earlier-ply3	ordinary	-99746	exact	1	8	0	off	a1b1	1	off	no	-99743	-99742	withheld	-	a1b1
-r045	range	unique-ply3	ordinary	-99746	lower	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99743	a1b1
-r046	range	earlier-ply3	ordinary	-99746	lower	1	8	0	off	a1b1	1	off	no	-99744	-99743	withheld	-	a1b1
-r047	range	unique-ply3	ordinary	-99746	upper	1	8	0	off	a1b1	1	off	no	-99743	-99742	-	-99743	a1b1
-r048	range	earlier-ply3	ordinary	-99746	upper	1	8	0	off	a1b1	1	off	no	-99743	-99742	withheld	-	a1b1
-r049	range	unique-ply3	ordinary	99745	exact	1	8	0	off	a1b1	1	off	no	99741	99742	-	99742	a1b1
-r050	range	earlier-ply3	ordinary	99745	exact	1	8	0	off	a1b1	1	off	no	99741	99742	withheld	-	a1b1
-r051	range	unique-ply3	ordinary	99745	exact	1	8	0	off	a1b1	1	off	no	99742	99743	-	99742	a1b1
-r052	range	earlier-ply3	ordinary	99745	exact	1	8	0	off	a1b1	1	off	no	99742	99743	withheld	-	a1b1
-r053	range	unique-ply3	ordinary	99745	lower	1	8	0	off	a1b1	1	off	no	99741	99742	-	99742	a1b1
-r054	range	earlier-ply3	ordinary	99745	lower	1	8	0	off	a1b1	1	off	no	99741	99742	withheld	-	a1b1
-r055	range	unique-ply3	ordinary	99745	upper	1	8	0	off	a1b1	1	off	no	99742	99743	-	99742	a1b1
-r056	range	earlier-ply3	ordinary	99745	upper	1	8	0	off	a1b1	1	off	no	99742	99743	withheld	-	a1b1
-r057	range	unique-ply3	ordinary	-99745	exact	1	8	0	off	a1b1	1	off	no	-99743	-99742	-	-99742	a1b1
-r058	range	earlier-ply3	ordinary	-99745	exact	1	8	0	off	a1b1	1	off	no	-99743	-99742	withheld	-	a1b1
-r059	range	unique-ply3	ordinary	-99745	exact	1	8	0	off	a1b1	1	off	no	-99742	-99741	-	-99742	a1b1
-r060	range	earlier-ply3	ordinary	-99745	exact	1	8	0	off	a1b1	1	off	no	-99742	-99741	withheld	-	a1b1
-r061	range	unique-ply3	ordinary	-99745	lower	1	8	0	off	a1b1	1	off	no	-99743	-99742	-	-99742	a1b1
-r062	range	earlier-ply3	ordinary	-99745	lower	1	8	0	off	a1b1	1	off	no	-99743	-99742	withheld	-	a1b1
-r063	range	unique-ply3	ordinary	-99745	upper	1	8	0	off	a1b1	1	off	no	-99742	-99741	-	-99742	a1b1
-r064	range	earlier-ply3	ordinary	-99745	upper	1	8	0	off	a1b1	1	off	no	-99742	-99741	withheld	-	a1b1
-r065	range	unique-ply3	ordinary	99744	exact	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r066	range	earlier-ply3	ordinary	99744	exact	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r067	range	unique-ply3	ordinary	99744	exact	1	8	0	off	a1b1	1	off	no	99744	99745	-	99744	a1b1
-r068	range	earlier-ply3	ordinary	99744	exact	1	8	0	off	a1b1	1	off	no	99744	99745	-	99744	a1b1
-r069	range	unique-ply3	ordinary	99744	lower	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r070	range	earlier-ply3	ordinary	99744	lower	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r071	range	unique-ply3	ordinary	99744	upper	1	8	0	off	a1b1	1	off	no	99744	99745	-	99744	a1b1
-r072	range	earlier-ply3	ordinary	99744	upper	1	8	0	off	a1b1	1	off	no	99744	99745	-	99744	a1b1
-r073	range	unique-ply3	ordinary	-99744	exact	1	8	0	off	a1b1	1	off	no	-99745	-99744	-	-99744	a1b1
-r074	range	earlier-ply3	ordinary	-99744	exact	1	8	0	off	a1b1	1	off	no	-99745	-99744	-	-99744	a1b1
-r075	range	unique-ply3	ordinary	-99744	exact	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r076	range	earlier-ply3	ordinary	-99744	exact	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r077	range	unique-ply3	ordinary	-99744	lower	1	8	0	off	a1b1	1	off	no	-99745	-99744	-	-99744	a1b1
-r078	range	earlier-ply3	ordinary	-99744	lower	1	8	0	off	a1b1	1	off	no	-99745	-99744	-	-99744	a1b1
-r079	range	unique-ply3	ordinary	-99744	upper	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r080	range	earlier-ply3	ordinary	-99744	upper	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r081	range	unique-ply3	ordinary	20000	exact	1	8	0	off	a1b1	1	off	no	19996	19997	-	19997	a1b1
-r082	range	earlier-ply3	ordinary	20000	exact	1	8	0	off	a1b1	1	off	no	19996	19997	-	19997	a1b1
-r083	range	unique-ply3	ordinary	20000	exact	1	8	0	off	a1b1	1	off	no	19997	19998	-	19997	a1b1
-r084	range	earlier-ply3	ordinary	20000	exact	1	8	0	off	a1b1	1	off	no	19997	19998	-	19997	a1b1
-r085	range	unique-ply3	ordinary	20000	lower	1	8	0	off	a1b1	1	off	no	19996	19997	-	19997	a1b1
-r086	range	earlier-ply3	ordinary	20000	lower	1	8	0	off	a1b1	1	off	no	19996	19997	-	19997	a1b1
-r087	range	unique-ply3	ordinary	20000	upper	1	8	0	off	a1b1	1	off	no	19997	19998	-	19997	a1b1
-r088	range	earlier-ply3	ordinary	20000	upper	1	8	0	off	a1b1	1	off	no	19997	19998	-	19997	a1b1
-r089	range	unique-ply3	ordinary	-20000	exact	1	8	0	off	a1b1	1	off	no	-19998	-19997	-	-19997	a1b1
-r090	range	earlier-ply3	ordinary	-20000	exact	1	8	0	off	a1b1	1	off	no	-19998	-19997	-	-19997	a1b1
-r091	range	unique-ply3	ordinary	-20000	exact	1	8	0	off	a1b1	1	off	no	-19997	-19996	-	-19997	a1b1
-r092	range	earlier-ply3	ordinary	-20000	exact	1	8	0	off	a1b1	1	off	no	-19997	-19996	-	-19997	a1b1
-r093	range	unique-ply3	ordinary	-20000	lower	1	8	0	off	a1b1	1	off	no	-19998	-19997	-	-19997	a1b1
-r094	range	earlier-ply3	ordinary	-20000	lower	1	8	0	off	a1b1	1	off	no	-19998	-19997	-	-19997	a1b1
-r095	range	unique-ply3	ordinary	-20000	upper	1	8	0	off	a1b1	1	off	no	-19997	-19996	-	-19997	a1b1
-r096	range	earlier-ply3	ordinary	-20000	upper	1	8	0	off	a1b1	1	off	no	-19997	-19996	-	-19997	a1b1
-r097	range	unique-ply3	ordinary	12751	exact	1	8	0	off	a1b1	1	off	no	12750	12751	-	12751	a1b1
-r098	range	earlier-ply3	ordinary	12751	exact	1	8	0	off	a1b1	1	off	no	12750	12751	-	12751	a1b1
-r099	range	unique-ply3	ordinary	12751	exact	1	8	0	off	a1b1	1	off	no	12751	12752	-	12751	a1b1
-r100	range	earlier-ply3	ordinary	12751	exact	1	8	0	off	a1b1	1	off	no	12751	12752	-	12751	a1b1
-r101	range	unique-ply3	ordinary	12751	lower	1	8	0	off	a1b1	1	off	no	12750	12751	-	12751	a1b1
-r102	range	earlier-ply3	ordinary	12751	lower	1	8	0	off	a1b1	1	off	no	12750	12751	-	12751	a1b1
-r103	range	unique-ply3	ordinary	12751	upper	1	8	0	off	a1b1	1	off	no	12751	12752	-	12751	a1b1
-r104	range	earlier-ply3	ordinary	12751	upper	1	8	0	off	a1b1	1	off	no	12751	12752	-	12751	a1b1
-r105	range	unique-ply3	ordinary	-12751	exact	1	8	0	off	a1b1	1	off	no	-12752	-12751	-	-12751	a1b1
-r106	range	earlier-ply3	ordinary	-12751	exact	1	8	0	off	a1b1	1	off	no	-12752	-12751	-	-12751	a1b1
-r107	range	unique-ply3	ordinary	-12751	exact	1	8	0	off	a1b1	1	off	no	-12751	-12750	-	-12751	a1b1
-r108	range	earlier-ply3	ordinary	-12751	exact	1	8	0	off	a1b1	1	off	no	-12751	-12750	-	-12751	a1b1
-r109	range	unique-ply3	ordinary	-12751	lower	1	8	0	off	a1b1	1	off	no	-12752	-12751	-	-12751	a1b1
-r110	range	earlier-ply3	ordinary	-12751	lower	1	8	0	off	a1b1	1	off	no	-12752	-12751	-	-12751	a1b1
-r111	range	unique-ply3	ordinary	-12751	upper	1	8	0	off	a1b1	1	off	no	-12751	-12750	-	-12751	a1b1
-r112	range	earlier-ply3	ordinary	-12751	upper	1	8	0	off	a1b1	1	off	no	-12751	-12750	-	-12751	a1b1
-r113	range	unique-ply3	ordinary	1	exact	1	8	0	off	a1b1	1	off	no	0	1	-	1	a1b1
-r114	range	earlier-ply3	ordinary	1	exact	1	8	0	off	a1b1	1	off	no	0	1	-	1	a1b1
-r115	range	unique-ply3	ordinary	1	exact	1	8	0	off	a1b1	1	off	no	1	2	-	1	a1b1
-r116	range	earlier-ply3	ordinary	1	exact	1	8	0	off	a1b1	1	off	no	1	2	-	1	a1b1
-r117	range	unique-ply3	ordinary	1	lower	1	8	0	off	a1b1	1	off	no	0	1	-	1	a1b1
-r118	range	earlier-ply3	ordinary	1	lower	1	8	0	off	a1b1	1	off	no	0	1	-	1	a1b1
-r119	range	unique-ply3	ordinary	1	upper	1	8	0	off	a1b1	1	off	no	1	2	-	1	a1b1
-r120	range	earlier-ply3	ordinary	1	upper	1	8	0	off	a1b1	1	off	no	1	2	-	1	a1b1
-r121	range	unique-ply3	ordinary	-1	exact	1	8	0	off	a1b1	1	off	no	-2	-1	-	-1	a1b1
-r122	range	earlier-ply3	ordinary	-1	exact	1	8	0	off	a1b1	1	off	no	-2	-1	-	-1	a1b1
-r123	range	unique-ply3	ordinary	-1	exact	1	8	0	off	a1b1	1	off	no	-1	0	-	-1	a1b1
-r124	range	earlier-ply3	ordinary	-1	exact	1	8	0	off	a1b1	1	off	no	-1	0	-	-1	a1b1
-r125	range	unique-ply3	ordinary	-1	lower	1	8	0	off	a1b1	1	off	no	-2	-1	-	-1	a1b1
-r126	range	earlier-ply3	ordinary	-1	lower	1	8	0	off	a1b1	1	off	no	-2	-1	-	-1	a1b1
-r127	range	unique-ply3	ordinary	-1	upper	1	8	0	off	a1b1	1	off	no	-1	0	-	-1	a1b1
-r128	range	earlier-ply3	ordinary	-1	upper	1	8	0	off	a1b1	1	off	no	-1	0	-	-1	a1b1
-r129	range	unique-ply3	ordinary	0	exact	1	8	0	off	a1b1	1	off	no	-1	0	-	0	a1b1
-r130	range	earlier-ply3	ordinary	0	exact	1	8	0	off	a1b1	1	off	no	-1	0	-	0	a1b1
-r131	range	unique-ply3	ordinary	0	exact	1	8	0	off	a1b1	1	off	no	0	1	-	0	a1b1
-r132	range	earlier-ply3	ordinary	0	exact	1	8	0	off	a1b1	1	off	no	0	1	-	0	a1b1
-r133	range	unique-ply3	ordinary	0	lower	1	8	0	off	a1b1	1	off	no	-1	0	-	0	a1b1
-r134	range	earlier-ply3	ordinary	0	lower	1	8	0	off	a1b1	1	off	no	-1	0	-	0	a1b1
-r135	range	unique-ply3	ordinary	0	upper	1	8	0	off	a1b1	1	off	no	0	1	-	0	a1b1
-r136	range	earlier-ply3	ordinary	0	upper	1	8	0	off	a1b1	1	off	no	0	1	-	0	a1b1
-r137	history	unique-ply3	ordinary	99997	lower	1	8	0	off	a1b1	1	off	no	99993	99994	-	99994	a1b1
-r138	history	unique-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	1	off	no	-99995	-99994	-	-99995	a1b1
-r139	history	unique-ply3	ordinary	99744	lower	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r140	history	unique-ply3	ordinary	-99744	upper	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r141	history	earlier-ply3	ordinary	99997	lower	1	8	0	off	a1b1	1	off	no	99993	99994	withheld	-	a1b1
-r142	history	earlier-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	1	off	no	-99995	-99994	withheld	-	a1b1
-r143	history	earlier-ply3	ordinary	99744	lower	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r144	history	earlier-ply3	ordinary	-99744	upper	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r145	history	unique-ply4	ordinary	99997	lower	1	8	0	off	a1b1	1	off	no	99992	99993	-	99993	a1b1
-r146	history	unique-ply4	ordinary	-99998	upper	1	8	0	off	a1b1	1	off	no	-99994	-99993	-	-99994	a1b1
-r147	history	unique-ply4	ordinary	99744	lower	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r148	history	unique-ply4	ordinary	-99744	upper	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r149	history	game-and-root	ordinary	99997	lower	1	8	0	off	a1b1	1	off	no	99992	99993	withheld	-	a1b1
-r150	history	game-and-root	ordinary	-99998	upper	1	8	0	off	a1b1	1	off	no	-99994	-99993	withheld	-	a1b1
-r151	history	game-and-root	ordinary	99744	lower	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r152	history	game-and-root	ordinary	-99744	upper	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r153	history	unique-ply7	ordinary	99997	lower	1	8	0	off	a1b1	1	off	no	99989	99990	-	99990	a1b1
-r154	history	unique-ply7	ordinary	-99998	upper	1	8	0	off	a1b1	1	off	no	-99991	-99990	-	-99991	a1b1
-r155	history	unique-ply7	ordinary	99744	lower	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r156	history	unique-ply7	ordinary	-99744	upper	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r157	history	game-and-path	ordinary	99997	lower	1	8	0	off	a1b1	1	off	no	99989	99990	withheld	-	a1b1
-r158	history	game-and-path	ordinary	-99998	upper	1	8	0	off	a1b1	1	off	no	-99991	-99990	withheld	-	a1b1
-r159	history	game-and-path	ordinary	99744	lower	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r160	history	game-and-path	ordinary	-99744	upper	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r161	history	unique-ply8	ordinary	99997	lower	1	8	0	off	a1b1	1	off	no	99988	99989	-	99989	a1b1
-r162	history	unique-ply8	ordinary	-99998	upper	1	8	0	off	a1b1	1	off	no	-99990	-99989	-	-99990	a1b1
-r163	history	unique-ply8	ordinary	99744	lower	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r164	history	unique-ply8	ordinary	-99744	upper	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r165	history	root-and-path	ordinary	99997	lower	1	8	0	off	a1b1	1	off	no	99988	99989	withheld	-	a1b1
-r166	history	root-and-path	ordinary	-99998	upper	1	8	0	off	a1b1	1	off	no	-99990	-99989	withheld	-	a1b1
-r167	history	root-and-path	ordinary	99744	lower	1	8	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r168	history	root-and-path	ordinary	-99744	upper	1	8	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r169	history	unique-ply2	ordinary	99997	lower	1	4	0	off	a2a3	1	off	no	99994	99995	-	99995	a2a3
-r170	history	unique-ply2	ordinary	-99998	upper	1	4	0	off	a2a3	1	off	no	-99996	-99995	-	-99996	a2a3
-r171	history	unique-ply2	ordinary	99744	lower	1	4	0	off	a2a3	1	off	no	99743	99744	-	99744	a2a3
-r172	history	unique-ply2	ordinary	-99744	upper	1	4	0	off	a2a3	1	off	no	-99744	-99743	-	-99744	a2a3
-r173	history	game-and-current	ordinary	99997	lower	1	4	0	off	a2a3	1	off	no	99994	99995	withheld	-	a2a3
-r174	history	game-and-current	ordinary	-99998	upper	1	4	0	off	a2a3	1	off	no	-99996	-99995	withheld	-	a2a3
-r175	history	game-and-current	ordinary	99744	lower	1	4	0	off	a2a3	1	off	no	99743	99744	-	99744	a2a3
-r176	history	game-and-current	ordinary	-99744	upper	1	4	0	off	a2a3	1	off	no	-99744	-99743	-	-99744	a2a3
-r177	history	root-and-current	ordinary	99997	lower	1	4	0	off	a2a3	1	off	no	99992	99993	withheld	-	a2a3
-r178	history	root-and-current	ordinary	-99998	upper	1	4	0	off	a2a3	1	off	no	-99994	-99993	withheld	-	a2a3
-r179	history	root-and-current	ordinary	99744	lower	1	4	0	off	a2a3	1	off	no	99743	99744	-	99744	a2a3
-r180	history	root-and-current	ordinary	-99744	upper	1	4	0	off	a2a3	1	off	no	-99744	-99743	-	-99744	a2a3
-r181	history	pawn-reset-game	ordinary	99997	lower	1	1	0	off	a7a5	1	off	no	99995	99996	-	99996	a7a5
-r182	history	pawn-reset-game	ordinary	-99998	upper	1	1	0	off	a7a5	1	off	no	-99997	-99996	-	-99997	a7a5
-r183	history	pawn-reset-game	ordinary	99744	lower	1	1	0	off	a7a5	1	off	no	99743	99744	-	99744	a7a5
-r184	history	pawn-reset-game	ordinary	-99744	upper	1	1	0	off	a7a5	1	off	no	-99744	-99743	-	-99744	a7a5
-r185	history	pawn-reset-path	ordinary	99997	lower	1	1	0	off	a7a5	1	off	no	99993	99994	-	99994	a7a5
-r186	history	pawn-reset-path	ordinary	-99998	upper	1	1	0	off	a7a5	1	off	no	-99995	-99994	-	-99995	a7a5
-r187	history	pawn-reset-path	ordinary	99744	lower	1	1	0	off	a7a5	1	off	no	99743	99744	-	99744	a7a5
-r188	history	pawn-reset-path	ordinary	-99744	upper	1	1	0	off	a7a5	1	off	no	-99744	-99743	-	-99744	a7a5
-r189	history	pawn-reset-current	ordinary	99997	lower	1	0	0	off	a7a5	1	off	no	99995	99996	-	99996	a7a5
-r190	history	pawn-reset-current	ordinary	-99998	upper	1	0	0	off	a7a5	1	off	no	-99997	-99996	-	-99997	a7a5
-r191	history	pawn-reset-current	ordinary	99744	lower	1	0	0	off	a7a5	1	off	no	99743	99744	-	99744	a7a5
-r192	history	pawn-reset-current	ordinary	-99744	upper	1	0	0	off	a7a5	1	off	no	-99744	-99743	-	-99744	a7a5
-r193	history	pawn-reset-small	ordinary	99997	lower	1	0	0	off	a7a5	1	off	no	99995	99996	-	99996	a7a5
-r194	history	pawn-reset-small	ordinary	-99998	upper	1	0	0	off	a7a5	1	off	no	-99997	-99996	-	-99997	a7a5
-r195	history	pawn-reset-small	ordinary	99744	lower	1	0	0	off	a7a5	1	off	no	99743	99744	-	99744	a7a5
-r196	history	pawn-reset-small	ordinary	-99744	upper	1	0	0	off	a7a5	1	off	no	-99744	-99743	-	-99744	a7a5
-r197	history	capture-reset-game	ordinary	99997	lower	1	2	0	off	f7e6	1	off	no	99995	99996	-	99996	f7e6
-r198	history	capture-reset-game	ordinary	-99998	upper	1	2	0	off	f7e6	1	off	no	-99997	-99996	-	-99997	f7e6
-r199	history	capture-reset-game	ordinary	99744	lower	1	2	0	off	f7e6	1	off	no	99743	99744	-	99744	f7e6
-r200	history	capture-reset-game	ordinary	-99744	upper	1	2	0	off	f7e6	1	off	no	-99744	-99743	-	-99744	f7e6
-r201	history	capture-reset-path	ordinary	99997	lower	1	2	0	off	f7e6	1	off	no	99993	99994	-	99994	f7e6
-r202	history	capture-reset-path	ordinary	-99998	upper	1	2	0	off	f7e6	1	off	no	-99995	-99994	-	-99995	f7e6
-r203	history	capture-reset-path	ordinary	99744	lower	1	2	0	off	f7e6	1	off	no	99743	99744	-	99744	f7e6
-r204	history	capture-reset-path	ordinary	-99744	upper	1	2	0	off	f7e6	1	off	no	-99744	-99743	-	-99744	f7e6
-r205	history	capture-reset-current	ordinary	99997	lower	1	0	0	off	e8d7	1	off	no	99995	99996	-	99996	e8d7
-r206	history	capture-reset-current	ordinary	-99998	upper	1	0	0	off	e8d7	1	off	no	-99997	-99996	-	-99997	e8d7
-r207	history	capture-reset-current	ordinary	99744	lower	1	0	0	off	e8d7	1	off	no	99743	99744	-	99744	e8d7
-r208	history	capture-reset-current	ordinary	-99744	upper	1	0	0	off	e8d7	1	off	no	-99744	-99743	-	-99744	e8d7
-r209	history	repeat-after-pawn	ordinary	99997	lower	1	5	0	off	a2a3	1	off	no	99995	99996	withheld	-	a2a3
-r210	history	repeat-after-pawn	ordinary	-99998	upper	1	5	0	off	a2a3	1	off	no	-99997	-99996	withheld	-	a2a3
-r211	history	repeat-after-pawn	ordinary	99744	lower	1	5	0	off	a2a3	1	off	no	99743	99744	-	99744	a2a3
-r212	history	repeat-after-pawn	ordinary	-99744	upper	1	5	0	off	a2a3	1	off	no	-99744	-99743	-	-99744	a2a3
-r213	history	repeat-after-capture	ordinary	99997	lower	1	5	0	off	d5b4	1	off	no	99995	99996	withheld	-	d5b4
-r214	history	repeat-after-capture	ordinary	-99998	upper	1	5	0	off	d5b4	1	off	no	-99997	-99996	withheld	-	d5b4
-r215	history	repeat-after-capture	ordinary	99744	lower	1	5	0	off	d5b4	1	off	no	99743	99744	-	99744	d5b4
-r216	history	repeat-after-capture	ordinary	-99744	upper	1	5	0	off	d5b4	1	off	no	-99744	-99743	-	-99744	d5b4
-r217	history	fen-clock-unique	ordinary	99997	lower	1	28	0	off	a1b1	1	off	no	99993	99994	-	99994	a1b1
-r218	history	fen-clock-unique	ordinary	-99998	upper	1	28	0	off	a1b1	1	off	no	-99995	-99994	-	-99995	a1b1
-r219	history	fen-clock-unique	ordinary	99744	lower	1	28	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r220	history	fen-clock-unique	ordinary	-99744	upper	1	28	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r221	history	fen-clock-earlier	ordinary	99997	lower	1	28	0	off	a1b1	1	off	no	99993	99994	withheld	-	a1b1
-r222	history	fen-clock-earlier	ordinary	-99998	upper	1	28	0	off	a1b1	1	off	no	-99995	-99994	withheld	-	a1b1
-r223	history	fen-clock-earlier	ordinary	99744	lower	1	28	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r224	history	fen-clock-earlier	ordinary	-99744	upper	1	28	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r225	history	near-hundred-unique	ordinary	99997	lower	1	98	0	off	a1b1	1	off	no	99993	99994	-	99994	a1b1
-r226	history	near-hundred-unique	ordinary	-99998	upper	1	98	0	off	a1b1	1	off	no	-99995	-99994	-	-99995	a1b1
-r227	history	near-hundred-unique	ordinary	99744	lower	1	98	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r228	history	near-hundred-unique	ordinary	-99744	upper	1	98	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r229	history	near-hundred-earlier	ordinary	99997	lower	1	98	0	off	a1b1	1	off	no	99993	99994	withheld	-	a1b1
-r230	history	near-hundred-earlier	ordinary	-99998	upper	1	98	0	off	a1b1	1	off	no	-99995	-99994	withheld	-	a1b1
-r231	history	near-hundred-earlier	ordinary	99744	lower	1	98	0	off	a1b1	1	off	no	99743	99744	-	99744	a1b1
-r232	history	near-hundred-earlier	ordinary	-99744	upper	1	98	0	off	a1b1	1	off	no	-99744	-99743	-	-99744	a1b1
-r233	history	castling-lost	ordinary	99997	lower	1	5	0	off	a7a5	1	off	no	99995	99996	-	99996	a7a5
-r234	history	castling-lost	ordinary	-99998	upper	1	5	0	off	a7a5	1	off	no	-99997	-99996	-	-99997	a7a5
-r235	history	castling-lost	ordinary	99744	lower	1	5	0	off	a7a5	1	off	no	99743	99744	-	99744	a7a5
-r236	history	castling-lost	ordinary	-99744	upper	1	5	0	off	a7a5	1	off	no	-99744	-99743	-	-99744	a7a5
-r237	history	castling-same	ordinary	99997	lower	1	7	0	off	a7a5	1	off	no	99995	99996	withheld	-	a7a5
-r238	history	castling-same	ordinary	-99998	upper	1	7	0	off	a7a5	1	off	no	-99997	-99996	withheld	-	a7a5
-r239	history	castling-same	ordinary	99744	lower	1	7	0	off	a7a5	1	off	no	99743	99744	-	99744	a7a5
-r240	history	castling-same	ordinary	-99744	upper	1	7	0	off	a7a5	1	off	no	-99744	-99743	-	-99744	a7a5
-r241	history	other-side-to-move	ordinary	99997	lower	1	5	0	off	a7a5	1	off	no	99994	99995	-	99995	a7a5
-r242	history	other-side-to-move	ordinary	-99998	upper	1	5	0	off	a7a5	1	off	no	-99996	-99995	-	-99996	a7a5
-r243	history	other-side-to-move	ordinary	99744	lower	1	5	0	off	a7a5	1	off	no	99743	99744	-	99744	a7a5
-r244	history	other-side-to-move	ordinary	-99744	upper	1	5	0	off	a7a5	1	off	no	-99744	-99743	-	-99744	a7a5
-r245	history	en-passant-gone	ordinary	99997	lower	1	5	0	off	a2a3	1	off	no	99995	99996	-	99996	a2a3
-r246	history	en-passant-gone	ordinary	-99998	upper	1	5	0	off	a2a3	1	off	no	-99997	-99996	-	-99997	a2a3
-r247	history	en-passant-gone	ordinary	99744	lower	1	5	0	off	a2a3	1	off	no	99743	99744	-	99744	a2a3
-r248	history	en-passant-gone	ordinary	-99744	upper	1	5	0	off	a2a3	1	off	no	-99744	-99743	-	-99744	a2a3
-r249	history	small-unique	ordinary	99997	lower	1	6	0	off	a2a3	1	off	no	99993	99994	-	99994	a2a3
-r250	history	small-unique	ordinary	-99998	upper	1	6	0	off	a2a3	1	off	no	-99995	-99994	-	-99995	a2a3
-r251	history	small-unique	ordinary	99744	lower	1	6	0	off	a2a3	1	off	no	99743	99744	-	99744	a2a3
-r252	history	small-unique	ordinary	-99744	upper	1	6	0	off	a2a3	1	off	no	-99744	-99743	-	-99744	a2a3
-r253	history	small-earlier	ordinary	99997	lower	1	6	0	off	a2a3	1	off	no	99993	99994	withheld	-	a2a3
-r254	history	small-earlier	ordinary	-99998	upper	1	6	0	off	a2a3	1	off	no	-99995	-99994	withheld	-	a2a3
-r255	history	small-earlier	ordinary	99744	lower	1	6	0	off	a2a3	1	off	no	99743	99744	-	99744	a2a3
-r256	history	small-earlier	ordinary	-99744	upper	1	6	0	off	a2a3	1	off	no	-99744	-99743	-	-99744	a2a3
-r257	history	black-session	ordinary	99997	lower	1	7	0	off	a5a3	1	off	no	99995	99996	withheld	-	a5a3
-r258	history	black-session	ordinary	-99998	upper	1	7	0	off	a5a3	1	off	no	-99997	-99996	withheld	-	a5a3
-r259	history	black-session	ordinary	99744	lower	1	7	0	off	a5a3	1	off	no	99743	99744	-	99744	a5a3
-r260	history	black-session	ordinary	-99744	upper	1	7	0	off	a5a3	1	off	no	-99744	-99743	-	-99744	a5a3
-r261	history	white-session	ordinary	99997	lower	1	7	0	off	a5a3	1	off	no	99994	99995	withheld	-	a5a3
-r262	history	white-session	ordinary	-99998	upper	1	7	0	off	a5a3	1	off	no	-99996	-99995	withheld	-	a5a3
-r263	history	white-session	ordinary	99744	lower	1	7	0	off	a5a3	1	off	no	99743	99744	-	99744	a5a3
-r264	history	white-session	ordinary	-99744	upper	1	7	0	off	a5a3	1	off	no	-99744	-99743	-	-99744	a5a3
-r265	history	third-session	ordinary	99997	lower	1	9	0	off	a5a3	1	off	no	99994	99995	withheld	-	a5a3
-r266	history	third-session	ordinary	-99998	upper	1	9	0	off	a5a3	1	off	no	-99996	-99995	withheld	-	a5a3
-r267	history	third-session	ordinary	99744	lower	1	9	0	off	a5a3	1	off	no	99743	99744	-	99744	a5a3
-r268	history	third-session	ordinary	-99744	upper	1	9	0	off	a5a3	1	off	no	-99744	-99743	-	-99744	a5a3
-r269	kept-rules	unique-ply3	ordinary	99997	lower	2	8	0	off	a1b1	1	off	no	99993	99994	depth	-	a1b1
-r270	kept-rules	earlier-ply3	ordinary	99997	lower	2	8	0	off	a1b1	1	off	no	99993	99994	depth+withheld	-	a1b1
-r271	kept-rules	unique-ply3	ordinary	99997	lower	1	8	0	off	a1b1	2	off	no	99993	99994	depth	-	a1b1
-r272	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	0	off	a1b1	2	off	no	99993	99994	depth+withheld	-	a1b1
-r273	kept-rules	unique-ply3	ordinary	99997	lower	2	8	0	off	a1b1	2	off	no	99993	99994	-	99994	a1b1
-r274	kept-rules	earlier-ply3	ordinary	99997	lower	2	8	0	off	a1b1	2	off	no	99993	99994	withheld	-	a1b1
-r275	kept-rules	unique-ply3	ordinary	99997	lower	1	3	91	off	a1b1	1	off	no	99993	99994	-	99994	a1b1
-r276	kept-rules	earlier-ply3	ordinary	99997	lower	1	3	91	off	a1b1	1	off	no	99993	99994	withheld	-	a1b1
-r277	kept-rules	unique-ply3	ordinary	99997	lower	1	3	92	off	a1b1	1	off	no	99993	99994	clock	-	a1b1
-r278	kept-rules	earlier-ply3	ordinary	99997	lower	1	3	92	off	a1b1	1	off	no	99993	99994	clock+withheld	-	a1b1
-r279	kept-rules	unique-ply3	ordinary	99997	lower	1	50	49	off	a1b1	1	off	no	99993	99994	-	99994	a1b1
-r280	kept-rules	earlier-ply3	ordinary	99997	lower	1	50	49	off	a1b1	1	off	no	99993	99994	withheld	-	a1b1
-r281	kept-rules	unique-ply3	ordinary	99997	lower	1	50	50	off	a1b1	1	off	no	99993	99994	clock	-	a1b1
-r282	kept-rules	earlier-ply3	ordinary	99997	lower	1	50	50	off	a1b1	1	off	no	99993	99994	clock+withheld	-	a1b1
-r283	kept-rules	unique-ply3	ordinary	99997	lower	1	8	92	off	a1b1	1	off	no	99993	99994	-	99994	a1b1
-r284	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	92	off	a1b1	1	off	no	99993	99994	withheld	-	a1b1
-r285	kept-rules	unique-ply3	ordinary	99997	lower	1	0	0	off	a1b1	1	off	no	99993	99994	-	99994	a1b1
-r286	kept-rules	earlier-ply3	ordinary	99997	lower	1	0	0	off	a1b1	1	off	no	99993	99994	withheld	-	a1b1
-r287	kept-rules	unique-ply3	ordinary	99997	lower	1	8	0	on	a1b1	1	off	no	99993	99994	probing	-	a1b1
-r288	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	0	on	a1b1	1	off	no	99993	99994	probing+withheld	-	a1b1
-r289	kept-rules	unique-ply3	ordinary	99997	lower	1	8	0	off	a1b1	1	on	no	99993	99994	probing	-	a1b1
-r290	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	0	off	a1b1	1	on	no	99993	99994	probing+withheld	-	a1b1
-r291	kept-rules	unique-ply3	ordinary	99997	lower	1	8	0	on	a1b1	1	on	no	99993	99994	-	99994	a1b1
-r292	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	0	on	a1b1	1	on	no	99993	99994	withheld	-	a1b1
-r293	kept-rules	small-unique	ordinary	99997	lower	1	0	0	on	a2a3	1	on	yes	99993	99994	clock	-	a2a3
-r294	kept-rules	small-earlier	ordinary	99997	lower	1	0	0	on	a2a3	1	on	yes	99993	99994	clock+withheld	-	a2a3
-r295	kept-rules	small-unique	ordinary	99997	lower	1	3	0	on	a2a3	1	on	yes	99993	99994	-	99994	a2a3
-r296	kept-rules	small-earlier	ordinary	99997	lower	1	3	0	on	a2a3	1	on	yes	99993	99994	withheld	-	a2a3
-r297	kept-rules	small-unique	ordinary	99997	lower	1	0	0	on	a2a3	1	on	no	99993	99994	-	99994	a2a3
-r298	kept-rules	small-earlier	ordinary	99997	lower	1	0	0	on	a2a3	1	on	no	99993	99994	withheld	-	a2a3
-r299	kept-rules	near-hundred-unique	ordinary	99997	lower	1	98	0	off	a1b1	1	off	no	99993	99994	-	99994	a1b1
-r300	kept-rules	near-hundred-earlier	ordinary	99997	lower	1	98	0	off	a1b1	1	off	no	99993	99994	withheld	-	a1b1
-r301	kept-rules	near-hundred-unique	ordinary	99997	lower	2	98	0	off	a1b1	2	off	no	99993	99994	guard	-	a1b1
-r302	kept-rules	near-hundred-earlier	ordinary	99997	lower	2	98	0	off	a1b1	2	off	no	99993	99994	guard+withheld	-	a1b1
-r303	kept-rules	unique-ply3	ordinary	99997	lower	1	8	0	off	a1b1	1	off	no	99994	99995	window	-	a1b1
-r304	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	0	off	a1b1	1	off	no	99994	99995	withheld+window	-	a1b1
-r305	kept-rules	unique-ply3	ordinary	-99998	upper	2	8	0	off	a1b1	1	off	no	-99995	-99994	depth	-	a1b1
-r306	kept-rules	earlier-ply3	ordinary	-99998	upper	2	8	0	off	a1b1	1	off	no	-99995	-99994	depth+withheld	-	a1b1
-r307	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	2	off	no	-99995	-99994	depth	-	a1b1
-r308	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	2	off	no	-99995	-99994	depth+withheld	-	a1b1
-r309	kept-rules	unique-ply3	ordinary	-99998	upper	2	8	0	off	a1b1	2	off	no	-99995	-99994	-	-99995	a1b1
-r310	kept-rules	earlier-ply3	ordinary	-99998	upper	2	8	0	off	a1b1	2	off	no	-99995	-99994	withheld	-	a1b1
-r311	kept-rules	unique-ply3	ordinary	-99998	upper	1	3	91	off	a1b1	1	off	no	-99995	-99994	-	-99995	a1b1
-r312	kept-rules	earlier-ply3	ordinary	-99998	upper	1	3	91	off	a1b1	1	off	no	-99995	-99994	withheld	-	a1b1
-r313	kept-rules	unique-ply3	ordinary	-99998	upper	1	3	92	off	a1b1	1	off	no	-99995	-99994	clock	-	a1b1
-r314	kept-rules	earlier-ply3	ordinary	-99998	upper	1	3	92	off	a1b1	1	off	no	-99995	-99994	clock+withheld	-	a1b1
-r315	kept-rules	unique-ply3	ordinary	-99998	upper	1	50	49	off	a1b1	1	off	no	-99995	-99994	-	-99995	a1b1
-r316	kept-rules	earlier-ply3	ordinary	-99998	upper	1	50	49	off	a1b1	1	off	no	-99995	-99994	withheld	-	a1b1
-r317	kept-rules	unique-ply3	ordinary	-99998	upper	1	50	50	off	a1b1	1	off	no	-99995	-99994	clock	-	a1b1
-r318	kept-rules	earlier-ply3	ordinary	-99998	upper	1	50	50	off	a1b1	1	off	no	-99995	-99994	clock+withheld	-	a1b1
-r319	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	92	off	a1b1	1	off	no	-99995	-99994	-	-99995	a1b1
-r320	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	92	off	a1b1	1	off	no	-99995	-99994	withheld	-	a1b1
-r321	kept-rules	unique-ply3	ordinary	-99998	upper	1	0	0	off	a1b1	1	off	no	-99995	-99994	-	-99995	a1b1
-r322	kept-rules	earlier-ply3	ordinary	-99998	upper	1	0	0	off	a1b1	1	off	no	-99995	-99994	withheld	-	a1b1
-r323	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	0	on	a1b1	1	off	no	-99995	-99994	probing	-	a1b1
-r324	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	0	on	a1b1	1	off	no	-99995	-99994	probing+withheld	-	a1b1
-r325	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	1	on	no	-99995	-99994	probing	-	a1b1
-r326	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	1	on	no	-99995	-99994	probing+withheld	-	a1b1
-r327	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	0	on	a1b1	1	on	no	-99995	-99994	-	-99995	a1b1
-r328	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	0	on	a1b1	1	on	no	-99995	-99994	withheld	-	a1b1
-r329	kept-rules	small-unique	ordinary	-99998	upper	1	0	0	on	a2a3	1	on	yes	-99995	-99994	clock	-	a2a3
-r330	kept-rules	small-earlier	ordinary	-99998	upper	1	0	0	on	a2a3	1	on	yes	-99995	-99994	clock+withheld	-	a2a3
-r331	kept-rules	small-unique	ordinary	-99998	upper	1	3	0	on	a2a3	1	on	yes	-99995	-99994	-	-99995	a2a3
-r332	kept-rules	small-earlier	ordinary	-99998	upper	1	3	0	on	a2a3	1	on	yes	-99995	-99994	withheld	-	a2a3
-r333	kept-rules	small-unique	ordinary	-99998	upper	1	0	0	on	a2a3	1	on	no	-99995	-99994	-	-99995	a2a3
-r334	kept-rules	small-earlier	ordinary	-99998	upper	1	0	0	on	a2a3	1	on	no	-99995	-99994	withheld	-	a2a3
-r335	kept-rules	near-hundred-unique	ordinary	-99998	upper	1	98	0	off	a1b1	1	off	no	-99995	-99994	-	-99995	a1b1
-r336	kept-rules	near-hundred-earlier	ordinary	-99998	upper	1	98	0	off	a1b1	1	off	no	-99995	-99994	withheld	-	a1b1
-r337	kept-rules	near-hundred-unique	ordinary	-99998	upper	2	98	0	off	a1b1	2	off	no	-99995	-99994	guard	-	a1b1
-r338	kept-rules	near-hundred-earlier	ordinary	-99998	upper	2	98	0	off	a1b1	2	off	no	-99995	-99994	guard+withheld	-	a1b1
-r339	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	1	off	no	-99996	-99995	window	-	a1b1
-r340	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	1	off	no	-99996	-99995	withheld+window	-	a1b1
-r341	kept-rules	unique-ply3	ordinary	150	lower	2	8	0	off	a1b1	1	off	no	149	150	depth	-	a1b1
-r342	kept-rules	earlier-ply3	ordinary	150	lower	2	8	0	off	a1b1	1	off	no	149	150	depth	-	a1b1
-r343	kept-rules	unique-ply3	ordinary	150	lower	1	8	0	off	a1b1	2	off	no	149	150	depth	-	a1b1
-r344	kept-rules	earlier-ply3	ordinary	150	lower	1	8	0	off	a1b1	2	off	no	149	150	depth	-	a1b1
-r345	kept-rules	unique-ply3	ordinary	150	lower	2	8	0	off	a1b1	2	off	no	149	150	-	150	a1b1
-r346	kept-rules	earlier-ply3	ordinary	150	lower	2	8	0	off	a1b1	2	off	no	149	150	-	150	a1b1
-r347	kept-rules	unique-ply3	ordinary	150	lower	1	3	91	off	a1b1	1	off	no	149	150	-	150	a1b1
-r348	kept-rules	earlier-ply3	ordinary	150	lower	1	3	91	off	a1b1	1	off	no	149	150	-	150	a1b1
-r349	kept-rules	unique-ply3	ordinary	150	lower	1	3	92	off	a1b1	1	off	no	149	150	clock	-	a1b1
-r350	kept-rules	earlier-ply3	ordinary	150	lower	1	3	92	off	a1b1	1	off	no	149	150	clock	-	a1b1
-r351	kept-rules	unique-ply3	ordinary	150	lower	1	50	49	off	a1b1	1	off	no	149	150	-	150	a1b1
-r352	kept-rules	earlier-ply3	ordinary	150	lower	1	50	49	off	a1b1	1	off	no	149	150	-	150	a1b1
-r353	kept-rules	unique-ply3	ordinary	150	lower	1	50	50	off	a1b1	1	off	no	149	150	clock	-	a1b1
-r354	kept-rules	earlier-ply3	ordinary	150	lower	1	50	50	off	a1b1	1	off	no	149	150	clock	-	a1b1
-r355	kept-rules	unique-ply3	ordinary	150	lower	1	8	92	off	a1b1	1	off	no	149	150	-	150	a1b1
-r356	kept-rules	earlier-ply3	ordinary	150	lower	1	8	92	off	a1b1	1	off	no	149	150	-	150	a1b1
-r357	kept-rules	unique-ply3	ordinary	150	lower	1	0	0	off	a1b1	1	off	no	149	150	-	150	a1b1
-r358	kept-rules	earlier-ply3	ordinary	150	lower	1	0	0	off	a1b1	1	off	no	149	150	-	150	a1b1
-r359	kept-rules	unique-ply3	ordinary	150	lower	1	8	0	on	a1b1	1	off	no	149	150	probing	-	a1b1
-r360	kept-rules	earlier-ply3	ordinary	150	lower	1	8	0	on	a1b1	1	off	no	149	150	probing	-	a1b1
-r361	kept-rules	unique-ply3	ordinary	150	lower	1	8	0	off	a1b1	1	on	no	149	150	probing	-	a1b1
-r362	kept-rules	earlier-ply3	ordinary	150	lower	1	8	0	off	a1b1	1	on	no	149	150	probing	-	a1b1
-r363	kept-rules	unique-ply3	ordinary	150	lower	1	8	0	on	a1b1	1	on	no	149	150	-	150	a1b1
-r364	kept-rules	earlier-ply3	ordinary	150	lower	1	8	0	on	a1b1	1	on	no	149	150	-	150	a1b1
-r365	kept-rules	small-unique	ordinary	150	lower	1	0	0	on	a2a3	1	on	yes	149	150	clock	-	a2a3
-r366	kept-rules	small-earlier	ordinary	150	lower	1	0	0	on	a2a3	1	on	yes	149	150	clock	-	a2a3
-r367	kept-rules	small-unique	ordinary	150	lower	1	3	0	on	a2a3	1	on	yes	149	150	-	150	a2a3
-r368	kept-rules	small-earlier	ordinary	150	lower	1	3	0	on	a2a3	1	on	yes	149	150	-	150	a2a3
-r369	kept-rules	small-unique	ordinary	150	lower	1	0	0	on	a2a3	1	on	no	149	150	-	150	a2a3
-r370	kept-rules	small-earlier	ordinary	150	lower	1	0	0	on	a2a3	1	on	no	149	150	-	150	a2a3
-r371	kept-rules	near-hundred-unique	ordinary	150	lower	1	98	0	off	a1b1	1	off	no	149	150	-	150	a1b1
-r372	kept-rules	near-hundred-earlier	ordinary	150	lower	1	98	0	off	a1b1	1	off	no	149	150	-	150	a1b1
-r373	kept-rules	near-hundred-unique	ordinary	150	lower	2	98	0	off	a1b1	2	off	no	149	150	guard	-	a1b1
-r374	kept-rules	near-hundred-earlier	ordinary	150	lower	2	98	0	off	a1b1	2	off	no	149	150	guard	-	a1b1
-r375	kept-rules	unique-ply3	ordinary	150	lower	1	8	0	off	a1b1	1	off	no	150	151	window	-	a1b1
-r376	kept-rules	earlier-ply3	ordinary	150	lower	1	8	0	off	a1b1	1	off	no	150	151	window	-	a1b1
-r377	kept-rules	unique-ply3	ordinary	-150	upper	2	8	0	off	a1b1	1	off	no	-150	-149	depth	-	a1b1
-r378	kept-rules	earlier-ply3	ordinary	-150	upper	2	8	0	off	a1b1	1	off	no	-150	-149	depth	-	a1b1
-r379	kept-rules	unique-ply3	ordinary	-150	upper	1	8	0	off	a1b1	2	off	no	-150	-149	depth	-	a1b1
-r380	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	0	off	a1b1	2	off	no	-150	-149	depth	-	a1b1
-r381	kept-rules	unique-ply3	ordinary	-150	upper	2	8	0	off	a1b1	2	off	no	-150	-149	-	-150	a1b1
-r382	kept-rules	earlier-ply3	ordinary	-150	upper	2	8	0	off	a1b1	2	off	no	-150	-149	-	-150	a1b1
-r383	kept-rules	unique-ply3	ordinary	-150	upper	1	3	91	off	a1b1	1	off	no	-150	-149	-	-150	a1b1
-r384	kept-rules	earlier-ply3	ordinary	-150	upper	1	3	91	off	a1b1	1	off	no	-150	-149	-	-150	a1b1
-r385	kept-rules	unique-ply3	ordinary	-150	upper	1	3	92	off	a1b1	1	off	no	-150	-149	clock	-	a1b1
-r386	kept-rules	earlier-ply3	ordinary	-150	upper	1	3	92	off	a1b1	1	off	no	-150	-149	clock	-	a1b1
-r387	kept-rules	unique-ply3	ordinary	-150	upper	1	50	49	off	a1b1	1	off	no	-150	-149	-	-150	a1b1
-r388	kept-rules	earlier-ply3	ordinary	-150	upper	1	50	49	off	a1b1	1	off	no	-150	-149	-	-150	a1b1
-r389	kept-rules	unique-ply3	ordinary	-150	upper	1	50	50	off	a1b1	1	off	no	-150	-149	clock	-	a1b1
-r390	kept-rules	earlier-ply3	ordinary	-150	upper	1	50	50	off	a1b1	1	off	no	-150	-149	clock	-	a1b1
-r391	kept-rules	unique-ply3	ordinary	-150	upper	1	8	92	off	a1b1	1	off	no	-150	-149	-	-150	a1b1
-r392	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	92	off	a1b1	1	off	no	-150	-149	-	-150	a1b1
-r393	kept-rules	unique-ply3	ordinary	-150	upper	1	0	0	off	a1b1	1	off	no	-150	-149	-	-150	a1b1
-r394	kept-rules	earlier-ply3	ordinary	-150	upper	1	0	0	off	a1b1	1	off	no	-150	-149	-	-150	a1b1
-r395	kept-rules	unique-ply3	ordinary	-150	upper	1	8	0	on	a1b1	1	off	no	-150	-149	probing	-	a1b1
-r396	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	0	on	a1b1	1	off	no	-150	-149	probing	-	a1b1
-r397	kept-rules	unique-ply3	ordinary	-150	upper	1	8	0	off	a1b1	1	on	no	-150	-149	probing	-	a1b1
-r398	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	0	off	a1b1	1	on	no	-150	-149	probing	-	a1b1
-r399	kept-rules	unique-ply3	ordinary	-150	upper	1	8	0	on	a1b1	1	on	no	-150	-149	-	-150	a1b1
-r400	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	0	on	a1b1	1	on	no	-150	-149	-	-150	a1b1
-r401	kept-rules	small-unique	ordinary	-150	upper	1	0	0	on	a2a3	1	on	yes	-150	-149	clock	-	a2a3
-r402	kept-rules	small-earlier	ordinary	-150	upper	1	0	0	on	a2a3	1	on	yes	-150	-149	clock	-	a2a3
-r403	kept-rules	small-unique	ordinary	-150	upper	1	3	0	on	a2a3	1	on	yes	-150	-149	-	-150	a2a3
-r404	kept-rules	small-earlier	ordinary	-150	upper	1	3	0	on	a2a3	1	on	yes	-150	-149	-	-150	a2a3
-r405	kept-rules	small-unique	ordinary	-150	upper	1	0	0	on	a2a3	1	on	no	-150	-149	-	-150	a2a3
-r406	kept-rules	small-earlier	ordinary	-150	upper	1	0	0	on	a2a3	1	on	no	-150	-149	-	-150	a2a3
-r407	kept-rules	near-hundred-unique	ordinary	-150	upper	1	98	0	off	a1b1	1	off	no	-150	-149	-	-150	a1b1
-r408	kept-rules	near-hundred-earlier	ordinary	-150	upper	1	98	0	off	a1b1	1	off	no	-150	-149	-	-150	a1b1
-r409	kept-rules	near-hundred-unique	ordinary	-150	upper	2	98	0	off	a1b1	2	off	no	-150	-149	guard	-	a1b1
-r410	kept-rules	near-hundred-earlier	ordinary	-150	upper	2	98	0	off	a1b1	2	off	no	-150	-149	guard	-	a1b1
-r411	kept-rules	unique-ply3	ordinary	-150	upper	1	8	0	off	a1b1	1	off	no	-151	-150	window	-	a1b1
-r412	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	0	off	a1b1	1	off	no	-151	-150	window	-	a1b1
-r413	probe	capture-reset-current	probe	20000	lower	7	0	0	-	-	1	on	yes	19998	19999	-	19999	-
-r414	probe	capture-reset-current	probe	20000	lower	1	0	0	-	-	1	on	yes	19998	19999	-	19999	-
-r415	probe	capture-reset-current	probe	20000	lower	7	0	0	-	-	1	off	yes	19998	19999	probing	-	-
-r416	probe	capture-reset-current	probe	20000	lower	7	0	0	-	-	8	on	yes	19998	19999	depth	-	-
-r417	probe	pawn-reset-small	probe	20000	lower	7	0	0	-	-	1	on	yes	19998	19999	-	19999	-
-r418	probe	pawn-reset-small	probe	20000	lower	1	0	0	-	-	1	on	yes	19998	19999	-	19999	-
-r419	probe	pawn-reset-small	probe	20000	lower	7	0	0	-	-	1	off	yes	19998	19999	probing	-	-
-r420	probe	pawn-reset-small	probe	20000	lower	7	0	0	-	-	8	on	yes	19998	19999	depth	-	-
-r421	probe	small-unique	probe	20000	lower	7	0	0	-	-	1	on	yes	19996	19997	clock	-	-
-r422	probe	small-earlier	probe	20000	lower	7	0	0	-	-	1	on	yes	19996	19997	clock	-	-
-r423	probe	capture-reset-current	probe	-20000	upper	7	0	0	-	-	1	on	yes	-19999	-19998	-	-19999	-
-r424	probe	capture-reset-current	probe	-20000	upper	1	0	0	-	-	1	on	yes	-19999	-19998	-	-19999	-
-r425	probe	capture-reset-current	probe	-20000	upper	7	0	0	-	-	1	off	yes	-19999	-19998	probing	-	-
-r426	probe	capture-reset-current	probe	-20000	upper	7	0	0	-	-	8	on	yes	-19999	-19998	depth	-	-
-r427	probe	pawn-reset-small	probe	-20000	upper	7	0	0	-	-	1	on	yes	-19999	-19998	-	-19999	-
-r428	probe	pawn-reset-small	probe	-20000	upper	1	0	0	-	-	1	on	yes	-19999	-19998	-	-19999	-
-r429	probe	pawn-reset-small	probe	-20000	upper	7	0	0	-	-	1	off	yes	-19999	-19998	probing	-	-
-r430	probe	pawn-reset-small	probe	-20000	upper	7	0	0	-	-	8	on	yes	-19999	-19998	depth	-	-
-r431	probe	small-unique	probe	-20000	upper	7	0	0	-	-	1	on	yes	-19997	-19996	clock	-	-
-r432	probe	small-earlier	probe	-20000	upper	7	0	0	-	-	1	on	yes	-19997	-19996	clock	-	-
+id	group	history	kind	stored_score	bound	stored_depth	stored_clock	stored_plies	stored_probing	stored_move	writer	write_ply	write_depth	write_value	write_alpha	write_beta	read_depth	read_probing	within_probe_limit	alpha	beta	refused_by	score	move
+r001	range	unique-ply3	ordinary	100000	exact	1	8	0	off	a1b1	remember_value	0	1	100000	99999	100001	1	off	no	99996	99997	-	99997	a1b1
+r002	range	earlier-ply3	ordinary	100000	exact	1	8	0	off	a1b1	remember_value	0	1	100000	99999	100001	1	off	no	99996	99997	withheld	-	a1b1
+r003	range	unique-ply3	ordinary	100000	exact	1	8	0	off	a1b1	remember_value	0	1	100000	99999	100001	1	off	no	99997	99998	-	99997	a1b1
+r004	range	earlier-ply3	ordinary	100000	exact	1	8	0	off	a1b1	remember_value	0	1	100000	99999	100001	1	off	no	99997	99998	withheld	-	a1b1
+r005	range	unique-ply3	ordinary	100000	lower	1	8	0	off	a1b1	remember_value	0	1	100000	99999	100000	1	off	no	99996	99997	-	99997	a1b1
+r006	range	earlier-ply3	ordinary	100000	lower	1	8	0	off	a1b1	remember_value	0	1	100000	99999	100000	1	off	no	99996	99997	withheld	-	a1b1
+r007	range	unique-ply3	ordinary	100000	upper	1	8	0	off	a1b1	remember_value	0	1	100000	100000	100001	1	off	no	99997	99998	-	99997	a1b1
+r008	range	earlier-ply3	ordinary	100000	upper	1	8	0	off	a1b1	remember_value	0	1	100000	100000	100001	1	off	no	99997	99998	withheld	-	a1b1
+r009	range	unique-ply3	ordinary	-100000	exact	1	8	0	off	a1b1	remember_value	0	1	-100000	-100001	-99999	1	off	no	-99998	-99997	-	-99997	a1b1
+r010	range	earlier-ply3	ordinary	-100000	exact	1	8	0	off	a1b1	remember_value	0	1	-100000	-100001	-99999	1	off	no	-99998	-99997	withheld	-	a1b1
+r011	range	unique-ply3	ordinary	-100000	exact	1	8	0	off	a1b1	remember_value	0	1	-100000	-100001	-99999	1	off	no	-99997	-99996	-	-99997	a1b1
+r012	range	earlier-ply3	ordinary	-100000	exact	1	8	0	off	a1b1	remember_value	0	1	-100000	-100001	-99999	1	off	no	-99997	-99996	withheld	-	a1b1
+r013	range	unique-ply3	ordinary	-100000	lower	1	8	0	off	a1b1	remember_value	0	1	-100000	-100001	-100000	1	off	no	-99998	-99997	-	-99997	a1b1
+r014	range	earlier-ply3	ordinary	-100000	lower	1	8	0	off	a1b1	remember_value	0	1	-100000	-100001	-100000	1	off	no	-99998	-99997	withheld	-	a1b1
+r015	range	unique-ply3	ordinary	-100000	upper	1	8	0	off	a1b1	remember_value	0	1	-100000	-100000	-99999	1	off	no	-99997	-99996	-	-99997	a1b1
+r016	range	earlier-ply3	ordinary	-100000	upper	1	8	0	off	a1b1	remember_value	0	1	-100000	-100000	-99999	1	off	no	-99997	-99996	withheld	-	a1b1
+r017	range	unique-ply3	ordinary	99995	exact	1	8	0	off	a1b1	remember_value	0	1	99995	99994	99996	1	off	no	99991	99992	-	99992	a1b1
+r018	range	earlier-ply3	ordinary	99995	exact	1	8	0	off	a1b1	remember_value	0	1	99995	99994	99996	1	off	no	99991	99992	withheld	-	a1b1
+r019	range	unique-ply3	ordinary	99995	exact	1	8	0	off	a1b1	remember_value	0	1	99995	99994	99996	1	off	no	99992	99993	-	99992	a1b1
+r020	range	earlier-ply3	ordinary	99995	exact	1	8	0	off	a1b1	remember_value	0	1	99995	99994	99996	1	off	no	99992	99993	withheld	-	a1b1
+r021	range	unique-ply3	ordinary	99995	lower	1	8	0	off	a1b1	remember_value	0	1	99995	99994	99995	1	off	no	99991	99992	-	99992	a1b1
+r022	range	earlier-ply3	ordinary	99995	lower	1	8	0	off	a1b1	remember_value	0	1	99995	99994	99995	1	off	no	99991	99992	withheld	-	a1b1
+r023	range	unique-ply3	ordinary	99995	upper	1	8	0	off	a1b1	remember_value	0	1	99995	99995	99996	1	off	no	99992	99993	-	99992	a1b1
+r024	range	earlier-ply3	ordinary	99995	upper	1	8	0	off	a1b1	remember_value	0	1	99995	99995	99996	1	off	no	99992	99993	withheld	-	a1b1
+r025	range	unique-ply3	ordinary	-99995	exact	1	8	0	off	a1b1	remember_value	0	1	-99995	-99996	-99994	1	off	no	-99993	-99992	-	-99992	a1b1
+r026	range	earlier-ply3	ordinary	-99995	exact	1	8	0	off	a1b1	remember_value	0	1	-99995	-99996	-99994	1	off	no	-99993	-99992	withheld	-	a1b1
+r027	range	unique-ply3	ordinary	-99995	exact	1	8	0	off	a1b1	remember_value	0	1	-99995	-99996	-99994	1	off	no	-99992	-99991	-	-99992	a1b1
+r028	range	earlier-ply3	ordinary	-99995	exact	1	8	0	off	a1b1	remember_value	0	1	-99995	-99996	-99994	1	off	no	-99992	-99991	withheld	-	a1b1
+r029	range	unique-ply3	ordinary	-99995	lower	1	8	0	off	a1b1	remember_value	0	1	-99995	-99996	-99995	1	off	no	-99993	-99992	-	-99992	a1b1
+r030	range	earlier-ply3	ordinary	-99995	lower	1	8	0	off	a1b1	remember_value	0	1	-99995	-99996	-99995	1	off	no	-99993	-99992	withheld	-	a1b1
+r031	range	unique-ply3	ordinary	-99995	upper	1	8	0	off	a1b1	remember_value	0	1	-99995	-99995	-99994	1	off	no	-99992	-99991	-	-99992	a1b1
+r032	range	earlier-ply3	ordinary	-99995	upper	1	8	0	off	a1b1	remember_value	0	1	-99995	-99995	-99994	1	off	no	-99992	-99991	withheld	-	a1b1
+r033	range	unique-ply3	ordinary	99746	exact	1	8	0	off	a1b1	remember_value	0	1	99746	99745	99747	1	off	no	99742	99743	-	99743	a1b1
+r034	range	earlier-ply3	ordinary	99746	exact	1	8	0	off	a1b1	remember_value	0	1	99746	99745	99747	1	off	no	99742	99743	withheld	-	a1b1
+r035	range	unique-ply3	ordinary	99746	exact	1	8	0	off	a1b1	remember_value	0	1	99746	99745	99747	1	off	no	99743	99744	-	99743	a1b1
+r036	range	earlier-ply3	ordinary	99746	exact	1	8	0	off	a1b1	remember_value	0	1	99746	99745	99747	1	off	no	99743	99744	withheld	-	a1b1
+r037	range	unique-ply3	ordinary	99746	lower	1	8	0	off	a1b1	remember_value	0	1	99746	99745	99746	1	off	no	99742	99743	-	99743	a1b1
+r038	range	earlier-ply3	ordinary	99746	lower	1	8	0	off	a1b1	remember_value	0	1	99746	99745	99746	1	off	no	99742	99743	withheld	-	a1b1
+r039	range	unique-ply3	ordinary	99746	upper	1	8	0	off	a1b1	remember_value	0	1	99746	99746	99747	1	off	no	99743	99744	-	99743	a1b1
+r040	range	earlier-ply3	ordinary	99746	upper	1	8	0	off	a1b1	remember_value	0	1	99746	99746	99747	1	off	no	99743	99744	withheld	-	a1b1
+r041	range	unique-ply3	ordinary	-99746	exact	1	8	0	off	a1b1	remember_value	0	1	-99746	-99747	-99745	1	off	no	-99744	-99743	-	-99743	a1b1
+r042	range	earlier-ply3	ordinary	-99746	exact	1	8	0	off	a1b1	remember_value	0	1	-99746	-99747	-99745	1	off	no	-99744	-99743	withheld	-	a1b1
+r043	range	unique-ply3	ordinary	-99746	exact	1	8	0	off	a1b1	remember_value	0	1	-99746	-99747	-99745	1	off	no	-99743	-99742	-	-99743	a1b1
+r044	range	earlier-ply3	ordinary	-99746	exact	1	8	0	off	a1b1	remember_value	0	1	-99746	-99747	-99745	1	off	no	-99743	-99742	withheld	-	a1b1
+r045	range	unique-ply3	ordinary	-99746	lower	1	8	0	off	a1b1	remember_value	0	1	-99746	-99747	-99746	1	off	no	-99744	-99743	-	-99743	a1b1
+r046	range	earlier-ply3	ordinary	-99746	lower	1	8	0	off	a1b1	remember_value	0	1	-99746	-99747	-99746	1	off	no	-99744	-99743	withheld	-	a1b1
+r047	range	unique-ply3	ordinary	-99746	upper	1	8	0	off	a1b1	remember_value	0	1	-99746	-99746	-99745	1	off	no	-99743	-99742	-	-99743	a1b1
+r048	range	earlier-ply3	ordinary	-99746	upper	1	8	0	off	a1b1	remember_value	0	1	-99746	-99746	-99745	1	off	no	-99743	-99742	withheld	-	a1b1
+r049	range	unique-ply3	ordinary	99745	exact	1	8	0	off	a1b1	remember_value	0	1	99745	99744	99746	1	off	no	99741	99742	-	99742	a1b1
+r050	range	earlier-ply3	ordinary	99745	exact	1	8	0	off	a1b1	remember_value	0	1	99745	99744	99746	1	off	no	99741	99742	withheld	-	a1b1
+r051	range	unique-ply3	ordinary	99745	exact	1	8	0	off	a1b1	remember_value	0	1	99745	99744	99746	1	off	no	99742	99743	-	99742	a1b1
+r052	range	earlier-ply3	ordinary	99745	exact	1	8	0	off	a1b1	remember_value	0	1	99745	99744	99746	1	off	no	99742	99743	withheld	-	a1b1
+r053	range	unique-ply3	ordinary	99745	lower	1	8	0	off	a1b1	remember_value	0	1	99745	99744	99745	1	off	no	99741	99742	-	99742	a1b1
+r054	range	earlier-ply3	ordinary	99745	lower	1	8	0	off	a1b1	remember_value	0	1	99745	99744	99745	1	off	no	99741	99742	withheld	-	a1b1
+r055	range	unique-ply3	ordinary	99745	upper	1	8	0	off	a1b1	remember_value	0	1	99745	99745	99746	1	off	no	99742	99743	-	99742	a1b1
+r056	range	earlier-ply3	ordinary	99745	upper	1	8	0	off	a1b1	remember_value	0	1	99745	99745	99746	1	off	no	99742	99743	withheld	-	a1b1
+r057	range	unique-ply3	ordinary	-99745	exact	1	8	0	off	a1b1	remember_value	0	1	-99745	-99746	-99744	1	off	no	-99743	-99742	-	-99742	a1b1
+r058	range	earlier-ply3	ordinary	-99745	exact	1	8	0	off	a1b1	remember_value	0	1	-99745	-99746	-99744	1	off	no	-99743	-99742	withheld	-	a1b1
+r059	range	unique-ply3	ordinary	-99745	exact	1	8	0	off	a1b1	remember_value	0	1	-99745	-99746	-99744	1	off	no	-99742	-99741	-	-99742	a1b1
+r060	range	earlier-ply3	ordinary	-99745	exact	1	8	0	off	a1b1	remember_value	0	1	-99745	-99746	-99744	1	off	no	-99742	-99741	withheld	-	a1b1
+r061	range	unique-ply3	ordinary	-99745	lower	1	8	0	off	a1b1	remember_value	0	1	-99745	-99746	-99745	1	off	no	-99743	-99742	-	-99742	a1b1
+r062	range	earlier-ply3	ordinary	-99745	lower	1	8	0	off	a1b1	remember_value	0	1	-99745	-99746	-99745	1	off	no	-99743	-99742	withheld	-	a1b1
+r063	range	unique-ply3	ordinary	-99745	upper	1	8	0	off	a1b1	remember_value	0	1	-99745	-99745	-99744	1	off	no	-99742	-99741	-	-99742	a1b1
+r064	range	earlier-ply3	ordinary	-99745	upper	1	8	0	off	a1b1	remember_value	0	1	-99745	-99745	-99744	1	off	no	-99742	-99741	withheld	-	a1b1
+r065	range	unique-ply3	ordinary	99744	exact	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99745	1	off	no	99743	99744	-	99744	a1b1
+r066	range	earlier-ply3	ordinary	99744	exact	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99745	1	off	no	99743	99744	-	99744	a1b1
+r067	range	unique-ply3	ordinary	99744	exact	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99745	1	off	no	99744	99745	-	99744	a1b1
+r068	range	earlier-ply3	ordinary	99744	exact	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99745	1	off	no	99744	99745	-	99744	a1b1
+r069	range	unique-ply3	ordinary	99744	lower	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r070	range	earlier-ply3	ordinary	99744	lower	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r071	range	unique-ply3	ordinary	99744	upper	1	8	0	off	a1b1	remember_value	0	1	99744	99744	99745	1	off	no	99744	99745	-	99744	a1b1
+r072	range	earlier-ply3	ordinary	99744	upper	1	8	0	off	a1b1	remember_value	0	1	99744	99744	99745	1	off	no	99744	99745	-	99744	a1b1
+r073	range	unique-ply3	ordinary	-99744	exact	1	8	0	off	a1b1	remember_value	0	1	-99744	-99745	-99743	1	off	no	-99745	-99744	-	-99744	a1b1
+r074	range	earlier-ply3	ordinary	-99744	exact	1	8	0	off	a1b1	remember_value	0	1	-99744	-99745	-99743	1	off	no	-99745	-99744	-	-99744	a1b1
+r075	range	unique-ply3	ordinary	-99744	exact	1	8	0	off	a1b1	remember_value	0	1	-99744	-99745	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r076	range	earlier-ply3	ordinary	-99744	exact	1	8	0	off	a1b1	remember_value	0	1	-99744	-99745	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r077	range	unique-ply3	ordinary	-99744	lower	1	8	0	off	a1b1	remember_value	0	1	-99744	-99745	-99744	1	off	no	-99745	-99744	-	-99744	a1b1
+r078	range	earlier-ply3	ordinary	-99744	lower	1	8	0	off	a1b1	remember_value	0	1	-99744	-99745	-99744	1	off	no	-99745	-99744	-	-99744	a1b1
+r079	range	unique-ply3	ordinary	-99744	upper	1	8	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r080	range	earlier-ply3	ordinary	-99744	upper	1	8	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r081	range	unique-ply3	ordinary	20000	exact	1	8	0	off	a1b1	remember_value	0	1	20000	19999	20001	1	off	no	19996	19997	-	19997	a1b1
+r082	range	earlier-ply3	ordinary	20000	exact	1	8	0	off	a1b1	remember_value	0	1	20000	19999	20001	1	off	no	19996	19997	-	19997	a1b1
+r083	range	unique-ply3	ordinary	20000	exact	1	8	0	off	a1b1	remember_value	0	1	20000	19999	20001	1	off	no	19997	19998	-	19997	a1b1
+r084	range	earlier-ply3	ordinary	20000	exact	1	8	0	off	a1b1	remember_value	0	1	20000	19999	20001	1	off	no	19997	19998	-	19997	a1b1
+r085	range	unique-ply3	ordinary	20000	lower	1	8	0	off	a1b1	remember_value	0	1	20000	19999	20000	1	off	no	19996	19997	-	19997	a1b1
+r086	range	earlier-ply3	ordinary	20000	lower	1	8	0	off	a1b1	remember_value	0	1	20000	19999	20000	1	off	no	19996	19997	-	19997	a1b1
+r087	range	unique-ply3	ordinary	20000	upper	1	8	0	off	a1b1	remember_value	0	1	20000	20000	20001	1	off	no	19997	19998	-	19997	a1b1
+r088	range	earlier-ply3	ordinary	20000	upper	1	8	0	off	a1b1	remember_value	0	1	20000	20000	20001	1	off	no	19997	19998	-	19997	a1b1
+r089	range	unique-ply3	ordinary	-20000	exact	1	8	0	off	a1b1	remember_value	0	1	-20000	-20001	-19999	1	off	no	-19998	-19997	-	-19997	a1b1
+r090	range	earlier-ply3	ordinary	-20000	exact	1	8	0	off	a1b1	remember_value	0	1	-20000	-20001	-19999	1	off	no	-19998	-19997	-	-19997	a1b1
+r091	range	unique-ply3	ordinary	-20000	exact	1	8	0	off	a1b1	remember_value	0	1	-20000	-20001	-19999	1	off	no	-19997	-19996	-	-19997	a1b1
+r092	range	earlier-ply3	ordinary	-20000	exact	1	8	0	off	a1b1	remember_value	0	1	-20000	-20001	-19999	1	off	no	-19997	-19996	-	-19997	a1b1
+r093	range	unique-ply3	ordinary	-20000	lower	1	8	0	off	a1b1	remember_value	0	1	-20000	-20001	-20000	1	off	no	-19998	-19997	-	-19997	a1b1
+r094	range	earlier-ply3	ordinary	-20000	lower	1	8	0	off	a1b1	remember_value	0	1	-20000	-20001	-20000	1	off	no	-19998	-19997	-	-19997	a1b1
+r095	range	unique-ply3	ordinary	-20000	upper	1	8	0	off	a1b1	remember_value	0	1	-20000	-20000	-19999	1	off	no	-19997	-19996	-	-19997	a1b1
+r096	range	earlier-ply3	ordinary	-20000	upper	1	8	0	off	a1b1	remember_value	0	1	-20000	-20000	-19999	1	off	no	-19997	-19996	-	-19997	a1b1
+r097	range	unique-ply3	ordinary	12751	exact	1	8	0	off	a1b1	remember_value	0	1	12751	12750	12752	1	off	no	12750	12751	-	12751	a1b1
+r098	range	earlier-ply3	ordinary	12751	exact	1	8	0	off	a1b1	remember_value	0	1	12751	12750	12752	1	off	no	12750	12751	-	12751	a1b1
+r099	range	unique-ply3	ordinary	12751	exact	1	8	0	off	a1b1	remember_value	0	1	12751	12750	12752	1	off	no	12751	12752	-	12751	a1b1
+r100	range	earlier-ply3	ordinary	12751	exact	1	8	0	off	a1b1	remember_value	0	1	12751	12750	12752	1	off	no	12751	12752	-	12751	a1b1
+r101	range	unique-ply3	ordinary	12751	lower	1	8	0	off	a1b1	remember_value	0	1	12751	12750	12751	1	off	no	12750	12751	-	12751	a1b1
+r102	range	earlier-ply3	ordinary	12751	lower	1	8	0	off	a1b1	remember_value	0	1	12751	12750	12751	1	off	no	12750	12751	-	12751	a1b1
+r103	range	unique-ply3	ordinary	12751	upper	1	8	0	off	a1b1	remember_value	0	1	12751	12751	12752	1	off	no	12751	12752	-	12751	a1b1
+r104	range	earlier-ply3	ordinary	12751	upper	1	8	0	off	a1b1	remember_value	0	1	12751	12751	12752	1	off	no	12751	12752	-	12751	a1b1
+r105	range	unique-ply3	ordinary	-12751	exact	1	8	0	off	a1b1	remember_value	0	1	-12751	-12752	-12750	1	off	no	-12752	-12751	-	-12751	a1b1
+r106	range	earlier-ply3	ordinary	-12751	exact	1	8	0	off	a1b1	remember_value	0	1	-12751	-12752	-12750	1	off	no	-12752	-12751	-	-12751	a1b1
+r107	range	unique-ply3	ordinary	-12751	exact	1	8	0	off	a1b1	remember_value	0	1	-12751	-12752	-12750	1	off	no	-12751	-12750	-	-12751	a1b1
+r108	range	earlier-ply3	ordinary	-12751	exact	1	8	0	off	a1b1	remember_value	0	1	-12751	-12752	-12750	1	off	no	-12751	-12750	-	-12751	a1b1
+r109	range	unique-ply3	ordinary	-12751	lower	1	8	0	off	a1b1	remember_value	0	1	-12751	-12752	-12751	1	off	no	-12752	-12751	-	-12751	a1b1
+r110	range	earlier-ply3	ordinary	-12751	lower	1	8	0	off	a1b1	remember_value	0	1	-12751	-12752	-12751	1	off	no	-12752	-12751	-	-12751	a1b1
+r111	range	unique-ply3	ordinary	-12751	upper	1	8	0	off	a1b1	remember_value	0	1	-12751	-12751	-12750	1	off	no	-12751	-12750	-	-12751	a1b1
+r112	range	earlier-ply3	ordinary	-12751	upper	1	8	0	off	a1b1	remember_value	0	1	-12751	-12751	-12750	1	off	no	-12751	-12750	-	-12751	a1b1
+r113	range	unique-ply3	ordinary	1	exact	1	8	0	off	a1b1	remember_value	0	1	1	0	2	1	off	no	0	1	-	1	a1b1
+r114	range	earlier-ply3	ordinary	1	exact	1	8	0	off	a1b1	remember_value	0	1	1	0	2	1	off	no	0	1	-	1	a1b1
+r115	range	unique-ply3	ordinary	1	exact	1	8	0	off	a1b1	remember_value	0	1	1	0	2	1	off	no	1	2	-	1	a1b1
+r116	range	earlier-ply3	ordinary	1	exact	1	8	0	off	a1b1	remember_value	0	1	1	0	2	1	off	no	1	2	-	1	a1b1
+r117	range	unique-ply3	ordinary	1	lower	1	8	0	off	a1b1	remember_value	0	1	1	0	1	1	off	no	0	1	-	1	a1b1
+r118	range	earlier-ply3	ordinary	1	lower	1	8	0	off	a1b1	remember_value	0	1	1	0	1	1	off	no	0	1	-	1	a1b1
+r119	range	unique-ply3	ordinary	1	upper	1	8	0	off	a1b1	remember_value	0	1	1	1	2	1	off	no	1	2	-	1	a1b1
+r120	range	earlier-ply3	ordinary	1	upper	1	8	0	off	a1b1	remember_value	0	1	1	1	2	1	off	no	1	2	-	1	a1b1
+r121	range	unique-ply3	ordinary	-1	exact	1	8	0	off	a1b1	remember_value	0	1	-1	-2	0	1	off	no	-2	-1	-	-1	a1b1
+r122	range	earlier-ply3	ordinary	-1	exact	1	8	0	off	a1b1	remember_value	0	1	-1	-2	0	1	off	no	-2	-1	-	-1	a1b1
+r123	range	unique-ply3	ordinary	-1	exact	1	8	0	off	a1b1	remember_value	0	1	-1	-2	0	1	off	no	-1	0	-	-1	a1b1
+r124	range	earlier-ply3	ordinary	-1	exact	1	8	0	off	a1b1	remember_value	0	1	-1	-2	0	1	off	no	-1	0	-	-1	a1b1
+r125	range	unique-ply3	ordinary	-1	lower	1	8	0	off	a1b1	remember_value	0	1	-1	-2	-1	1	off	no	-2	-1	-	-1	a1b1
+r126	range	earlier-ply3	ordinary	-1	lower	1	8	0	off	a1b1	remember_value	0	1	-1	-2	-1	1	off	no	-2	-1	-	-1	a1b1
+r127	range	unique-ply3	ordinary	-1	upper	1	8	0	off	a1b1	remember_value	0	1	-1	-1	0	1	off	no	-1	0	-	-1	a1b1
+r128	range	earlier-ply3	ordinary	-1	upper	1	8	0	off	a1b1	remember_value	0	1	-1	-1	0	1	off	no	-1	0	-	-1	a1b1
+r129	range	unique-ply3	ordinary	0	exact	1	8	0	off	a1b1	remember_value	0	1	0	-1	1	1	off	no	-1	0	-	0	a1b1
+r130	range	earlier-ply3	ordinary	0	exact	1	8	0	off	a1b1	remember_value	0	1	0	-1	1	1	off	no	-1	0	-	0	a1b1
+r131	range	unique-ply3	ordinary	0	exact	1	8	0	off	a1b1	remember_value	0	1	0	-1	1	1	off	no	0	1	-	0	a1b1
+r132	range	earlier-ply3	ordinary	0	exact	1	8	0	off	a1b1	remember_value	0	1	0	-1	1	1	off	no	0	1	-	0	a1b1
+r133	range	unique-ply3	ordinary	0	lower	1	8	0	off	a1b1	remember_value	0	1	0	-1	0	1	off	no	-1	0	-	0	a1b1
+r134	range	earlier-ply3	ordinary	0	lower	1	8	0	off	a1b1	remember_value	0	1	0	-1	0	1	off	no	-1	0	-	0	a1b1
+r135	range	unique-ply3	ordinary	0	upper	1	8	0	off	a1b1	remember_value	0	1	0	0	1	1	off	no	0	1	-	0	a1b1
+r136	range	earlier-ply3	ordinary	0	upper	1	8	0	off	a1b1	remember_value	0	1	0	0	1	1	off	no	0	1	-	0	a1b1
+r137	history	unique-ply3	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	a1b1
+r138	history	unique-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	a1b1
+r139	history	unique-ply3	ordinary	99744	lower	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r140	history	unique-ply3	ordinary	-99744	upper	1	8	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r141	history	earlier-ply3	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	withheld	-	a1b1
+r142	history	earlier-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	withheld	-	a1b1
+r143	history	earlier-ply3	ordinary	99744	lower	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r144	history	earlier-ply3	ordinary	-99744	upper	1	8	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r145	history	unique-ply4	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99992	99993	-	99993	a1b1
+r146	history	unique-ply4	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99994	-99993	-	-99994	a1b1
+r147	history	unique-ply4	ordinary	99744	lower	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r148	history	unique-ply4	ordinary	-99744	upper	1	8	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r149	history	game-and-root	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99992	99993	withheld	-	a1b1
+r150	history	game-and-root	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99994	-99993	withheld	-	a1b1
+r151	history	game-and-root	ordinary	99744	lower	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r152	history	game-and-root	ordinary	-99744	upper	1	8	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r153	history	unique-ply7	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99989	99990	-	99990	a1b1
+r154	history	unique-ply7	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99991	-99990	-	-99991	a1b1
+r155	history	unique-ply7	ordinary	99744	lower	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r156	history	unique-ply7	ordinary	-99744	upper	1	8	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r157	history	game-and-path	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99989	99990	withheld	-	a1b1
+r158	history	game-and-path	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99991	-99990	withheld	-	a1b1
+r159	history	game-and-path	ordinary	99744	lower	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r160	history	game-and-path	ordinary	-99744	upper	1	8	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r161	history	unique-ply8	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99988	99989	-	99989	a1b1
+r162	history	unique-ply8	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99990	-99989	-	-99990	a1b1
+r163	history	unique-ply8	ordinary	99744	lower	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r164	history	unique-ply8	ordinary	-99744	upper	1	8	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r165	history	root-and-path	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99988	99989	withheld	-	a1b1
+r166	history	root-and-path	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99990	-99989	withheld	-	a1b1
+r167	history	root-and-path	ordinary	99744	lower	1	8	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r168	history	root-and-path	ordinary	-99744	upper	1	8	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r169	history	unique-ply2	ordinary	99997	lower	1	4	0	off	a2a3	remember_value	0	1	99997	99996	99997	1	off	no	99994	99995	-	99995	a2a3
+r170	history	unique-ply2	ordinary	-99998	upper	1	4	0	off	a2a3	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99996	-99995	-	-99996	a2a3
+r171	history	unique-ply2	ordinary	99744	lower	1	4	0	off	a2a3	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a2a3
+r172	history	unique-ply2	ordinary	-99744	upper	1	4	0	off	a2a3	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a2a3
+r173	history	game-and-current	ordinary	99997	lower	1	4	0	off	a2a3	remember_value	0	1	99997	99996	99997	1	off	no	99994	99995	withheld	-	a2a3
+r174	history	game-and-current	ordinary	-99998	upper	1	4	0	off	a2a3	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99996	-99995	withheld	-	a2a3
+r175	history	game-and-current	ordinary	99744	lower	1	4	0	off	a2a3	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a2a3
+r176	history	game-and-current	ordinary	-99744	upper	1	4	0	off	a2a3	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a2a3
+r177	history	root-and-current	ordinary	99997	lower	1	4	0	off	a2a3	remember_value	0	1	99997	99996	99997	1	off	no	99992	99993	withheld	-	a2a3
+r178	history	root-and-current	ordinary	-99998	upper	1	4	0	off	a2a3	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99994	-99993	withheld	-	a2a3
+r179	history	root-and-current	ordinary	99744	lower	1	4	0	off	a2a3	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a2a3
+r180	history	root-and-current	ordinary	-99744	upper	1	4	0	off	a2a3	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a2a3
+r181	history	pawn-reset-game	ordinary	99997	lower	1	1	0	off	a7a5	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	-	99996	a7a5
+r182	history	pawn-reset-game	ordinary	-99998	upper	1	1	0	off	a7a5	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	-	-99997	a7a5
+r183	history	pawn-reset-game	ordinary	99744	lower	1	1	0	off	a7a5	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a7a5
+r184	history	pawn-reset-game	ordinary	-99744	upper	1	1	0	off	a7a5	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a7a5
+r185	history	pawn-reset-path	ordinary	99997	lower	1	1	0	off	a7a5	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	a7a5
+r186	history	pawn-reset-path	ordinary	-99998	upper	1	1	0	off	a7a5	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	a7a5
+r187	history	pawn-reset-path	ordinary	99744	lower	1	1	0	off	a7a5	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a7a5
+r188	history	pawn-reset-path	ordinary	-99744	upper	1	1	0	off	a7a5	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a7a5
+r189	history	pawn-reset-current	ordinary	99997	lower	1	0	0	off	a7a5	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	-	99996	a7a5
+r190	history	pawn-reset-current	ordinary	-99998	upper	1	0	0	off	a7a5	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	-	-99997	a7a5
+r191	history	pawn-reset-current	ordinary	99744	lower	1	0	0	off	a7a5	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a7a5
+r192	history	pawn-reset-current	ordinary	-99744	upper	1	0	0	off	a7a5	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a7a5
+r193	history	pawn-reset-small	ordinary	99997	lower	1	0	0	off	a7a5	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	-	99996	a7a5
+r194	history	pawn-reset-small	ordinary	-99998	upper	1	0	0	off	a7a5	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	-	-99997	a7a5
+r195	history	pawn-reset-small	ordinary	99744	lower	1	0	0	off	a7a5	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a7a5
+r196	history	pawn-reset-small	ordinary	-99744	upper	1	0	0	off	a7a5	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a7a5
+r197	history	capture-reset-game	ordinary	99997	lower	1	2	0	off	f7e6	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	-	99996	f7e6
+r198	history	capture-reset-game	ordinary	-99998	upper	1	2	0	off	f7e6	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	-	-99997	f7e6
+r199	history	capture-reset-game	ordinary	99744	lower	1	2	0	off	f7e6	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	f7e6
+r200	history	capture-reset-game	ordinary	-99744	upper	1	2	0	off	f7e6	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	f7e6
+r201	history	capture-reset-path	ordinary	99997	lower	1	2	0	off	f7e6	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	f7e6
+r202	history	capture-reset-path	ordinary	-99998	upper	1	2	0	off	f7e6	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	f7e6
+r203	history	capture-reset-path	ordinary	99744	lower	1	2	0	off	f7e6	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	f7e6
+r204	history	capture-reset-path	ordinary	-99744	upper	1	2	0	off	f7e6	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	f7e6
+r205	history	capture-reset-current	ordinary	99997	lower	1	0	0	off	e8d7	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	-	99996	e8d7
+r206	history	capture-reset-current	ordinary	-99998	upper	1	0	0	off	e8d7	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	-	-99997	e8d7
+r207	history	capture-reset-current	ordinary	99744	lower	1	0	0	off	e8d7	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	e8d7
+r208	history	capture-reset-current	ordinary	-99744	upper	1	0	0	off	e8d7	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	e8d7
+r209	history	repeat-after-pawn	ordinary	99997	lower	1	5	0	off	a2a3	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	withheld	-	a2a3
+r210	history	repeat-after-pawn	ordinary	-99998	upper	1	5	0	off	a2a3	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	withheld	-	a2a3
+r211	history	repeat-after-pawn	ordinary	99744	lower	1	5	0	off	a2a3	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a2a3
+r212	history	repeat-after-pawn	ordinary	-99744	upper	1	5	0	off	a2a3	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a2a3
+r213	history	repeat-after-capture	ordinary	99997	lower	1	5	0	off	d5b4	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	withheld	-	d5b4
+r214	history	repeat-after-capture	ordinary	-99998	upper	1	5	0	off	d5b4	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	withheld	-	d5b4
+r215	history	repeat-after-capture	ordinary	99744	lower	1	5	0	off	d5b4	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	d5b4
+r216	history	repeat-after-capture	ordinary	-99744	upper	1	5	0	off	d5b4	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	d5b4
+r217	history	fen-clock-unique	ordinary	99997	lower	1	28	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	a1b1
+r218	history	fen-clock-unique	ordinary	-99998	upper	1	28	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	a1b1
+r219	history	fen-clock-unique	ordinary	99744	lower	1	28	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r220	history	fen-clock-unique	ordinary	-99744	upper	1	28	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r221	history	fen-clock-earlier	ordinary	99997	lower	1	28	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	withheld	-	a1b1
+r222	history	fen-clock-earlier	ordinary	-99998	upper	1	28	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	withheld	-	a1b1
+r223	history	fen-clock-earlier	ordinary	99744	lower	1	28	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r224	history	fen-clock-earlier	ordinary	-99744	upper	1	28	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r225	history	near-hundred-unique	ordinary	99997	lower	1	98	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	a1b1
+r226	history	near-hundred-unique	ordinary	-99998	upper	1	98	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	a1b1
+r227	history	near-hundred-unique	ordinary	99744	lower	1	98	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r228	history	near-hundred-unique	ordinary	-99744	upper	1	98	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r229	history	near-hundred-earlier	ordinary	99997	lower	1	98	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	withheld	-	a1b1
+r230	history	near-hundred-earlier	ordinary	-99998	upper	1	98	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	withheld	-	a1b1
+r231	history	near-hundred-earlier	ordinary	99744	lower	1	98	0	off	a1b1	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a1b1
+r232	history	near-hundred-earlier	ordinary	-99744	upper	1	98	0	off	a1b1	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a1b1
+r233	history	castling-lost	ordinary	99997	lower	1	5	0	off	a7a5	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	-	99996	a7a5
+r234	history	castling-lost	ordinary	-99998	upper	1	5	0	off	a7a5	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	-	-99997	a7a5
+r235	history	castling-lost	ordinary	99744	lower	1	5	0	off	a7a5	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a7a5
+r236	history	castling-lost	ordinary	-99744	upper	1	5	0	off	a7a5	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a7a5
+r237	history	castling-same	ordinary	99997	lower	1	7	0	off	a7a5	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	withheld	-	a7a5
+r238	history	castling-same	ordinary	-99998	upper	1	7	0	off	a7a5	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	withheld	-	a7a5
+r239	history	castling-same	ordinary	99744	lower	1	7	0	off	a7a5	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a7a5
+r240	history	castling-same	ordinary	-99744	upper	1	7	0	off	a7a5	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a7a5
+r241	history	other-side-to-move	ordinary	99997	lower	1	5	0	off	a7a5	remember_value	0	1	99997	99996	99997	1	off	no	99994	99995	-	99995	a7a5
+r242	history	other-side-to-move	ordinary	-99998	upper	1	5	0	off	a7a5	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99996	-99995	-	-99996	a7a5
+r243	history	other-side-to-move	ordinary	99744	lower	1	5	0	off	a7a5	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a7a5
+r244	history	other-side-to-move	ordinary	-99744	upper	1	5	0	off	a7a5	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a7a5
+r245	history	en-passant-gone	ordinary	99997	lower	1	5	0	off	a2a3	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	-	99996	a2a3
+r246	history	en-passant-gone	ordinary	-99998	upper	1	5	0	off	a2a3	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	-	-99997	a2a3
+r247	history	en-passant-gone	ordinary	99744	lower	1	5	0	off	a2a3	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a2a3
+r248	history	en-passant-gone	ordinary	-99744	upper	1	5	0	off	a2a3	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a2a3
+r249	history	small-unique	ordinary	99997	lower	1	6	0	off	a2a3	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	a2a3
+r250	history	small-unique	ordinary	-99998	upper	1	6	0	off	a2a3	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	a2a3
+r251	history	small-unique	ordinary	99744	lower	1	6	0	off	a2a3	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a2a3
+r252	history	small-unique	ordinary	-99744	upper	1	6	0	off	a2a3	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a2a3
+r253	history	small-earlier	ordinary	99997	lower	1	6	0	off	a2a3	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	withheld	-	a2a3
+r254	history	small-earlier	ordinary	-99998	upper	1	6	0	off	a2a3	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	withheld	-	a2a3
+r255	history	small-earlier	ordinary	99744	lower	1	6	0	off	a2a3	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a2a3
+r256	history	small-earlier	ordinary	-99744	upper	1	6	0	off	a2a3	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a2a3
+r257	history	black-session	ordinary	99997	lower	1	7	0	off	a5a3	remember_value	0	1	99997	99996	99997	1	off	no	99995	99996	withheld	-	a5a3
+r258	history	black-session	ordinary	-99998	upper	1	7	0	off	a5a3	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99997	-99996	withheld	-	a5a3
+r259	history	black-session	ordinary	99744	lower	1	7	0	off	a5a3	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a5a3
+r260	history	black-session	ordinary	-99744	upper	1	7	0	off	a5a3	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a5a3
+r261	history	white-session	ordinary	99997	lower	1	7	0	off	a5a3	remember_value	0	1	99997	99996	99997	1	off	no	99994	99995	withheld	-	a5a3
+r262	history	white-session	ordinary	-99998	upper	1	7	0	off	a5a3	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99996	-99995	withheld	-	a5a3
+r263	history	white-session	ordinary	99744	lower	1	7	0	off	a5a3	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a5a3
+r264	history	white-session	ordinary	-99744	upper	1	7	0	off	a5a3	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a5a3
+r265	history	third-session	ordinary	99997	lower	1	9	0	off	a5a3	remember_value	0	1	99997	99996	99997	1	off	no	99994	99995	withheld	-	a5a3
+r266	history	third-session	ordinary	-99998	upper	1	9	0	off	a5a3	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99996	-99995	withheld	-	a5a3
+r267	history	third-session	ordinary	99744	lower	1	9	0	off	a5a3	remember_value	0	1	99744	99743	99744	1	off	no	99743	99744	-	99744	a5a3
+r268	history	third-session	ordinary	-99744	upper	1	9	0	off	a5a3	remember_value	0	1	-99744	-99744	-99743	1	off	no	-99744	-99743	-	-99744	a5a3
+r269	kept-rules	unique-ply3	ordinary	99997	lower	2	8	0	off	a1b1	remember_value	0	2	99997	99996	99997	1	off	no	99993	99994	depth	-	a1b1
+r270	kept-rules	earlier-ply3	ordinary	99997	lower	2	8	0	off	a1b1	remember_value	0	2	99997	99996	99997	1	off	no	99993	99994	depth+withheld	-	a1b1
+r271	kept-rules	unique-ply3	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	2	off	no	99993	99994	depth	-	a1b1
+r272	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	2	off	no	99993	99994	depth+withheld	-	a1b1
+r273	kept-rules	unique-ply3	ordinary	99997	lower	2	8	0	off	a1b1	remember_value	0	2	99997	99996	99997	2	off	no	99993	99994	-	99994	a1b1
+r274	kept-rules	earlier-ply3	ordinary	99997	lower	2	8	0	off	a1b1	remember_value	0	2	99997	99996	99997	2	off	no	99993	99994	withheld	-	a1b1
+r275	kept-rules	unique-ply3	ordinary	99997	lower	1	3	91	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	a1b1
+r276	kept-rules	earlier-ply3	ordinary	99997	lower	1	3	91	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	withheld	-	a1b1
+r277	kept-rules	unique-ply3	ordinary	99997	lower	1	3	92	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	clock	-	a1b1
+r278	kept-rules	earlier-ply3	ordinary	99997	lower	1	3	92	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	clock+withheld	-	a1b1
+r279	kept-rules	unique-ply3	ordinary	99997	lower	1	50	49	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	a1b1
+r280	kept-rules	earlier-ply3	ordinary	99997	lower	1	50	49	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	withheld	-	a1b1
+r281	kept-rules	unique-ply3	ordinary	99997	lower	1	50	50	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	clock	-	a1b1
+r282	kept-rules	earlier-ply3	ordinary	99997	lower	1	50	50	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	clock+withheld	-	a1b1
+r283	kept-rules	unique-ply3	ordinary	99997	lower	1	8	92	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	a1b1
+r284	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	92	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	withheld	-	a1b1
+r285	kept-rules	unique-ply3	ordinary	99997	lower	1	0	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	a1b1
+r286	kept-rules	earlier-ply3	ordinary	99997	lower	1	0	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	withheld	-	a1b1
+r287	kept-rules	unique-ply3	ordinary	99997	lower	1	8	0	on	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	probing	-	a1b1
+r288	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	0	on	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	probing+withheld	-	a1b1
+r289	kept-rules	unique-ply3	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	on	no	99993	99994	probing	-	a1b1
+r290	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	on	no	99993	99994	probing+withheld	-	a1b1
+r291	kept-rules	unique-ply3	ordinary	99997	lower	1	8	0	on	a1b1	remember_value	0	1	99997	99996	99997	1	on	no	99993	99994	-	99994	a1b1
+r292	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	0	on	a1b1	remember_value	0	1	99997	99996	99997	1	on	no	99993	99994	withheld	-	a1b1
+r293	kept-rules	small-unique	ordinary	99997	lower	1	0	0	on	a2a3	remember_value	0	1	99997	99996	99997	1	on	yes	99993	99994	clock	-	a2a3
+r294	kept-rules	small-earlier	ordinary	99997	lower	1	0	0	on	a2a3	remember_value	0	1	99997	99996	99997	1	on	yes	99993	99994	clock+withheld	-	a2a3
+r295	kept-rules	small-unique	ordinary	99997	lower	1	3	0	on	a2a3	remember_value	0	1	99997	99996	99997	1	on	yes	99993	99994	-	99994	a2a3
+r296	kept-rules	small-earlier	ordinary	99997	lower	1	3	0	on	a2a3	remember_value	0	1	99997	99996	99997	1	on	yes	99993	99994	withheld	-	a2a3
+r297	kept-rules	small-unique	ordinary	99997	lower	1	0	0	on	a2a3	remember_value	0	1	99997	99996	99997	1	on	no	99993	99994	-	99994	a2a3
+r298	kept-rules	small-earlier	ordinary	99997	lower	1	0	0	on	a2a3	remember_value	0	1	99997	99996	99997	1	on	no	99993	99994	withheld	-	a2a3
+r299	kept-rules	near-hundred-unique	ordinary	99997	lower	1	98	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	-	99994	a1b1
+r300	kept-rules	near-hundred-earlier	ordinary	99997	lower	1	98	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99993	99994	withheld	-	a1b1
+r301	kept-rules	near-hundred-unique	ordinary	99997	lower	2	94	0	off	a1b1	remember_value	0	2	99997	99996	99997	2	off	no	99993	99994	guard	-	a1b1
+r302	kept-rules	near-hundred-earlier	ordinary	99997	lower	2	94	0	off	a1b1	remember_value	0	2	99997	99996	99997	2	off	no	99993	99994	guard+withheld	-	a1b1
+r303	kept-rules	unique-ply3	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99994	99995	window	-	a1b1
+r304	kept-rules	earlier-ply3	ordinary	99997	lower	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99997	1	off	no	99994	99995	withheld+window	-	a1b1
+r305	kept-rules	unique-ply3	ordinary	-99998	upper	2	8	0	off	a1b1	remember_value	0	2	-99998	-99998	-99997	1	off	no	-99995	-99994	depth	-	a1b1
+r306	kept-rules	earlier-ply3	ordinary	-99998	upper	2	8	0	off	a1b1	remember_value	0	2	-99998	-99998	-99997	1	off	no	-99995	-99994	depth+withheld	-	a1b1
+r307	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	2	off	no	-99995	-99994	depth	-	a1b1
+r308	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	2	off	no	-99995	-99994	depth+withheld	-	a1b1
+r309	kept-rules	unique-ply3	ordinary	-99998	upper	2	8	0	off	a1b1	remember_value	0	2	-99998	-99998	-99997	2	off	no	-99995	-99994	-	-99995	a1b1
+r310	kept-rules	earlier-ply3	ordinary	-99998	upper	2	8	0	off	a1b1	remember_value	0	2	-99998	-99998	-99997	2	off	no	-99995	-99994	withheld	-	a1b1
+r311	kept-rules	unique-ply3	ordinary	-99998	upper	1	3	91	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	a1b1
+r312	kept-rules	earlier-ply3	ordinary	-99998	upper	1	3	91	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	withheld	-	a1b1
+r313	kept-rules	unique-ply3	ordinary	-99998	upper	1	3	92	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	clock	-	a1b1
+r314	kept-rules	earlier-ply3	ordinary	-99998	upper	1	3	92	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	clock+withheld	-	a1b1
+r315	kept-rules	unique-ply3	ordinary	-99998	upper	1	50	49	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	a1b1
+r316	kept-rules	earlier-ply3	ordinary	-99998	upper	1	50	49	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	withheld	-	a1b1
+r317	kept-rules	unique-ply3	ordinary	-99998	upper	1	50	50	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	clock	-	a1b1
+r318	kept-rules	earlier-ply3	ordinary	-99998	upper	1	50	50	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	clock+withheld	-	a1b1
+r319	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	92	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	a1b1
+r320	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	92	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	withheld	-	a1b1
+r321	kept-rules	unique-ply3	ordinary	-99998	upper	1	0	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	a1b1
+r322	kept-rules	earlier-ply3	ordinary	-99998	upper	1	0	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	withheld	-	a1b1
+r323	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	0	on	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	probing	-	a1b1
+r324	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	0	on	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	probing+withheld	-	a1b1
+r325	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	on	no	-99995	-99994	probing	-	a1b1
+r326	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	on	no	-99995	-99994	probing+withheld	-	a1b1
+r327	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	0	on	a1b1	remember_value	0	1	-99998	-99998	-99997	1	on	no	-99995	-99994	-	-99995	a1b1
+r328	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	0	on	a1b1	remember_value	0	1	-99998	-99998	-99997	1	on	no	-99995	-99994	withheld	-	a1b1
+r329	kept-rules	small-unique	ordinary	-99998	upper	1	0	0	on	a2a3	remember_value	0	1	-99998	-99998	-99997	1	on	yes	-99995	-99994	clock	-	a2a3
+r330	kept-rules	small-earlier	ordinary	-99998	upper	1	0	0	on	a2a3	remember_value	0	1	-99998	-99998	-99997	1	on	yes	-99995	-99994	clock+withheld	-	a2a3
+r331	kept-rules	small-unique	ordinary	-99998	upper	1	3	0	on	a2a3	remember_value	0	1	-99998	-99998	-99997	1	on	yes	-99995	-99994	-	-99995	a2a3
+r332	kept-rules	small-earlier	ordinary	-99998	upper	1	3	0	on	a2a3	remember_value	0	1	-99998	-99998	-99997	1	on	yes	-99995	-99994	withheld	-	a2a3
+r333	kept-rules	small-unique	ordinary	-99998	upper	1	0	0	on	a2a3	remember_value	0	1	-99998	-99998	-99997	1	on	no	-99995	-99994	-	-99995	a2a3
+r334	kept-rules	small-earlier	ordinary	-99998	upper	1	0	0	on	a2a3	remember_value	0	1	-99998	-99998	-99997	1	on	no	-99995	-99994	withheld	-	a2a3
+r335	kept-rules	near-hundred-unique	ordinary	-99998	upper	1	98	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	-	-99995	a1b1
+r336	kept-rules	near-hundred-earlier	ordinary	-99998	upper	1	98	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99995	-99994	withheld	-	a1b1
+r337	kept-rules	near-hundred-unique	ordinary	-99998	upper	2	94	0	off	a1b1	remember_value	0	2	-99998	-99998	-99997	2	off	no	-99995	-99994	guard	-	a1b1
+r338	kept-rules	near-hundred-earlier	ordinary	-99998	upper	2	94	0	off	a1b1	remember_value	0	2	-99998	-99998	-99997	2	off	no	-99995	-99994	guard+withheld	-	a1b1
+r339	kept-rules	unique-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99996	-99995	window	-	a1b1
+r340	kept-rules	earlier-ply3	ordinary	-99998	upper	1	8	0	off	a1b1	remember_value	0	1	-99998	-99998	-99997	1	off	no	-99996	-99995	withheld+window	-	a1b1
+r341	kept-rules	unique-ply3	ordinary	150	lower	2	8	0	off	a1b1	remember_value	0	2	150	149	150	1	off	no	149	150	depth	-	a1b1
+r342	kept-rules	earlier-ply3	ordinary	150	lower	2	8	0	off	a1b1	remember_value	0	2	150	149	150	1	off	no	149	150	depth	-	a1b1
+r343	kept-rules	unique-ply3	ordinary	150	lower	1	8	0	off	a1b1	remember_value	0	1	150	149	150	2	off	no	149	150	depth	-	a1b1
+r344	kept-rules	earlier-ply3	ordinary	150	lower	1	8	0	off	a1b1	remember_value	0	1	150	149	150	2	off	no	149	150	depth	-	a1b1
+r345	kept-rules	unique-ply3	ordinary	150	lower	2	8	0	off	a1b1	remember_value	0	2	150	149	150	2	off	no	149	150	-	150	a1b1
+r346	kept-rules	earlier-ply3	ordinary	150	lower	2	8	0	off	a1b1	remember_value	0	2	150	149	150	2	off	no	149	150	-	150	a1b1
+r347	kept-rules	unique-ply3	ordinary	150	lower	1	3	91	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	-	150	a1b1
+r348	kept-rules	earlier-ply3	ordinary	150	lower	1	3	91	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	-	150	a1b1
+r349	kept-rules	unique-ply3	ordinary	150	lower	1	3	92	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	clock	-	a1b1
+r350	kept-rules	earlier-ply3	ordinary	150	lower	1	3	92	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	clock	-	a1b1
+r351	kept-rules	unique-ply3	ordinary	150	lower	1	50	49	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	-	150	a1b1
+r352	kept-rules	earlier-ply3	ordinary	150	lower	1	50	49	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	-	150	a1b1
+r353	kept-rules	unique-ply3	ordinary	150	lower	1	50	50	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	clock	-	a1b1
+r354	kept-rules	earlier-ply3	ordinary	150	lower	1	50	50	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	clock	-	a1b1
+r355	kept-rules	unique-ply3	ordinary	150	lower	1	8	92	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	-	150	a1b1
+r356	kept-rules	earlier-ply3	ordinary	150	lower	1	8	92	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	-	150	a1b1
+r357	kept-rules	unique-ply3	ordinary	150	lower	1	0	0	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	-	150	a1b1
+r358	kept-rules	earlier-ply3	ordinary	150	lower	1	0	0	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	-	150	a1b1
+r359	kept-rules	unique-ply3	ordinary	150	lower	1	8	0	on	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	probing	-	a1b1
+r360	kept-rules	earlier-ply3	ordinary	150	lower	1	8	0	on	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	probing	-	a1b1
+r361	kept-rules	unique-ply3	ordinary	150	lower	1	8	0	off	a1b1	remember_value	0	1	150	149	150	1	on	no	149	150	probing	-	a1b1
+r362	kept-rules	earlier-ply3	ordinary	150	lower	1	8	0	off	a1b1	remember_value	0	1	150	149	150	1	on	no	149	150	probing	-	a1b1
+r363	kept-rules	unique-ply3	ordinary	150	lower	1	8	0	on	a1b1	remember_value	0	1	150	149	150	1	on	no	149	150	-	150	a1b1
+r364	kept-rules	earlier-ply3	ordinary	150	lower	1	8	0	on	a1b1	remember_value	0	1	150	149	150	1	on	no	149	150	-	150	a1b1
+r365	kept-rules	small-unique	ordinary	150	lower	1	0	0	on	a2a3	remember_value	0	1	150	149	150	1	on	yes	149	150	clock	-	a2a3
+r366	kept-rules	small-earlier	ordinary	150	lower	1	0	0	on	a2a3	remember_value	0	1	150	149	150	1	on	yes	149	150	clock	-	a2a3
+r367	kept-rules	small-unique	ordinary	150	lower	1	3	0	on	a2a3	remember_value	0	1	150	149	150	1	on	yes	149	150	-	150	a2a3
+r368	kept-rules	small-earlier	ordinary	150	lower	1	3	0	on	a2a3	remember_value	0	1	150	149	150	1	on	yes	149	150	-	150	a2a3
+r369	kept-rules	small-unique	ordinary	150	lower	1	0	0	on	a2a3	remember_value	0	1	150	149	150	1	on	no	149	150	-	150	a2a3
+r370	kept-rules	small-earlier	ordinary	150	lower	1	0	0	on	a2a3	remember_value	0	1	150	149	150	1	on	no	149	150	-	150	a2a3
+r371	kept-rules	near-hundred-unique	ordinary	150	lower	1	98	0	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	-	150	a1b1
+r372	kept-rules	near-hundred-earlier	ordinary	150	lower	1	98	0	off	a1b1	remember_value	0	1	150	149	150	1	off	no	149	150	-	150	a1b1
+r373	kept-rules	near-hundred-unique	ordinary	150	lower	2	94	0	off	a1b1	remember_value	0	2	150	149	150	2	off	no	149	150	guard	-	a1b1
+r374	kept-rules	near-hundred-earlier	ordinary	150	lower	2	94	0	off	a1b1	remember_value	0	2	150	149	150	2	off	no	149	150	guard	-	a1b1
+r375	kept-rules	unique-ply3	ordinary	150	lower	1	8	0	off	a1b1	remember_value	0	1	150	149	150	1	off	no	150	151	window	-	a1b1
+r376	kept-rules	earlier-ply3	ordinary	150	lower	1	8	0	off	a1b1	remember_value	0	1	150	149	150	1	off	no	150	151	window	-	a1b1
+r377	kept-rules	unique-ply3	ordinary	-150	upper	2	8	0	off	a1b1	remember_value	0	2	-150	-150	-149	1	off	no	-150	-149	depth	-	a1b1
+r378	kept-rules	earlier-ply3	ordinary	-150	upper	2	8	0	off	a1b1	remember_value	0	2	-150	-150	-149	1	off	no	-150	-149	depth	-	a1b1
+r379	kept-rules	unique-ply3	ordinary	-150	upper	1	8	0	off	a1b1	remember_value	0	1	-150	-150	-149	2	off	no	-150	-149	depth	-	a1b1
+r380	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	0	off	a1b1	remember_value	0	1	-150	-150	-149	2	off	no	-150	-149	depth	-	a1b1
+r381	kept-rules	unique-ply3	ordinary	-150	upper	2	8	0	off	a1b1	remember_value	0	2	-150	-150	-149	2	off	no	-150	-149	-	-150	a1b1
+r382	kept-rules	earlier-ply3	ordinary	-150	upper	2	8	0	off	a1b1	remember_value	0	2	-150	-150	-149	2	off	no	-150	-149	-	-150	a1b1
+r383	kept-rules	unique-ply3	ordinary	-150	upper	1	3	91	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	-	-150	a1b1
+r384	kept-rules	earlier-ply3	ordinary	-150	upper	1	3	91	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	-	-150	a1b1
+r385	kept-rules	unique-ply3	ordinary	-150	upper	1	3	92	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	clock	-	a1b1
+r386	kept-rules	earlier-ply3	ordinary	-150	upper	1	3	92	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	clock	-	a1b1
+r387	kept-rules	unique-ply3	ordinary	-150	upper	1	50	49	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	-	-150	a1b1
+r388	kept-rules	earlier-ply3	ordinary	-150	upper	1	50	49	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	-	-150	a1b1
+r389	kept-rules	unique-ply3	ordinary	-150	upper	1	50	50	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	clock	-	a1b1
+r390	kept-rules	earlier-ply3	ordinary	-150	upper	1	50	50	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	clock	-	a1b1
+r391	kept-rules	unique-ply3	ordinary	-150	upper	1	8	92	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	-	-150	a1b1
+r392	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	92	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	-	-150	a1b1
+r393	kept-rules	unique-ply3	ordinary	-150	upper	1	0	0	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	-	-150	a1b1
+r394	kept-rules	earlier-ply3	ordinary	-150	upper	1	0	0	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	-	-150	a1b1
+r395	kept-rules	unique-ply3	ordinary	-150	upper	1	8	0	on	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	probing	-	a1b1
+r396	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	0	on	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	probing	-	a1b1
+r397	kept-rules	unique-ply3	ordinary	-150	upper	1	8	0	off	a1b1	remember_value	0	1	-150	-150	-149	1	on	no	-150	-149	probing	-	a1b1
+r398	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	0	off	a1b1	remember_value	0	1	-150	-150	-149	1	on	no	-150	-149	probing	-	a1b1
+r399	kept-rules	unique-ply3	ordinary	-150	upper	1	8	0	on	a1b1	remember_value	0	1	-150	-150	-149	1	on	no	-150	-149	-	-150	a1b1
+r400	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	0	on	a1b1	remember_value	0	1	-150	-150	-149	1	on	no	-150	-149	-	-150	a1b1
+r401	kept-rules	small-unique	ordinary	-150	upper	1	0	0	on	a2a3	remember_value	0	1	-150	-150	-149	1	on	yes	-150	-149	clock	-	a2a3
+r402	kept-rules	small-earlier	ordinary	-150	upper	1	0	0	on	a2a3	remember_value	0	1	-150	-150	-149	1	on	yes	-150	-149	clock	-	a2a3
+r403	kept-rules	small-unique	ordinary	-150	upper	1	3	0	on	a2a3	remember_value	0	1	-150	-150	-149	1	on	yes	-150	-149	-	-150	a2a3
+r404	kept-rules	small-earlier	ordinary	-150	upper	1	3	0	on	a2a3	remember_value	0	1	-150	-150	-149	1	on	yes	-150	-149	-	-150	a2a3
+r405	kept-rules	small-unique	ordinary	-150	upper	1	0	0	on	a2a3	remember_value	0	1	-150	-150	-149	1	on	no	-150	-149	-	-150	a2a3
+r406	kept-rules	small-earlier	ordinary	-150	upper	1	0	0	on	a2a3	remember_value	0	1	-150	-150	-149	1	on	no	-150	-149	-	-150	a2a3
+r407	kept-rules	near-hundred-unique	ordinary	-150	upper	1	98	0	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	-	-150	a1b1
+r408	kept-rules	near-hundred-earlier	ordinary	-150	upper	1	98	0	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-150	-149	-	-150	a1b1
+r409	kept-rules	near-hundred-unique	ordinary	-150	upper	2	94	0	off	a1b1	remember_value	0	2	-150	-150	-149	2	off	no	-150	-149	guard	-	a1b1
+r410	kept-rules	near-hundred-earlier	ordinary	-150	upper	2	94	0	off	a1b1	remember_value	0	2	-150	-150	-149	2	off	no	-150	-149	guard	-	a1b1
+r411	kept-rules	unique-ply3	ordinary	-150	upper	1	8	0	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-151	-150	window	-	a1b1
+r412	kept-rules	earlier-ply3	ordinary	-150	upper	1	8	0	off	a1b1	remember_value	0	1	-150	-150	-149	1	off	no	-151	-150	window	-	a1b1
+r413	probe	capture-reset-current	probe	20000	lower	7	0	0	-	-	remember_probe	0	1	20000	-	-	1	on	yes	19998	19999	-	19999	-
+r414	probe	capture-reset-current	probe	20000	lower	7	0	0	-	-	remember_probe	0	1	20000	-	-	7	on	yes	19998	19999	-	19999	-
+r415	probe	capture-reset-current	probe	20000	lower	7	0	0	-	-	remember_probe	0	1	20000	-	-	1	off	no	19998	19999	probing	-	-
+r416	probe	capture-reset-current	probe	20000	lower	7	0	0	-	-	remember_probe	0	1	20000	-	-	8	on	yes	19998	19999	depth	-	-
+r417	probe	pawn-reset-small	probe	20000	lower	7	0	0	-	-	remember_probe	0	1	20000	-	-	1	on	yes	19998	19999	-	19999	-
+r418	probe	pawn-reset-small	probe	20000	lower	7	0	0	-	-	remember_probe	0	1	20000	-	-	7	on	yes	19998	19999	-	19999	-
+r419	probe	pawn-reset-small	probe	20000	lower	7	0	0	-	-	remember_probe	0	1	20000	-	-	1	off	no	19998	19999	probing	-	-
+r420	probe	pawn-reset-small	probe	20000	lower	7	0	0	-	-	remember_probe	0	1	20000	-	-	8	on	yes	19998	19999	depth	-	-
+r421	probe	small-unique	probe	20000	lower	7	0	0	-	-	remember_probe	0	1	20000	-	-	1	on	yes	19996	19997	clock	-	-
+r422	probe	small-earlier	probe	20000	lower	7	0	0	-	-	remember_probe	0	1	20000	-	-	1	on	yes	19996	19997	clock	-	-
+r423	probe	capture-reset-current	probe	-20000	upper	7	0	0	-	-	remember_probe	0	1	-20000	-	-	1	on	yes	-19999	-19998	-	-19999	-
+r424	probe	capture-reset-current	probe	-20000	upper	7	0	0	-	-	remember_probe	0	1	-20000	-	-	7	on	yes	-19999	-19998	-	-19999	-
+r425	probe	capture-reset-current	probe	-20000	upper	7	0	0	-	-	remember_probe	0	1	-20000	-	-	1	off	no	-19999	-19998	probing	-	-
+r426	probe	capture-reset-current	probe	-20000	upper	7	0	0	-	-	remember_probe	0	1	-20000	-	-	8	on	yes	-19999	-19998	depth	-	-
+r427	probe	pawn-reset-small	probe	-20000	upper	7	0	0	-	-	remember_probe	0	1	-20000	-	-	1	on	yes	-19999	-19998	-	-19999	-
+r428	probe	pawn-reset-small	probe	-20000	upper	7	0	0	-	-	remember_probe	0	1	-20000	-	-	7	on	yes	-19999	-19998	-	-19999	-
+r429	probe	pawn-reset-small	probe	-20000	upper	7	0	0	-	-	remember_probe	0	1	-20000	-	-	1	off	no	-19999	-19998	probing	-	-
+r430	probe	pawn-reset-small	probe	-20000	upper	7	0	0	-	-	remember_probe	0	1	-20000	-	-	8	on	yes	-19999	-19998	depth	-	-
+r431	probe	small-unique	probe	-20000	upper	7	0	0	-	-	remember_probe	0	1	-20000	-	-	1	on	yes	-19997	-19996	clock	-	-
+r432	probe	small-earlier	probe	-20000	upper	7	0	0	-	-	remember_probe	0	1	-20000	-	-	1	on	yes	-19997	-19996	clock	-	-
+r433	inside	unique-ply3	ordinary	99997	exact	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99998	1	off	no	99993	99995	window	-	a1b1
+r434	inside	earlier-ply3	ordinary	99997	exact	1	8	0	off	a1b1	remember_value	0	1	99997	99996	99998	1	off	no	99993	99995	withheld+window	-	a1b1
+r435	inside	unique-ply3	ordinary	-99998	exact	1	8	0	off	a1b1	remember_value	0	1	-99998	-99999	-99997	1	off	no	-99996	-99994	window	-	a1b1
+r436	inside	earlier-ply3	ordinary	-99998	exact	1	8	0	off	a1b1	remember_value	0	1	-99998	-99999	-99997	1	off	no	-99996	-99994	withheld+window	-	a1b1

@@ -1,7 +1,7 @@
 """The hand-written cases: histories and reads. derive.py checks and prints them.
 
 Written for fisher-wrmg.1 on 2026-12-25 from the owner's rule (README.md), the
-rules of chess, D117, D128 and D200. Nothing here came from fisher.
+rules of chess, D117, D128, D137 and D200 (fisher-r6y). Nothing here came from fisher.
 
 Plies count from the supplied FEN at ply 0.
 """
@@ -91,6 +91,8 @@ PAIRS = [
 MATE = 100_000   # a checkmate at the position the score belongs to
 EDGE = 99_745    # the longest mate distance the table keeps, 255 plies
 
+DIRECT = "b1c3 b8c6 g1f3 g8f6"  # the direct route to PAIRS[6]'s position, at clock 94
+
 READS = []
 
 
@@ -153,17 +155,38 @@ for value, bound in ((MATE - 3, "lower"), (2 - MATE, "upper"), (150, "lower"), (
     both(small, "used", stored_clock=3, within_limit="yes", **probing)
     both(small, "used", stored_clock=0, **probing)
     both(late, "used")                                   # 98 + 1 = 99
-    both(late, "guard", stored_depth=2, read_depth=2)    # 98 + 2 = 100
+    # 98 + 2 = 100 refuses the read. 94 + 2 = 96 let the score be stored.
+    both(late, "guard", stored_depth=2, read_depth=2, stored_clock=94)
     both(ply3, "window", window="below" if bound == "lower" else "above")
 
 # 4. A direct probe. It never holds a mate, and it is read only at clock 0,
-# where the current position is the only one since the reset.
+# where the current position is the only one since the reset. It is stored 6
+# deeper than it was made, so at 7 or more. Probing off leaves no probe limit.
 for value, bound in ((20_000, "lower"), (-20_000, "upper")):
     probe = dict(kind="probe", stored_clock=0, stored_probing="-", within_limit="yes")
     for name in ("capture-reset-current", "pawn-reset-small"):
         read("probe", name, value, bound, "used", read_probing="on", stored_depth=7, **probe)
-        read("probe", name, value, bound, "used", read_probing="on", stored_depth=1, **probe)
-        read("probe", name, value, bound, "probing", read_probing="off", stored_depth=7, **probe)
+        read("probe", name, value, bound, "used", read_probing="on", stored_depth=7, read_depth=7, **probe)
+        read("probe", name, value, bound, "probing", read_probing="off", stored_depth=7, **{**probe, "within_limit": "no"})
         read("probe", name, value, bound, "depth", read_probing="on", stored_depth=7, read_depth=8, **probe)
     for name in PAIRS[7]:
         read("probe", name, value, bound, "clock", read_probing="on", stored_depth=7, **probe)
+
+# 5. An exact mate inside the window ends no search: no score, and the move.
+for value in (MATE - 3, 2 - MATE):
+    for name in PAIRS[0]:
+        read("inside", name, value, "exact", "withheld" if name == PAIRS[0][1] else "window", window="inside")
+
+# One table and no write after the first. Each sequence writes through
+# SearchProgress under one history of a pair, then reads under both. The score
+# must still be there after a refusal.
+SEQUENCES = []
+for number, (once, twice) in enumerate(PAIRS):
+    scores = [(MATE - 3, "lower"), (2 - MATE, "upper")]
+    if number == 0:
+        scores += [(MATE - 3, "exact-high"), (MATE - 3, "exact-low"), (2 - MATE, "exact-high"), (2 - MATE, "exact-low"),
+                   (150, "lower"), (-150, "upper")]
+    for value, bound in scores:
+        refused = "withheld" if abs(value) >= EDGE else "used"
+        SEQUENCES.append((value, bound, twice, [(twice, refused), (once, "used"), (twice, refused)]))
+        SEQUENCES.append((value, bound, once, [(once, "used"), (twice, refused), (once, "used")]))

@@ -1,4 +1,5 @@
-# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2, never from fisher. See README.md.
+# Derived for fisher-wrmg.1 on 2026-12-25 by derive.py on python-chess 1.11.2 (https://pypi.org/project/chess/1.11.2/),
+# never from fisher. README.md names the rule, the decisions and the sources.
 # Receiving histories. repeats lists the plies at which one position since the last reset recurs.
 name	fen	game	path	ply	clock	current	since_reset	repeats	repeated	reach	why
 unique-ply3	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	b1a3 b8a6 a3b5 a6b4 b5c3	b4c6 g1f3 g8f6	3	8	r1bqkb1r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 8 5	0	-	no	read	control for the next row

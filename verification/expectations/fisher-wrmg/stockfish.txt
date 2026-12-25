@@ -1,8 +1,12 @@
-# Stockfish 19, depth 26, one thread, table cleared before each move. Produced by stockfish.py for fisher-wrmg.1.
+# Taken for fisher-wrmg.1 on 2026-12-25 by stockfish.py from Stockfish 19, tag sf_19,
+# edb0d9db6731067ec50ce619ff372b463bc4dd5d (https://github.com/official-stockfish/Stockfish/tree/sf_19).
+# Depth 26, one thread, table cleared before each move. A witness only: it supplies no staged value.
 black	a2b1	mate -3	agrees
 black	all 3 moves	3 with the staged mate, 0 longer, 0 with none within 9 plies
 white	d3d2	mate 4	agrees
 white	all 49 moves	45 with the staged mate, 0 longer, 4 with none within 9 plies
+third	a5d8	mate 5	agrees
+third	a5a3	mate 8	agrees
 third	g1f1	mate 3	agrees
 third	d1e2	mate 4	agrees
 third	all 43 moves	33 with the staged mate, 0 longer, 10 with none within 9 plies
@@ -14,6 +18,8 @@ after-defence-short	d2d3	mate 2	agrees
 after-defence-short	all 44 moves	34 with the staged mate, 1 longer, 9 with none within 9 plies
 after-third-defence	e2d3	cp 0	agrees
 after-third-defence	all 47 moves	39 with the staged mate, 0 longer, 8 with none within 9 plies
+earlier-black	all 3 moves	3 with the staged mate, 0 longer, 0 with none within 9 plies
+earlier-white	all 49 moves	43 with the staged mate, 0 longer, 6 with none within 9 plies
 history	unique-ply3	-	agrees
 history	earlier-ply3	0=4	agrees
 history	unique-ply4	-	agrees

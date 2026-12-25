@@ -11,21 +11,23 @@ use std::{
 use deepening::{FinishedDepth, Game, Limits, Score, SearchReport, SearchRequest, search};
 use rules::{Move, Position};
 
-fn reports_for(fen: &str) -> Result<Vec<SearchReport>, Box<dyn Error>> {
+fn reports_for(fen: &str, selective: bool) -> Result<Vec<SearchReport>, Box<dyn Error>> {
     Ok(reports_with_limits(
         Position::from_fen(fen)?,
         Limits::default(),
+        selective,
     ))
 }
 
-fn reports_with_limits(position: Position, limits: Limits) -> Vec<SearchReport> {
-    reports_with_setting(position, limits, NonZeroU8::MIN)
+fn reports_with_limits(position: Position, limits: Limits, selective: bool) -> Vec<SearchReport> {
+    reports_with_setting(position, limits, NonZeroU8::MIN, selective)
 }
 
 fn reports_with_setting(
     position: Position,
     limits: Limits,
     requested_variations: NonZeroU8,
+    selective: bool,
 ) -> Vec<SearchReport> {
     let request = SearchRequest {
         earlier: Arc::default(),
@@ -38,9 +40,9 @@ fn reports_with_setting(
         started: Instant::now(),
     };
     let mut reports = Vec::new();
-    search(&mut Game::default(), request, &mut |report| {
-        reports.push(report)
-    });
+    let mut game = Game::default();
+    game.set_selective_search(selective);
+    search(&mut game, request, &mut |report| reports.push(report));
     reports
 }
 
@@ -64,8 +66,8 @@ fn first_variation_matches_setting_one_when_root_moves_tie() -> Result<(), Box<d
             depth: Some(2),
             ..Limits::default()
         };
-        let single = reports_with_limits(position, limits.clone());
-        let several = reports_with_setting(position, limits, setting);
+        let single = reports_with_limits(position, limits.clone(), false);
+        let several = reports_with_setting(position, limits.clone(), setting, false);
         let first = first_variation_at_depth_two(&single, 1)?;
         let count = usize::from(setting.get()).min(position.legal_moves().len());
         let other = first_variation_at_depth_two(&several, count)?;
@@ -73,6 +75,10 @@ fn first_variation_matches_setting_one_when_root_moves_tie() -> Result<(), Box<d
             first == other,
             "{fen} at depth 2, setting {setting}: first variation differs from setting 1"
         );
+        let default_one = reports_with_setting(position, limits.clone(), NonZeroU8::MIN, true);
+        let default_several = reports_with_setting(position, limits, setting, true);
+        first_variation_at_depth_two(&default_one, 1)?;
+        first_variation_at_depth_two(&default_several, count)?;
     }
     Ok(())
 }
@@ -100,6 +106,10 @@ fn first_variation_at_depth_two(
 
 #[test]
 fn reports_terminal_positions_without_searching_a_depth() -> Result<(), Box<dyn Error>> {
+    check_terminal_positions(false)
+}
+
+fn check_terminal_positions(selective: bool) -> Result<(), Box<dyn Error>> {
     // Positions and scores from verification/expectations/uci/sessions/terminal-positions.uci.
     for (fen, score) in [
         (
@@ -111,7 +121,7 @@ fn reports_terminal_positions_without_searching_a_depth() -> Result<(), Box<dyn 
         ),
         ("7k/5K2/6Q1/8/8/8/8/8 b - - 0 1", Score::Centipawns(0)),
     ] {
-        let reports = reports_for(fen)?;
+        let reports = reports_for(fen, selective)?;
         // A terminal root has no legal first move for a principal variation.
         assert!(
             matches!(
@@ -137,11 +147,14 @@ fn reports_terminal_positions_without_searching_a_depth() -> Result<(), Box<dyn 
 #[test]
 fn reports_the_finished_depth_before_the_best_move_past_the_horizon() -> Result<(), Box<dyn Error>>
 {
-    check_the_finished_depth_before_the_best_move(&PAST_THE_HORIZON)
+    check_the_finished_depth_before_the_best_move(&PAST_THE_HORIZON, false)
 }
 
-fn check_the_finished_depth_before_the_best_move(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
-    let reports = reports_for("7k/8/5K1Q/8/8/8/8/8 b - - 0 1")?;
+fn check_the_finished_depth_before_the_best_move(
+    bounds: &Bounds,
+    selective: bool,
+) -> Result<(), Box<dyn Error>> {
+    let reports = reports_for("7k/8/5K1Q/8/8/8/8/8 b - - 0 1", selective)?;
     let (depths, best_move) = forced_move_reports(&reports, bounds)?;
     assert_eq!(depths.len(), 4);
     let report = depths.last().ok_or("missing last finished depth")?;
@@ -245,10 +258,10 @@ fn infinite_search_reaches_past_the_default_depth() -> Result<(), Box<dyn Error>
 /// The same once the search looks past the horizon, with its bounds.
 #[test]
 fn explicit_limits_can_search_beyond_four_plies_past_the_horizon() -> Result<(), Box<dyn Error>> {
-    check_explicit_limits(&PAST_THE_HORIZON)
+    check_explicit_limits(&PAST_THE_HORIZON, false)
 }
 
-fn check_explicit_limits(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
+fn check_explicit_limits(bounds: &Bounds, selective: bool) -> Result<(), Box<dyn Error>> {
     let position = Position::from_fen("7k/8/5K1Q/8/8/8/8/8 b - - 0 1")?;
     let reports = reports_with_limits(
         position,
@@ -256,6 +269,7 @@ fn check_explicit_limits(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
             depth: Some(5),
             ..Limits::default()
         },
+        selective,
     );
     let (depths, _) = forced_move_reports(&reports, bounds)?;
     assert_eq!(depths.len(), 5);
@@ -267,6 +281,7 @@ fn check_explicit_limits(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
             nodes: Some(most),
             ..Limits::default()
         },
+        selective,
     );
     let (depths, _) = forced_move_reports(&reports, bounds)?;
     assert!(depths.len() >= 5);
@@ -318,6 +333,18 @@ fn forced_move_reports<'a>(
 
 #[test]
 fn zero_limits_return_the_first_legal_move_or_the_terminal_score() -> Result<(), Box<dyn Error>> {
+    check_zero_limits(false)
+}
+
+#[test]
+fn limits_and_terminal_reports_also_hold_at_the_default() -> Result<(), Box<dyn Error>> {
+    check_terminal_positions(true)?;
+    check_the_finished_depth_before_the_best_move(&PAST_THE_HORIZON, true)?;
+    check_explicit_limits(&PAST_THE_HORIZON, true)?;
+    check_zero_limits(true)
+}
+
+fn check_zero_limits(selective: bool) -> Result<(), Box<dyn Error>> {
     let position = Position::from_fen("7k/8/5K1Q/8/8/8/8/8 b - - 0 1")?;
     let terminal = Position::from_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 0 1")?;
     let movement = position.legal_moves().into_iter().next();
@@ -333,11 +360,11 @@ fn zero_limits_return_the_first_legal_move_or_the_terminal_score() -> Result<(),
         },
     ] {
         assert_eq!(
-            reports_with_limits(position, limits.clone()),
+            reports_with_limits(position, limits.clone(), selective),
             [SearchReport::BestMove(movement, None)]
         );
         assert_eq!(
-            reports_with_limits(terminal, limits),
+            reports_with_limits(terminal, limits, selective),
             [
                 SearchReport::FinishedDepth(FinishedDepth {
                     depth: 0,

@@ -64,6 +64,9 @@ fn uci_response(hash: bool) -> Vec<Event<'static>> {
     if SYZYGY_OPTIONS_DECLARED {
         response.extend(SYZYGY_OPTIONS);
     }
+    response.push(Response(
+        "option name SelectiveSearch type check default true\n",
+    ));
     response.push(Response("uciok\n"));
     response
 }
@@ -4185,7 +4188,12 @@ fn staged_syzygy_option_verdicts() {
     accepts(&record);
     let mut left_out = vec![Command("uci")];
     left_out.extend(uci_response(true));
-    let end = left_out.len() - 1;
+    let Some(last_syzygy) = left_out.iter().position(|event| {
+        matches!(event, Response(line) if line.starts_with("option name SyzygyProbeLimit "))
+    }) else {
+        unreachable!("the UCI response declares SyzygyProbeLimit");
+    };
+    let end = last_syzygy + 1;
     left_out.drain(end - 3..end);
     left_out.push(QUIT);
     rejects(10, "the Syzygy options left out", &left_out);
@@ -4193,13 +4201,11 @@ fn staged_syzygy_option_verdicts() {
     reversed.reverse();
     let mut out_of_order = vec![Command("uci")];
     out_of_order.extend(uci_response(true));
-    let end = out_of_order.len() - 1;
     out_of_order.splice(end - 3..end, reversed);
     out_of_order.push(QUIT);
     rejects(10, "the Syzygy options out of order", &out_of_order);
     let mut wrong_default = vec![Command("uci")];
     wrong_default.extend(uci_response(true));
-    let end = wrong_default.len() - 1;
     if let Some(line) = wrong_default.get_mut(end - 3) {
         *line = Response("option name SyzygyProbeDepth type spin default 0 min 0 max 100\n");
     }

@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 mod hash;
+mod selective_search;
 mod syzygy;
 
 use std::io::BufReader;

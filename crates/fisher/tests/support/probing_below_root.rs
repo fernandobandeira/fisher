@@ -50,7 +50,7 @@ fn sessions() -> io::Result<BTreeMap<&'static str, Session>> {
 }
 
 fn after_handshake() -> io::Result<Engine> {
-    let mut engine = Engine::start()?;
+    let mut engine = Engine::start_exact()?;
     engine.send(b"uci\n")?;
     let deadline = Instant::now() + HANG_TIMEOUT;
     while let Some(reply) = engine.read_reply(deadline)? {

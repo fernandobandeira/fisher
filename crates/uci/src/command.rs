@@ -18,6 +18,7 @@ pub(super) const HASH: &str = "Hash";
 pub(super) const MAX_HASH_MIB: usize = 33_554_432;
 pub(super) const MULTIPV: &str = "MultiPV";
 pub(super) const PONDER_OPTION: &str = "Ponder";
+pub(super) const SELECTIVE_SEARCH: &str = "SelectiveSearch";
 pub(super) const SYZYGY_PROBE_DEPTH: &str = "SyzygyProbeDepth";
 pub(super) const SYZYGY_FIFTY_MOVE_RULE: &str = "Syzygy50MoveRule";
 pub(super) const SYZYGY_PROBE_LIMIT: &str = "SyzygyProbeLimit";
@@ -58,6 +59,7 @@ pub(super) enum OptionValue {
     Hash(Option<usize>),
     MultiPv(Option<NonZeroU8>),
     Ponder(Option<bool>),
+    SelectiveSearch(Option<bool>),
     SyzygyPath(String),
     TablebaseProbing(Result<ProbingOption, &'static str>),
 }
@@ -196,6 +198,8 @@ fn parse_setoption<'a>(tokens: impl Iterator<Item = &'a str>) -> Input {
         OptionValue::MultiPv(value.and_then(|value| value.parse().ok()))
     } else if name.eq_ignore_ascii_case(PONDER_OPTION) {
         OptionValue::Ponder(value.and_then(parse_check_value))
+    } else if name.eq_ignore_ascii_case(SELECTIVE_SEARCH) {
+        OptionValue::SelectiveSearch(value.and_then(parse_check_value))
     } else if let Some(probing) = parse_probing_option(name, value) {
         OptionValue::TablebaseProbing(probing)
     } else {

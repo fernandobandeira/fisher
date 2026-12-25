@@ -349,6 +349,7 @@ enum CommandResponse {
     SyzygyProbeDepthOption,
     Syzygy50MoveRuleOption,
     SyzygyProbeLimitOption,
+    SelectiveSearchOption,
     UciOk,
 }
 
@@ -625,6 +626,9 @@ impl<'a> Session<'a> {
             ("option name SyzygyProbeLimit type spin default 7 min 0 max 7", _) => {
                 CommandResponse::SyzygyProbeLimitOption
             }
+            ("option name SelectiveSearch type check default true", _) => {
+                CommandResponse::SelectiveSearchOption
+            }
             ("uciok", _) => CommandResponse::UciOk,
             (_, Some(text)) if payload(text, "name ") => CommandResponse::IdName,
             (_, Some(text)) if payload(text, "author ") => CommandResponse::IdAuthor,
@@ -735,6 +739,7 @@ impl<'a> Session<'a> {
                 | CommandResponse::SyzygyProbeDepthOption
                 | CommandResponse::Syzygy50MoveRuleOption
                 | CommandResponse::SyzygyProbeLimitOption
+                | CommandResponse::SelectiveSearchOption
                 | CommandResponse::UciOk => 10,
             };
             return Err((rule, "bestmove preceded an outstanding command response"));
@@ -833,6 +838,7 @@ fn uci_responses() -> impl Iterator<Item = CommandResponse> {
             .into_iter()
             .flatten(),
     )
+    .chain([CommandResponse::SelectiveSearchOption])
     .chain([CommandResponse::UciOk])
 }
 
@@ -883,6 +889,9 @@ fn option_response<'a>(
             .iter()
             .any(|option| name.eq_ignore_ascii_case(option))
     {
+        return busy.then_some(CommandResponse::SetOptionRejected);
+    }
+    if name.eq_ignore_ascii_case("SelectiveSearch") {
         return busy.then_some(CommandResponse::SetOptionRejected);
     }
     let ponder = PONDER_OPTION_DECLARED && name.eq_ignore_ascii_case("Ponder");

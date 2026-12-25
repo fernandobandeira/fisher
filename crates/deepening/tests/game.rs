@@ -130,6 +130,7 @@ fn earlier_go_does_not_break_ties(
     assert_eq!(move_text(legal.first().copied()).as_deref(), Some(first));
 
     let mut game = Game::default();
+    game.set_selective_search(false);
     let (_, earlier) = go(&mut game, fen, 3)?;
     assert_eq!(
         move_text(earlier).as_deref(),

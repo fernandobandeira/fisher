@@ -128,6 +128,10 @@ fn run_with_table(
 
         fn set_probing(&mut self, _: deepening::TablebaseProbing) {}
 
+        fn set_selective_search(&mut self, _: bool) {
+            unreachable!("no SelectiveSearch command")
+        }
+
         fn empty(&mut self) {
             self.0.empty();
         }

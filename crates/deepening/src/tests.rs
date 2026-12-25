@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+mod search_mode;
+
 mod mate;
 mod syzygy;
 pub(super) mod table_size;
@@ -316,7 +318,9 @@ fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn st
         started: Instant::now(),
     };
     let mut reports = Vec::new();
-    try_search(&mut Game::default(), &request, &mut |report, _| {
+    let mut game = Game::default();
+    game.set_selective_search(false);
+    try_search(&mut game, &request, &mut |report, _| {
         reports.push(report);
     })?;
 

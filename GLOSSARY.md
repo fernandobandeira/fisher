@@ -144,7 +144,16 @@ _Avoid_: qsearch, quiescent search, capture search, tactical search
 
 **Standing pat**:
 In quiescence search, the side to move keeping the evaluation of the position as it stands, instead of making a move. Only a side to move that is not in check and has a legal move may stand pat, and the position then scores at least that much.
-_Avoid_: stand-pat score, null move, passing
+_Avoid_: stand-pat score, passing
+
+**Null move**:
+A hypothetical change of the side to move that lets the search examine the other color's replies. Standing pat keeps the evaluation of the position in hand. A null move is unavailable in play and never appears in a variation.
+
+**Exact search**:
+Exact search starts from the eligible root moves and uses the requested depth unless it can settle a score or bound sooner.
+
+**Selective search**:
+Search that may skip moves inside the depth before it has proved that they cannot change the result.
 
 **Remaining depth**:
 The number of plies left between a position and the horizon. At the root it is the depth in hand, and it falls by one with each ply the search plays.

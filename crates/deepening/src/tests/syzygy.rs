@@ -105,6 +105,7 @@ fn tablebase_search_reports_match_the_six_staged_sessions_past_the_horizon() -> 
 fn check_sessions(sessions: [&str; 6]) -> TestResult {
     for staged in sessions {
         let mut game = Game::default();
+        game.set_selective_search(false);
         assert_eq!(
             game.set_tablebase_directories(&[DIRECTORY])?,
             COMMITTED_COUNTS
@@ -255,6 +256,7 @@ fn an_empty_directory_leaves_the_bench_at_275187_nodes() -> TestResult {
         }
         let (fen, _) = line.split_once(';').ok_or("missing perft counts")?;
         let mut game = Game::default();
+        game.set_selective_search(false);
         assert!(game.set_tablebase_directories(&[EMPTY]).is_err());
         let mut latest_nodes = 0;
         try_search(&mut game, &request(fen, 5)?, &mut |report, hits| {
@@ -281,6 +283,7 @@ fn an_interrupted_depth_counts_its_successful_tablebase_probe() -> TestResult {
         // Past the horizon depth one's total depends on cutoffs (D145), so it is
         // read from depth one searched alone.
         let mut first = Game::default();
+        first.set_selective_search(false);
         first.set_tablebase_directories(&[DIRECTORY])?;
         let mut request = staged_request(DRAWN_CAPTURE)?;
         request.limits.depth = Some(1);
@@ -300,6 +303,7 @@ fn an_interrupted_depth_counts_its_successful_tablebase_probe() -> TestResult {
 
         let mut game = Game::default();
         game.set_tablebase_directories(&[DIRECTORY])?;
+        game.set_selective_search(false);
         request.limits.depth = Some(2);
         request.limits.nodes = Some(depth_one.nodes + 1);
         let mut reports = Vec::new();
@@ -453,6 +457,7 @@ fn a_probe_limit_change_discards_scores_under_the_tables() -> TestResult {
 
 fn probe_limit_sequence(limits: [(usize, i32); 3]) -> TestResult {
     let mut game = Game::default();
+    game.set_selective_search(false);
     game.set_tablebase_directories(&[DIRECTORY])?;
     let request = staged_request(WON_CAPTURE)?;
 
@@ -469,6 +474,7 @@ fn probe_limit_sequence(limits: [(usize, i32); 3]) -> TestResult {
         };
         let mut fresh = Game::default();
         fresh.set_tablebase_directories(&[DIRECTORY])?;
+        fresh.set_selective_search(false);
         fresh.set_tablebase_probing(options);
         game.set_tablebase_probing(options);
 

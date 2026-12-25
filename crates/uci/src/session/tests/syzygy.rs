@@ -388,6 +388,10 @@ fn accepted_syzygy_values_reach_the_worker() -> io::Result<()> {
         fn set_probing(&mut self, options: TablebaseProbing) {
             let _sent = self.0.send(options);
         }
+
+        fn set_selective_search(&mut self, _: bool) {
+            unreachable!("no SelectiveSearch command")
+        }
     }
 
     // D155 and D110, including both endpoints for each spin option.

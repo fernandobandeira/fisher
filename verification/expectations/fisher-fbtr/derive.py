@@ -22,6 +22,7 @@ import importlib.util
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 import chess
 import chess.syzygy
@@ -34,7 +35,7 @@ FILES = ("roots.tsv", "moves.tsv", "sessions.tsv", "reports.tsv")
 MAX_DTZ = 1 << 18  # Stockfish 19, src/syzygy/tbprobe.cpp
 TABLE = 20_000  # D154
 LOOKED = 6  # plies the enumeration of forced mates looks at
-COMPARED = 4  # deepest depth compared with plain minimax
+COMPARED = 5  # deepest depth plain minimax searches
 
 PARENT = "4Q3/8/8/8/8/1Kp5/8/k7 b - - 96 80"
 # id: (FEN, where it is from)
@@ -45,6 +46,7 @@ ROOTS = {
     "parent-mirror": (chess.Board(PARENT).mirror().fen(), "parent with the colors exchanged"),
     "forced-in-two": ("8/8/8/8/7Q/2p5/8/k1K5 b - - 96 80", "composed: both root moves are mated in two plies"),
     "defence-lasts": ("5Q2/8/8/8/8/2Kp4/8/2k5 b - - 96 80", "composed: the lower rank lasts two plies longer"),
+    "quiet-reply": ("1Q6/8/8/8/8/p5K1/8/7k b - - 96 80", "composed: no capture answers the king move"),
     "capture-ends-it": ("8/8/Q7/8/8/5Kpk/8/8 b - - 96 80", "composed: the checkmating move is a capture"),
     "forced-in-four": ("1r6/8/8/8/8/2k5/K7/8 w - - 0 1", "random-3:252"),
     "forced-in-six": ("4K3/8/2k5/5q2/8/8/8/8 w - - 0 1", "random-3:703"),
@@ -53,13 +55,14 @@ ROOTS = {
     "won-in-one": ("8/8/8/8/8/3k4/6q1/2K5 b - - 0 1", "random-3:43"),
     "won-in-two": ("7k/4R3/5K2/8/8/8/8/8 w - - 0 1", "random-3:295"),
 }
-# Table settings: (DTZ files used to rank, ranked, fifty-move rule).
+# Table settings: (files loaded, SyzygyProbeLimit, Syzygy50MoveRule). The files
+# do not decide the ranking: Derivation.ranked_by asks the tables.
 SETTINGS = {
-    "dtz": (True, True, True),
-    "wdl": (False, True, True),
-    "rule-off": (True, True, False),
-    "limit-3": (True, False, True),
-    "none": (False, False, True),
+    "dtz": ("all", 7, True),
+    "wdl": ("rtbw", 7, True),
+    "rule-off": ("all", 7, False),
+    "limit-3": ("all", 3, True),
+    "none": (None, 7, True),
 }
 # id: (root, setting, MultiPV, go command). `played` replaces the FEN by an
 # earlier position and the move that leads to the root.
@@ -91,10 +94,15 @@ SESSIONS = [
     ("defence-lasts-mate-2", "defence-lasts", "dtz", 1, "mate 2 depth 5"),
     ("defence-lasts-multipv", "defence-lasts", "dtz", 3, "depth 6"),
     ("defence-lasts-top-rank-listed", "defence-lasts", "dtz", 1, "depth 5 searchmoves c1b1 c1d1"),
+    ("quiet-reply-depth-4", "quiet-reply", "dtz", 1, "depth 4"),
+    ("quiet-reply-wdl-files", "quiet-reply", "wdl", 1, "depth 4"),
+    ("quiet-reply-wdl-files-mate-2", "quiet-reply", "wdl", 1, "mate 2 depth 6"),
     ("capture-ends-it-depth-5", "capture-ends-it", "dtz", 1, "depth 5"),
+    ("capture-ends-it-wdl-files", "capture-ends-it", "wdl", 1, "depth 5"),
     ("forced-in-four-depth-6", "forced-in-four", "dtz", 1, "depth 6"),
     ("forced-in-four-mate-2", "forced-in-four", "dtz", 1, "mate 2 depth 5"),
     ("forced-in-four-listed", "forced-in-four", "dtz", 1, "mate 2 depth 5 searchmoves a2a1"),
+    ("forced-in-four-wdl-files", "forced-in-four", "wdl", 1, "mate 2 depth 5"),
     ("forced-in-six-multipv", "forced-in-six", "dtz", 2, "depth 6"),
     ("one-move-mate-2", "one-move", "dtz", 1, "mate 2 depth 6"),
     ("drawn-first-multipv", "drawn-first", "dtz", 3, "depth 3"),
@@ -135,25 +143,36 @@ def load_reference():
 
 
 class Witnesses:
-    """python-chess and shakmaty-syzygy on the fixture's tables. They must agree."""
+    """python-chess and shakmaty-syzygy on one directory. They must agree, on a missing DTZ table too."""
 
-    def __init__(self, probe):
-        self.probe, self.known = probe, {}
-        self.tables = chess.syzygy.open_tablebase(str(FIXTURE))
+    def __init__(self, probe, directory):
+        self.probe, self.directory, self.known = probe, str(directory), {}
+        self.tables = chess.syzygy.open_tablebase(self.directory)
 
     def ask(self, board):
+        """(WDL, DTZ), the DTZ None when it needs a table that is not there."""
         fen = board.fen()
         if fen not in self.known:
-            answer = self.tables.probe_wdl(board), self.tables.probe_dtz(board)
-            run = subprocess.run([self.probe, str(FIXTURE)], input=fen + "\n", capture_output=True, text=True)
-            need(run.returncode == 0 and run.stdout.rstrip("\n") == "\t".join([fen, *map(str, answer)]),
-                 f"the witnesses disagree on {fen}: {answer} and {run.stdout!r}")
-            self.known[fen] = answer
+            wdl = self.tables.probe_wdl(board)
+            try:
+                dtz = self.tables.probe_dtz(board)
+            except chess.syzygy.MissingTableError:
+                dtz = None
+            run = subprocess.run([self.probe, self.directory], input=fen + "\n", capture_output=True, text=True)
+            fields = run.stdout.rstrip("\n").split("\t")
+            agreed = run.returncode == 0 and len(fields) == 3 and fields[:2] == [fen, str(wdl)] and (
+                fields[2].startswith("error required dtz table not found") if dtz is None else fields[2] == str(dtz))
+            need(agreed, f"the witnesses disagree on {fen}: {wdl}, {dtz} and {run.stdout!r}")
+            self.known[fen] = wdl, dtz
         return self.known[fen]
 
 
 def sign(number):
     return (number > 0) - (number < 0)
+
+
+def drawn_at_100(board):
+    return board.halfmove_clock >= 100 and not board.is_checkmate()
 
 
 def rank(witnesses, root, move, by_dtz, rule):
@@ -169,7 +188,7 @@ def rank(witnesses, root, move, by_dtz, rule):
     child = root.copy()
     child.push(move)
     wdl, after = witnesses.ask(child)
-    drawn = child.halfmove_clock >= 100 and not child.is_checkmate()
+    drawn = drawn_at_100(child)
     if not by_dtz:
         value = 0 if drawn else -wdl
         order = {-2: -MAX_DTZ, -1: -MAX_DTZ + 101, 0: 0, 1: MAX_DTZ - 101, 2: MAX_DTZ}[value]
@@ -260,33 +279,62 @@ class Rule:
     keeps_score = False
     stops_when_hidden = False
     cuts_past_depth = False
+    needs_one_line = False
 
 
 class Derivation:
-    def __init__(self, probe):
+    def __init__(self, probe, wdl_files):
+        """`wdl_files` is a directory that gets the fixture's .rtbw files alone."""
         check_sources()
-        self.witnesses, self.mates, self.reference = Witnesses(probe), Mates(), load_reference()
-        self.minimax, self.facts = {}, {}
+        for path in FIXTURE.glob("*.rtbw"):
+            (Path(wdl_files) / path.name).write_bytes(path.read_bytes())
+        self.directories = {"all": FIXTURE, "rtbw": Path(wdl_files)}
+        self.witnesses = {files: Witnesses(probe, path) for files, path in self.directories.items()}
+        self.mates, self.reference = Mates(), load_reference()
+        self.minimax, self.facts, self.methods = {}, {}, {}
         for root, setting in dict.fromkeys((s[1], s[2]) for s in SESSIONS):
-            self.facts[root, setting] = self.root_moves(root, setting)
-        for (root, setting) in self.facts:
-            self.compare_mates(root, setting)
+            moves = list(chess.Board(ROOTS[root][0]).legal_moves)
+            self.methods[root, setting] = self.ranked_by(root, setting, moves)
+            self.facts[root, setting] = self.root_moves(root, setting, self.methods[root, setting])
+            self.compare(root, setting)
 
-    def root_moves(self, name, setting):
+    def ranked_by(self, name, setting, moves):
+        """"dtz", "wdl" or "none" for a root whose eligible moves are `moves`.
+
+        rank_root_moves (tbprobe.cpp from line 1904) and the D137 and D200
+        clarification on fisher-r6y: a missing file alone does not decide it.
+        Ranking falls back to WDL only when a DTZ that root_probe needs is not
+        to be had. It needs none after a move that resets the clock or draws by
+        rule, and a winning capture or pawn move answers without the table.
+        """
         root = chess.Board(ROOTS[name][0])
-        by_dtz, ranked, rule = SETTINGS[setting]
-        return {
-            move.uci(): (rank(self.witnesses, root, move, by_dtz, rule) if ranked else None, self.mates.after(root, move))
-            for move in root.legal_moves
-        }
+        files, limit, rule = SETTINGS[setting]
+        largest = max(len(path.stem) - 1 for path in FIXTURE.glob("*.rtbw"))
+        need(not root.castling_rights, f"{name} has a castling right")
+        if files is None or len(root.piece_map()) > min(limit, largest):
+            return "none"
+        for move in moves:
+            child = root.copy()
+            child.push(move)
+            _, dtz = self.witnesses[files].ask(child)
+            if dtz is None and child.halfmove_clock != 0 and not (rule and drawn_at_100(child)):
+                return "wdl"
+        return "dtz"
+
+    def root_moves(self, name, setting, method):
+        root = chess.Board(ROOTS[name][0])
+        files, _, rule = SETTINGS[setting]
+
+        def ranked(move):
+            return None if method == "none" else rank(self.witnesses[files], root, move, method == "dtz", rule)
+
+        return {move.uci(): (ranked(move), self.mates.after(root, move)) for move in root.legal_moves}
 
     def scores(self, name, setting, depth):
         """Plain minimax: {root move: (plies to mate or None, score, its line or None)}."""
         key = name, setting, depth
         if key not in self.minimax:
-            by_dtz, _, rule = SETTINGS[setting]
-            directories = [] if setting == "none" else [str(FIXTURE)]
-            tables = self.reference.Tables(directories, by_dtz, rule50=rule, limit=3 if setting == "limit-3" else 7)
+            tables = self.tables(setting)
             self.minimax[key] = {}
             for score, move, line in self.reference.root_scores(chess.Board(ROOTS[name][0]), depth, tables):
                 plies = self.reference.MATE - abs(score)
@@ -294,13 +342,32 @@ class Derivation:
                 self.minimax[key][move.uci()] = mate, score, tuple(m.uci() for m in line) if line else None
         return self.minimax[key]
 
-    def compare_mates(self, name, setting):
-        """The enumeration and plain minimax find the same mates inside the depth."""
-        for depth in range(1, COMPARED + 1):
+    def tables(self, setting):
+        """The tables of plain minimax, from the directory the session names."""
+        files, limit, rule = SETTINGS[setting]
+        return self.reference.Tables([self.directories[files]] if files else [], rule50=rule, limit=limit)
+
+    def compare(self, name, setting):
+        """Plain minimax probes below the root as D137 says, and finds the same mates inside the depth."""
+        method = self.methods[name, setting]
+        best = max((table[3] for table, _ in self.facts[name, setting].values() if table), default=0)
+        inside = method == "none" or method == "wdl" and best > 0
+        need(self.reference.probes_inside(chess.Board(ROOTS[name][0]), self.tables(setting)) == inside,
+             f"{name} {setting}: plain minimax ranks the root another way")
+        deepest = max(int(row[4].split("depth ")[1].split()[0]) for row in SESSIONS if row[1:3] == (name, setting))
+        for depth in range(1, min(deepest, COMPARED) + 1):
             for move, (mate, _, _) in self.scores(name, setting, depth).items():
                 known = self.facts[name, setting][move][1]
                 inside = [plies if plies is not None and abs(plies) <= depth else None for plies in (mate, known)]
                 need(inside[0] == inside[1], f"{name} {setting} {move}: {mate} and {known} at depth {depth}")
+
+    def verdict(self, name, setting, depth, move):
+        """The mate, in plies, that a search to `depth` finds after `move`, past the horizon too, or None."""
+        if depth <= COMPARED:
+            return self.scores(name, setting, depth)[move][0]
+        known = self.facts[name, setting][move][1]
+        need(known is not None and abs(known) <= depth, f"{name} {move}: depth {depth} is too deep for plain minimax")
+        return known
 
     def order(self, name, setting, depth, eligible):
         """Eligible root moves, best first, in groups that rank and score do not separate."""
@@ -312,18 +379,53 @@ class Derivation:
             if depth <= COMPARED:
                 raw = {m: self.scores(name, setting, depth)[m][1] for m in same}
             else:
-                # Only a mate inside the depth is known, and every other score lies above a losing one.
-                raw = {}
-                for m in same:
-                    plies = facts[m][1]
-                    inside = plies is not None and abs(plies) <= depth
-                    raw[m] = sign(plies) * (1000 - abs(plies)) if inside else 0
+                raw = {m: sign(p) * (self.reference.MATE - abs(p))
+                       for m, p in ((m, self.verdict(name, setting, depth, m)) for m in same)}
             for score in sorted(set(raw.values()), reverse=True):
                 groups.append([m for m in same if raw[m] == score])
         return groups
 
+    def searched_lines(self, board, remaining, ply, tables, score):
+        """Every line that gives `score`, a mate, in plain minimax: each move that keeps it, past the horizon too."""
+        moves = list(board.legal_moves)
+        if not moves:
+            return [()]
+        if remaining == 0 and not board.is_check():
+            moves = [m for m in moves if self.reference.in_capture_group(board, m)
+                     and (not board.is_capture(m) or self.reference.exchange.value(board, m) >= 0)]
+        found = []
+        for move in moves:
+            board.push(move)
+            child, _ = self.reference.negamax(board, max(remaining - 1, 0), ply + 1, tables)
+            if -child == score:
+                found += [(move.uci(), *rest) for rest in
+                          self.searched_lines(board, max(remaining - 1, 0), ply + 1, tables, child)]
+            board.pop()
+        return found
+
+    def mate_lines(self, name, setting, depth, move, plies):
+        """Every equally good line of a mate `plies` from the root, each replayed to checkmate at that distance."""
+        root = chess.Board(ROOTS[name][0])
+        child = root.copy()
+        child.push(chess.Move.from_uci(move))
+        if abs(plies) <= depth:
+            rest = self.mates.lines(child, abs(plies) - 1, root.turn if plies > 0 else not root.turn)
+        else:
+            tables = self.tables(setting)
+            if not self.reference.probes_inside(root, tables):
+                tables = self.reference.NO_TABLES
+            score = -self.scores(name, setting, depth)[move][1]
+            rest = self.searched_lines(child, depth - 1, 1, tables, score)
+        lines = [(move, *line) for line in rest]
+        unique = self.scores(name, setting, depth)[move][2] if depth <= COMPARED else None
+        need(lines and (unique is None or lines == [unique]), f"{name} {move}: {lines} and {unique} at depth {depth}")
+        for line in lines:
+            need(len(line) == abs(plies), f"{name}: {line} is not {abs(plies)} plies long")
+            self.replay(root, line, True)
+        return lines
+
     def report(self, name, setting, depth, place, eligible, multipv, rule):
-        """(root move, score, what applies, full lines, lines to show, forced against every eligible move)."""
+        """(root moves, score, what applies, mate plies, forced, full lines, lines to show)."""
         facts = self.facts[name, setting]
         moves, first = None, 1
         for tied in self.order(name, setting, depth, eligible):
@@ -331,47 +433,35 @@ class Derivation:
                 moves = tied
             first += len(tied)
         root = chess.Board(ROOTS[name][0])
-        ranked = SETTINGS[setting][1]
-        plies = {facts[m][1] for m in moves}
-        if len(plies) == 1 and None not in plies and abs(min(plies)) <= depth:
-            distance = plies.pop()
-            full = []
-            for move in moves:
-                child = root.copy()
-                child.push(chess.Move.from_uci(move))
-                winner = root.turn if distance > 0 else not root.turn
-                full += [(move, *rest) for rest in self.mates.lines(child, abs(distance) - 1, winner)]
-            for line in full:
-                self.replay(root, line, True)
-            every = all(facts[m][1] is not None and distance <= facts[m][1] < 0 for m in eligible)
-            forced = "-" if distance > 0 or place > 1 else "yes" if every else "no"
-            ranks = {m: facts[m][0][3] if ranked else 0 for m in eligible}
-            context = {"facts": facts, "multipv": multipv, "forced": forced, "eligible": eligible,
-                       "ranked": ranked, "table": facts[moves[0]][0], "clock": root.halfmove_clock}
-            if rule.applies(ranks, distance, place, context):
-                shown = list(dict.fromkeys(rule.shorten(line) for line in full))
-                for line in shown:
-                    if rule is Rule:
-                        self.replay(root, line, False)
-                score = uci_mate(distance) if rule.keeps_score else f"cp {facts[moves[0]][0][4] if ranked else 0}"
-                return moves, score, "shortened", full, shown, forced
-            need(rule is not Rule or place > 1 or distance > 0 or forced == "yes", f"{name}: an unproved mate is kept")
-            return moves, uci_mate(distance), "kept", full, full, forced
-        searched = [self.scores(name, setting, depth)[m] for m in moves] if depth <= COMPARED else []
-        beyond = len(searched) == 1 and searched[0][0] is not None and searched[0][2]
-        if beyond:
-            self.replay(root, searched[0][2], True)
-        if ranked:
-            score = {facts[m][0][4] for m in moves}
-            need(len(score) == 1, f"{name}: tied moves have different table scores")
-            if beyond:
-                cut = searched[0][2][: depth - 1 if rule.cuts_past_depth and depth > 1 else depth]
-                return moves, f"cp {score.pop()}", "cut-to-depth", [searched[0][2]], [cut], "-"
-            shown = [(moves[0],)] if depth == 1 and len(moves) == 1 else None
-            return moves, f"cp {score.pop()}", "table", None, shown, "-"
-        if beyond:
-            return moves, uci_mate(searched[0][0]), "kept", [searched[0][2]], [searched[0][2]], "-"
-        return moves, None, "search", None, None, "-"
+        ranked = self.methods[name, setting] != "none"
+        ranks = {m: facts[m][0][3] if ranked else 0 for m in eligible}
+        # Plain minimax does not know D121, the second occurrence after the root, possible from ply 5.
+        rivals = [m for m in eligible if ranks[m] == ranks[moves[0]] and self.verdict(name, setting, depth, m) is None]
+        need(depth < 5 or len(rivals) <= 1, f"{name}: scores without a mate would decide the order at depth {depth}")
+        verdicts = {self.verdict(name, setting, depth, m) for m in moves}
+        need(len(verdicts) == 1, f"{name}: tied moves have different mates")
+        plies = verdicts.pop()
+        table = {facts[m][0][4] for m in moves} if ranked else {None}
+        need(len(table) == 1, f"{name}: tied moves have different table scores")
+        table = f"cp {table.pop()}" if ranked else None
+        beyond = plies is not None and abs(plies) > depth
+        full = [line for m in moves for line in self.mate_lines(name, setting, depth, m, plies)] if plies is not None else None
+        if plies is None or rule.needs_one_line and beyond and len(full) > 1:
+            shown = [(moves[0],)] if ranked and depth == 1 and len(moves) == 1 else None
+            return moves, table, "table" if ranked else "search", None, "-", None, shown
+        if ranked and beyond:
+            length = depth - 1 if rule.cuts_past_depth and depth > 1 else depth
+            return moves, table, "cut-to-depth", plies, "-", full, list(dict.fromkeys(line[:length] for line in full))
+        every = all(facts[m][1] is not None and plies <= facts[m][1] < 0 for m in eligible)
+        forced = "-" if plies > 0 or place > 1 else "yes" if every else "no"
+        context = {"facts": facts, "multipv": multipv, "forced": forced, "ranked": ranked, "clock": root.halfmove_clock}
+        if rule.applies(ranks, plies, place, context):
+            shown = list(dict.fromkeys(rule.shorten(line) for line in full))
+            for line in shown if rule is Rule else ():
+                self.replay(root, line, False)
+            return moves, uci_mate(plies) if rule.keeps_score else table or "cp 0", "shortened", plies, forced, full, shown
+        need(rule is not Rule or place > 1 or plies > 0 or forced == "yes", f"{name}: an unproved mate is kept")
+        return moves, uci_mate(plies), "kept", plies, forced, full, full
 
     @staticmethod
     def replay(root, line, ends_in_mate):
@@ -393,15 +483,18 @@ class Derivation:
         listed = words[words.index("searchmoves") + 1:] if "searchmoves" in words else []
         eligible = [m for m in self.facts[name, setting] if not listed or m in listed]
         need(not listed or len(eligible) == len(listed), f"{identity}: an illegal move is listed")
+        moves = [chess.Move.from_uci(m) for m in eligible]
+        need(rule is not Rule or self.ranked_by(name, setting, moves) == self.methods[name, setting],
+             f"{identity}: the listed moves are ranked another way")
         rows = []
         for depth in range(1, depth_limit + 1):
             for place in range(1, min(multipv, len(eligible)) + 1):
                 rows.append((depth, place, *self.report(name, setting, depth, place, eligible, multipv, rule)))
-            _, _, moves, score, what, full, shown, _ = next(r for r in reversed(rows) if r[1] == 1)
+            _, _, moves, score, what, plies, _, _, shown = next(r for r in reversed(rows) if r[1] == 1)
             # ../go-mate/README.md: the first finished depth whose first line reports a mate within 2N plies.
             hidden = rule.stops_when_hidden and what == "shortened"
             reported = score is not None and score.startswith("mate") or hidden
-            if mate_limit and reported and len(full[0]) <= 2 * mate_limit:
+            if mate_limit and reported and abs(plies) <= 2 * mate_limit:
                 why = "mate"
                 break
         else:
@@ -416,18 +509,21 @@ class Derivation:
         header = (
             "# Staged for fisher-fbtr.1 on 2026-12-25 by an author who writes neither the\n"
             "# verifier nor the fix. Dormant: nothing reads this file. Written by derive.py\n"
-            "# on python-chess 1.11.2, with shakmaty-syzygy 0.28.1 agreeing on every probe.\n"
+            "# on python-chess 1.11.2, with shakmaty-syzygy 0.28.1 agreeing on every probe,\n"
+            "# a missing table included.\n"
             "# README.md says what each column means. No value came from fisher.\n")
         out = {name: [] for name in FILES}
         out["roots.tsv"].append(("root", "fen", "source"))
         out["roots.tsv"] += [(name, *value) for name, value in ROOTS.items()]
-        out["moves.tsv"].append(("root", "tables", "move", "wdl-after", "dtz-after", "root-dtz", "rank", "table-score", "mate-plies"))
+        out["moves.tsv"].append(("root", "tables", "ranked-by", "move", "wdl-after", "dtz-after", "root-dtz", "rank", "table-score", "mate-plies"))
         for (root, setting), moves in self.facts.items():
             for move, (table, plies) in moves.items():
-                cells = ["-" if cell is None else cell for cell in table or [None] * 5]
-                out["moves.tsv"].append((root, setting, move, *cells, f">{LOOKED}" if plies is None else plies))
+                cells = list(table or ["-"] * 5)
+                cells[1] = "missing" if cells[1] is None else cells[1]
+                cells[2] = "-" if cells[2] is None else cells[2]
+                out["moves.tsv"].append((root, setting, self.methods[root, setting], move, *cells, f">{LOOKED}" if plies is None else plies))
         out["sessions.tsv"].append(("session", "root", "tables", "multipv", "position", "go", "last-depth", "ends-by", "bestmove", "ponder"))
-        out["reports.tsv"].append(("session", "depth", "place", "move", "score", "report", "forced", "full-line", "line"))
+        out["reports.tsv"].append(("session", "depth", "place", "move", "score", "report", "plies", "forced", "full-line", "line"))
         for row in SESSIONS:
             identity, root, setting, multipv, go = row
             fen, moves = PLAYED.get(identity, (ROOTS[root][0], ""))
@@ -437,8 +533,9 @@ class Derivation:
                 need(board.fen().split()[:5] == ROOTS[root][0].split()[:5], f"{identity} does not reach its root")
             reports, end = self.session(row, rule)
             out["sessions.tsv"].append((identity, root, setting, multipv, f"fen {fen}" + (f" moves {moves}" if moves else ""), go, *end))
-            for depth, place, moves, score, what, full, shown, forced in reports:
-                out["reports.tsv"].append((identity, depth, place, moves[0] if len(moves) == 1 else "*", score or "*", what, forced,
+            for depth, place, moves, score, what, plies, forced, full, shown in reports:
+                out["reports.tsv"].append((identity, depth, place, moves[0] if len(moves) == 1 else "*", score or "*", what,
+                                           "-" if plies is None else plies, forced,
                                            join(full) if full else "-", join(shown)))
         return {name: header + "".join("\t".join(map(str, row)) + "\n" for row in rows) for name, rows in out.items()}
 
@@ -477,16 +574,31 @@ def controls(derivation):
         "a halfmove clock below 96 is left alone": variant(applies=lambda r, p, k, c: qualifies(r, p, k) and c["clock"] >= 96),
         "the hidden mate ends go mate": variant(stops_when_hidden=True),
         "a line cut to the depth loses another move": variant(cuts_past_depth=True),
+        "a mate beyond the depth counts only with a single line": variant(needs_one_line=True),
     }
     right = derivation.files()
-    for name, rule in wrong.items():
-        files = derivation.files(rule)
+
+    def compare(name, files):
         changed = [
             row[0] for row in SESSIONS
             if any([l for l in files[f].splitlines() if l.startswith(row[0] + "\t")]
                    != [l for l in right[f].splitlines() if l.startswith(row[0] + "\t")] for f in FILES[2:])]
         need(changed, f"the wrong rule '{name}' changes nothing")
         print(f"{name}: {len(changed)} of {len(SESSIONS)} sessions change, such as {', '.join(changed[:3])}")
+
+    for name, rule in wrong.items():
+        compare(name, derivation.files(rule))
+    # Two wrong readings of a directory without DTZ files. Any other setting keeps its ranking.
+    facts, methods = dict(derivation.facts), dict(derivation.methods)
+    for name, method, setting_for_ranks in (
+            ("no DTZ files always means WDL ranks", "wdl", "wdl"), ("DTZ ranks need no DTZ files", "dtz", "dtz")):
+        for root, setting in facts:
+            if setting == "wdl":
+                derivation.methods[root, setting] = method
+                derivation.facts[root, setting] = derivation.root_moves(root, setting_for_ranks, method)
+        compare(name, derivation.files(variant()))
+        derivation.facts.update(facts)
+        derivation.methods.update(methods)
 
 
 def ask_stockfish(derivation, path):
@@ -522,14 +634,30 @@ def ask_stockfish(derivation, path):
             answer = " ".join(info[info.index("score") + 1:][:2])
             need(answer == uci_mate(plies), f"Stockfish says {answer} for {name} {move}, not {uci_mate(plies)}")
             asked += 1
-    send("quit")
     print(f"{asked} of {asked} mate distances agree")
+    # The best rank comes first whatever the score, so the first move shows how Stockfish ranked the root.
+    for name, setting in (("parent", "wdl"), ("parent", "dtz"), ("quiet-reply", "wdl"), ("quiet-reply", "dtz")):
+        send("ucinewgame")
+        send(f"setoption name SyzygyPath value {derivation.directories[SETTINGS[setting][0]]}")
+        send("isready")
+        until("readyok")
+        send(f"position fen {ROOTS[name][0]}")
+        send("go depth 12")
+        answer = until("bestmove")[-1].split()[1]
+        first = derivation.session((name, name, setting, 1, "depth 4"))[1][2]
+        need(answer == first, f"Stockfish plays {answer} at {name} with {setting}, not {first}")
+        print(f"{name}, {setting}: {answer} first, ranked by {derivation.methods[name, setting]}")
+    send("quit")
 
 
 def main():
     need(chess.__version__ == "1.11.2", f"python-chess {chess.__version__} is not 1.11.2")
     need(len(sys.argv) in (3, 4), "see the usage above")
-    derivation = Derivation(sys.argv[1])
+    with tempfile.TemporaryDirectory() as wdl_files:
+        run(Derivation(sys.argv[1], wdl_files))
+
+
+def run(derivation):
     if sys.argv[2] == "--controls":
         controls(derivation)
     elif sys.argv[2] == "--stockfish":

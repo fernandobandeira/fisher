@@ -91,6 +91,20 @@ PARENT_OFFER = """    progress.remember_value(
         position.halfmove_clock(),
         value,
         // A table win raised alpha. If no move beat it, remember an upper bound."""
+PARENT_RESULT = """    Ok(progress.scored(value, origin))
+}
+
+enum NullMoveResult"""
+FALSE_FAIL_LOW = """SearchValue {
+        score: if ply == 1 && beta == 400 && remaining_depth == 3
+            && !progress.selective_search && value.score < beta
+        {
+            -CHECKMATE + i32::from(u8::MAX)
+        } else {
+            value.score
+        },
+        ..value
+    }"""
 WRITE_SCORE = '                write!(output, "{score}")?;'
 HIDE_MATE = """                if multipv.is_some_and(|place| place >= 10)
                     && pv.len() > usize::from(*depth)
@@ -102,6 +116,14 @@ HIDE_MATE = """                if multipv.is_some_and(|place| place >= 10)
                 }"""
 
 FAULTS = {
+    "false-mate-in-fail-low-result": (
+        SEARCH, PARENT_RESULT, PARENT_RESULT.replace("value, origin", FALSE_FAIL_LOW + ", origin"),
+        DIRECT, "exact-search: parent result from the completed replies",
+    ),
+    "false-mate-in-fail-low-offer": (
+        SEARCH, PARENT_OFFER, PARENT_OFFER.replace("        value,", "        " + FALSE_FAIL_LOW + ","),
+        DIRECT, "exact-search: parent ordinary table offer from the completed replies",
+    ),
     "wrong-parent-cutoff-result": (
         SEARCH, CUTOFF_RESULT,
         CUTOFF_RESULT.replace(
@@ -112,7 +134,7 @@ FAULTS = {
                 score
             };""",
         ),
-        DIRECT, "beta-minus-12752: parent result from the completed cutoff",
+        DIRECT, "beta-minus-12752: parent result from the completed replies",
     ),
     "wrong-parent-table-offer": (
         SEARCH, PARENT_OFFER,
@@ -129,7 +151,7 @@ FAULTS = {
             ..value
         },""",
         ),
-        DIRECT, "beta-minus-12752: parent ordinary table offer from the completed cutoff",
+        DIRECT, "beta-minus-12752: parent ordinary table offer from the completed replies",
     ),
     "white-parent-credit-rolled-back": (
         SEARCH, CUTOFF, ROLL_BACK_CREDIT,
@@ -428,6 +450,14 @@ def test(command, release):
 QUESTION_CASE = '    for case in cases(corpus!("questions")) {\n        let id = case.field("id");'
 STOP_CASE = 'for case in cases(corpus!("stops")) {'
 FOCUS = {
+    "false-mate-in-fail-low-result": (
+        SEARCH_TEST, QUESTION_CASE,
+        QUESTION_CASE + '\n        if id != "exact-search" { continue; }',
+    ),
+    "false-mate-in-fail-low-offer": (
+        SEARCH_TEST, QUESTION_CASE,
+        QUESTION_CASE + '\n        if id != "exact-search" { continue; }',
+    ),
     "wrong-parent-cutoff-result": (
         SEARCH_TEST, QUESTION_CASE,
         QUESTION_CASE + '\n        if id != "beta-minus-12752" { continue; }',

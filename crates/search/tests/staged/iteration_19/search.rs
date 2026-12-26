@@ -370,10 +370,9 @@ fn arrange(question: &mut Question<'_>, case: &StagedCase) -> Memory {
         question.remaining = number(remaining);
         let beta = number::<i32>(beta);
         question.window = (beta - 1, beta);
-        assert!(
-            ask(question, &mut memory, &[], u64::MAX).answer.is_ok(),
-            "{case:?}"
-        );
+        let run = ask(question, &mut memory, &[], u64::MAX);
+        assert!(run.answer.is_ok(), "{case:?}");
+        check_parent_result(&run, question, &memory, case.field("id"));
         (question.remaining, question.window) = saved;
     }
     memory.seed(question, case);
@@ -743,14 +742,22 @@ fn check_parent_result(run: &Run, question: &Question<'_>, memory: &Memory, id: 
     check_parent_write_timing(run, question, id);
     let Ok(answer) = &run.answer else { return };
     let (alpha, beta) = question.window;
-    let mut replies = run.trace.returned.iter().filter(|event| event.site == 0);
-    let Some(cutoff) = replies.find(|event| -event.score >= beta) else {
+    let replies: Vec<_> = run
+        .trace
+        .returned
+        .iter()
+        .filter(|event| event.site == 0)
+        .collect();
+    let Some(best) = replies.iter().map(|reply| -reply.score).max() else {
         return;
     };
-    assert!(
-        replies.next().is_none(),
-        "{id}: played past the accepted cutoff"
-    );
+    if let Some(cutoff) = replies.iter().position(|reply| -reply.score >= beta) {
+        assert_eq!(
+            cutoff + 1,
+            replies.len(),
+            "{id}: played past the accepted cutoff"
+        );
+    }
     let depth = (question.ply, u8::try_from(question.remaining).unwrap());
     let probe = run
         .record
@@ -758,22 +765,59 @@ fn check_parent_result(run: &Run, question: &Question<'_>, memory: &Memory, id: 
         .iter()
         .find(|call| call.reached == Reached::Root && call.depth == depth)
         .and_then(|call| call.answered);
-    let score = -cutoff.score;
     let (score, alpha) = match probe {
-        Some((limit, TableBound::Upper)) => (score.min(limit), alpha),
-        Some((limit, TableBound::Lower)) => (score, alpha.max(limit)),
-        _ => (score, alpha),
+        Some((limit, TableBound::Upper)) => (best.min(limit), alpha),
+        Some((limit, TableBound::Lower)) => (best.max(limit), alpha.max(limit)),
+        _ => (best, alpha),
     };
     assert_eq!(
         answer.score, score,
-        "{id}: parent result from the completed cutoff"
+        "{id}: parent result from the completed replies"
     );
+    check_parent_line(run, &replies, best, beta, probe, id);
     if !question.below_null {
-        check_cutoff_offer(run, question, memory, (score, (alpha, beta)), id);
+        check_parent_offer(run, question, memory, (score, (alpha, beta)), id);
     }
 }
 
-fn check_cutoff_offer(
+fn check_parent_line(
+    run: &Run,
+    replies: &[&ReturnedMove],
+    best: i32,
+    beta: i32,
+    probe: Option<(i32, TableBound)>,
+    id: &str,
+) {
+    let probe_decides = match probe {
+        Some((limit, TableBound::Upper)) => best >= limit,
+        Some((limit, TableBound::Lower)) => best <= limit,
+        _ => false,
+    };
+    if probe_decides {
+        assert_eq!(
+            run.origin,
+            ScoreOrigin::Tablebase,
+            "{id}: parent probe origin"
+        );
+        assert!(run.variation.is_empty(), "{id}: parent probe variation");
+    } else if best >= beta {
+        let cutoff = replies.last().unwrap();
+        assert_eq!(run.origin, cutoff.origin, "{id}: parent cutoff origin");
+    } else {
+        let Some((movement, continuation)) = run.variation.split_first() else {
+            unreachable!("{id}: the completed replies produced no parent variation");
+        };
+        assert!(
+            replies.iter().any(|reply| -reply.score == best
+                && reply.movement == *movement
+                && reply.origin == run.origin
+                && reply.variation == continuation),
+            "{id}: parent variation and origin do not match a best reply"
+        );
+    }
+}
+
+fn check_parent_offer(
     run: &Run,
     question: &Question<'_>,
     memory: &Memory,
@@ -782,7 +826,7 @@ fn check_cutoff_offer(
 ) {
     let write = parent_search_writes(run, question)
         .next()
-        .expect("a finished cutoff must make an ordinary table offer");
+        .expect("completed replies must make an ordinary table offer");
     let TableAccess::Write {
         offer: TableOffer::Search { value, bounds, .. },
         offered,
@@ -794,7 +838,23 @@ fn check_cutoff_offer(
     assert_eq!(
         (*value, *bounds),
         (score, window),
-        "{id}: parent ordinary table offer from the completed cutoff"
+        "{id}: parent ordinary table offer from the completed replies"
+    );
+    let stored = slots
+        .iter()
+        .flatten()
+        .find(|slot| slot.hash == write.site.hash)
+        .expect("the ordinary offer did not leave a table entry");
+    if let Some(movement) = offered.movement {
+        assert!(
+            stored.entry.movement == Some(movement),
+            "{id}: the offered table move did not stand"
+        );
+    }
+    assert_eq!(
+        memory.slot(&question.position).as_ref(),
+        Some(stored),
+        "{id}: the entry from the completed replies did not remain in the table"
     );
     let clock = question.position.halfmove_clock();
     if clock.saturating_add(u64::try_from(question.remaining).unwrap())
@@ -802,10 +862,19 @@ fn check_cutoff_offer(
     {
         return;
     }
+    let expected = stored_score_from_parent(score, window, question.ply);
+    assert_eq!(
+        (stored.entry.depth, stored.entry.score, stored.from_probe),
+        (offered.depth, Some(expected), false),
+        "{id}: stored ordinary score from the completed replies"
+    );
+}
+
+fn stored_score_from_parent(score: i32, window: (i32, i32), ply: u8) -> (i32, TableBound) {
     let normalized = if band(score) == "none" {
         score
     } else {
-        score + score.signum() * i32::from(question.ply)
+        score + score.signum() * i32::from(ply)
     };
     let bound = if score <= window.0 {
         TableBound::Upper
@@ -814,21 +883,7 @@ fn check_cutoff_offer(
     } else {
         TableBound::Exact
     };
-    let stored = slots
-        .iter()
-        .flatten()
-        .find(|slot| slot.hash == write.site.hash)
-        .expect("the ordinary cutoff entry was not stored");
-    assert_eq!(
-        (stored.entry, stored.entry.score, stored.from_probe),
-        (*offered, Some((normalized, bound)), false),
-        "{id}: stored ordinary score from the completed cutoff"
-    );
-    assert_eq!(
-        memory.slot(&question.position).as_ref(),
-        Some(stored),
-        "{id}: the completed cutoff entry did not remain in the table"
-    );
+    (normalized, bound)
 }
 
 fn check_effects(run: &Run, question: &Question<'_>, memory: &Memory, case: &StagedCase) {
@@ -1021,10 +1076,9 @@ fn origin_memory(question: &mut Question<'_>, case: &StagedCase) -> Memory {
         "cold" => (),
         "warm" => {
             question.remaining -= 1;
-            assert!(
-                ask(question, &mut memory, &[], u64::MAX).answer.is_ok(),
-                "{case:?}"
-            );
+            let run = ask(question, &mut memory, &[], u64::MAX);
+            assert!(run.answer.is_ok(), "{case:?}");
+            check_parent_result(&run, question, &memory, case.field("id"));
             question.remaining += 1;
         }
         "leaf-remembered" => {
@@ -2344,6 +2398,7 @@ fn discovered_and_castling_checks_receive_the_ordinary_depth() {
         let reply = Reply::at(&run, ordered);
         assert!(reply.position.is_in_check(), "{id}: checked reply");
         check_move(&run, ordered, &expected);
+        check_parent_result(&run, &question, &memory, id);
     }
 }
 

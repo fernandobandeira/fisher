@@ -32,11 +32,14 @@ unreadable-table endings and actual origin cutoffs compare the retained
 credit with their observed write where the staged case supplies no value.
 An ending with no parent credit can still leave changes from descendants.
 
-For a completed legal cutoff, the accepted move score in the mover's sign
-must survive in the parent answer and in the actual ordinary table offer.
+When legal replies complete a question, their best score in the mover's
+sign must reach the parent answer and the actual ordinary table offer.
 A real upper probe can cap the answer and a lower probe can raise the
-table offer's alpha. Where the clock allows an ordinary score, the retained
-entry must carry the same value in the table's distance representation.
+score and the offer's alpha. Where a reply supplies a non-cutoff result,
+the retained variation and origin must agree with a best-scoring reply.
+The ordinary table entry must carry the same score in its distance
+representation when the clock permits storage. An offer without a move
+can retain the matching entry's move.
 Refusal and reader-error endings also check write timing, even if an
 unwind restores the final memory slots.
 
@@ -221,7 +224,9 @@ the last variation move together with that replacement. The retained
 offer. That question and its mirror also reject rolling back the credited
 history immediately after the cutoff, even though the credit event remains.
 A separate pair of faults flips the sign only in the parent result or only
-in its raw table offer. The first refusal rejects a killer write even when
+in its raw table offer. The `exact-search` fail-low rejects a negative mate
+substitution in either channel while each still has an upper bound.
+The first refusal rejects a killer write even when
 the faulty unwind restores both slots.
 A table clear at the first refusal fails the comparison with the
 table at the moment the play was refused. Refusal and delivery faults use the first corresponding
@@ -259,6 +264,11 @@ inputs and check every earlier active suite in both modes.
   score only in the final parent result, then in a separate fault substitute
   it only in the ordinary table offer. Require each fault to fail even
   though the score still reaches beta and the offer is a lower bound.
+  In `mated-at-the-edge` and its mirror, keep the correct full move return
+  for `g1f1` and `g8f8`. Substitute the actual shorter mate score only in
+  the final parent result, then only in the ordinary table offer in a
+  separate run. Require each fault to fail while the answer stays below
+  beta and the table offer still carries an upper bound.
   Credit the parent before returning from a dismissed shorter
   `g1f1` in `control`, and separately copy a child's physical killer
   slots to the parent there. On `beta-minus-12751` and its mirror, credit

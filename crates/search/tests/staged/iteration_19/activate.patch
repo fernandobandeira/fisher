@@ -1,0 +1,183 @@
+diff --git a/crates/deepening/src/tests/search_mode.rs b/crates/deepening/src/tests/search_mode.rs
+--- a/crates/deepening/src/tests/search_mode.rs
++++ b/crates/deepening/src/tests/search_mode.rs
+@@ -1,4 +1,7 @@
+ #![cfg(test)]
++
++#[path = "iteration_19.rs"]
++mod iteration_19;
+ use std::{io, num::NonZeroU8, sync::Arc, time::Instant};
+
+ use rules::Position;
+diff --git a/crates/fisher/tests/support/scripted_transcripts.rs b/crates/fisher/tests/support/scripted_transcripts.rs
+--- a/crates/fisher/tests/support/scripted_transcripts.rs
++++ b/crates/fisher/tests/support/scripted_transcripts.rs
+@@ -12,6 +12,9 @@
+
+ // The reviewed fixtures use five seconds on the controlled clock.
+ const SCRIPTED_TIMEOUT: Duration = Duration::from_secs(5);
++
++#[path = "../staged/iteration_19/transcripts.rs"]
++mod iteration_19;
+
+ // Python is already required by scripts/check. Decode the JSON with its standard
+ // library and send counted, NUL-separated fields to the Rust test.
+diff --git a/crates/search/src/history.rs b/crates/search/src/history.rs
+--- a/crates/search/src/history.rs
++++ b/crates/search/src/history.rs
+@@ -25,6 +25,23 @@
+             .map_or(&[], |entry| entry.destinations.as_slice())
+     }
+
++    #[cfg(test)]
++    pub(super) fn seed_iteration_19(&mut self, color: Color, from: Square, to: Square, value: i32) {
++        let origins = match color {
++            Color::White => &mut self.white,
++            Color::Black => &mut self.black,
++        };
++        if let Some(origin) = origins.iter_mut().find(|entry| entry.square == from) {
++            origin.destinations.retain(|&(square, _)| square != to);
++            origin.destinations.push((to, value));
++        } else {
++            origins.push(Origin {
++                square: from,
++                destinations: vec![(to, value)],
++            });
++        }
++    }
++
+     pub(super) fn remember(&mut self, color: Color, movement: Move, depth: u8) {
+         let origins = match color {
+             Color::White => &mut self.white,
+diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
+--- a/crates/search/src/lib.rs
++++ b/crates/search/src/lib.rs
+@@ -20,6 +20,8 @@
+
+ #[cfg(test)]
+ use tests::null_move_trial::{Event as TrialEvent, record as record_trial};
++#[cfg(test)]
++use tests::search_mode::iteration_19_receiving as receiving;
+
+ // The excess-material rule permits at most eight promotions per color,
+ // each worth no more than a queen. The opening and endgame totals bound
+@@ -666,6 +668,8 @@
+         } else {
+             self.plies_before_reset + 1
+         };
++        #[cfg(test)]
++        receiving::adjusted(played, self.plies_before_reset, plies_before_reset);
+         Self {
+             plies_before_reset,
+             ..self
+@@ -810,6 +814,8 @@
+             record_trial(|| TrialEvent::HistoryWrite);
+             self.history
+                 .remember(position.side_to_move(), movement, depth);
++            #[cfg(test)]
++            receiving::credit(position, movement, self.history);
+         }
+     }
+
+@@ -824,9 +830,11 @@
+         let Some(probing) = self.tablebase else {
+             return Ok(None);
+         };
+-        let probe = probing
+-            .probe(position, depth)
+-            .map_err(DepthError::Tablebase)?;
++        let probe = probing.probe(position, depth).map_err(|error| {
++            #[cfg(test)]
++            receiving::table_error(position);
++            DepthError::Tablebase(error)
++        })?;
+         #[cfg(test)]
+         if let Some(probe) = probe {
+             record_trial(|| TrialEvent::ProbeResult {
+@@ -1173,6 +1181,8 @@
+     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+ ) -> Result<SearchValue, DepthError> {
+     #[cfg(test)]
++    let _receiving = receiving::enter(position, ply, window, variations.len(), progress);
++    #[cfg(test)]
+     tests::null_move_window::record(progress.below_null_move, ply, window);
+     #[cfg(test)]
+     record_trial(|| TrialEvent::Interior {
+@@ -1253,6 +1263,8 @@
+     let mut plies_before_reset = 0;
+     let use_principal_variation_search = ply_index + usize::from(remaining_depth) >= 3;
+     for (tried, (index, movement, priority, previous_reply)) in ordered.enumerate() {
++        #[cfg(test)]
++        receiving::chosen((tried + 1, index + 1), movement, priority, progress.nodes);
+         let wins_tie = best.wins_tie(alpha, index, priority);
+         let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
+         let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
+@@ -1279,6 +1291,13 @@
+             previous_reply.unwrap_or_default(),
+             before_node,
+         )?;
++        #[cfg(test)]
++        receiving::returned(
++            movement,
++            value,
++            progress,
++            replies.first().unwrap_or(&progress.horizon_variation),
++        );
+         let score = -value.score;
+         plies_before_reset = plies_before_reset.max(value.plies_before_reset);
+         if score >= beta {
+@@ -1540,6 +1559,12 @@
+                         before_node,
+                     );
+                     #[cfg(test)]
++                    receiving::variation(
++                        attempt,
++                        &value,
++                        replies.first().unwrap_or(&progress.horizon_variation),
++                    );
++                    #[cfg(test)]
+                     tests::observer::leave_search(
+                         attempt,
+                         &value,
+@@ -1584,6 +1609,8 @@
+ ) -> Result<SearchValue, DepthError> {
+     #[cfg(test)]
+     tests::observer::before_ask(progress.nodes);
++    #[cfg(test)]
++    let _playing = receiving::admission(position, movement, ply, progress.nodes);
+     before_node()?;
+     progress.nodes += 1;
+     progress.selective_depth = progress.selective_depth.max(ply);
+@@ -1615,6 +1642,8 @@
+         hash: position.position_hash(),
+         ply,
+     });
++    #[cfg(test)]
++    let decision = receiving::draw(position, ply, progress);
+     let repetition = progress.earlier.repetition(position, usize::from(ply));
+     if matches!(repetition, Some(draws::Repetition::Threefold))
+         || fifty_move_draw(position)
+@@ -1627,6 +1656,8 @@
+         progress.earlier.push(position);
+         let result = search(position, progress);
+         progress.earlier.pop();
++        #[cfg(test)]
++        receiving::restored(decision, progress);
+         result
+     }
+ }
+diff --git a/crates/search/src/tests/search_mode.rs b/crates/search/src/tests/search_mode.rs
+--- a/crates/search/src/tests/search_mode.rs
++++ b/crates/search/src/tests/search_mode.rs
+@@ -10,6 +10,11 @@
+ };
+
+ use super::observer::{self, TableAccess};
++
++#[path = "iteration_19.rs"]
++mod iteration_19;
++#[path = "iteration_19_receiving.rs"]
++pub(crate) mod iteration_19_receiving;
+
+ #[derive(Debug, PartialEq, Eq)]
+ pub(crate) enum Event {

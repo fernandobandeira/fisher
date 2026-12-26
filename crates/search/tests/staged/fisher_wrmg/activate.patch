@@ -1,0 +1,22 @@
+diff --git a/crates/fisher/tests/transcripts.rs b/crates/fisher/tests/transcripts.rs
+index e974bc00..842294ca 100644
+--- a/crates/fisher/tests/transcripts.rs
++++ b/crates/fisher/tests/transcripts.rs
+@@ -5228,3 +5228,6 @@ fn fen_comparison_runner() -> io::Result<()> {
+     }
+     output.flush()
+ }
++
++#[path = "staged/fisher_wrmg/mod.rs"]
++mod remembered_mates;
+diff --git a/crates/search/src/tests.rs b/crates/search/src/tests.rs
+index 0e574ce0..0dde4ad1 100644
+--- a/crates/search/src/tests.rs
++++ b/crates/search/src/tests.rs
+@@ -135,3 +135,6 @@ fn search_depth(
+         node_budget::with_node_budget(interrupted),
+     )
+ }
++
++#[path = "../tests/staged/fisher_wrmg/mod.rs"]
++mod remembered_mates;

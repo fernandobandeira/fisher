@@ -1,0 +1,4 @@
+019c8976d68c466623e38adcf4760435d0ddeecd0b03347972a40c9faf32318f  crates/search/tests/staged/fisher_wrmg/mod.rs
+11d50cd10c19f8e3f2b7d21c7a7a9ed0661c05302b3a9e96c294121adb637fa3  crates/search/tests/staged/fisher_wrmg/activate.patch
+651baac7aad08668e589ac06f88380634d3d04fcb099489c9b8f6c033f7cb97d  crates/search/tests/staged/fisher_wrmg/README.md
+58e80e2c6cc3003d2a5010b382cac07d95cc393c0ab372c8e83f8ed8d87fb15d  crates/fisher/tests/staged/fisher_wrmg/mod.rs

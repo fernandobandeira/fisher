@@ -67,6 +67,19 @@ EXACT_REPLY = """    let (parent, movement) = position_and_move;
         && movement.from() == rules::Square::parse("g1").expect("g1")
         && movement.to() == rules::Square::parse("f1").expect("f1")
     {"""
+CUTOFF = """            progress.remember_cutoff(
+                position,
+                ply_index,
+                movement,
+                cutoff_priority,
+                remaining_depth,
+            );"""
+ROLL_BACK_CREDIT = """            let saved = (ply_index == 1 && beta == -12752 && remaining_depth == 4)
+                .then(|| progress.history.clone());
+""" + CUTOFF + """
+            if let Some(saved) = saved {
+                *progress.history = saved;
+            }"""
 WRITE_SCORE = '                write!(output, "{score}")?;'
 HIDE_MATE = """                if multipv.is_some_and(|place| place >= 10)
                     && pv.len() > usize::from(*depth)
@@ -78,6 +91,14 @@ HIDE_MATE = """                if multipv.is_some_and(|place| place >= 10)
                 }"""
 
 FAULTS = {
+    "white-parent-credit-rolled-back": (
+        SEARCH, CUTOFF, ROLL_BACK_CREDIT,
+        DIRECT, "beta-minus-12752: retained parent history credit for White g1f1",
+    ),
+    "black-parent-credit-rolled-back": (
+        SEARCH, CUTOFF, ROLL_BACK_CREDIT,
+        DIRECT, "beta-minus-12752-mirrored: retained parent history credit for Black g8f8",
+    ),
     "parent-killer-before-return": (
         SEARCH, PLAY_MOVE,
         BEFORE_PARENT_RETURN.format(
@@ -352,7 +373,16 @@ def test(command, release):
     )
 
 
+QUESTION_CASE = '    for case in cases(corpus!("questions")) {\n        let id = case.field("id");'
 FOCUS = {
+    "white-parent-credit-rolled-back": (
+        SEARCH_TEST, QUESTION_CASE,
+        QUESTION_CASE + '\n        if id != "beta-minus-12752" { continue; }',
+    ),
+    "black-parent-credit-rolled-back": (
+        SEARCH_TEST, QUESTION_CASE,
+        QUESTION_CASE + '\n        if id != "beta-minus-12752-mirrored" { continue; }',
+    ),
     "finished-entries-cleared-on-refusal": (
         SEARCH_TEST, 'for case in cases(corpus!("stops")) {',
         'for case in cases(corpus!("stops")).take(1) {',

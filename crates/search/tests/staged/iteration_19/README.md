@@ -26,6 +26,12 @@ to the receiving search, so a total or a caller's description cannot replace
 an attempt. It captures the last variation and the actual parent credit
 before buffers or descendant history can obscure them.
 
+For each positive `credited` value, the completed-effects check also reads
+that move's retained history for the mover. The positive stop and
+unreadable-table endings and actual origin cutoffs compare the retained
+credit with their observed write where the staged case supplies no value.
+An ending with no parent credit can still leave changes from descendants.
+
 `refused-by` documents each boundary. `below-null.tsv` stores the bounds
 from the reply's side, as emitted by the staged derivation. The runtime
 assertions use the issued depths, charges, effects and stopping observations.
@@ -204,7 +210,9 @@ centipawn replacement at MultiPV place 10 or higher and past the horizon
 fails both staged mate suites. The instrumented suites also reject removing
 the last variation move together with that replacement. The retained
 `beta-minus-12752` question rejects an early killer and a parent lower-bound
-offer. A table clear at the first refusal fails the comparison with the
+offer. That question and its mirror also reject rolling back the credited
+history immediately after the cutoff, even though the credit event remains.
+A table clear at the first refusal fails the comparison with the
 table at the moment the play was refused. Refusal and delivery faults use the first corresponding
 landed case, which the retained search can reach. The paired partial-result
 rewrite changes the reported variation and its matching best move and
@@ -240,7 +248,9 @@ inputs and check every earlier active suite in both modes.
   slots to the parent there. On `beta-minus-12751` and its mirror, credit
   `g1f1` and `g8f8` just before the full retry. Demonstrate a premature
   killer store and a premature lower-bound table offer separately, using
-  the shorter result and the actual parent depth for the latter.
+  the shorter result and the actual parent depth for the latter. After a
+  correct full cutoff, also roll back the history credit for each move
+  and require the retained history comparison to fail.
   On a real origin retry, credit the staged
   move after the shorter tablebase result and before the full attempt.
   Use the cold and warm `cursed-win-king` rows, the negative

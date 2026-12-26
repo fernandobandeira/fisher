@@ -650,6 +650,7 @@ fn check_credit_timing(run: &Run, question: &Question<'_>, credit: &Credit, id: 
 fn check_effect_credits(
     run: &Run,
     question: &Question<'_>,
+    history: &History,
     returned: &[&ReturnedMove],
     case: &StagedCase,
 ) {
@@ -686,6 +687,17 @@ fn check_effect_credits(
         })
         .collect();
     assert_eq!(attributed, expected, "{id}: parent credit");
+    for (name, value) in history_fields(case["credited"]) {
+        check_retained_credit(history, question.position.side_to_move(), name, value, id);
+    }
+}
+
+fn check_retained_credit(history: &History, color: Color, name: &str, value: i32, id: &str) {
+    assert_eq!(
+        history_value(history, color, name),
+        Some(value),
+        "{id}: retained parent history credit for {color:?} {name}"
+    );
 }
 
 fn check_parent_write_timing(run: &Run, question: &Question<'_>, id: &str) {
@@ -751,7 +763,7 @@ fn check_effects(run: &Run, question: &Question<'_>, memory: &Memory, case: &Sta
 
     check_root_entry(memory, position, case);
 
-    check_effect_credits(run, question, &own, case);
+    check_effect_credits(run, question, &memory.history, &own, case);
     check_killers(memory, question.ply, case["killer-moves-at-ply"], id);
     let replies: Vec<_> = own
         .iter()
@@ -986,14 +998,27 @@ fn real_table_origin_and_remembered_returns_have_distinct_retries() {
         let returned = reply.parent_return(&context);
         reply.check_parent_return(returned, &context);
         check_parent_write_timing(&run, &question, &context);
-        check_origin_credit(&run, &question, returned, &context);
+        check_origin_credit(&run, &question, &memory.history, returned, &context);
         check_origin_branch(&reply, &question, &traces, &case, &context);
     }
 }
 
-fn check_origin_credit(run: &Run, question: &Question<'_>, returned: &ReturnedMove, context: &str) {
+fn check_origin_credit(
+    run: &Run,
+    question: &Question<'_>,
+    history: &History,
+    returned: &ReturnedMove,
+    context: &str,
+) {
     for credit in parent_credits(run) {
         check_credit_timing(run, question, credit, context);
+        check_retained_credit(
+            history,
+            credit.color,
+            &move_name(credit.movement),
+            credit.value,
+            context,
+        );
     }
     let credits = parent_credits(run)
         .filter(|credit| credit.movement == returned.movement)
@@ -1042,6 +1067,13 @@ fn check_question_memory(
                 unreachable!("{context}: expected one parent history credit");
             };
             check_credit_timing(run, question, credit, context);
+            check_retained_credit(
+                &memory.history,
+                credit.color,
+                &move_name(credit.movement),
+                credit.value,
+                context,
+            );
             let movement = MoveKey::from(&credit.movement);
             assert!(
                 after.killers == [Some(movement), *before.killers.first().unwrap()],

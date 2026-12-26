@@ -2,15 +2,16 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io,
+    io::{self, Read},
+    process::Command,
     time::Instant,
 };
 
 use shakmaty::{CastlingMode, Chess, Position as _, fen::Fen, uci::UciMove};
 
 use crate::{
-    Engine, HANG_TIMEOUT, TranscriptIo, bestmove_words, principal_variation, reference_move,
-    search_info,
+    Engine, HANG_TIMEOUT, TranscriptIo, bestmove_words, checked_score, principal_variation,
+    reference_move, search_info,
 };
 
 macro_rules! corpus {
@@ -87,8 +88,50 @@ struct Transcript {
     best_move: String,
 }
 
+fn start() -> io::Result<(Engine, Option<io::PipeReader>)> {
+    if option_env!("FISHER_ITERATION_19_MODE_TRACE").is_none() {
+        return Ok((Engine::start()?, None));
+    }
+    let (observations, writer) = io::pipe()?;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_fisher"));
+    command.current_dir(crate::repository_root()).stderr(writer);
+    Ok((Engine::spawn(&mut command)?, Some(observations)))
+}
+
+fn check_receiving_mode(
+    mut observations: io::PipeReader,
+    (go, multipv, selective): (&str, u8, bool),
+    reports: &[String],
+) -> io::Result<()> {
+    let mut observed = String::new();
+    observations.read_to_string(&mut observed)?;
+    assert!(
+        !observed.is_empty(),
+        "{go}, MultiPV {multipv}: no receiving mode trace"
+    );
+    let last_depth = reports
+        .last()
+        .and_then(|line| search_info(line))
+        .and_then(|info| info.depth.parse::<usize>().ok())
+        .ok_or_else(|| io::Error::other("no completed depth to match the receiving trace"))?;
+    let extra = usize::from(go.starts_with("go nodes "));
+    assert!(
+        (last_depth..=last_depth + extra).contains(&observed.lines().count()),
+        "{go}, MultiPV {multipv}: trace does not cover every completed depth",
+    );
+    for (index, line) in observed.lines().enumerate() {
+        assert_eq!(
+            line,
+            format!("iteration-19 receiver {} {selective}", index + 1),
+            "{go}, MultiPV {multipv}: actual receiving SelectiveSearch at depth {}",
+            index + 1,
+        );
+    }
+    Ok(())
+}
+
 fn play(fen: &str, go: &str, multipv: u8, selective: bool) -> io::Result<Transcript> {
-    let mut engine = Engine::start()?;
+    let (mut engine, observations) = start()?;
     send(&mut engine, "uci")?;
     through(&mut engine, "uciok")?;
     send(
@@ -118,6 +161,9 @@ fn play(fen: &str, go: &str, multipv: u8, selective: bool) -> io::Result<Transcr
         "output after bestmove"
     );
     engine.wait_for_success(HANG_TIMEOUT)?;
+    if let Some(observations) = observations {
+        check_receiving_mode(observations, (go, multipv, selective), &reports)?;
+    }
     Ok(Transcript { reports, best_move })
 }
 
@@ -133,6 +179,11 @@ fn mate(score: &str) -> Option<i16> {
     })
 }
 
+fn drawn_below_root(game: &[Chess]) -> bool {
+    principal_variation::drawn_by_rule(game)
+        || principal_variation::second_occurrence_after_root(game, 0)
+}
+
 fn bounded_mate(history: &mut Vec<Chess>, attacker_to_move: bool, remaining: u8) -> bool {
     let board = history
         .last()
@@ -140,7 +191,7 @@ fn bounded_mate(history: &mut Vec<Chess>, attacker_to_move: bool, remaining: u8)
     if board.is_checkmate() {
         return !attacker_to_move;
     }
-    if remaining == 0 || principal_variation::drawn_by_rule(history) {
+    if remaining == 0 || drawn_below_root(history) {
         return false;
     }
     let children: Vec<_> = board
@@ -261,6 +312,7 @@ fn the_mate_judge_matches_staged_proofs_for_wins_losses_and_lower_places() -> io
     Ok(())
 }
 
+#[derive(Debug, Eq, PartialEq)]
 struct Finished<'a> {
     depth: u8,
     nodes: u64,
@@ -282,6 +334,7 @@ fn finished<'a>(
         let info = search_info(line)
             .filter(|info| info.valid(false))
             .unwrap_or_else(|| unreachable!("{id}: {line}"));
+        checked_score(info.score).map_err(|error| io::Error::other(format!("{id}: {error}")))?;
         let depth = info.depth.parse().map_err(io::Error::other)?;
         let nodes = info.nodes.parse().map_err(io::Error::other)?;
         assert!(
@@ -435,6 +488,22 @@ fn selective_node_limits_report_only_the_completed_depth_and_ponder() -> io::Res
             case.field("last-reported-nodes"),
             "{id}: nodes at completed depth"
         );
+        let control = play(
+            case.field("fen"),
+            &format!("go depth {}", last.depth),
+            1,
+            true,
+        )?;
+        let completed = finished(&chess(case.field("fen"))?, &control, 1, &answers, id)?;
+        assert_eq!(
+            last, completed,
+            "{id}: interrupted result differs from the fresh completed-depth search"
+        );
+        assert_eq!(
+            bestmove_words(&transcript.best_move),
+            bestmove_words(&control.best_move),
+            "{id}: interrupted bestmove or ponder differs from the fresh completed-depth search",
+        );
     }
     Ok(())
 }
@@ -474,7 +543,7 @@ fn check_variation(
         );
         for prefix in 2..game.len() {
             assert!(
-                !principal_variation::drawn_by_rule(
+                !drawn_below_root(
                     game.get(..prefix)
                         .unwrap_or_else(|| unreachable!("recorded entry or move"))
                 ),

@@ -1,14 +1,13 @@
-diff --git a/crates/deepening/src/tests/search_mode.rs b/crates/deepening/src/tests/search_mode.rs
---- a/crates/deepening/src/tests/search_mode.rs
-+++ b/crates/deepening/src/tests/search_mode.rs
-@@ -1,4 +1,7 @@
+diff --git a/crates/deepening/src/tests.rs b/crates/deepening/src/tests.rs
+--- a/crates/deepening/src/tests.rs
++++ b/crates/deepening/src/tests.rs
+@@ -1,5 +1,6 @@
  #![cfg(test)]
-+
-+#[path = "iteration_19.rs"]
-+mod iteration_19;
- use std::{io, num::NonZeroU8, sync::Arc, time::Instant};
 
- use rules::Position;
++mod limited_delivery;
+ mod search_mode;
+
+ mod mate;
 diff --git a/crates/fisher/tests/support/scripted_transcripts.rs b/crates/fisher/tests/support/scripted_transcripts.rs
 --- a/crates/fisher/tests/support/scripted_transcripts.rs
 +++ b/crates/fisher/tests/support/scripted_transcripts.rs
@@ -18,7 +17,7 @@ diff --git a/crates/fisher/tests/support/scripted_transcripts.rs b/crates/fisher
  const SCRIPTED_TIMEOUT: Duration = Duration::from_secs(5);
 +
 +#[path = "../staged/iteration_19/transcripts.rs"]
-+mod iteration_19;
++mod late_move_reduction;
 
  // Python is already required by scripts/check. Decode the JSON with its standard
  // library and send counted, NUL-separated fields to the Rust test.
@@ -49,18 +48,26 @@ diff --git a/crates/search/src/history.rs b/crates/search/src/history.rs
      pub(super) fn remember(&mut self, color: Color, movement: Move, depth: u8) {
          let origins = match color {
              Color::White => &mut self.white,
+@@ -47,5 +64,7 @@
+                 destinations: vec![(to, bonus)],
+             });
+         }
++        #[cfg(test)]
++        crate::tests::late_move_reduction_receiving::credit(color, movement, self);
+     }
+ }
 diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
 --- a/crates/search/src/lib.rs
 +++ b/crates/search/src/lib.rs
-@@ -20,6 +20,8 @@
+@@ -18,6 +18,8 @@
+ use transposition_table::Bound;
+ pub use transposition_table::TranspositionTable;
 
++#[cfg(test)]
++use tests::late_move_reduction_receiving as receiving;
  #[cfg(test)]
  use tests::null_move_trial::{Event as TrialEvent, record as record_trial};
-+#[cfg(test)]
-+use tests::search_mode::iteration_19_receiving as receiving;
 
- // The excess-material rule permits at most eight promotions per color,
- // each worth no more than a queen. The opening and endgame totals bound
 @@ -666,6 +668,8 @@
          } else {
              self.plies_before_reset + 1
@@ -70,16 +77,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
          Self {
              plies_before_reset,
              ..self
-@@ -810,6 +814,8 @@
-             record_trial(|| TrialEvent::HistoryWrite);
-             self.history
-                 .remember(position.side_to_move(), movement, depth);
-+            #[cfg(test)]
-+            receiving::credit(position, movement, self.history);
-         }
-     }
-
-@@ -824,9 +830,11 @@
+@@ -824,9 +828,11 @@
          let Some(probing) = self.tablebase else {
              return Ok(None);
          };
@@ -94,7 +92,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
          #[cfg(test)]
          if let Some(probe) = probe {
              record_trial(|| TrialEvent::ProbeResult {
-@@ -1173,6 +1181,8 @@
+@@ -1173,6 +1179,8 @@
      before_node: &mut dyn FnMut() -> Result<(), DepthError>,
  ) -> Result<SearchValue, DepthError> {
      #[cfg(test)]
@@ -103,7 +101,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
      tests::null_move_window::record(progress.below_null_move, ply, window);
      #[cfg(test)]
      record_trial(|| TrialEvent::Interior {
-@@ -1253,6 +1263,8 @@
+@@ -1253,6 +1261,8 @@
      let mut plies_before_reset = 0;
      let use_principal_variation_search = ply_index + usize::from(remaining_depth) >= 3;
      for (tried, (index, movement, priority, previous_reply)) in ordered.enumerate() {
@@ -112,7 +110,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
          let wins_tie = best.wins_tie(alpha, index, priority);
          let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
          let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
-@@ -1279,6 +1291,13 @@
+@@ -1279,6 +1289,13 @@
              previous_reply.unwrap_or_default(),
              before_node,
          )?;
@@ -126,7 +124,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
          let score = -value.score;
          plies_before_reset = plies_before_reset.max(value.plies_before_reset);
          if score >= beta {
-@@ -1540,6 +1559,12 @@
+@@ -1540,6 +1557,12 @@
                          before_node,
                      );
                      #[cfg(test)]
@@ -139,7 +137,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
                      tests::observer::leave_search(
                          attempt,
                          &value,
-@@ -1584,6 +1609,8 @@
+@@ -1584,6 +1607,8 @@
  ) -> Result<SearchValue, DepthError> {
      #[cfg(test)]
      tests::observer::before_ask(progress.nodes);
@@ -148,7 +146,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
      before_node()?;
      progress.nodes += 1;
      progress.selective_depth = progress.selective_depth.max(ply);
-@@ -1615,6 +1642,8 @@
+@@ -1615,6 +1640,8 @@
          hash: position.position_hash(),
          ply,
      });
@@ -157,7 +155,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
      let repetition = progress.earlier.repetition(position, usize::from(ply));
      if matches!(repetition, Some(draws::Repetition::Threefold))
          || fifty_move_draw(position)
-@@ -1627,6 +1656,8 @@
+@@ -1627,6 +1654,8 @@
          progress.earlier.push(position);
          let result = search(position, progress);
          progress.earlier.pop();
@@ -166,18 +164,31 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
          result
      }
  }
-diff --git a/crates/search/src/tests/search_mode.rs b/crates/search/src/tests/search_mode.rs
---- a/crates/search/src/tests/search_mode.rs
-+++ b/crates/search/src/tests/search_mode.rs
-@@ -10,6 +10,11 @@
- };
+diff --git a/crates/search/src/move_order.rs b/crates/search/src/move_order.rs
+--- a/crates/search/src/move_order.rs
++++ b/crates/search/src/move_order.rs
+@@ -37,6 +37,11 @@
+ }
 
- use super::observer::{self, TableAccess};
+ impl KillerMoves {
++    #[cfg(test)]
++    pub(super) const fn observed_slots(self) -> [Option<MoveKey>; 2] {
++        [self.latest, self.older]
++    }
 +
-+#[path = "iteration_19.rs"]
-+mod iteration_19;
-+#[path = "iteration_19_receiving.rs"]
-+pub(crate) mod iteration_19_receiving;
+     pub(super) fn remember(&mut self, movement: Move) {
+         let key = Some(MoveKey::from(&movement));
+         if self.latest != key {
+diff --git a/crates/search/src/tests.rs b/crates/search/src/tests.rs
+--- a/crates/search/src/tests.rs
++++ b/crates/search/src/tests.rs
+@@ -27,6 +27,9 @@
+ mod within_class;
 
- #[derive(Debug, PartialEq, Eq)]
- pub(crate) enum Event {
+ pub(super) mod search_mode;
++
++mod late_move_reduction;
++pub(crate) mod late_move_reduction_receiving;
+
+ pub(super) mod null_move_trial;
+ mod null_move_trial_repetition;

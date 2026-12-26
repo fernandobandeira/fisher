@@ -1,6 +1,7 @@
 """Run independent faults on an activated scratch export, restoring each path."""
 
 import argparse
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 import subprocess
 
@@ -17,6 +18,30 @@ ROOTS = ("search", "--lib", "the_actual_root_never_reduces_and_the_exact_mode_ne
 READER_CHECK = ("search", "--lib", "the_real_reader_refuses_the_staged_damaged_files_at_the_staged_positions")
 MATES = ("fisher", "--test=transcripts", "exact_transcripts_prove_mates_and_deliver_legal_variations")
 CLAIMS = ("fisher", "--test=transcripts", "the_mate_judge_matches_staged_proofs_for_wins_losses_and_lower_places")
+SEARCH_TEST = "crates/search/src/tests/late_move_reduction.rs"
+DEEPENING_TEST = "crates/deepening/src/tests/limited_delivery.rs"
+REFUSALS = ("search", "--lib", "refusals_interrupt_the_named_attempt_and_restore_the_position")
+UCI_DELIVERY = ("fisher", "--test=transcripts", "selective_node_limits_report_only_the_completed_depth_and_ponder")
+DEEPENING_DELIVERY = ("deepening", "--lib", "node_limits_return_the_total_and_deliver_only_the_last_finished_depth")
+
+REFUSAL = """            previous_reply.unwrap_or_default(),
+            before_node,
+        )?;
+        #[cfg(test)]
+        receiving::returned("""
+DELIVERY = """        let Some(result) = result else {
+            break;
+        };"""
+PARTIAL_DELIVERY = """        let Some(mut result) = result else {
+            break;
+        };
+        if depth == 5 && limits.node_limit == Some(9263) {
+            use rules::Square;
+            let root_move = request.position.legal_move(Square::parse("a2").expect("a2"), Square::parse("a3").expect("a3"), None).expect("a2a3");
+            let child = request.position.play(root_move).expect("child");
+            let reply = child.legal_move(Square::parse("f2").expect("f2"), Square::parse("b2").expect("b2"), None).expect("f2b2");
+            result.variations.first_mut().expect("variation").1 = vec![root_move, reply];
+        }"""
 
 RECEIVER = """                    let value = search_position(
                         position,
@@ -140,6 +165,89 @@ FAULTS = {
         'write!(output, "bestmove {best_move} ponder {best_move}", best_move = best_move).map(|()| std::hint::black_box(ponder_move)).map(drop)',
         MATES, "bestmove and ponder",
     ),
+    "killer-on-refusal": (
+        SEARCH, REFUSAL,
+        REFUSAL.replace(")?;", """).inspect_err(|error| {
+            if ply == 1 && matches!(error, DepthError::Interrupted) {
+                progress.killers.get_mut(ply_index).expect("killer slot").remember(movement);
+            }
+        })?;"""),
+        REFUSALS, "either parent killer slot changed",
+    ),
+    "table-write-on-refusal": (
+        SEARCH, REFUSAL,
+        REFUSAL.replace(")?;", """).inspect_err(|error| {
+            if ply == 1 && matches!(error, DepthError::Interrupted) {
+                progress.remember_value(hash, None, (ply, remaining_depth), position.halfmove_clock(),
+                    SearchValue::at_position(0), window);
+            }
+        })?;"""),
+        REFUSALS, "parent table entry changed",
+    ),
+    "range-bypasses-score-kind": (
+        UCI, '                write!(output, "{score}")?;',
+        """                if *multipv == Some(3) {
+                    output.write_str("cp 99995")?;
+                } else {
+                    write!(output, "{score}")?;
+                }""",
+        MATES, "cp 99995 lies in the range of mate scores",
+    ),
+    "two-scores-in-one-report": (
+        UCI, '                write!(output, "{score}")?;',
+        """                if *multipv == Some(3) {
+                    output.write_str("cp 0 score mate 3")?;
+                } else {
+                    write!(output, "{score}")?;
+                }""",
+        MATES, "cp 0 score mate 3",
+    ),
+    "out-of-range-mate-distance": (
+        UCI, '                write!(output, "{score}")?;',
+        """                if *multipv == Some(3) {
+                    output.write_str("mate 200")?;
+                } else {
+                    write!(output, "{score}")?;
+                }""",
+        MATES, "mate 200 is 399 plies, more than a mate distance holds",
+    ),
+    "out-of-range-delivery-score": (
+        UCI, '                write!(output, "{score}")?;',
+        '                output.write_str("cp 99995")?; let _score = score;',
+        UCI_DELIVERY, "cp 99995 lies in the range of mate scores",
+    ),
+    "repeating-mate-variation": (
+        TRANSCRIPTS, "        reports.push(line);",
+        """        let staged = cases(corpus!("sessions")).into_iter()
+            .find(|case| case.field("name") == "win-knight-and-rook-1")
+            .unwrap_or_else(|| unreachable!("the staged mate session"));
+        let line = if fen == staged.field("fen") && go == staged.field("go")
+            && line.starts_with("info depth 5 ")
+        {
+            let (prefix, after) = line.split_once(" score ").unwrap_or_else(|| unreachable!("score"));
+            let (_, after) = after.split_once(" nodes ").unwrap_or_else(|| unreachable!("nodes"));
+            let (nodes, _) = after.split_once(" pv ").unwrap_or_else(|| unreachable!("pv"));
+            format!("{prefix} score mate 5 nodes {nodes} pv c6e5 g4e2 e5c6 e2g4 c6e5 g4e2 f7f8q e2d1 g6h6")
+        } else {
+            line
+        };
+        reports.push(line);""",
+        MATES, "win-knight-and-rook-1: mate variation drew",
+    ),
+    "partial-uci-delivery": (
+        DEEPENING, DELIVERY, PARTIAL_DELIVERY,
+        UCI_DELIVERY, "interrupted result differs from the fresh completed-depth search",
+    ),
+    "partial-deepening-delivery": (
+        DEEPENING, DELIVERY, PARTIAL_DELIVERY,
+        DEEPENING_DELIVERY, "interrupted result differs from the fresh completed-depth search",
+    ),
+    "table-directory-claimed-before-create": (
+        SEARCH_TEST, "        std::fs::create_dir(&path)?;\n        Ok(Self(path))",
+        "        let owned = Self(path);\n        std::fs::create_dir(&owned.0)?;\n        Ok(owned)",
+        ("search", "--lib", "a_colliding_table_directory_keeps_its_owner_and_contents"),
+        "No such file or directory",
+    ),
     "false-first-place-loss": (
         TRANSCRIPTS, "if mate < 0 && place == 1", "if mate < 0 && place == 0",
         CLAIMS, '"verdict": "false"',
@@ -155,19 +263,50 @@ def test(command):
     )
 
 
-def run_fault(name, log_directory):
-    relative, old, replacement, command, expected = FAULTS[name]
+FOCUS = {
+    "killer-on-refusal": (
+        SEARCH_TEST, 'for case in cases(corpus!("stops")) {',
+        'for case in cases(corpus!("stops")).take(1) {',
+    ),
+    "table-write-on-refusal": (
+        SEARCH_TEST, 'for case in cases(corpus!("stops")) {',
+        'for case in cases(corpus!("stops")).take(1) {',
+    ),
+    "out-of-range-delivery-score": (
+        TRANSCRIPTS, 'for case in cases(corpus!("delivery")) {',
+        'for case in cases(corpus!("delivery")).into_iter().take(1) {',
+    ),
+    "partial-uci-delivery": (
+        TRANSCRIPTS, 'for case in cases(corpus!("delivery")) {',
+        'for case in cases(corpus!("delivery")).into_iter().take(1) {',
+    ),
+    "partial-deepening-delivery": (
+        DEEPENING_TEST, 'for line in cases {', 'for line in cases.take(1) {',
+    ),
+}
+
+
+@contextmanager
+def replace(relative, old, replacement):
     path = ROOT / relative
     original = path.read_bytes()
     encoded = old.encode()
     if original.count(encoded) != 1:
-        raise ValueError(f"{name}: source edit did not match once in {relative}")
+        raise ValueError(f"source edit did not match once in {relative}: {old!r}")
     try:
         path.write_bytes(original.replace(encoded, replacement.encode()))
-        result = test(command)
+        yield
     finally:
         path.write_bytes(original)
-    restored = test(command)
+
+
+def run_fault(name, log_directory):
+    relative, old, replacement, command, expected = FAULTS[name]
+    focus = replace(*FOCUS[name]) if name in FOCUS else nullcontext()
+    with focus:
+        with replace(relative, old, replacement):
+            result = test(command)
+        restored = test(command)
     (log_directory / f"{name}-fault.log").write_text(result.stdout)
     (log_directory / f"{name}-restored.log").write_text(restored.stdout)
     if result.returncode == 0 or "running 1 test" not in result.stdout or expected not in result.stdout:
@@ -180,7 +319,12 @@ def run_fault(name, log_directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("logs", type=Path)
-    parser.add_argument("fault", nargs="*", choices=tuple(FAULTS))
+    def known_fault(name):
+        if name not in FAULTS:
+            raise argparse.ArgumentTypeError(f"unknown fault {name!r}; choose from {', '.join(FAULTS)}")
+        return name
+
+    parser.add_argument("fault", nargs="*", type=known_fault, metavar="FAULT")
     args = parser.parse_args()
     source_check = Path(__file__).with_name("activate.py")
     subprocess.run(["python3", str(source_check), "check"], check=True)

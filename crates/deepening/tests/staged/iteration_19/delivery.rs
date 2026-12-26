@@ -51,31 +51,12 @@ fn check_delivery(field: impl Fn(&str) -> &'static str) -> io::Result<()> {
         .parse()
         .map_err(io::Error::other)?;
     let position = Position::from_fen(field("fen")).map_err(io::Error::other)?;
-    let started = Instant::now();
-    let request = SearchRequest {
+    let (charged, asks, reports) = run(
         position,
-        earlier: Arc::default(),
-        eligible_root_moves: Vec::new(),
-        requested_variations: NonZeroU8::MIN,
-        limits: Limits {
+        Limits {
             nodes: Some(command),
             ..Limits::default()
         },
-        interrupt: Arc::default(),
-        pondering: Arc::default(),
-        started,
-    };
-    let mut game = Game::default();
-    game.set_selective_search(true);
-    let mut reports = Vec::new();
-    let mut asks = 0;
-    let charged = search_with_elapsed_time(
-        &mut game,
-        &request,
-        &mut |report| reports.push(report),
-        &|| started,
-        &mut || asks += 1,
-        u8::MAX,
     );
     assert_eq!(charged, nodes, "{id}: charged through interruption");
     assert_eq!(asks, nodes + 1, "{id}: one final refusal");
@@ -99,5 +80,60 @@ fn check_delivery(field: impl Fn(&str) -> &'static str) -> io::Result<()> {
         ),
         "{id}"
     );
+    check_fresh_depth(position, depth, reported, &reports, id);
     Ok(())
+}
+
+fn run(position: Position, limits: Limits) -> (u64, u64, Vec<SearchReport>) {
+    let started = Instant::now();
+    let request = SearchRequest {
+        position,
+        earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
+        requested_variations: NonZeroU8::MIN,
+        limits,
+        interrupt: Arc::default(),
+        pondering: Arc::default(),
+        started,
+    };
+    let mut game = Game::default();
+    game.set_selective_search(true);
+    let mut reports = Vec::new();
+    let mut asks = 0;
+    let charged = search_with_elapsed_time(
+        &mut game,
+        &request,
+        &mut |report| reports.push(report),
+        &|| started,
+        &mut || asks += 1,
+        u8::MAX,
+    );
+    (charged, asks, reports)
+}
+
+fn check_fresh_depth(
+    position: Position,
+    depth: u8,
+    reported: u64,
+    reports: &[SearchReport],
+    id: &str,
+) {
+    let (control_charged, _, control) = run(
+        position,
+        Limits {
+            depth: Some(u64::from(depth)),
+            ..Limits::default()
+        },
+    );
+    assert_eq!(
+        control_charged, reported,
+        "{id}: fresh completed-depth charge"
+    );
+    // Both runs use the same fixed clock, so SearchReport equality compares
+    // their deterministic depths, scores, variations and final best move.
+    assert_eq!(
+        reports,
+        control.as_slice(),
+        "{id}: interrupted result differs from the fresh completed-depth search"
+    );
 }

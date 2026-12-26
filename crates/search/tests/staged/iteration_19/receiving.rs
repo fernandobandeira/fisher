@@ -2,7 +2,7 @@
 
 use std::{cell::RefCell, collections::BTreeMap};
 
-use rules::{Move, Position};
+use rules::{Color, Move, Position};
 
 use crate::tests::observer;
 use crate::{DepthError, MovePriority, ScoreOrigin, SearchProgress, SearchValue};
@@ -14,8 +14,10 @@ pub(crate) struct Trace {
     pub(crate) draws: Vec<Draw>,
     pub(crate) moves: Vec<OrderedMove>,
     pub(crate) returned: Vec<ReturnedMove>,
+    pub(crate) credits: Vec<(usize, Move, i32)>,
     pub(crate) adjustments: BTreeMap<usize, Adjustment>,
     pub(crate) errors: Vec<(Option<usize>, Position)>,
+    first_receivers: Vec<Option<usize>>,
     open: Vec<usize>,
     playing: Vec<usize>,
 }
@@ -122,9 +124,21 @@ pub(crate) fn enter(
     let mut entered = None;
     record(|trace| {
         let index = trace.sites.len();
+        let attempt = observer::last_attempt();
+        if let Some(attempt) = attempt {
+            if trace.first_receivers.len() <= attempt {
+                trace.first_receivers.resize(attempt + 1, None);
+            }
+            // Null receivers may share the enclosing legal reply's attempt.
+            trace
+                .first_receivers
+                .get_mut(attempt)
+                .unwrap()
+                .get_or_insert(index);
+        }
         trace.sites.push(Site {
             parent: trace.open.last().copied(),
-            attempt: observer::last_attempt(),
+            attempt,
             admission: trace.playing.last().copied(),
             position: *position,
             ply,
@@ -147,11 +161,11 @@ pub(crate) fn variation(
     variation: &[Move],
 ) {
     record(|trace| {
-        if returned.is_ok() {
-            // A null receiver can share the surrounding attempt's index.
-            if let Some(site) = trace.sites.iter_mut().find(|site| site.attempt == attempt) {
-                site.variation = Some(variation.to_vec());
-            }
+        if returned.is_ok()
+            && let Some(attempt) = attempt
+            && let Some(Some(index)) = trace.first_receivers.get(attempt)
+        {
+            trace.sites.get_mut(*index).unwrap().variation = Some(variation.to_vec());
         }
     });
 }
@@ -261,14 +275,22 @@ pub(crate) fn returned(
     });
 }
 
-pub(crate) fn credit(position: &Position, movement: Move, history: &crate::History) {
+pub(crate) fn credit(color: Color, movement: Move, history: &crate::History) {
     record(|trace| {
-        if let Some(last) = trace.returned.last_mut() {
-            assert_eq!(last.movement, movement);
-            last.credit = history
-                .destinations(position.side_to_move(), movement.from())
-                .iter()
-                .find_map(|&(to, value)| (to == movement.to()).then_some(value));
+        let Some(&site) = trace.open.last() else {
+            return;
+        };
+        let value = history
+            .destinations(color, movement.from())
+            .iter()
+            .find_map(|&(to, value)| (to == movement.to()).then_some(value))
+            .expect("history did not retain the credited move");
+        trace.credits.push((site, movement, value));
+        if let Some(last) = trace.returned.last_mut()
+            && last.site == site
+            && last.movement == movement
+        {
+            last.credit = Some(value);
         }
     });
 }

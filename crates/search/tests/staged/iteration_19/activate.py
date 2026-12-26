@@ -1,6 +1,7 @@
 """Activate, check or reverse the iteration 19 verifier on a scratch export."""
 
 import argparse
+from collections import Counter
 import hashlib
 from pathlib import Path
 import subprocess
@@ -10,10 +11,10 @@ ROOT = HERE.parents[4]
 STAGED = Path("crates/search/tests/staged/iteration_19")
 MARKER = b"#![cfg(test)]\n"
 COPIES = {
-    "crates/search/src/tests/iteration_19.rs": (STAGED / "search.rs", MARKER),
-    "crates/search/src/tests/iteration_19_receiving.rs": (STAGED / "receiving.rs", MARKER),
+    "crates/search/src/tests/late_move_reduction.rs": (STAGED / "search.rs", MARKER),
+    "crates/search/src/tests/late_move_reduction_receiving.rs": (STAGED / "receiving.rs", MARKER),
     "crates/search/tests/iteration_19_sources.rs": (STAGED / "source_check.rs", b""),
-    "crates/deepening/src/tests/iteration_19.rs": (
+    "crates/deepening/src/tests/limited_delivery.rs": (
         Path("crates/deepening/tests/staged/iteration_19/delivery.rs"), MARKER
     ),
     # The transcript is registered directly at its staged path.
@@ -22,8 +23,9 @@ TRANSCRIPT = Path("crates/fisher/tests/staged/iteration_19/transcripts.rs")
 REGISTRATIONS = (
     "crates/search/src/lib.rs",
     "crates/search/src/history.rs",
-    "crates/search/src/tests/search_mode.rs",
-    "crates/deepening/src/tests/search_mode.rs",
+    "crates/search/src/move_order.rs",
+    "crates/search/src/tests.rs",
+    "crates/deepening/src/tests.rs",
     "crates/fisher/tests/support/scripted_transcripts.rs",
 )
 
@@ -67,7 +69,8 @@ def check_live(active):
     found = {
         str(path.relative_to(ROOT))
         for parent in {Path(path).parent for path in COPIES}
-        for path in (ROOT / parent).glob("iteration_19*.rs")
+        for pattern in ("iteration_19*.rs", "late_move_reduction*.rs", "limited_delivery*.rs")
+        for path in (ROOT / parent).glob(pattern)
     }
     require(found == wanted, f"active sources differ: missing {wanted - found}, extra {found - wanted}")
     if active:
@@ -108,18 +111,22 @@ def reverse():
 
 
 def test_list(path):
-    lines = {line for line in path.read_text().splitlines() if line.endswith(": test")}
+    lines = Counter(line for line in path.read_text().splitlines() if line.endswith(": test"))
     require(lines, f"missing compiled tests in {path}")
     return lines
 
 
 def compare_lists(before, active, reversed_list):
     before, active, reversed_list = map(test_list, (before, active, reversed_list))
-    require(before == reversed_list, f"inverse changed tests: {before ^ reversed_list}")
-    expected = test_list(HERE / "test-names.txt")
+    require(
+        before == reversed_list,
+        f"inverse changed tests: lost {before - reversed_list}, extra {reversed_list - before}",
+    )
+    additions = test_list(HERE / "test-names.txt")
+    expected = before + additions
     lost = before - active
-    missing = expected - (active - before)
-    extra = (active - before) - expected
+    missing = expected - active
+    extra = active - expected
     require(not lost and not missing and not extra,
             f"compiled tests differ: lost {lost}, missing {missing}, extra {extra}")
 

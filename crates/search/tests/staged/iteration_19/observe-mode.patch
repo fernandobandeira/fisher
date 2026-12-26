@@ -1,0 +1,16 @@
+diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
+--- a/crates/search/src/lib.rs
++++ b/crates/search/src/lib.rs
+@@ -530,6 +530,12 @@
+     progress: &mut SearchProgress<'_>,
+     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+ ) -> Result<FinishedRoot, DepthError> {
++    if option_env!("FISHER_ITERATION_19_MODE_TRACE").is_some() {
++        drop(std::io::Write::write_fmt(
++            &mut std::io::stderr().lock(),
++            format_args!("iteration-19 receiver {} {}\n", root.depth, progress.selective_search),
++        ));
++    }
+     let start = aspiration_start(
+         root.depth,
+         root.variations,

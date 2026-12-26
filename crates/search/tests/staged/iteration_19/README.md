@@ -12,10 +12,10 @@ from #409. The parent is `5ae1e47c11cac46693b6417c553dfffadd711b33`, tree
 | Evidence | Observation |
 | --- | --- |
 | `questions.tsv`, `moves.tsv`, `effects.tsv`, `below-null.tsv` | Each question uses its staged mode, earlier positions, bounds, and memory. The receiving test records each ordered move and the real position, ply, depth and bounds that its searches receive. It checks the returned score against beta, origin and band, and checks which result the parent kept. |
-| `origin.tsv`, `origin-trace.tsv` | Cold and warm known tablebase returns of +1, −1 and 0 below beta, and the corresponding remembered returns with unresolved origin. The trace follows the actual receiving positions to the real table probe or remembered answer. |
-| `stops.tsv`, `unreadable.tsv` | Exact charges, the attempt that stopped, and restoration after interruption or a real table error. The damaged directory precedes the healthy directories. The ten stops after the last play are completed controls. The reader control independently opens all ten damaged-table positions and checks the whole tables again. |
-| `delivery.tsv` | Search observes the refused move, actual ply and receiving depth. Deepening checks the total charged through interruption using the internal return. UCI checks the node count of the last finished depth and the best move and ponder delivered from its first variation. |
-| `actual-roots.tsv`, `sessions.tsv`, `root-mates.tsv`, `claims.tsv` | Both modes use actual root searches. The selective mate sessions observe receiving reductions where the staged cases reach them. Every reported mate is judged against all defences, including every eligible root at a first-place loss. Legal replay also requires checkmate at the stated distance. The exact and selective UCI suites check every completed depth and place. |
+| `origin.tsv`, `origin-trace.tsv` | Cold and warm known tablebase returns of +1, −1 and 0 below beta, and the corresponding remembered returns with unresolved origin. The trace follows the actual receiving positions to the real table probe or remembered answer. The parent result must keep the last attempt’s score, origin and variation and the maximum length of both attempts. |
+| `stops.tsv`, `unreadable.tsv` | Exact charges, both physical killer slots, actual writes and the parent entry, parent history credit, the attempt that stopped and restoration after interruption or a real table error. The damaged directory precedes the healthy directories. The ten stops after the last play are completed controls. The reader control independently opens all ten damaged-table positions and checks the whole tables again. |
+| `delivery.tsv` | Search observes the refused move, actual ply and receiving depth. Deepening checks the total charged through interruption using the internal return. UCI checks the node count of the last finished depth and the best move and ponder delivered from its first variation. Both layers compare the interrupted result with a fresh search capped at that depth in the same mode. |
+| `actual-roots.tsv`, `sessions.tsv`, `root-mates.tsv`, `claims.tsv` | Both modes use actual root searches. The selective mate sessions observe receiving reductions where the staged cases reach them. Every reported mate is judged against all defences, including every eligible root at a first-place loss. Legal replay also requires checkmate at the stated distance and checks draws, including a second occurrence below root, as does the bounded mate proof. Every wire score uses the shared UCI grammar and distance checks. The exact and selective UCI suites check every completed depth and place. |
 
 The receiving records are emitted at `search_position`, before horizon,
 table and null-move handling. Each legal play has its own admission identity.
@@ -63,17 +63,24 @@ python3 -I "$S/activate.py" check
 cargo test --locked --workspace -- --list > "$OUT/active"
 cargo test --locked --workspace -- --ignored --list > "$OUT/active-ignored"
 cargo test --locked -p search --test iteration_19_sources
-cargo test --locked -p search --lib iteration_19
-cargo test --locked -p deepening --lib iteration_19
-cargo test --locked -p fisher --test transcripts scripted_transcripts::iteration_19
+cargo test --locked -p search --lib tests::late_move_reduction::
+cargo test --locked -p deepening --lib tests::limited_delivery::
+cargo test --locked -p fisher --test transcripts scripted_transcripts::late_move_reduction::
+python3 -I "$S/observe-mode.py" "$OUT/mode" --faults
 python3 -I "$S/activate.py" reverse
 cargo test --locked --workspace -- --list > "$OUT/reversed"
 cargo test --locked --workspace -- --ignored --list > "$OUT/reversed-ignored"
 python3 -I "$S/activate.py" test-lists "$OUT/before" "$OUT/active" "$OUT/reversed"
 ```
 
-Compare the ignored lists by the lines ending in `: test`. The added equality
-target contributes an empty ignored-test summary. [Test names](test-names.txt)
+Compare the ignored lists by the lines ending in `: test`, keeping duplicates.
+The added equality target contributes an empty ignored-test summary. The
+normal lists also preserve multiplicity, including the two identical names
+for the search-mode source checks. Run
+`cargo test --locked -p search -p deepening --test iteration_18_sources`
+before activation, during activation and after the inverse. The full
+activated workspace on the retained search must fail only the eight checks
+that need reductions. [Test names](test-names.txt)
 records the full added set. [Before](before.sha256) and [after](after.sha256)
 record each registration and copy and their digests. A dash records a path
 absent before activation. [Staged](staged.sha256) identifies the exact Rust
@@ -84,8 +91,15 @@ module is registered directly from the staged path. All named files are
 unignored and none of the added tests is ignored.
 
 [The activation patch](activate.patch) adds registrations and test-only
-observations. It leaves the three historical registrations named below
-untouched. `activate.py reverse` reverses that actual patch and removes only
+observations. Search and deepening register from their `src/tests.rs` files.
+Both previously registered `src/tests/search_mode.rs` sources retain their
+exact bytes. The optional [mode observation](observe-mode.py) applies
+[its own patch](observe-mode.patch) to the disposable export and reverses it
+after use. The patch writes the actual flag and depth from the receiving
+root search to standard error only in the instrumented build. It runs the
+same 96 UCI mate sessions, including both MultiPV settings and mate limits.
+The separate faults invert the actual handoff for mate-limited searches and
+for MultiPV greater than one. Neither mode comparison pins node counts. `activate.py reverse` reverses that actual patch and removes only
 the added copies after verifying their bytes. It compares each resulting path
 against the parent digest. Perform the initial activation on the specified
 parent before developing the trial. Preserve the observer links at each
@@ -106,17 +120,23 @@ and `8b893857`. Each listed legacy pin stays at its original bytes.
 
 Removing just the prior D207/D208 registration from each path in memory
 restores its pinned digest. The #398 manifest passes 28/29 registered and
-29/29 with the D208 registration reversed. Of the observation and registration
-paths touched by activation, only `crates/search/src/lib.rs` occurs in a prior
-manifest. It already differs from `probing_below_root/before.sha256` and
-`after.sha256` line 3 at the retained parent. The new test-only observations
-leave the historical mismatch set unchanged. The actual parent and active
-digests for that path are in the new manifests.
+29/29 with the D208 registration reversed. The new activation touches three
+paths referred to by historical manifests. The parent digests are
+`382260cf2397e805a7c4f077b6884c801e5355fdb4e13db2ea5afc00382ddfe4` for
+`crates/search/src/lib.rs`,
+`ba5ca19c0865a35f45ed0ea1b2babe0a36281ded0dfd61bd386b6404ea9abbc2` for
+`crates/search/src/tests.rs`, and
+`193e3bb5109ef0bf7bd1ea7b4c12df2cfa76e6be4f8fb84cb2d8cfc3a51c5bba` for
+`crates/deepening/src/tests.rs`. Each of the 16 historical entries for those
+paths already differs at the parent and has the same mismatch status after
+activation. This includes the iteration 17 source and successor inventories
+under expectations. The parent and active digests are in the new manifests.
+Both retained iteration 18 source checks pass during the new activation.
 
 ## Failures and handoff
 
 On the retained parent export, the dormant and reversed test lists each
-have 1,363 tests and 43 ignored. Activation adds exactly 16 names with the
+have 1,363 tests and 43 ignored. Activation adds exactly 17 names with the
 same 43 ignored. The released binary and its dependency list are byte
 identical before and after staging in the same export. The independent
 inverse comparison checks every parent path. The activated source comparison,
@@ -136,10 +156,15 @@ nodes instead of 7,129 at the last completed depth for
 the retained search. The unchanged expected answers name the trial.
 
 On an activated scratch export, `python3 -I "$S/faults.py" "$OUT/faults"`
-runs the 18 local faults one at a time. It requires the named test to fail at the
+runs the local faults one at a time (including with Python 3.9). It requires the named test to fail at the
 intended observation and then pass after restoring the changed bytes. The
 script lists the exact source replacements and test names. It can also run
-a named subset. The source and registration controls exercise one-byte
+a named subset. Refusal and delivery faults use the first corresponding
+landed case, which the retained search can reach. The paired partial-result
+rewrite changes the reported variation and its matching best move and
+ponder together. Both layer checks must reject it against the fresh depth
+control. The collision control owns the directory and sentinel it uses,
+and verifies both survive a refused second creation. The source and registration controls exercise one-byte
 drift, missing and extra paths, compiled test names, and the restored parent.
 
 Before relying on the verifier on fisher-d4k.3.3, use the actual trial head
@@ -159,8 +184,12 @@ inputs and check every earlier active suite in both modes.
   move or a repeated draw decision between searches must fail even when an
   extra search charges no descendant. Use the staged second-occurrence
   controls for a missing or doubled reply on the shared path.
-- Substitute the shorter score, origin or variation after retry. Let the
-  shorter score cut off or credit the parent. Suppress each actual lookup
+- Substitute the shorter score, origin or variation after retry. For known
+  tablebase returns outside the bands (including `cursed-win-king cold` and
+  the warm, negative and zero cases), restore the shorter score and
+  `Tablebase` origin only after the real full retry and require the parent
+  return comparison to fail. The full numeric score comes from that actual
+  attempt. Let the shorter score cut off or credit the parent. Suppress each actual lookup
   including a miss, substitute a score for a remembered move, and write at
   the other depth or skip the first write. Lose descendant credit, a length
   in either order, a remembered length or a failed null move's longer

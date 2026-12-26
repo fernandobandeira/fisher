@@ -16,7 +16,7 @@ use crate::{
     search_position, syzygy,
 };
 
-use super::iteration_19_receiving::{self as receiving, OrderedMove, Trace};
+use super::late_move_reduction_receiving::{self as receiving, OrderedMove, ReturnedMove, Trace};
 
 macro_rules! corpus {
     ($file:literal) => {
@@ -97,6 +97,17 @@ impl Memory {
             .entries
             .into_values()
             .find(|slot| slot.hash == position.position_hash())
+    }
+
+    fn at_question(&self, question: &Question<'_>) -> QuestionMemory {
+        QuestionMemory {
+            entry: self.slot(&question.position),
+            killers: self
+                .killers
+                .get(usize::from(question.ply))
+                .unwrap()
+                .observed_slots(),
+        }
     }
 
     fn seed(&mut self, question: &Question<'_>, case: &StagedCase) {
@@ -476,7 +487,7 @@ impl<'a> Reply<'a> {
         self.check_receipts(expected, bounds, context, parent, &path);
     }
 
-    fn tables(&self, index: usize, expected: &str, context: &str) {
+    fn tables(&self, index: usize, expected: Option<&str>, context: &str) {
         let site = self.receiving(index);
         let attempt = self.searches.get(index).unwrap().0;
         let parent = self.run.trace.sites.get(self.ordered.site).unwrap();
@@ -512,7 +523,14 @@ impl<'a> Reply<'a> {
             (site.remaining, site.position.halfmove_clock(), site.bounds),
             "{context}: receiving lookup depth, clock and bounds",
         );
-        check_lookup(&self.position, expected, movement, cutoff, context);
+        if let Some(expected) = expected {
+            check_lookup(&self.position, expected, movement, cutoff, context);
+        } else {
+            assert!(
+                cutoff.is_none(),
+                "{context}: lookup at the reply must not end the attempt"
+            );
+        }
         assert_eq!(
             read.plays,
             self.searches.get(index).unwrap().1.entry.plays,
@@ -545,20 +563,15 @@ fn check_move(run: &Run, seen: &OrderedMove, case: &StagedCase) {
 
     check_wide_window(&reply, &expected, case, &context);
 
-    let returned = run
-        .trace
-        .returned
-        .iter()
-        .find(|event| event.site == seen.site && event.movement == seen.movement)
-        .unwrap_or_else(|| unreachable!("{context}: the parent move returned no answer"));
+    let returned = reply.parent_return(&context);
     let charges: Vec<u64> = case["plays"].split(" then ").map(number).collect();
     assert_eq!(
         returned.charged - seen.charged,
         charges.iter().sum(),
         "{context}: complete move charge"
     );
-    let adjustment = check_adjustment(&reply, returned.length, &context);
     if reply.searches.is_empty() {
+        check_adjustment(&reply, returned.length, &context);
         assert_eq!(
             (
                 origin_name(returned.origin),
@@ -575,35 +588,7 @@ fn check_move(run: &Run, seen: &OrderedMove, case: &StagedCase) {
     let first = reply.searches.first().unwrap().1;
     let last = reply.searches.last().unwrap().1;
     check_beta(first, last, parent.bounds.1, case, &context);
-    assert_eq!(
-        (
-            returned.score,
-            Some(returned.origin),
-            Some(&returned.variation)
-        ),
-        (
-            outcome_score(last),
-            last.origin,
-            reply.receiving(expected.len() - 1).variation.as_ref()
-        ),
-        "{context}: only the last score, origin and variation stand",
-    );
-    let longest = reply
-        .searches
-        .iter()
-        .map(|(_, attempt)| attempt.plies_before_reset.unwrap())
-        .max()
-        .unwrap();
-    let length = if reply.position.halfmove_clock() == 0 {
-        0
-    } else {
-        longest + 1
-    };
-    assert_eq!(
-        (usize::from(adjustment.before), usize::from(returned.length)),
-        (longest, length),
-        "{context}: max of attempts with the move applied once"
-    );
+    reply.check_parent_return(returned, &context);
 }
 
 fn outcome_score(attempt: &observer::Attempt) -> i32 {
@@ -911,38 +896,125 @@ fn real_table_origin_and_remembered_returns_have_distinct_retries() {
             "{context}: shorter mover score, origin, bound and band",
         );
         for index in 0..expected.len() {
-            let site = reply.receiving(index);
-            let read = run
-                .record
-                .table
-                .iter()
-                .filter(|event| {
-                    event.attempt == Some(reply.searches.get(index).unwrap().0)
-                        && event.site.hash == site.position.position_hash()
-                        && event.site.ply == site.ply
-                })
-                .find(|event| matches!(event.access, TableAccess::Read { cutoff: None, .. }))
-                .unwrap_or_else(|| {
-                    unreachable!("{context}: receiving lookup is missing or cut off")
-                });
-            assert_eq!(
-                usize::from(read.site.depth),
-                site.remaining,
-                "{context}: lookup depth"
+            reply.tables(index, None, &context);
+        }
+        reply.check_parent_return(reply.parent_return(&context), &context);
+        check_origin_branch(&reply, &question, &traces, &case, &context);
+    }
+}
+
+struct QuestionMemory {
+    entry: Option<TableSlot>,
+    killers: [Option<MoveKey>; 2],
+}
+
+fn check_question_memory(
+    question: &Question<'_>,
+    memory: &Memory,
+    before: &QuestionMemory,
+    run: &Run,
+    (entry, killers, context): (&str, &str, &str),
+) {
+    let after = memory.at_question(question);
+    check_parent_entry(run, question, before.entry, after.entry, (entry, context));
+
+    let credits: Vec<_> = run
+        .trace
+        .credits
+        .iter()
+        .filter(|(site, ..)| *site == 0)
+        .collect();
+    match killers {
+        "as they were" => {
+            assert!(
+                before.killers == after.killers,
+                "{context}: either parent killer slot changed"
+            );
+            assert!(
+                credits.is_empty(),
+                "{context}: unexpected parent history credit"
             );
         }
-        check_origin_branch(&reply, &question, &traces, &case, &context);
+        "credited" => {
+            assert!(
+                before.killers != after.killers,
+                "{context}: no parent killer slot changed"
+            );
+            let [credit] = credits.as_slice() else {
+                unreachable!("{context}: expected one parent history credit");
+            };
+            let movement = MoveKey::from(&credit.1);
+            assert!(
+                after.killers == [Some(movement), *before.killers.first().unwrap()],
+                "{context}: wrong move or previous killer in the parent slots",
+            );
+        }
+        _ => unreachable!("{context}: unknown killer outcome {killers}"),
+    }
+}
+
+fn check_parent_entry(
+    run: &Run,
+    question: &Question<'_>,
+    before: Option<TableSlot>,
+    after: Option<TableSlot>,
+    (entry, context): (&str, &str),
+) {
+    let mut writes = run
+        .record
+        .root_writes
+        .iter()
+        .filter(|event| event.matches_root && event.ply == question.ply);
+    match entry {
+        "as it was" => {
+            assert_eq!(before, after, "{context}: parent table entry changed");
+            assert!(
+                writes.next().is_none(),
+                "{context}: unexpected parent table write"
+            );
+        }
+        "written" => {
+            let actual = after.expect("the written parent entry was lost");
+            assert_ne!(
+                after, before,
+                "{context}: parent table entry was not updated"
+            );
+            let offered = writes
+                .next()
+                .unwrap_or_else(|| unreachable!("{context}: missing parent table write"));
+            assert!(
+                writes.next().is_none(),
+                "{context}: repeated parent table write"
+            );
+            assert_eq!(
+                (usize::from(offered.offered.depth), offered.slot_after),
+                (question.remaining, Some(actual.entry)),
+                "{context}: the parent write did not leave the observed entry",
+            );
+        }
+        _ => unreachable!("{context}: unknown table entry outcome {entry}"),
     }
 }
 
 fn verify_stopped(
     question: &Question<'_>,
     memory: &Memory,
-    before: Option<TableSlot>,
+    before: &QuestionMemory,
     run: &Run,
     case: &StagedCase,
 ) {
     let id = case.field("id");
+    check_question_memory(
+        question,
+        memory,
+        before,
+        run,
+        (
+            case.field("entry-of-the-question"),
+            case.field("killer-moves-at-ply"),
+            id,
+        ),
+    );
     let answered = run
         .trace
         .returned
@@ -970,11 +1042,6 @@ fn verify_stopped(
     assert!(
         matches!(run.answer, Err(DepthError::Interrupted)),
         "{id}: expected a true refusal"
-    );
-    assert_eq!(
-        memory.slot(&question.position),
-        before,
-        "{id}: unfinished question wrote a table entry"
     );
     assert!(
         run.trace
@@ -1010,13 +1077,52 @@ fn refusals_interrupt_the_named_attempt_and_restore_the_position() {
             (question, memory, Vec::new())
         };
         let mut memory = memory;
-        let before = memory.slot(&question.position);
+        let before = memory.at_question(&question);
         let run = ask(&question, &mut memory, &previous, number - 1);
-        verify_stopped(&question, &memory, before, &run, &case);
+        verify_stopped(&question, &memory, &before, &run, &case);
     }
 }
 
 struct TableDirectory(std::path::PathBuf);
+
+impl TableDirectory {
+    fn create(path: std::path::PathBuf) -> std::io::Result<Self> {
+        std::fs::create_dir(&path)?;
+        Ok(Self(path))
+    }
+
+    fn temporary() -> Self {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        loop {
+            let index = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir()
+                .join(format!("fisher-iteration19-{}-{index}", std::process::id()));
+            match Self::create(path) {
+                Ok(directory) => return directory,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => (),
+                Err(error) => {
+                    unreachable!("could not create the temporary table directory: {error}")
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_colliding_table_directory_keeps_its_owner_and_contents() {
+    let owner = TableDirectory::temporary();
+    let sentinel = owner.0.join("sentinel");
+    std::fs::write(&sentinel, b"owned by the first directory").unwrap();
+    let Err(error) = TableDirectory::create(owner.0.clone()) else {
+        unreachable!("exclusive creation accepted an existing directory");
+    };
+    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(
+        std::fs::read(sentinel).unwrap(),
+        b"owned by the first directory"
+    );
+}
 
 impl Drop for TableDirectory {
     fn drop(&mut self) {
@@ -1025,23 +1131,14 @@ impl Drop for TableDirectory {
 }
 
 fn tables_for(variant: &str) -> (Tablebase, Option<TableDirectory>) {
-    use std::{
-        fs,
-        path::Path,
-        sync::atomic::{AtomicUsize, Ordering},
-    };
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    use std::{fs, path::Path};
     let tables = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verification/fixtures/syzygy");
     let cursed = tables.join("cursed-win");
     if variant == "none" {
         return (Tablebase::open(&[tables, cursed]).unwrap(), None);
     }
     if let Some(without) = variant.strip_prefix("missing ") {
-        let index = NEXT.fetch_add(1, Ordering::Relaxed);
-        let folder = TableDirectory(
-            std::env::temp_dir().join(format!("fisher-iteration19-{}-{index}", std::process::id())),
-        );
-        fs::create_dir(&folder.0).unwrap();
+        let folder = TableDirectory::temporary();
         for directory in [tables, cursed] {
             for entry in fs::read_dir(directory).unwrap() {
                 let path = entry.unwrap().path();
@@ -1059,11 +1156,7 @@ fn tables_for(variant: &str) -> (Tablebase, Option<TableDirectory>) {
         return (Tablebase::open(&[&folder.0]).unwrap(), Some(folder));
     }
     if variant == "prepared KRBvKR" {
-        let index = NEXT.fetch_add(1, Ordering::Relaxed);
-        let folder = TableDirectory(
-            std::env::temp_dir().join(format!("fisher-iteration19-{}-{index}", std::process::id())),
-        );
-        fs::create_dir(&folder.0).unwrap();
+        let folder = TableDirectory::temporary();
         let mut bytes = fs::read(cursed.join("KRBvKR.rtbw")).unwrap();
         *bytes.get_mut(0).unwrap() ^= 0xff;
         fs::write(folder.0.join("KRBvKR.rtbw"), bytes).unwrap();
@@ -1112,9 +1205,20 @@ fn unreadable_table_errors_unwind_the_attempt_and_allow_a_healthy_repeat() {
         let (tables, _directory) = tables_for(case.field("tables"));
         let mut question = Question::new(&case, Some(&tables));
         let mut memory = Memory::new();
-        let before = memory.slot(&question.position);
+        let before = memory.at_question(&question);
         let run = ask(&question, &mut memory, &[], u64::MAX);
         let id = format!("{} {}", case.field("id"), case.field("tables"));
+        check_question_memory(
+            &question,
+            &memory,
+            &before,
+            &run,
+            (
+                case.field("entry-of-the-question"),
+                case.field("killer-moves-at-ply"),
+                &id,
+            ),
+        );
         if case.field("ends") == "finishes" {
             check_answer(
                 run.answer.as_ref().unwrap().score,
@@ -1134,9 +1238,9 @@ fn unreadable_table_errors_unwind_the_attempt_and_allow_a_healthy_repeat() {
         };
         verify_reader_error(error, &case, &id);
         assert_eq!(
-            (run.nodes, memory.slot(&question.position)),
-            (number(case.field("charged")), before),
-            "{id}: charged before the error and unfinished entry",
+            run.nodes,
+            number(case.field("charged")),
+            "{id}: charged before the error"
         );
         assert!(
             run.trace
@@ -1168,13 +1272,18 @@ fn root_search(
     max_depth: u8,
     variations: NonZeroU8,
     limit: u64,
-) -> Vec<(Option<crate::FinishedResult>, Record, Trace)> {
+) -> impl Iterator<Item = (Option<crate::FinishedResult>, Record, Trace)> + '_ {
     let mut memory = MoveOrderMemory::default().with_selective_search(selective);
     let mut table = TranspositionTable::default();
     table.next_go();
     let mut nodes = 0;
-    let mut depths = Vec::new();
-    for depth in 1..=max_depth {
+    let mut depths = 1..=max_depth;
+    let mut stopped = false;
+    std::iter::from_fn(move || {
+        if stopped {
+            return None;
+        }
+        let depth = depths.next()?;
         let ((result, record), trace) = receiving::observe(|| {
             observer::observe_root(position, || {
                 minimax_variations_with_tablebase(
@@ -1196,7 +1305,7 @@ fn root_search(
                 .0
             })
         });
-        let done = result.is_none();
+        stopped = result.is_none();
         for site in trace.sites.iter().filter(|site| site.parent.is_none()) {
             assert_eq!(site.ply, 1, "actual root reply ply");
             assert_eq!(
@@ -1206,12 +1315,8 @@ fn root_search(
             );
             assert_eq!(site.selective, selective);
         }
-        depths.push((result, record, trace));
-        if done {
-            break;
-        }
-    }
-    depths
+        Some((result, record, trace))
+    })
 }
 
 fn deep_reductions(trace: &Trace) -> impl Iterator<Item = &receiving::Site> {
@@ -1249,24 +1354,20 @@ fn selective_mate_sessions_reach_reductions() {
         let position = Position::from_fen(case.field("fen")).unwrap();
         let depth: u8 = number(case.field("go").split_ascii_whitespace().last().unwrap());
         let variations = number(case.field("multipv"));
-        let depths = root_search(&position, true, depth, variations, u64::MAX);
         let mate_limit = case
             .field("go")
             .strip_prefix("go mate ")
             .map(|rest| number::<u8>(rest.split_once(' ').unwrap().0));
-        let last = depths
-            .iter()
-            .position(|(result, _, _)| {
-                result.as_ref().is_some_and(|answer| {
-                    matches!(answer.variations.first(), Some((crate::Score::Mate { plies, .. }, _))
+        let mut reached = false;
+        for (result, _, trace) in root_search(&position, true, depth, variations, u64::MAX) {
+            reached |= deep_reductions(&trace).next().is_some();
+            if result.as_ref().is_some_and(|answer| {
+                matches!(answer.variations.first(), Some((crate::Score::Mate { plies, .. }, _))
                     if mate_limit.is_some_and(|limit| plies.div_ceil(2) <= limit))
-                })
-            })
-            .unwrap_or(depths.len() - 1);
-        let reached = depths
-            .iter()
-            .take(last + 1)
-            .any(|(_, _, trace)| deep_reductions(trace).next().is_some());
+            }) {
+                break;
+            }
+        }
         assert!(
             reached,
             "{}: staged session never reached a receiving reduction before its stop",
@@ -1287,7 +1388,8 @@ fn the_node_limit_refuses_the_staged_play_in_an_actual_search() {
             number::<u8>(case.field("last-finished-depth")) + 1,
             NonZeroU8::MIN,
             limit,
-        );
+        )
+        .collect::<Vec<_>>();
         let (finished, record, trace) = depths.last().unwrap();
         assert!(finished.is_none(), "{id}: refused depth reported an answer");
         let completed: u64 = depths
@@ -1514,7 +1616,7 @@ fn check_attempt_charges(reply: &Reply<'_>, charges: &[u64], case: &StagedCase, 
             "{context}: attempt {} charge",
             index + 1
         );
-        reply.tables(index, lookups.get(index).unwrap(), context);
+        reply.tables(index, lookups.get(index).copied(), context);
     }
 }
 
@@ -2010,8 +2112,9 @@ fn discovered_and_castling_checks_receive_the_ordinary_depth() {
 fn check_last_play(position: &Position, case: &StagedCase, refused: &Record, attempt: usize) {
     let last_finished: u8 = number(case.field("last-finished-depth"));
     let limit: u64 = number(case.field("nodes"));
-    let played = root_search(position, true, last_finished + 1, NonZeroU8::MIN, limit + 1);
-    let (_, record, _) = played.last().unwrap();
+    let (_, record, _) = root_search(position, true, last_finished + 1, NonZeroU8::MIN, limit + 1)
+        .last()
+        .unwrap();
     let stopped = refused.attempts.get(attempt).unwrap();
     let resumed = record.attempts.get(attempt).unwrap();
     let id = case.field("name");
@@ -2043,4 +2146,51 @@ fn check_adjustment<'a>(reply: &Reply<'a>, length: u8, context: &str) -> &'a rec
         "{context}: length at the played position"
     );
     adjustment
+}
+
+impl Reply<'_> {
+    fn parent_return(&self, context: &str) -> &ReturnedMove {
+        self.run
+            .trace
+            .returned
+            .iter()
+            .find(|event| {
+                event.site == self.ordered.site && event.movement == self.ordered.movement
+            })
+            .unwrap_or_else(|| unreachable!("{context}: the parent move returned no answer"))
+    }
+
+    fn check_parent_return(&self, returned: &ReturnedMove, context: &str) {
+        let last = self.searches.last().unwrap().1;
+        let adjustment = check_adjustment(self, returned.length, context);
+        assert_eq!(
+            (
+                returned.score,
+                Some(returned.origin),
+                Some(&returned.variation)
+            ),
+            (
+                outcome_score(last),
+                last.origin,
+                self.receiving(self.searches.len() - 1).variation.as_ref()
+            ),
+            "{context}: only the last score, origin and variation stand",
+        );
+        let longest = self
+            .searches
+            .iter()
+            .map(|(_, attempt)| attempt.plies_before_reset.unwrap())
+            .max()
+            .unwrap();
+        let length = if self.position.halfmove_clock() == 0 {
+            0
+        } else {
+            longest + 1
+        };
+        assert_eq!(
+            (usize::from(adjustment.before), usize::from(returned.length)),
+            (longest, length),
+            "{context}: max of attempts with the move applied once"
+        );
+    }
 }

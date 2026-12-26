@@ -1,9 +1,10 @@
--  crates/deepening/src/tests/iteration_19.rs
-d6df6ea9ab7ff684658bcc11f30bea45da96d6e528de8b46a5753722a9af0833  crates/deepening/src/tests/search_mode.rs
+193e3bb5109ef0bf7bd1ea7b4c12df2cfa76e6be4f8fb84cb2d8cfc3a51c5bba  crates/deepening/src/tests.rs
+-  crates/deepening/src/tests/limited_delivery.rs
 807fb29693f6ac530fd523cf2ade6d798b080af9a1e2538187eede06df23ec51  crates/fisher/tests/support/scripted_transcripts.rs
 cde711e209842b4d3f82faf7ccf56c75ae8dd7543c8d3feaa7fa59b623649452  crates/search/src/history.rs
 382260cf2397e805a7c4f077b6884c801e5355fdb4e13db2ea5afc00382ddfe4  crates/search/src/lib.rs
--  crates/search/src/tests/iteration_19.rs
--  crates/search/src/tests/iteration_19_receiving.rs
-8c31d5fb6888379355be4499732b16a351c6509746a26929bf1b2821858ed8e4  crates/search/src/tests/search_mode.rs
+b0e808165aa84880fa4629a9aa71f81573a9fe99fb40b394697909dc7d2aa42c  crates/search/src/move_order.rs
+ba5ca19c0865a35f45ed0ea1b2babe0a36281ded0dfd61bd386b6404ea9abbc2  crates/search/src/tests.rs
+-  crates/search/src/tests/late_move_reduction.rs
+-  crates/search/src/tests/late_move_reduction_receiving.rs
 -  crates/search/tests/iteration_19_sources.rs

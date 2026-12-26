@@ -2,6 +2,9 @@ mod commands;
 mod mates;
 pub(super) mod playback;
 
+#[path = "../fisher_fbtr/mod.rs"]
+mod ranked_reports;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,

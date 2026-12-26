@@ -114,10 +114,12 @@ fn check_receiving_mode(
         .and_then(|line| search_info(line))
         .and_then(|info| info.depth.parse::<usize>().ok())
         .ok_or_else(|| io::Error::other("no completed depth to match the receiving trace"))?;
-    let extra = usize::from(go.starts_with("go nodes "));
-    assert!(
-        (last_depth..=last_depth + extra).contains(&observed.lines().count()),
-        "{go}, MultiPV {multipv}: trace does not cover every completed depth",
+    // Each staged node limit refuses a play in the next depth.
+    let interrupted = usize::from(go.starts_with("go nodes "));
+    assert_eq!(
+        observed.lines().count(),
+        last_depth + interrupted,
+        "{go}, MultiPV {multipv}: trace does not cover each requested receiving depth",
     );
     for (index, line) in observed.lines().enumerate() {
         assert_eq!(
@@ -516,18 +518,17 @@ fn check_variation(
     score: &str,
     (id, line): (&str, &str),
 ) -> io::Result<()> {
-    let mut game = vec![position.clone()];
-    for word in moves {
-        let mut board = game
-            .last()
-            .unwrap_or_else(|| unreachable!("valid iteration 19 transcript or staged case"))
-            .clone();
-        let movement = reference_move(&board, word)
-            .unwrap_or_else(|| unreachable!("{id}: illegal variation move {word}: {line}"));
-        board.play_unchecked(movement);
-        game.push(board);
-    }
-    if let Some(number) = mate(score)
+    let game = replay_variation(position, moves, id, line);
+    let reached_mate = game
+        .last()
+        .unwrap_or_else(|| unreachable!("valid iteration 19 transcript or staged case"))
+        .is_checkmate();
+    let reported_mate = mate(score);
+    assert!(
+        !reached_mate || reported_mate.is_some(),
+        "{id}: checkmating variation requires a mate score: {line}"
+    );
+    if let Some(number) = reported_mate
         && !answers.is_empty()
     {
         assert_eq!(
@@ -535,12 +536,7 @@ fn check_variation(
             distance(number).map(usize::from),
             "{id}: wrong mate length"
         );
-        assert!(
-            game.last()
-                .unwrap_or_else(|| unreachable!("valid iteration 19 transcript or staged case"))
-                .is_checkmate(),
-            "{id}: mate variation did not reach checkmate"
-        );
+        assert!(reached_mate, "{id}: mate variation did not reach checkmate");
         for prefix in 2..game.len() {
             assert!(
                 !drawn_below_root(
@@ -564,6 +560,21 @@ fn check_variation(
         );
     }
     Ok(())
+}
+
+fn replay_variation(position: &Chess, moves: &[&str], id: &str, line: &str) -> Vec<Chess> {
+    let mut game = vec![position.clone()];
+    for word in moves {
+        let mut board = game
+            .last()
+            .unwrap_or_else(|| unreachable!("valid iteration 19 transcript or staged case"))
+            .clone();
+        let movement = reference_move(&board, word)
+            .unwrap_or_else(|| unreachable!("{id}: illegal variation move {word}: {line}"));
+        board.play_unchecked(movement);
+        game.push(board);
+    }
+    game
 }
 
 fn check_places(depths: &BTreeMap<u8, Vec<Finished<'_>>>, expected: usize, id: &str) {

@@ -14,7 +14,7 @@ pub(crate) struct Trace {
     pub(crate) draws: Vec<Draw>,
     pub(crate) moves: Vec<OrderedMove>,
     pub(crate) returned: Vec<ReturnedMove>,
-    pub(crate) credits: Vec<(usize, Move, i32)>,
+    pub(crate) credits: Vec<Credit>,
     pub(crate) adjustments: BTreeMap<usize, Adjustment>,
     pub(crate) errors: Vec<(Option<usize>, Position)>,
     first_receivers: Vec<Option<usize>>,
@@ -70,6 +70,14 @@ pub(crate) struct ReturnedMove {
     pub(crate) variation: Vec<Move>,
     pub(crate) charged: u64,
     pub(crate) credit: Option<i32>,
+}
+
+pub(crate) struct Credit {
+    pub(crate) site: usize,
+    pub(crate) color: Color,
+    pub(crate) movement: Move,
+    pub(crate) value: i32,
+    pub(crate) after_return: Option<usize>,
 }
 
 thread_local! {
@@ -285,13 +293,22 @@ pub(crate) fn credit(color: Color, movement: Move, history: &crate::History) {
             .iter()
             .find_map(|&(to, value)| (to == movement.to()).then_some(value))
             .expect("history did not retain the credited move");
-        trace.credits.push((site, movement, value));
+        let mut after_return = None;
+        let returned = trace.returned.len();
         if let Some(last) = trace.returned.last_mut()
             && last.site == site
             && last.movement == movement
         {
             last.credit = Some(value);
+            after_return = Some(returned - 1);
         }
+        trace.credits.push(Credit {
+            site,
+            color,
+            movement,
+            value,
+            after_return,
+        });
     });
 }
 

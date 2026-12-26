@@ -167,7 +167,18 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
 diff --git a/crates/search/src/move_order.rs b/crates/search/src/move_order.rs
 --- a/crates/search/src/move_order.rs
 +++ b/crates/search/src/move_order.rs
-@@ -37,6 +37,11 @@
+@@ -34,9 +34,21 @@
++impl MoveKey {
++    #[cfg(test)]
++    pub(super) const fn observed_parts(self) -> (Square, Square, Option<Promotion>) {
++        (self.0, self.1, self.2)
++    }
++}
++
+ #[derive(Clone, Copy, Default)]
+ pub(super) struct KillerMoves {
+     latest: Option<MoveKey>,
+     older: Option<MoveKey>,
  }
 
  impl KillerMoves {

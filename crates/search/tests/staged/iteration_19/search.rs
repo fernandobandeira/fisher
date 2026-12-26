@@ -16,7 +16,9 @@ use crate::{
     search_position, syzygy,
 };
 
-use super::late_move_reduction_receiving::{self as receiving, OrderedMove, ReturnedMove, Trace};
+use super::late_move_reduction_receiving::{
+    self as receiving, Credit, OrderedMove, ReturnedMove, Trace,
+};
 
 macro_rules! corpus {
     ($file:literal) => {
@@ -280,14 +282,18 @@ fn number<N: std::str::FromStr>(s: &str) -> N {
 }
 
 fn move_name(movement: Move) -> String {
-    let promotion = match movement.promotion() {
+    coordinates(movement.from(), movement.to(), movement.promotion())
+}
+
+fn coordinates(from: Square, to: Square, promotion: Option<Promotion>) -> String {
+    let promotion = match promotion {
         None => "",
         Some(Promotion::Queen) => "q",
         Some(Promotion::Rook) => "r",
         Some(Promotion::Bishop) => "b",
         Some(Promotion::Knight) => "n",
     };
-    format!("{}{}{promotion}", movement.from(), movement.to())
+    format!("{from}{to}{promotion}")
 }
 
 fn optional_move(position: &Position, word: &str) -> Option<Move> {
@@ -598,26 +604,71 @@ fn outcome_score(attempt: &observer::Attempt) -> i32 {
     score
 }
 
-fn killer_names(killers: KillerMoves, positions: impl Iterator<Item = Position>) -> Vec<String> {
-    use crate::MovePriority::{self, LatestKiller, OlderKiller};
-    let mut pair = [None, None];
-    for position in positions {
-        for movement in position.legal_moves() {
-            match killers.priority(movement) {
-                LatestKiller => pair[0] = Some(move_name(movement)),
-                OlderKiller => pair[1] = Some(move_name(movement)),
-                MovePriority::LosingCapture { .. }
-                | MovePriority::Quiet
-                | MovePriority::History(_)
-                | MovePriority::QueenPromotion
-                | MovePriority::EqualCapture { .. }
-                | MovePriority::Capture { .. }
-                | MovePriority::Remembered
-                | MovePriority::Table => (),
-            }
-        }
+fn parent_credits(run: &Run) -> impl Iterator<Item = &Credit> {
+    run.trace.credits.iter().filter(|event| event.site == 0)
+}
+
+fn check_credit_timing(run: &Run, question: &Question<'_>, credit: &Credit, id: &str) {
+    let returned = credit
+        .after_return
+        .and_then(|index| run.trace.returned.get(index))
+        .unwrap_or_else(|| {
+            unreachable!("{id}: parent history credit preceded its final move return")
+        });
+    assert_eq!(
+        (credit.color, credit.site, credit.movement),
+        (
+            question.position.side_to_move(),
+            returned.site,
+            returned.movement
+        ),
+        "{id}: parent history credit must belong to the returned move and color",
+    );
+    assert!(
+        -returned.score >= question.window.1,
+        "{id}: parent history credit without a final cutoff",
+    );
+}
+
+fn check_effect_credits(
+    run: &Run,
+    question: &Question<'_>,
+    returned: &[&ReturnedMove],
+    case: &StagedCase,
+) {
+    let id = case.field("id");
+    let expected: Vec<_> = case["credited"]
+        .split(", ")
+        .filter(|&credit| credit != "none")
+        .collect();
+    let events: Vec<_> = parent_credits(run)
+        .map(|credit| {
+            (
+                credit.color,
+                format!("{} {}", move_name(credit.movement), credit.value),
+            )
+        })
+        .collect();
+    let expected_events: Vec<_> = expected
+        .iter()
+        .map(|&credit| (question.position.side_to_move(), credit.to_owned()))
+        .collect();
+    assert_eq!(
+        events, expected_events,
+        "{id}: actual parent history credits"
+    );
+    for credit in parent_credits(run) {
+        check_credit_timing(run, question, credit, id);
     }
-    pair.into_iter().flatten().collect()
+    let attributed: Vec<_> = returned
+        .iter()
+        .filter_map(|event| {
+            event
+                .credit
+                .map(|credit| format!("{} {credit}", move_name(event.movement)))
+        })
+        .collect();
+    assert_eq!(attributed, expected, "{id}: parent credit");
 }
 
 fn check_effects(run: &Run, question: &Question<'_>, memory: &Memory, case: &StagedCase) {
@@ -655,26 +706,8 @@ fn check_effects(run: &Run, question: &Question<'_>, memory: &Memory, case: &Sta
 
     check_root_entry(memory, position, case);
 
-    let credited = own
-        .iter()
-        .filter_map(|event| {
-            event
-                .credit
-                .map(|credit| format!("{} {credit}", move_name(event.movement)))
-        })
-        .collect::<Vec<_>>();
-    let expected_credits: Vec<_> = case["credited"]
-        .split(", ")
-        .filter(|&credit| credit != "none")
-        .collect();
-    assert_eq!(credited, expected_credits, "{id}: parent credit");
-    check_killers(
-        memory,
-        question.ply,
-        [*position].into_iter(),
-        case["killer-moves-at-ply"],
-        id,
-    );
+    check_effect_credits(run, question, &own, case);
+    check_killers(memory, question.ply, case["killer-moves-at-ply"], id);
     let replies: Vec<_> = own
         .iter()
         .map(|event| position.play(event.movement).unwrap())
@@ -682,7 +715,6 @@ fn check_effects(run: &Run, question: &Question<'_>, memory: &Memory, case: &Sta
     check_killers(
         memory,
         question.ply + 1,
-        replies.iter().copied(),
         case["killer-moves-one-ply-below"],
         id,
     );
@@ -709,22 +741,29 @@ fn check_effects(run: &Run, question: &Question<'_>, memory: &Memory, case: &Sta
     );
 }
 
-fn check_killers(
-    memory: &Memory,
-    ply: u8,
-    positions: impl Iterator<Item = Position>,
-    wanted: &str,
-    id: &str,
-) {
+fn check_killers(memory: &Memory, ply: u8, wanted: &str, id: &str) {
     if wanted != "not said" {
-        let actual = killer_names(*memory.killers.get(usize::from(ply)).unwrap(), positions);
+        let actual = memory
+            .killers
+            .get(usize::from(ply))
+            .unwrap()
+            .observed_slots()
+            .map(|slot| {
+                slot.map(|key| {
+                    let (from, to, promotion) = key.observed_parts();
+                    coordinates(from, to, promotion)
+                })
+            });
+        let mut names = wanted.split_ascii_whitespace();
+        let expected = [names.next(), names.next()].map(|slot| slot.filter(|&name| name != "none"));
+        assert!(
+            names.next().is_none(),
+            "{id}: too many staged killer moves at ply {ply}"
+        );
         assert_eq!(
-            actual,
-            wanted
-                .split_ascii_whitespace()
-                .filter(|&name| name != "none")
-                .collect::<Vec<_>>(),
-            "{id}: killer moves at ply {ply}"
+            actual.each_ref().map(Option::as_deref),
+            expected,
+            "{id}: physical killer slots at ply {ply}"
         );
     }
 }
@@ -898,9 +937,26 @@ fn real_table_origin_and_remembered_returns_have_distinct_retries() {
         for index in 0..expected.len() {
             reply.tables(index, None, &context);
         }
-        reply.check_parent_return(reply.parent_return(&context), &context);
+        let returned = reply.parent_return(&context);
+        reply.check_parent_return(returned, &context);
+        check_origin_credit(&run, &question, returned, &context);
         check_origin_branch(&reply, &question, &traces, &case, &context);
     }
+}
+
+fn check_origin_credit(run: &Run, question: &Question<'_>, returned: &ReturnedMove, context: &str) {
+    for credit in parent_credits(run) {
+        check_credit_timing(run, question, credit, context);
+    }
+    let credits = parent_credits(run)
+        .filter(|credit| credit.movement == returned.movement)
+        .count();
+    // This staged quiet move is credited only when its accepted score cuts off.
+    assert_eq!(
+        credits,
+        usize::from(-returned.score >= question.window.1),
+        "{context}: actual history credits for the origin reply",
+    );
 }
 
 struct QuestionMemory {
@@ -918,12 +974,7 @@ fn check_question_memory(
     let after = memory.at_question(question);
     check_parent_entry(run, question, before.entry, after.entry, (entry, context));
 
-    let credits: Vec<_> = run
-        .trace
-        .credits
-        .iter()
-        .filter(|(site, ..)| *site == 0)
-        .collect();
+    let credits: Vec<_> = parent_credits(run).collect();
     match killers {
         "as they were" => {
             assert!(
@@ -943,7 +994,8 @@ fn check_question_memory(
             let [credit] = credits.as_slice() else {
                 unreachable!("{context}: expected one parent history credit");
             };
-            let movement = MoveKey::from(&credit.1);
+            check_credit_timing(run, question, credit, context);
+            let movement = MoveKey::from(&credit.movement);
             assert!(
                 after.killers == [Some(movement), *before.killers.first().unwrap()],
                 "{context}: wrong move or previous killer in the parent slots",

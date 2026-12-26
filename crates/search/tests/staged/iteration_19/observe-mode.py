@@ -1,6 +1,7 @@
 """Observe the receiving SelectiveSearch value in a disposable UCI build."""
 
 import argparse
+from contextlib import nullcontext
 import runpy
 import os
 from pathlib import Path
@@ -13,24 +14,69 @@ ROOT = HERE.parents[4]
 PATCH = HERE / "observe-mode.patch"
 COMMAND = (
     "cargo", "test", "--locked", "-p", "fisher", "--test", "transcripts",
-    "transcripts_prove_mates_and_deliver", "--", "--nocapture",
 )
+MATES = "transcripts_prove_mates_and_deliver"
+DELIVERY = "selective_node_limits_report_only_the_completed_depth_and_ponder"
+DELIVERY_CASES = 'for case in cases(corpus!("delivery")) {'
+RECEIVER = "        let (result, hits) = minimax_variations_with_tablebase("
+MODE_TRACE = '    if option_env!("FISHER_ITERATION_19_MODE_TRACE").is_some() {'
 
 
-def run(log):
+def run(test, log):
     environment = dict(os.environ, FISHER_ITERATION_19_MODE_TRACE="1")
     result = subprocess.run(
-        COMMAND, env=environment, cwd=ROOT, text=True, stdout=subprocess.PIPE,
+        (*COMMAND, test, "--", "--nocapture"),
+        env=environment, cwd=ROOT, text=True, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
     log.write_text(result.stdout)
     return result
 
 
+def observe_delivery(logs, delivery, faults):
+    focus = nullcontext()
+    if delivery == "first":
+        focus = replace(
+            "crates/fisher/tests/staged/iteration_19/transcripts.rs",
+            DELIVERY_CASES, DELIVERY_CASES.replace(")) {", ")).into_iter().take(1) {"),
+        )
+    with focus:
+        control = run(DELIVERY, logs / "mode-delivery-control.log")
+        if control.returncode or "1 passed; 0 failed" not in control.stdout:
+            raise ValueError("the observed node-limited delivery did not pass (see logs)")
+        if faults:
+            controls = (
+                (
+                    "exact-interrupted-depth", "crates/deepening/src/lib.rs", RECEIVER,
+                    """        if limits.node_limit.is_some() && depth == 6 {
+            memory = memory.with_selective_search(false);
+        }
+""" + RECEIVER,
+                    "actual receiving SelectiveSearch at depth 6",
+                ),
+                (
+                    "missing-interrupted-receiver", "crates/search/src/lib.rs", MODE_TRACE,
+                    MODE_TRACE.replace(".is_some() {", ".is_some() && root.depth != 6 {"),
+                    "go nodes 9263, MultiPV 1: trace does not cover each requested receiving depth",
+                ),
+            )
+            for name, path, old, wrong, expected in controls:
+                with replace(path, old, wrong):
+                    faulty = run(DELIVERY, logs / f"mode-{name}-fault.log")
+                if not faulty.returncode or expected not in faulty.stdout:
+                    raise ValueError(f"{name}: wrong delivery did not reach its intended failure")
+                restored = run(DELIVERY, logs / f"mode-{name}-restored.log")
+                if restored.returncode or "1 passed; 0 failed" not in restored.stdout:
+                    raise ValueError(f"{name}: restored delivery mode test failed (see logs)")
+                print(f"{name}: receiving mode trace failed as intended, then passed after restoration")
+    print(f"verified each receiving depth of node-limited delivery ({delivery})")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("logs", type=Path)
     parser.add_argument("--faults", action="store_true")
+    parser.add_argument("--delivery", choices=("first", "all"), default="first")
     args = parser.parse_args()
     args.logs.mkdir(parents=True, exist_ok=True)
 
@@ -44,7 +90,7 @@ def main():
     patch("--check")
     patch()
     try:
-        control = run(args.logs / "mode-control.log")
+        control = run(MATES, args.logs / "mode-control.log")
         if control.returncode or "2 passed; 0 failed" not in control.stdout:
             raise ValueError("the 96 observed mate sessions did not pass (see logs)")
         if args.faults:
@@ -58,13 +104,14 @@ def main():
                     ".with_selective_search(game.selective_search);",
                     f".with_selective_search(game.selective_search ^ ({condition}));",
                 ):
-                    faulty = run(args.logs / f"mode-{name}-fault.log")
+                    faulty = run(MATES, args.logs / f"mode-{name}-fault.log")
                 if not faulty.returncode or "2 failed" not in faulty.stdout or "actual receiving SelectiveSearch" not in faulty.stdout:
                     raise ValueError(f"{name}: wrong mode did not reach its intended failure (see logs)")
-                restored = run(args.logs / f"mode-{name}-restored.log")
+                restored = run(MATES, args.logs / f"mode-{name}-restored.log")
                 if restored.returncode or "2 passed; 0 failed" not in restored.stdout:
                     raise ValueError(f"{name}: restored mode test failed (see logs)")
                 print(f"{name}: both receiving modes failed as intended, then passed after restoration")
+        observe_delivery(args.logs, args.delivery, args.faults)
     finally:
         patch("--reverse")
         check()

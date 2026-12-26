@@ -17,6 +17,7 @@ DIRECT = ("search", "--lib", "direct_controls_retain_their_attempts_and_effects"
 ROOTS = ("search", "--lib", "the_actual_root_never_reduces_and_the_exact_mode_never_reduces_below_it")
 READER_CHECK = ("search", "--lib", "the_real_reader_refuses_the_staged_damaged_files_at_the_staged_positions")
 MATES = ("fisher", "--test=transcripts", "exact_transcripts_prove_mates_and_deliver_legal_variations")
+SELECTIVE_MATES = ("fisher", "--test=transcripts", "selective_transcripts_prove_mates_and_deliver_legal_variations")
 CLAIMS = ("fisher", "--test=transcripts", "the_mate_judge_matches_staged_proofs_for_wins_losses_and_lower_places")
 SEARCH_TEST = "crates/search/src/tests/late_move_reduction.rs"
 DEEPENING_TEST = "crates/deepening/src/tests/limited_delivery.rs"
@@ -50,8 +51,44 @@ RECEIVER = """                    let value = search_position(
                         progress,
                         replies,"""
 CHECKING = "position.is_in_check() && ply == 2"
+MOVE_RETURN = "    tests::observer::retried_move(retried_play, value.plies_before_reset);"
+EXACT_REPLY = """    let (parent, movement) = position_and_move;
+    if !progress.selective_search && ply == 2 && bounds == (-400, -399)
+        && value.score >= bounds.1
+        && movement.from() == rules::Square::parse("g1").expect("g1")
+        && movement.to() == rules::Square::parse("f1").expect("f1")
+    {"""
+WRITE_SCORE = '                write!(output, "{score}")?;'
+HIDE_MATE = """                if multipv.is_some_and(|place| place >= 10)
+                    && pv.len() > usize::from(*depth)
+                    && matches!(score, SearchScore::Mate { .. })
+                {
+                    output.write_str("cp 0")?;
+                } else {
+                    write!(output, "{score}")?;
+                }"""
 
 FAULTS = {
+    "history-credit-before-return": (
+        SEARCH, MOVE_RETURN,
+        f"""{MOVE_RETURN}
+{EXACT_REPLY}
+        progress.history.remember(parent.side_to_move(), movement, 3);
+    }}""",
+        DIRECT, "exact-search: actual parent history credits",
+    ),
+    "invisible-parent-killer": (
+        SEARCH, MOVE_RETURN,
+        f"""{MOVE_RETURN}
+{EXACT_REPLY}
+        let wrong = Position::starting().legal_move(
+            rules::Square::parse("e2").expect("e2"),
+            rules::Square::parse("e4").expect("e4"), None).expect("e2e4");
+        assert!(!parent.legal_moves().contains(&wrong));
+        progress.killers.get_mut(1).expect("killer slot").remember(wrong);
+    }}""",
+        DIRECT, "exact-search: physical killer slots at ply 1",
+    ),
     "extra-shorter-check": (
         SEARCH, RECEIVER,
         f"""                    let remaining = replies.len() - usize::from({CHECKING});
@@ -216,6 +253,12 @@ FAULTS = {
         '                output.write_str("cp 99995")?; let _score = score;',
         UCI_DELIVERY, "cp 99995 lies in the range of mate scores",
     ),
+    "hide-past-horizon-exact-mate": (
+        UCI, WRITE_SCORE, HIDE_MATE, MATES, "checkmating variation requires a mate score",
+    ),
+    "hide-past-horizon-selective-mate": (
+        UCI, WRITE_SCORE, HIDE_MATE, SELECTIVE_MATES, "checkmating variation requires a mate score",
+    ),
     "repeating-mate-variation": (
         TRANSCRIPTS, "        reports.push(line);",
         """        let staged = cases(corpus!("sessions")).into_iter()
@@ -255,10 +298,11 @@ FAULTS = {
 }
 
 
-def test(command):
+def test(command, release):
     crate, target, name = command
+    profile = ("--release",) if release else ()
     return subprocess.run(
-        ["cargo", "test", "--locked", "-p", crate, target, name, "--", "--nocapture"],
+        ["cargo", "test", "--locked", *profile, "-p", crate, target, name, "--", "--nocapture"],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
 
@@ -300,13 +344,13 @@ def replace(relative, old, replacement):
         path.write_bytes(original)
 
 
-def run_fault(name, log_directory):
+def run_fault(name, log_directory, release):
     relative, old, replacement, command, expected = FAULTS[name]
     focus = replace(*FOCUS[name]) if name in FOCUS else nullcontext()
     with focus:
         with replace(relative, old, replacement):
-            result = test(command)
-        restored = test(command)
+            result = test(command, release)
+        restored = test(command, release)
     (log_directory / f"{name}-fault.log").write_text(result.stdout)
     (log_directory / f"{name}-restored.log").write_text(restored.stdout)
     if result.returncode == 0 or "running 1 test" not in result.stdout or expected not in result.stdout:
@@ -318,6 +362,7 @@ def run_fault(name, log_directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--release", action="store_true")
     parser.add_argument("logs", type=Path)
     def known_fault(name):
         if name not in FAULTS:
@@ -330,7 +375,7 @@ def main():
     subprocess.run(["python3", str(source_check), "check"], check=True)
     args.logs.mkdir(parents=True, exist_ok=True)
     for name in args.fault or FAULTS:
-        run_fault(name, args.logs)
+        run_fault(name, args.logs, args.release)
     subprocess.run(["python3", str(source_check), "check"], check=True)
 
 

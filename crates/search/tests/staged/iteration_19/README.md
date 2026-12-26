@@ -11,11 +11,11 @@ from #409. The parent is `5ae1e47c11cac46693b6417c553dfffadd711b33`, tree
 
 | Evidence | Observation |
 | --- | --- |
-| `questions.tsv`, `moves.tsv`, `effects.tsv`, `below-null.tsv` | Each question uses its staged mode, earlier positions, bounds, and memory. The receiving test records each ordered move and the real position, ply, depth and bounds that its searches receive. It checks the returned score against beta, origin and band, and checks which result the parent kept. |
-| `origin.tsv`, `origin-trace.tsv` | Cold and warm known tablebase returns of +1, −1 and 0 below beta, and the corresponding remembered returns with unresolved origin. The trace follows the actual receiving positions to the real table probe or remembered answer. The parent result must keep the last attempt’s score, origin and variation and the maximum length of both attempts. |
+| `questions.tsv`, `moves.tsv`, `effects.tsv`, `below-null.tsv` | Each question uses its staged mode, earlier positions, bounds, and memory. The receiving test records each ordered move and the real position, ply, depth and bounds that its searches receive. It checks the returned score against beta, origin and band, and which result the parent kept. Completed effects compare every actual parent history credit in order with its color, move and value. Both physical killer slots at each stated ply must match, including empty slots. |
+| `origin.tsv`, `origin-trace.tsv` | Cold and warm known tablebase returns of +1, −1 and 0 below beta, and the corresponding remembered returns with unresolved origin. The trace follows the actual receiving positions to the real table probe or remembered answer. The parent result must keep the last attempt’s score, origin and variation and the maximum length of both attempts. Parent credit requires a final cutoff and comes after the move returns. |
 | `stops.tsv`, `unreadable.tsv` | Exact charges, both physical killer slots, actual writes and the parent entry, parent history credit, the attempt that stopped and restoration after interruption or a real table error. The damaged directory precedes the healthy directories. The ten stops after the last play are completed controls. The reader control independently opens all ten damaged-table positions and checks the whole tables again. |
-| `delivery.tsv` | Search observes the refused move, actual ply and receiving depth. Deepening checks the total charged through interruption using the internal return. UCI checks the node count of the last finished depth and the best move and ponder delivered from its first variation. Both layers compare the interrupted result with a fresh search capped at that depth in the same mode. |
-| `actual-roots.tsv`, `sessions.tsv`, `root-mates.tsv`, `claims.tsv` | Both modes use actual root searches. The selective mate sessions observe receiving reductions where the staged cases reach them. Every reported mate is judged against all defences, including every eligible root at a first-place loss. Legal replay also requires checkmate at the stated distance and checks draws, including a second occurrence below root, as does the bounded mate proof. Every wire score uses the shared UCI grammar and distance checks. The exact and selective UCI suites check every completed depth and place. |
+| `delivery.tsv` | Search observes the refused move, actual ply and receiving depth. Deepening checks the total charged through interruption using the internal return. UCI checks the node count of the last finished depth and the best move and ponder delivered from its first variation. Both layers compare the interrupted result with a fresh search capped at that depth in the same mode. The instrumented UCI replay also checks the receiver at the interrupted depth. |
+| `actual-roots.tsv`, `sessions.tsv`, `root-mates.tsv`, `claims.tsv` | Both modes use actual root searches. The selective mate sessions observe receiving reductions where the staged cases reach them. Every reported mate is judged against all defences, including every eligible root at a first-place loss. Legal replay requires checkmate at the stated distance and checks draws, including a second occurrence below root, as does the bounded mate proof. A displayed variation that reaches checkmate requires a mate score, even past the horizon. The shared UCI grammar and distance checks cover every wire score in the mate and delivery sessions. |
 
 The receiving records are emitted at `search_position`, before horizon,
 table and null-move handling. Each legal play has its own admission identity.
@@ -97,9 +97,14 @@ exact bytes. The optional [mode observation](observe-mode.py) applies
 [its own patch](observe-mode.patch) to the disposable export and reverses it
 after use. The patch writes the actual flag and depth from the receiving
 root search to standard error only in the instrumented build. It runs the
-same 96 UCI mate sessions, including both MultiPV settings and mate limits.
-The separate faults invert the actual handoff for mate-limited searches and
-for MultiPV greater than one. Neither mode comparison pins node counts. `activate.py reverse` reverses that actual patch and removes only
+same 96 UCI mate sessions including MultiPV and mate limits, and the first
+node-limited delivery case on retained main. The trace must cover every
+completed depth and the next receiving call when a node limit interrupts.
+The faults invert the handoff for mate-limited searches and for MultiPV
+greater than one, then force exact search and omit the trace separately
+at the interrupted depth. Run with `--delivery all` on the actual trial
+to exercise all landed node limits. The mode comparison adds no node counts.
+`activate.py reverse` reverses the activation patch and removes only
 the added copies after verifying their bytes. It compares each resulting path
 against the parent digest. Perform the initial activation on the specified
 parent before developing the trial. Preserve the observer links at each
@@ -159,7 +164,11 @@ On an activated scratch export, `python3 -I "$S/faults.py" "$OUT/faults"`
 runs the local faults one at a time (including with Python 3.9). It requires the named test to fail at the
 intended observation and then pass after restoring the changed bytes. The
 script lists the exact source replacements and test names. It can also run
-a named subset. Refusal and delivery faults use the first corresponding
+a named subset. Use `--release` to run the faults with the release profile.
+The retained `exact-search` question rejects a real early `g1f1` credit and
+an illegal `e2e4` in its parent killer slots. The actual UCI writer’s
+centipawn replacement at MultiPV place 10 or higher and past the horizon
+fails both staged mate suites. Refusal and delivery faults use the first corresponding
 landed case, which the retained search can reach. The paired partial-result
 rewrite changes the reported variation and its matching best move and
 ponder together. Both layer checks must reject it against the fresh depth
@@ -189,7 +198,14 @@ inputs and check every earlier active suite in both modes.
   the warm, negative and zero cases), restore the shorter score and
   `Tablebase` origin only after the real full retry and require the parent
   return comparison to fail. The full numeric score comes from that actual
-  attempt. Let the shorter score cut off or credit the parent. Suppress each actual lookup
+  attempt. Credit the parent before returning from a dismissed shorter
+  `g1f1` in `control`, and separately copy a child's physical killer
+  slots to the parent there. On a real origin retry, credit the staged
+  move after the shorter tablebase result and before the full attempt.
+  Use the cold and warm `cursed-win-king` rows, the negative
+  `blessed-loss-knight` rows and the zero `table-draw-rook` rows. Require
+  the actual early event to fail even if the full result later cuts off,
+  and restore each fault. Suppress each actual lookup
   including a miss, substitute a score for a remembered move, and write at
   the other depth or skip the first write. Lose descendant credit, a length
   in either order, a remembered length or a failed null move's longer
@@ -200,6 +216,9 @@ inputs and check every earlier active suite in both modes.
   either attempt and try the healthy retry after the error with the same
   memory. Leaking a path, publishing a partial depth or giving a different
   stopped position must fail independently of the total charged.
+  Run the receiving-mode observer across every node-limited delivery row
+  and its fresh completed-depth control. Force exact search only at the
+  interrupted depth and require the staged delivery replay to reject it.
 - On the reduction-reaching root searches, report an unproved winning or
   losing mate, promote a lower-place loss to first, deliver an illegal
   variation, or stop on an unproved mate. Exercise the exact versus

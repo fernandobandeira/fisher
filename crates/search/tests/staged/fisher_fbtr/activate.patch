@@ -1,0 +1,28 @@
+diff --git a/crates/fisher/tests/staged/iteration_18/mod.rs b/crates/fisher/tests/staged/iteration_18/mod.rs
+index 32e78a60..762d822d 100644
+--- a/crates/fisher/tests/staged/iteration_18/mod.rs
++++ b/crates/fisher/tests/staged/iteration_18/mod.rs
+@@ -2,6 +2,9 @@ mod commands;
+ mod mates;
+ pub(super) mod playback;
+
++#[path = "../fisher_fbtr/mod.rs"]
++mod ranked_reports;
++
+ use std::{
+     collections::{BTreeMap, BTreeSet},
+     fs, io,
+diff --git a/crates/search/src/tests/syzygy.rs b/crates/search/src/tests/syzygy.rs
+index 4f6683ab..48dcf79b 100644
+--- a/crates/search/src/tests/syzygy.rs
++++ b/crates/search/src/tests/syzygy.rs
+@@ -12,6 +12,9 @@
+ mod options;
+ mod past_the_horizon;
+
++#[path = "../../tests/staged/fisher_fbtr/mod.rs"]
++mod ranked_reports;
++
+ use crate::{play_legal_move, tests::with_probe_timeout};
+
+ use std::{collections::BTreeMap, error::Error, num::NonZeroU8, path::Path};

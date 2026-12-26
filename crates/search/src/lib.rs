@@ -332,8 +332,12 @@ pub fn minimax_variations_with_tablebase(
         &mut progress,
         before_node,
     );
-    let (result, origin) = match searched {
-        Ok(result) => result,
+    let FinishedRoot {
+        result,
+        origin,
+        checkmating_move,
+    } = match searched {
+        Ok(finished) => finished,
         Err(DepthError::Interrupted) => return Ok((None, progress.tablebase_hits)),
         Err(DepthError::Tablebase(error)) => return Err(error),
     };
@@ -350,6 +354,8 @@ pub fn minimax_variations_with_tablebase(
     memory.principal_variation.clear();
     if let Some((_, moves)) = result.variations.first() {
         memory.principal_variation.extend_from_slice(moves);
+        // Keep the move omitted from the report for move order at the next depth.
+        memory.principal_variation.extend(checkmating_move);
     }
     Ok((Some(result), hits))
 }
@@ -494,11 +500,14 @@ impl RootSearch {
     }
 }
 
+struct FinishedRoot {
+    result: FinishedResult,
+    origin: ScoreOrigin,
+    checkmating_move: Option<Move>,
+}
+
 enum RootSearchResult {
-    Exact {
-        result: FinishedResult,
-        origin: ScoreOrigin,
-    },
+    Exact(FinishedRoot),
     Retry {
         next: (Window, WindowFailure),
         #[cfg(test)]
@@ -518,7 +527,7 @@ fn search_root_depth(
     (previous_depth, previous): (Option<PreviousDepth>, &[Move]),
     progress: &mut SearchProgress<'_>,
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
-) -> Result<(FinishedResult, ScoreOrigin), DepthError> {
+) -> Result<FinishedRoot, DepthError> {
     let start = aspiration_start(
         root.depth,
         root.variations,
@@ -562,17 +571,17 @@ fn search_root_depth(
                 }
             } else {
                 searched.plies_before_reset = plies_before_reset;
-                let (result, origin) = finish_root(position, root, searched, progress);
+                let finished = finish_root(position, root, searched, progress);
                 #[cfg(test)]
                 tests::observer::finished_root(attempt, plies_before_reset);
-                RootSearchResult::Exact { result, origin }
+                RootSearchResult::Exact(finished)
             }
         });
         #[cfg(test)]
         {
             use tests::observer::Outcome;
             let outcome = match &searched {
-                Ok(RootSearchResult::Exact { result, .. }) => {
+                Ok(RootSearchResult::Exact(FinishedRoot { result, .. })) => {
                     Outcome::Score(tests::root_score(result.score))
                 }
                 Ok(RootSearchResult::Retry { score, .. }) => Outcome::Score(*score),
@@ -589,7 +598,7 @@ fn search_root_depth(
             );
         }
         match searched? {
-            RootSearchResult::Exact { result, origin } => return Ok((result, origin)),
+            RootSearchResult::Exact(finished) => return Ok(finished),
             RootSearchResult::Retry { next, .. } => {
                 #[cfg(test)]
                 {
@@ -856,6 +865,30 @@ impl RootVariation {
             score
         }
     }
+
+    fn report_first(
+        &mut self,
+        depth: u8,
+        ranks: Option<&[syzygy::Rank]>,
+    ) -> (Score, ScoreOrigin, Option<Move>) {
+        let score = self.reported_score(depth, ranks.is_some());
+        // A lower rank can be unsearched, so compare every eligible move's rank.
+        if matches!(score, Score::Mate { winning: false, .. })
+            && ranks.is_some_and(|ranks| ranks.iter().any(|rank| rank.order != self.rank.order))
+        {
+            return (
+                Score::Centipawns(self.rank.score),
+                ScoreOrigin::Tablebase,
+                self.moves.pop(),
+            );
+        }
+        let origin = if ranks.is_some() && matches!(score, Score::Centipawns(_)) {
+            ScoreOrigin::Tablebase
+        } else {
+            self.origin
+        };
+        (score, origin, None)
+    }
 }
 
 fn search_root_moves(
@@ -869,7 +902,7 @@ fn search_root_moves(
 ) -> Result<FinishedResult, DepthError> {
     let root = RootSearch::new(position, eligible_root_moves, depth, requested);
     search_root_depth(position, &root, (None, previous), progress, before_node)
-        .map(|(result, _)| result)
+        .map(|finished| finished.result)
 }
 
 fn search_root_attempt(
@@ -1000,7 +1033,7 @@ fn finish_root(
         plies_before_reset,
     }: RootAttempt,
     progress: &mut SearchProgress<'_>,
-) -> (FinishedResult, ScoreOrigin) {
+) -> FinishedRoot {
     let depth = root.depth;
     let in_tablebase = progress.root_ranks.is_some();
     // A score over only some root moves cannot establish the exact score
@@ -1024,35 +1057,34 @@ fn finish_root(
             progress.probes_below_root(),
         );
     }
-    let (reported, origin) = ranked.first().map_or_else(
-        || {
-            (
-                mate_within_depth_or_centipawns(score, depth),
-                ScoreOrigin::Terminal,
-            )
-        },
-        |best| {
-            let score = best.reported_score(depth, in_tablebase);
-            let origin = if in_tablebase && matches!(score, Score::Centipawns(_)) {
-                ScoreOrigin::Tablebase
-            } else {
-                best.origin
-            };
-            (score, origin)
-        },
-    );
-    (
-        FinishedResult {
-            score: reported,
+    let mut variations = ranked.into_iter();
+    let (first, origin, checkmating_move) =
+        variations
+            .next()
+            .map_or((None, ScoreOrigin::Terminal, None), |mut best| {
+                let (score, origin, checkmating_move) =
+                    best.report_first(depth, progress.root_ranks);
+                (Some((score, best.moves)), origin, checkmating_move)
+            });
+    FinishedRoot {
+        result: FinishedResult {
+            score: first.as_ref().map_or_else(
+                || mate_within_depth_or_centipawns(score, depth),
+                |(score, _)| *score,
+            ),
             nodes: progress.nodes,
             selective_depth: progress.selective_depth,
-            variations: ranked
+            variations: first
                 .into_iter()
-                .map(|entry| (entry.reported_score(depth, in_tablebase), entry.moves))
+                .chain(
+                    variations
+                        .map(|entry| (entry.reported_score(depth, in_tablebase), entry.moves)),
+                )
                 .collect(),
         },
         origin,
-    )
+        checkmating_move,
+    }
 }
 
 /// Eligible root moves in legal order, and whether the list excludes any root moves.

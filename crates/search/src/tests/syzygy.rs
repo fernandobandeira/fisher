@@ -12,6 +12,8 @@
 mod options;
 mod past_the_horizon;
 
+mod ranked_reports;
+
 use crate::{play_legal_move, tests::with_probe_timeout};
 
 use std::{collections::BTreeMap, error::Error, num::NonZeroU8, path::Path};

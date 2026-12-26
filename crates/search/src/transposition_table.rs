@@ -256,6 +256,7 @@ impl TranspositionTable {
             .copied()
     }
 
+    #[cfg(test)]
     pub(super) fn probe_value(
         &self,
         hash: u64,
@@ -264,6 +265,25 @@ impl TranspositionTable {
         window: (i32, i32),
         probes_below_root: bool,
         within_probe_limit: impl FnOnce() -> bool,
+    ) -> (Option<MoveKey>, Option<SearchValue>) {
+        self.probe_value_with_repetition(
+            hash,
+            (ply, remaining_depth),
+            halfmove_clock,
+            window,
+            probes_below_root,
+            (within_probe_limit, || false),
+        )
+    }
+
+    pub(super) fn probe_value_with_repetition(
+        &self,
+        hash: u64,
+        (ply, remaining_depth): (u8, u8),
+        halfmove_clock: u64,
+        window: (i32, i32),
+        probes_below_root: bool,
+        (within_probe_limit, has_repeated): (impl FnOnce() -> bool, impl FnOnce() -> bool),
     ) -> (Option<MoveKey>, Option<SearchValue>) {
         #[cfg(test)]
         crate::record_trial(|| crate::TrialEvent::TableReadScore);
@@ -300,7 +320,13 @@ impl TranspositionTable {
                 ScoreKind::Ordinary { .. } => ordinary_eligible == Some(true),
                 ScoreKind::Probe => halfmove_clock == 0 && entry.remaining_depth >= remaining_depth,
             })
-            .and_then(|score| score.cutoff_at(ply, window));
+            .and_then(|score| {
+                let ordinary_mate = score.kind != ScoreKind::Probe
+                    && (CHECKMATE - i32::from(u8::MAX)..=CHECKMATE).contains(&score.value.abs());
+                score
+                    .cutoff_at(ply, window)
+                    .filter(|_| !ordinary_mate || !has_repeated())
+            });
         #[cfg(test)]
         let cutoff = cutoff.filter(|value| !crate::tests::observer::withholds_score(value.score));
         #[cfg(test)]

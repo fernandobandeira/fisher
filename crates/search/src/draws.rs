@@ -50,8 +50,14 @@ impl EarlierPositions {
     }
 
     pub(super) fn has_repeated(&self) -> bool {
-        let mut seen = std::collections::HashSet::with_capacity(self.0.len());
-        self.0.iter().any(|hash| !seen.insert(hash))
+        has_repeated(self.0.iter())
+    }
+
+    pub(super) fn has_repeated_since_reset(&self, current: &Position) -> bool {
+        // The current position is already in the list, so the clock counts
+        // the positions before it, including the position after the reset.
+        let span = clock_in_plies(current).saturating_add(1);
+        has_repeated(self.0.iter().rev().take(span))
     }
 
     pub(super) fn push(&mut self, position: &Position) {
@@ -66,6 +72,11 @@ impl EarlierPositions {
     pub(super) fn hashes(&self) -> Vec<u64> {
         self.0.clone()
     }
+}
+
+fn has_repeated<'a>(mut positions: impl ExactSizeIterator<Item = &'a u64>) -> bool {
+    let mut seen = std::collections::HashSet::with_capacity(positions.len());
+    positions.any(|hash| !seen.insert(hash))
 }
 
 fn clock_in_plies(position: &Position) -> usize {

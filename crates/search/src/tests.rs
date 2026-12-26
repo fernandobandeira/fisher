@@ -135,3 +135,5 @@ fn search_depth(
         node_budget::with_node_budget(interrupted),
     )
 }
+
+mod remembered_mates;

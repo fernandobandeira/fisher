@@ -743,16 +743,19 @@ impl<'a> SearchProgress<'a> {
                 None,
             );
         }
-        self.table.probe_value(
+        self.table.probe_value_with_repetition(
             hash,
             depth,
             position.halfmove_clock(),
             window,
             self.probes_below_root(),
-            || {
-                self.tablebase
-                    .is_some_and(|probing| probing.within_probe_limit(position))
-            },
+            (
+                || {
+                    self.tablebase
+                        .is_some_and(|probing| probing.within_probe_limit(position))
+                },
+                || self.earlier.has_repeated_since_reset(position),
+            ),
         )
     }
 

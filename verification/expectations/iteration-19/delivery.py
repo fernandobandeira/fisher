@@ -22,7 +22,8 @@ from tables import write
 # move it searches shorter. The reply is one ply further. The refused play is
 # the reduced move itself or a play further down, with a ply of its own.
 COLUMNS = ("name root fen go refused-play where reducing-line reducing-position reducing-ply reducing-remaining reduced-move "
-           "reply-ply shorter-remaining full-remaining refused-move refused-ply last-finished-depth nodes").split()
+           "reply-ply shorter-remaining full-remaining refused-move refused-ply last-finished-depth "
+           "last-reported-nodes nodes").split()
 CHOSEN = ("loss-to-queen-and-rook", "avoidable-knight-and-bishop")
 LAST = 6
 COMMENT = """\
@@ -81,6 +82,8 @@ def derive():
             finished = stopped.run(LAST)
             if finished[-1].depth != full["depth"] - 1 or stopped.nodes != refused - 1:
                 raise ValueError(f"{name}: play {refused} ends after depth {finished[-1].depth}")
+            if sum(depth.nodes for depth in finished) >= shorter["play"]:
+                raise ValueError(f"{name}: play {refused} is not in the unfinished depth")
             move, ply = plays.played[refused]
             itself = refused == shorter["play"]
             if itself != ((move, ply) == (parent["reduced-move"], parent["reply-ply"])) or not itself and ply <= parent["reply-ply"]:
@@ -88,7 +91,7 @@ def derive():
             told = dict(parent, name=f"{name}-{where.replace('the ', '').replace(' ', '-')}", root=name, fen=fen,
                         go=f"go nodes {refused - 1}", where=where, nodes=stopped.nodes)
             told |= {"refused-play": refused, "refused-move": move, "refused-ply": ply,
-                     "last-finished-depth": finished[-1].depth}
+                     "last-finished-depth": finished[-1].depth, "last-reported-nodes": sum(depth.nodes for depth in finished)}
             yield {column: str(told[column]) for column in COLUMNS}
 
 

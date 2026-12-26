@@ -1,0 +1,14 @@
+# Read for fisher-d4k.3.1 on 2026-12-26 by ../syzygy/shakmaty-probe (shakmaty-syzygy, the version in its Cargo.lock).
+# unreadable.py --witness writes it. README.md says what each kind of row shows.
+asked	tables	position	wdl-field	dtz-field	whole-wdl	whole-dtz
+the position	broken/wdl-bad-magic	4n3/8/8/3k4/1K6/5R2/8/8 b - - 0 3	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]	0	0
+the position	broken/dtz-bad-magic	4n3/8/8/3k4/1K6/5R2/8/8 b - - 0 3	0	0	0	0
+the position	broken/wdl-bad-magic	8/8/5r2/1k6/3K4/8/8/4N3 w - - 0 4	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]	0	0
+the position	broken/dtz-bad-magic	8/8/5r2/1k6/3K4/8/8/4N3 w - - 0 4	0	0	0	0
+the position	broken/wdl-bad-magic	6R1/8/7n/8/8/5k2/8/7K b - - 0 3	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]	0	0
+the position	broken/dtz-bad-magic	6R1/8/7n/8/8/5k2/8/7K b - - 0 3	0	0	0	0
+the position	broken/wdl-bad-magic	7k/8/5K2/8/8/7N/8/6r1 w - - 0 4	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]	0	0
+the position	broken/dtz-bad-magic	7k/8/5K2/8/8/7N/8/6r1 w - - 0 4	0	0	0	0
+the position	prepared KRBvKR	8/8/4r3/4B1R1/2K5/8/8/k7 b - - 0 3	error failed to probe wdl table KRBvKR: invalid magic header bytes: [8e, e8, 23, 5d]	error failed to probe wdl table KRBvKR: invalid magic header bytes: [8e, e8, 23, 5d]	-1	-111
+the position	prepared KRBvKR	K7/8/8/2k5/4b1r1/4R3/8/8 w - - 0 4	error failed to probe wdl table KRBvKR: invalid magic header bytes: [8e, e8, 23, 5d]	error failed to probe wdl table KRBvKR: invalid magic header bytes: [8e, e8, 23, 5d]	-1	-111
+nothing	broken/wdl-truncated	-	unexpected file size	-	-	-

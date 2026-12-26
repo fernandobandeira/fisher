@@ -21,12 +21,13 @@ FIXTURES = HERE.parents[1] / "fixtures/syzygy"
 DIRECTORIES = (FIXTURES, FIXTURES / "cursed-win")
 
 # id, position before the previous move, the previous move, beta, the move that
-# is retried, and the three captures the shorter reply ends with.
+# is retried, and the score its shorter reply returns to the mover.
 CASES = (
     ("cursed-win-king", "4b3/5Nk1/3K2P1/6B1/2R5/8/8/1r6 b - - 0 1", "b1b7", 488, "d6e6", 1),
     ("cursed-win-rook", "Rr6/1k3B2/8/K2R4/6R1/8/8/2r5 b - - 0 1", "c1c2", 857, "d5d8", 1),
     ("blessed-loss-knight", "7B/8/3Br2n/4r1R1/8/1K6/8/k7 w - - 0 1", "b3c4", 80, "h6f7", -1),
     ("blessed-loss-rook", "6b1/1B5r/8/1R1r4/5K2/8/8/3B3k w - - 0 1", "d1b3", 156, "h7h3", -1),
+    ("table-draw-rook", "4K3/8/1R6/4B1B1/1n5r/8/5r2/1k6 w - - 0 1", "e8d7", 205, "f2f5", 0),
 )
 REMAINING = 6
 WARMED_AT = 5
@@ -53,6 +54,7 @@ class Trace:
 
     def __init__(self):
         self.path, self.done, self.probed, self.verdicts, self.asked = [], {}, {}, [], []
+        self.moved = {}
 
     def __call__(self, kind, facts):
         if kind == "ask":
@@ -65,6 +67,8 @@ class Trace:
             self.path.pop()
         elif kind == "probe":
             self.probed[tuple(self.path)] = facts["board"].fen(), facts["score"]
+        elif kind == "move" and not self.path:
+            self.moved[facts["move"].uci()] = facts["place"], facts["reduced"], facts["refused"]
         elif kind == "verdict" and len(self.path) == 0:
             self.verdicts.append((facts["move"].uci(), facts["score"], facts["origin"], facts["why"]))
 
@@ -99,7 +103,6 @@ def derive(tables):
     found, traced = [], []
     for name, start, entered, beta, move, sign in cases():
         board, earlier = model.game(start, [entered])
-        order = [entry.move.uci() for entry in model.ordered(board, None, (), [], {})]
         _, first = ask(board, earlier, beta, REMAINING, model.Memory(model.Table(4096)), tables)
         line = [move]
         shorter = ((move, "shorter"),)
@@ -119,10 +122,13 @@ def derive(tables):
             others = [other for other in trace.verdicts if other[3] and other[0] != move]
             attempts = [entry for entry in trace.asked if entry[:2] == (move, "full")]
             blind = [entry for entry in faulty.asked if entry[:2] == (move, "full")]
+            place, reduced, refused = trace.moved[move]
+            if not reduced or refused:
+                raise ValueError(f"{name} {memory}: {move} keeps its full search: {refused}")
             entry = next(entry for entry in model.ordered(board, None, (), [], {}) if entry.move.uci() == move)
             found.append(dict(zip(COLUMNS, map(str, (
                 name, memory, start, entered, board.fen(), chess.popcount(board.occupied), 1, REMAINING, beta - 1, beta,
-                model.evaluate(board), move, order.index(move) + 1 if memory == "cold" else "-",
+                model.evaluate(board), move, place,
                 "quiet" if entry.group == model.QUIET else "other", " ".join(line), leaf, tables.wdl(chess.Board(leaf)),
                 REMAINING - 2, verdict[1], verdict[2], "yes" if verdict[1] < beta else "no",
                 "yes" if model.in_mate_band(verdict[1]) or model.in_tablebase_band(verdict[1]) else "no",
@@ -137,6 +143,24 @@ def derive(tables):
                     name, memory, ply, " ".join(line[:depth]), reached, remaining, f"{window[0]}..{window[1]}",
                     value.score, value.origin)))))
     return found, traced
+
+
+def shown(tables, fault):
+    """The questions where a fault takes the full attempt away, each with its
+    nodes under the approved rule and under the fault."""
+    leaves = {row["id"]: row["table-position"] for row in derive(tables)[0]}
+    for name, start, entered, beta, move, sign in cases():
+        board, earlier = model.game(start, [entered])
+        for memory, held in memories(board, earlier, beta, tables, leaves[name], sign):
+            nodes, attempts = [], []
+            for faults in ((), (fault,)):
+                search = model.Search(held.copy(), tables=tables, faults=faults)
+                trace = search.watch = Trace()
+                model.direct(search, board, 1, REMAINING, beta - 1, beta, earlier)
+                nodes.append(search.nodes)
+                attempts.append(trace.asked.count((move, "full", REMAINING - 1)))
+            if attempts == [1, 0]:
+                yield f"{name}, {memory}", *nodes
 
 
 def chains(trace, path):
@@ -158,13 +182,27 @@ Derived for fisher-d4k.3.1 on 2026-12-26 by origin.py on python-chess 1.11.2, ne
 README.md gives the sources and says what each column means. KRBvKR.rtbw is a committed fixture."""
 
 
+def eligible(row):
+    """Whether the move may be reduced, by python-chess and the row alone: what
+    model.py says of it is not asked."""
+    board, move = chess.Board(row["fen"]), chess.Move.from_uci(row["move"])
+    after = board.copy()
+    after.push(move)
+    return (move in board.legal_moves and not board.is_check() and not after.is_check()
+            and not board.is_capture(move) and not move.promotion and len(board.piece_map()) > 7
+            and any(board.pieces(kind, board.turn) for kind in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN))
+            and int(row["place"]) >= 4 and int(row["remaining"]) >= 3 and int(row["ply"]) >= 1
+            and int(row["beta"]) - int(row["alpha"]) == 1 and abs(int(row["beta"])) <= model.ORDINARY)
+
+
 def holds(found):
     """What the ticket asks of these rows. Raises where one does not hold."""
+    signs = {name: sign for name, *_, sign in cases()}
     for row in found:
-        sign = 1 if row["id"].startswith("cursed-win") else -1
+        sign = signs[row["id"]]
         want = (("tablebase", "tablebase-origin", "1") if row["memory"] != "leaf-remembered" else ("unresolved", "-", "0"))
         got = row["shorter-origin"], row["retried-for"], row["full-attempts"]
-        if (got != want or int(row["shorter-score"]) != sign or row["below-beta"] != "yes" or row["in-a-band"] != "no"
+        if (got != want or not eligible(row) or int(row["wdl"]) != sign or int(row["shorter-score"]) != sign or row["below-beta"] != "yes" or row["in-a-band"] != "no"
                 or row["without-the-origin-rule"] != "0 full attempts" or row["other-retries"] != "0"
                 or row["group"] != "quiet" or row["pieces"] != "8"):
             raise ValueError(f"{row['id']} {row['memory']}: {row}")

@@ -769,6 +769,78 @@ after-a-failed-null-move-mirrored	23	a7a5	20	quiet	yes	-	-	shorter 4	-592..-591	
 after-a-failed-null-move-mirrored	24	h7h5	22	quiet	yes	-	-	shorter 4	-592..-591	143	below	none	not tablebase	-	-	nothing
 after-a-failed-null-move-mirrored	25	g8f8	24	quiet	yes	-	-	shorter 4	-592..-591	60	below	none	not tablebase	-	-	nothing
 after-a-failed-null-move-mirrored	26	g8g7	25	quiet	yes	-	-	shorter 4	-592..-591	125	below	none	not tablebase	-	-	nothing
+discovered-check	1	e1d1	3	history	no	place	-	only 2	-2000..-1999	33	-	-	-	-	-	nothing
+discovered-check	2	h2h3	8	history	no	place	-	only 2	-2000..-1999	32	-	-	-	-	-	nothing
+discovered-check	3	h2h4	9	history	no	place	-	only 2	-2000..-1999	33	-	-	-	-	-	nothing
+discovered-check	4	d6b5	14	history	no	gives-check	-	only 2	-2000..-1999	29	-	-	-	-	-	nothing
+discovered-check	5	e1d2	1	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check	6	e1f2	2	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check	7	e1e2	4	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check	8	e1f1	5	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check	9	h1g1	6	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check	10	h1f1	7	quiet	no	gives-check	-	only 2	-2000..-1999	35	-	-	-	-	-	nothing
+discovered-check	11	a3b2	10	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check	12	a3c1	11	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check	13	a3b4	12	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check	14	a3c5	13	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check	15	d6b7	15	quiet	no	gives-check	-	only 2	-2000..-1999	25	-	-	-	-	-	nothing
+discovered-check	16	d6c4	16	quiet	no	gives-check	-	only 2	-2000..-1999	28	-	-	-	-	-	nothing
+discovered-check	17	d6c8	17	quiet	no	gives-check	-	only 2	-2000..-1999	28	-	-	-	-	-	nothing
+discovered-check	18	d6e4	18	quiet	no	gives-check	-	only 2	-2000..-1999	29	-	-	-	-	-	nothing
+discovered-check	19	d6e8	19	quiet	no	gives-check	-	only 2	-2000..-1999	18	-	-	-	-	-	nothing
+discovered-check	20	d6f5	20	quiet	no	gives-check	-	only 2	-2000..-1999	28	-	-	-	-	-	nothing
+discovered-check	21	d6f7	21	quiet	no	gives-check	-	only 2	-2000..-1999	19	-	-	-	-	-	nothing
+discovered-check-mirrored	1	e8d8	17	history	no	place	-	only 2	-2000..-1999	35	-	-	-	-	-	nothing
+discovered-check-mirrored	2	h7h6	13	history	no	place	-	only 2	-2000..-1999	33	-	-	-	-	-	nothing
+discovered-check-mirrored	3	h7h5	14	history	no	place	-	only 2	-2000..-1999	34	-	-	-	-	-	nothing
+discovered-check-mirrored	4	d3b4	2	history	no	gives-check	-	only 2	-2000..-1999	29	-	-	-	-	-	nothing
+discovered-check-mirrored	5	d3b2	1	quiet	no	gives-check	-	only 2	-2000..-1999	25	-	-	-	-	-	nothing
+discovered-check-mirrored	6	d3c1	3	quiet	no	gives-check	-	only 2	-2000..-1999	28	-	-	-	-	-	nothing
+discovered-check-mirrored	7	d3c5	4	quiet	no	gives-check	-	only 2	-2000..-1999	28	-	-	-	-	-	nothing
+discovered-check-mirrored	8	d3e1	5	quiet	no	gives-check	-	only 2	-2000..-1999	18	-	-	-	-	-	nothing
+discovered-check-mirrored	9	d3e5	6	quiet	no	gives-check	-	only 2	-2000..-1999	29	-	-	-	-	-	nothing
+discovered-check-mirrored	10	d3f2	7	quiet	no	gives-check	-	only 2	-2000..-1999	19	-	-	-	-	-	nothing
+discovered-check-mirrored	11	d3f4	8	quiet	no	gives-check	-	only 2	-2000..-1999	28	-	-	-	-	-	nothing
+discovered-check-mirrored	12	a6b5	9	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check-mirrored	13	a6c4	10	quiet	yes	-	-	shorter 1	-2000..-1999	3	below	none	not tablebase	-	-	nothing
+discovered-check-mirrored	14	a6b7	11	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check-mirrored	15	a6c8	12	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check-mirrored	16	e8d7	15	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check-mirrored	17	e8f7	16	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check-mirrored	18	e8e7	18	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check-mirrored	19	e8f8	19	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check-mirrored	20	h8g8	20	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+discovered-check-mirrored	21	h8f8	21	quiet	no	gives-check	-	only 2	-2000..-1999	42	-	-	-	-	-	nothing
+castling-that-checks	1	e1d1	6	history	no	place	-	only 2	-2000..-1999	18	-	-	-	-	-	nothing
+castling-that-checks	2	a2a3	12	history	no	place	-	only 2	-2000..-1999	17	-	-	-	-	-	nothing
+castling-that-checks	3	h2h3	14	history	no	place	-	only 2	-2000..-1999	19	-	-	-	-	-	nothing
+castling-that-checks	4	e1g1	9	history	no	gives-check	-	only 2	-2000..-1999	24	-	-	-	-	-	nothing
+castling-that-checks	5	b1a3	1	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks	6	b1c3	2	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks	7	b1d2	3	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks	8	e1d2	4	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks	9	e1f2	5	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks	10	e1e2	7	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks	11	e1f1	8	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks	12	h1g1	10	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks	13	h1f1	11	quiet	no	gives-check	-	only 2	-2000..-1999	23	-	-	-	-	-	nothing
+castling-that-checks	14	a2a4	13	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks	15	h2h4	15	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	1	e8d8	10	history	no	place	-	only 2	-2000..-1999	18	-	-	-	-	-	nothing
+castling-that-checks-mirrored	2	a7a6	1	history	no	place	-	only 2	-2000..-1999	15	-	-	-	-	-	nothing
+castling-that-checks-mirrored	3	h7h6	3	history	no	place	-	only 2	-2000..-1999	17	-	-	-	-	-	nothing
+castling-that-checks-mirrored	4	e8g8	13	history	no	gives-check	-	only 2	-2000..-1999	24	-	-	-	-	-	nothing
+castling-that-checks-mirrored	5	a7a5	2	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	6	h7h5	4	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	7	b8a6	5	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	8	b8c6	6	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	9	b8d7	7	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	10	e8d7	8	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	11	e8f7	9	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	12	e8e7	11	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	13	e8f8	12	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	14	h8g8	14	quiet	yes	-	-	shorter 1	-2000..-1999	2	below	none	not tablebase	-	-	nothing
+castling-that-checks-mirrored	15	h8f8	15	quiet	no	gives-check	-	only 2	-2000..-1999	23	-	-	-	-	-	nothing
 remaining-2-window-1-beta-12751	1	g1h1	7	history	no	remaining-depth+place	-	only 1	-12751..-12750	2	-	-	-	-	-	nothing
 remaining-2-window-1-beta-12751	2	a2a3	8	history	no	remaining-depth+place	-	only 1	-12751..-12750	2	-	-	-	-	-	nothing
 remaining-2-window-1-beta-12751	3	h2h3	10	history	no	remaining-depth+place	-	only 1	-12751..-12750	2	-	-	-	-	-	nothing

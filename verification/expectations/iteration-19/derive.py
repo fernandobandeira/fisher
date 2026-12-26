@@ -248,10 +248,12 @@ FAULTS = {
     "counts-legal-order": "the place in legal order", "counts-quiet-moves": "only quiet moves counted",
     "no-killer-move": "killer moves are reduced", "no-capture": "captures are reduced",
     "no-promotion": "promotions are reduced", "no-gives-check": "checks are reduced",
+    "only-direct-checks": "only a check by the moved piece itself keeps the move",
     "the-reply-s-sign": "the reply's sign for the mover's", "only-above-beta": "equality is dismissed",
     "always-retry": "a dismissal is searched again", "never-retry": "nothing is searched again",
     "no-at-least-beta": "beta alone retries nothing", "no-mate-band": "the mate band retries nothing",
     "no-tablebase-band": "the tablebase band retries nothing", "no-tablebase-origin": "the origin retries nothing",
+    "no-tablebase-origin-at-zero": "the origin retries nothing at a score of 0",
     "two-shorter": "R - 3", "retry-no-deeper": "the second attempt at R - 2",
     "cut-off-by-the-shorter": "the shorter attempt establishes a cutoff", "charge-each-attempt": "two charges",
     "shorter-length-only": "only the shorter attempt's length", "full-length-only": "only the full attempt's length",
@@ -290,9 +292,10 @@ def seen(played):
 
 def faults(tables):
     """How many questions show each wrong form, and how many of them by the node
-    count alone. The rest need the events of a move: its attempts or lookups."""
+    count alone. The rest need the events of a move: its attempts or lookups.
+    The origin rule is asked at the questions of origin.tsv as well, since only
+    those reach it."""
     right = [(played.question.id, seen(played), played.search.nodes) for played in play_all(tables)]
-    rows = {row["id"] + ", " + row["memory"]: row for row in origin.derive(tables)[0]}
 
     def shown(name):
         found, counted = [], 0
@@ -304,9 +307,10 @@ def faults(tables):
 
     for name, what in FAULTS.items():
         found, counted = shown(name)
-        if name == "no-tablebase-origin":
-            found += [identity for identity, row in rows.items()
-                      if row["full-attempts"] != "0" and row["without-the-origin-rule"] == "0 full attempts"]
+        if name.startswith("no-tablebase-origin"):
+            told = list(origin.shown(tables, name))
+            found += [identity for identity, *_ in told]
+            counted += sum(nodes != other for _, nodes, other in told)
         if not found:
             sys.exit(f"no question shows the fault {name}")
         yield dict(zip(FAULTY, (name, what, str(len(found)), str(counted), ", ".join(found[:3]))))

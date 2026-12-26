@@ -187,6 +187,20 @@ def crossed():
                        claim="refused by " + whole.replace("+", " and "))
 
 
+def checking():
+    """Any check keeps a move, whichever piece gives it. In both questions the
+    fourth move meets every other condition, and the piece that moves attacks no
+    king. h1f1 is the plain check beside it."""
+    order = ("e1d1", "h2h3", "h2h4", "d6b5")
+    knight = {move: "gives-check" for move in ("d6b5", "d6b7", "d6c4", "d6c8", "d6e4", "d6e8", "d6f5", "d6f7", "h1f1")}
+    yield ask("discovered-check", start="5k2/p6p/3N4/8/8/B7/P6P/4K2R w - - 0 1", beta=2000, history=order, leading=order,
+              refused=knight, claim="d6b5 opens the diagonal of the bishop on a3, as every move of the knight does")
+    order = ("e1d1", "a2a3", "h2h3", "e1g1")
+    yield ask("castling-that-checks", start="5k2/p6p/8/8/8/8/P6P/1N2K2R w K - 0 1", beta=2000, history=order,
+              leading=order, refused={"e1g1": "gives-check", "h1f1": "gives-check"},
+              claim="the king moves and the rook gives the check")
+
+
 def earlier_returns():
     """What answers the position first leaves no move to reduce."""
     yield ask("table-return", seeds=(("", 3, 120, "upper", 2),), ended="table", leading=(),
@@ -393,8 +407,9 @@ def draws():
               leading=order, drawn=("h8g8",), claim="h8g8 returns to a position for the third time in the game")
 
 
-GROUPS = {"eligibility": eligibility, "crossed": crossed, "earlier returns": earlier_returns, "counting": counting, "attempts": attempts,
-          "memory": memory, "lengths": lengths, "draws": draws}
+GROUPS = {"eligibility": eligibility, "checks": checking, "crossed": crossed,
+          "earlier returns": earlier_returns, "counting": counting,
+          "attempts": attempts, "memory": memory, "lengths": lengths, "draws": draws}
 
 
 def every():

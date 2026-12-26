@@ -25,6 +25,7 @@ import chess
 
 import model
 import proof
+import transcripts
 from model import HERE, CHECKMATE, EXACT
 from tables import rows, write
 
@@ -368,7 +369,8 @@ def roots():
         yield rooted("perft.epd, bench and go depth 5", f"position {number}", "go depth 5", 1, run,
                      "the two agree on nodes", f"{run[1].nodes} nodes by this model, not pinned", len(run[2]) == 5,
                      "bench/tests/signature.rs, fisher/tests/bench.rs twice, fisher/tests/transcripts.rs twice"
-                     + ", and bench.rs once until its first line" * (number == 1), 5 + (number == 1))
+                     + ", and signature.rs and bench.rs once each until their first write fails" * (number == 1),
+                     5 + 2 * (number == 1))
     mates = {case["id"]: case["fen"] for case in rows(iteration / "mates.tsv")}
     scores = rows(iteration / "mate-scores.tsv")
     for name, fen in mates.items():
@@ -416,9 +418,12 @@ def roots():
                      stands and holds, by, calls)
     yield from sessions_from_a_root()
     forced = "6bk/5p1p/5P1P/8/8/p1p5/P7/K7 b - - 0 1"
-    run = searched(forced)
-    yield rooted("one legal move, then stalemate", "c3c2", "depth 255", 1, run, "one node a depth", f"{run[1].nodes} nodes",
-                 run[1].nodes == 255 and len(run[2]) == 255, "deepening/src/tests.rs, and movetime.rs and clocks.rs to depth 5", 3)
+    for command, last, by in (("infinite, to depth 255", 255, "deepening/src/tests.rs"),
+                              ("movetime, stopped once depth 5 is reported", 5, "deepening/src/tests/movetime.rs"),
+                              ("btime 510 movestogo 1, depth cap 5", 5, "deepening/src/tests/clocks.rs")):
+        run = searched(forced, last)
+        yield rooted("one legal move, then stalemate", "c3c2", command, 1, run, "one node a depth", f"{run[1].nodes} nodes",
+                     [depth.nodes for depth in run[2]] == [1] * last, by)
     kings_and_pawns = "4k3/p1pppppp/8/8/8/8/P1PPPPPP/4K3 w - - 0 1"
     sizes = [(mib, searched(kings_and_pawns, 10, entries=4 * (mib * 2**20 // (4 * 24)))) for mib in (16, 1)]
     for mib, run in sizes:
@@ -523,7 +528,7 @@ def remembered():
             "remaining depth 1, one play allowed" if searches else "no search is asked"))))
 
 
-SESSION_COLUMNS = "path class pieces side-to-move command moves limit reaches-depth-5 checked-by".split()
+SESSION_COLUMNS = "path line class pieces side-to-move command moves limit reaches-depth-5 checked-by".split()
 
 
 def limited_by(line, board):
@@ -555,30 +560,23 @@ def limited_by(line, board):
 
 
 def sessions():
-    """Every `go` above seven pieces in a shipped session that no depth limit
-    below five ends, as the default mode plays it."""
+    """Every `go` above seven pieces that a shipped session has obeyed and that no
+    depth limit below five ends, as the default mode plays it."""
     counted = Counter()
     found = []
     for case in rows(EXPECTATIONS / "selective-search/sessions.tsv"):
         if case["class"] == "historical":
             continue
-        board, moves = chess.Board(), ()
-        path = HERE.parents[2] / case["path"]
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.startswith("> position"):
-                parts = re.fullmatch(r"> position\s+(?:fen\s+(.*?)|startpos)(?:\s+moves\s+(.*))?\s*", line)
-                try:
-                    asked = tuple((parts[2] or "").lower().split())
-                    board, moves = model.game(parts[1] or START, asked)[0], asked
-                except (TypeError, ValueError):
-                    pass  # A rejected command leaves the position before it.
-            if not re.match(r"> go\b", line):
+        text = (HERE.parents[2] / case["path"]).read_text(encoding="utf-8")
+        for number, kind, rest, refused, board, moves in transcripts.follow(text):
+            counted[kind, refused] += 1
+            if kind == "position" or refused:
                 continue
-            counted["go"] += 1
             pieces = chess.popcount(board.occupied)
             if pieces <= 7:
                 counted["seven or fewer"] += 1
                 continue
+            line = " ".join(["go", *rest])
             depth, spent, nodes, reaches = limited_by(line, board)
             if depth is not None and depth < 5:
                 counted["depth 4 or less"] += 1
@@ -589,9 +587,8 @@ def sessions():
             counted[reaches] += 1
             checked = "structural_sessions" if case["class"] == "exact" else "its literal replies, no searched depth"
             found.append(dict(zip(SESSION_COLUMNS, map(str, (
-                case["path"].removeprefix("verification/expectations/"), case["class"], pieces, "white" if board.turn else "black",
-                line[2:],
-                len(moves), limit, reaches, checked)))))
+                case["path"].removeprefix("verification/expectations/"), number, case["class"], pieces,
+                "white" if board.turn else "black", line, len(moves), limit, reaches, checked)))))
     return found, counted
 
 
@@ -640,8 +637,8 @@ def totals(direct, searches, reads, counted):
     found.append(counted_up("fisher-wrmg/histories.tsv, one mode", "shipped", len(reads), "-", asked, sum(
         int(row["pieces"]) > 7 for row in reads), []))
     sessions = dict.fromkeys(TOTALS, "-") | {
-        "source": "every live session, its go commands", "kind": "shipped", "calls": str(counted["go"]),
-        "above-seven-pieces": str(counted["go"] - counted["seven or fewer"]),
+        "source": "every live session, the go commands it obeys", "kind": "shipped", "calls": str(counted["go", ""]),
+        "above-seven-pieces": str(counted["go", ""] - counted["seven or fewer"]),
         "with-an-eligible-move": f"depth 5 certain in {counted['yes']}, possible in {counted['perhaps']}"}
     return found + [sessions]
 

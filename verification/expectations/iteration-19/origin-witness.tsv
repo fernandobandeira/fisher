@@ -1,8 +1,10 @@
 # Read for fisher-d4k.3.1 on 2026-12-26 by ../syzygy/shakmaty-probe (shakmaty-syzygy, the version in its Cargo.lock)
 # from the committed KRBvKR.rtbw and KRBvKR.rtbz. origin.py --witness writes it and compares it with python-chess.
 position	wdl	dtz
+1K6/8/8/1r5b/4R3/8/3k4/8 w - - 0 4	0	0
 7K/8/7R/5k2/1r1b4/8/8/8 w - - 0 4	-1	-111
 8/2R5/8/6r1/k7/8/5b2/K7 b - - 0 3	1	106
+8/3K4/8/4r3/1R5B/8/8/1k6 b - - 0 3	0	0
 8/5rk1/4K3/6B1/2R5/8/8/8 w - - 0 4	1	108
 8/8/4r3/4B1R1/2K5/8/8/k7 b - - 0 3	-1	-111
 8/8/8/1R1B4/5K2/7r/8/7k b - - 0 3	-1	-111

@@ -10,6 +10,10 @@
   and refuses a mate that the defender's draw by repetition stops.
 - audit.py refuses a mate against the side to move at the first place when
   another move escapes it, and accepts it at a lower place.
+- transcripts.py follows a session through refused commands, and stops when a
+  refusal is taken out of the file or put in.
+- unreadable.py takes the second reader's word for a table error only when its
+  WDL field says so at the position. It refuses six false readers.
 - witness.py, given Stockfish, refuses each of nine wrong rows.
 """
 
@@ -18,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 
 import chess
@@ -26,6 +31,8 @@ import audit
 import model
 import pesto
 import proof
+import transcripts
+import unreadable
 from model import HERE
 from tables import rows
 
@@ -100,6 +107,77 @@ def audit_holds():
                audit.proved(board, 1, move, "mate -1", (move,)))
 
 
+def transcripts_hold():
+    """uci/sessions/go-infinite.uci has a go after an unknown word, a go and a
+    position refused while it runs, and a position obeyed after its stop."""
+    text = (EXPECTATIONS / "uci/sessions/go-infinite.uci").read_text(encoding="utf-8")
+    kept, other = "7k/8/5K1Q/8/8/8/8/8", "7k/8/5K2/6Q1/8/8/8/8"
+    got = [(kind, " ".join(rest), why, board.board_fen()) for _, kind, rest, why, board, _ in transcripts.follow(text)]
+    asked = f"fen {other} b - - 0 1"
+    expect("go-infinite.uci refuses one go and one position, and keeps the board", got == [
+        ("position", f"fen {kept} b - - 0 1", "", kept), ("go", "depth infinite", "", kept), ("go", "infinite", "", kept),
+        ("go", "", "busy", kept), ("position", asked, "busy", kept), ("go", "", "", kept), ("go", "", "", kept),
+        ("position", asked, "", other), ("go", "", "", other), ("go", "", "", other)])
+    refusal = "< info string {message:position rejected: waiting for stop}\n"
+    for what, changed in (("without a refusal", text.replace(refusal, "")), ("with one too many", text.replace(
+            "< bestmove h8h7\n", "< bestmove h8h7\n" + refusal))):
+        try:
+            list(transcripts.follow(changed))
+        except ValueError:
+            print(f"holds: go-infinite.uci {what} is refused")
+        else:
+            sys.exit(f"FAILS: go-infinite.uci {what} is followed")
+
+
+# A reader as the second one behaves, for one position, and one change to it each.
+READER = """
+import os, sys
+folders, fens = sys.argv[1:], sys.stdin.read().splitlines()
+cut, bad = (any(folder.endswith(name) for folder in folders) for name in ("wdl-truncated", "wdl-bad-magic"))
+if cut or len(folders) == 1 and os.path.getsize(folders[0] + "/KRvKN.rtbw") == 63231:
+    sys.stderr.write('Error: Custom { kind: InvalidData, error: "unexpected file size" }\\n')
+    sys.exit(1)
+for fen in fens:
+    error = "error failed to probe wdl table KRvKN: invalid"
+    wdl, dtz = (error, error) if bad else ("0", "0")
+    CHANGE
+    print(fen, wdl, dtz, sep="\\t")
+"""
+FALSE_READERS = (
+    ("one that ends in a crash for any error", "sys.exit('error') if bad else None"),
+    ("one with an error in the DTZ field alone", "wdl = '0'"),
+    ("one with an error of another table", "wdl = wdl.replace('KRvKN', 'KRvK')"),
+    ("one with other output", "print('error') if bad else None"),
+    ("one that echoes another position", "fen = fen + ' ' if bad else fen"),
+    ("one that fails with whole tables", "wdl = error"),
+)
+
+
+def second_reader_holds():
+    """unreadable.py against readers that say something else than an error of
+    the damaged table at the position."""
+    question, copy, _ = next(case for case in unreadable.cases() if case[1] == "broken/wdl-bad-magic")
+    found = []
+    for copy in ("broken/wdl-bad-magic", "broken/wdl-truncated"):
+        directories = [*unreadable.origin.DIRECTORIES, unreadable.origin.FIXTURES / copy]
+        found.append((unreadable.row(question, copy, unreadable.Reader(*directories))[0], directories))
+    with tempfile.TemporaryDirectory() as folder:
+        def read_by(change):
+            path = Path(folder) / "reader"
+            path.write_text(f"#!{sys.executable}" + textwrap.dedent(READER).replace("CHANGE", change), encoding="utf-8")
+            path.chmod(0o755)
+            return list(unreadable.witnessed(found, path))
+
+        expect("unreadable.py takes the word of a reader that errs as the second one does", len(read_by("pass")) == 3)
+        for what, change in FALSE_READERS:
+            try:
+                read_by(change)
+            except ValueError as refused:
+                print(f"holds: unreadable.py refuses {what}: {str(refused)[:90]}")
+            else:
+                sys.exit(f"FAILS: unreadable.py believes {what}")
+
+
 WRONG = (  # file, id, move or None, column, value
     ("moves.tsv", "control", "g1f1", "reduced", "no"),
     ("moves.tsv", "control", "h2h3", "reduced", "yes"),
@@ -144,5 +222,7 @@ if __name__ == "__main__":
     model_holds()
     proof_holds()
     audit_holds()
+    transcripts_hold()
+    second_reader_holds()
     if len(sys.argv) > 1:
         witness_holds(sys.argv[1])

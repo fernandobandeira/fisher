@@ -462,9 +462,19 @@ class Search:
             ("killer-move", entry.group in (KILLER, OLDER_KILLER)),
             ("capture", board.is_capture(entry.move)),
             ("promotion", bool(entry.move.promotion)),
-            ("gives-check", board.gives_check(entry.move)),
+            ("gives-check", self.checks(board, entry.move)),
         ]
         return [name for name, refuses in found if refuses and "no-" + name not in self.faults]
+
+    def checks(self, board, move):
+        """Whether a move leaves the other king in check, by any piece. One fault
+        looks at the moved piece alone: a discovered check and the rook of a
+        castling are missed."""
+        if "only-direct-checks" not in self.faults:
+            return board.gives_check(move)
+        after = board.copy(stack=False)
+        after.push(move)
+        return after.king(after.turn) in after.attacks(move.to_square)
 
     def retries(self, score, origin, beta):
         """Why the reply is searched again, by the mover's score. Empty for a
@@ -479,7 +489,7 @@ class Search:
             found.append("mate-band")
         if in_tablebase_band(judged):
             found.append("tablebase-band")
-        if origin == TABLEBASE:
+        if origin == TABLEBASE and (score or "no-tablebase-origin-at-zero" not in self.faults):
             found.append("tablebase-origin")
         if "always-retry" in self.faults:
             found.append("always")

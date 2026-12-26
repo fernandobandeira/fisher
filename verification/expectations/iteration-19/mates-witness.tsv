@@ -1,0 +1,239 @@
+# Asked for fisher-d4k.3.1 on 2026-12-26 of Stockfish 19 (sf_19, edb0d9db) by mates.py --stockfish: one thread, 64 MiB,
+# ucinewgame before each root move, go depth 20 searchmoves. A second witness of root-mates.tsv, never a source of it.
+root	move	shortest	stockfish	agrees
+win-knight-and-rook	c2c3	none-6	mate 6	yes
+win-knight-and-rook	c2c4	none-6	mate 7	yes
+win-knight-and-rook	c6a5	none-6	no mate at depth 20	yes
+win-knight-and-rook	c6a7	none-6	no mate at depth 20	yes
+win-knight-and-rook	c6b4	none-6	no mate at depth 20	yes
+win-knight-and-rook	c6b8	none-6	no mate at depth 20	yes
+win-knight-and-rook	c6d4	none-6	no mate at depth 20	yes
+win-knight-and-rook	c6d8	none-6	no mate at depth 20	yes
+win-knight-and-rook	c6e5	mate 3	mate 3	yes
+win-knight-and-rook	c6e7	mate 3	mate 3	yes
+win-knight-and-rook	e2e3	none-6	mate 8	yes
+win-knight-and-rook	f7f8b	none-6	no mate at depth 20	yes
+win-knight-and-rook	f7f8n	none-6	mate 4	yes
+win-knight-and-rook	f7f8q	none-6	mate 5	yes
+win-knight-and-rook	f7f8r	none-6	no mate at depth 20	yes
+win-knight-and-rook	g6d6	none-6	no mate at depth 20	yes
+win-knight-and-rook	g6e6	none-6	no mate at depth 20	yes
+win-knight-and-rook	g6f6	none-6	mate 5	yes
+win-knight-and-rook	g6g4	none-6	mate 4	yes
+win-knight-and-rook	g6g5	none-6	mate 5	yes
+win-knight-and-rook	g6g7	none-6	no mate at depth 20	yes
+win-knight-and-rook	g6g8	none-6	mate 6	yes
+win-knight-and-rook	g6h6	none-6	no mate at depth 20	yes
+win-knight-and-rook	h2g1	none-6	mate 10	yes
+win-knight-and-rook	h2g2	none-6	mate 7	yes
+win-knight-and-rook	h2g3	none-6	mate 6	yes
+win-knight-and-rook	h2h1	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	c3a2	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	c3a4	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	c3b1	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	c3b5	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	c3d1	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	c3d5	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	c3e2	mate 3	mate 3	yes
+win-knight-and-rook-mirrored	c3e4	mate 3	mate 3	yes
+win-knight-and-rook-mirrored	c7c5	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	c7c6	none-6	mate 6	yes
+win-knight-and-rook-mirrored	e7e6	none-6	mate 7	yes
+win-knight-and-rook-mirrored	f2f1b	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	f2f1n	none-6	mate 4	yes
+win-knight-and-rook-mirrored	f2f1q	none-6	mate 5	yes
+win-knight-and-rook-mirrored	f2f1r	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	g3d3	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	g3e3	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	g3f3	none-6	mate 5	yes
+win-knight-and-rook-mirrored	g3g1	none-6	mate 10	yes
+win-knight-and-rook-mirrored	g3g2	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	g3g4	none-6	mate 5	yes
+win-knight-and-rook-mirrored	g3g5	none-6	mate 4	yes
+win-knight-and-rook-mirrored	g3h3	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	h7g6	none-6	mate 7	yes
+win-knight-and-rook-mirrored	h7g7	none-6	mate 9	yes
+win-knight-and-rook-mirrored	h7g8	none-6	no mate at depth 20	yes
+win-knight-and-rook-mirrored	h7h8	none-6	no mate at depth 20	yes
+win-queen-and-knight	c8a7	none-6	no mate at depth 20	yes
+win-queen-and-knight	c8b6	none-6	no mate at depth 20	yes
+win-queen-and-knight	c8e7	mate 3	mate 3	yes
+win-queen-and-knight	d6d7	none-6	no mate at depth 20	yes
+win-queen-and-knight	g2f3	none-6	no mate at depth 20	yes
+win-queen-and-knight	g2g3	none-6	mate 8	yes
+win-queen-and-knight	g2g4	none-6	no mate at depth 20	yes
+win-queen-and-knight	h3g3	none-6	no mate at depth 20	yes
+win-queen-and-knight	h3g4	none-6	no mate at depth 20	yes
+win-queen-and-knight	h3h2	none-6	mate 7	yes
+win-queen-and-knight	h6e6	none-6	no mate at depth 20	yes
+win-queen-and-knight	h6f6	none-6	no mate at depth 20	yes
+win-queen-and-knight	h6f8	none-6	no mate at depth 20	yes
+win-queen-and-knight	h6g5	none-6	no mate at depth 20	yes
+win-queen-and-knight	h6g6	none-6	mate 5	yes
+win-queen-and-knight	h6g7	none-6	no mate at depth 20	yes
+win-queen-and-knight	h6h4	none-6	no mate at depth 20	yes
+win-queen-and-knight	h6h5	none-6	no mate at depth 20	yes
+win-queen-and-knight	h6h7	none-6	no mate at depth 20	yes
+win-queen-and-knight	h6h8	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	c1a2	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	c1b3	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	c1e2	mate 3	mate 3	yes
+win-queen-and-knight-mirrored	d3d2	none-6	mate 9	yes
+win-queen-and-knight-mirrored	g7f6	none-6	mate 10	yes
+win-queen-and-knight-mirrored	g7g5	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	g7g6	none-6	mate 8	yes
+win-queen-and-knight-mirrored	h3e3	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	h3f1	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	h3f3	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	h3g2	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	h3g3	none-6	mate 5	yes
+win-queen-and-knight-mirrored	h3g4	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	h3h1	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	h3h2	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	h3h4	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	h3h5	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	h6g5	none-6	mate 8	yes
+win-queen-and-knight-mirrored	h6g6	none-6	no mate at depth 20	yes
+win-queen-and-knight-mirrored	h6h7	none-6	mate 8	yes
+loss-to-queen-and-rook	a2a1	mate -1	mate -1	yes
+loss-to-queen-and-rook	a2a3	mate -3	mate -3	yes
+loss-to-queen-and-rook	a2b1	mate -1	mate -1	yes
+loss-to-queen-and-rook	d7a7	mate -1	mate -1	yes
+loss-to-queen-and-rook	d7b7	mate -3	mate -3	yes
+loss-to-queen-and-rook	d7c7	mate -1	mate -1	yes
+loss-to-queen-and-rook	d7d1	mate -1	mate -1	yes
+loss-to-queen-and-rook	d7d2	mate -3	mate -3	yes
+loss-to-queen-and-rook	d7d3	mate -1	mate -1	yes
+loss-to-queen-and-rook	d7d4	mate -1	mate -1	yes
+loss-to-queen-and-rook	d7d5	mate -1	mate -1	yes
+loss-to-queen-and-rook	d7d6	mate -1	mate -1	yes
+loss-to-queen-and-rook	d7d8	mate -3	mate -3	yes
+loss-to-queen-and-rook	d7e7	mate -3	mate -3	yes
+loss-to-queen-and-rook	d7f7	mate -1	mate -1	yes
+loss-to-queen-and-rook	d7g7	mate -1	mate -1	yes
+loss-to-queen-and-rook	d7h7	mate -1	mate -1	yes
+loss-to-queen-and-rook	e4e5	mate -1	mate -1	yes
+loss-to-queen-and-rook	h2h3	mate -1	mate -1	yes
+loss-to-queen-and-rook	h2h4	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	a7a6	mate -3	mate -3	yes
+loss-to-queen-and-rook-mirrored	a7a8	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	a7b8	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	d2a2	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	d2b2	mate -3	mate -3	yes
+loss-to-queen-and-rook-mirrored	d2c2	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	d2d1	mate -3	mate -3	yes
+loss-to-queen-and-rook-mirrored	d2d3	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	d2d4	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	d2d5	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	d2d6	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	d2d7	mate -3	mate -3	yes
+loss-to-queen-and-rook-mirrored	d2d8	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	d2e2	mate -3	mate -3	yes
+loss-to-queen-and-rook-mirrored	d2f2	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	d2g2	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	d2h2	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	e5e4	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	h7h5	mate -1	mate -1	yes
+loss-to-queen-and-rook-mirrored	h7h6	mate -1	mate -1	yes
+loss-to-pawns-and-queen	c5c6	mate -3	mate -3	yes
+loss-to-pawns-and-queen	e5d5	mate -1	mate -1	yes
+loss-to-pawns-and-queen	e5e2	mate -1	mate -1	yes
+loss-to-pawns-and-queen	e5e3	mate -1	mate -1	yes
+loss-to-pawns-and-queen	e5e4	mate -1	mate -1	yes
+loss-to-pawns-and-queen	e5e6	mate -1	mate -1	yes
+loss-to-pawns-and-queen	e5f5	mate -1	mate -1	yes
+loss-to-pawns-and-queen	e5g5	mate -2	mate -2	yes
+loss-to-pawns-and-queen	e5h5	mate -1	mate -1	yes
+loss-to-pawns-and-queen	e7e8b	mate -1	mate -1	yes
+loss-to-pawns-and-queen	e7e8n	mate -1	mate -1	yes
+loss-to-pawns-and-queen	e7e8q	mate -1	mate -1	yes
+loss-to-pawns-and-queen	e7e8r	mate -1	mate -1	yes
+loss-to-pawns-and-queen	f7f8b	mate -1	mate -1	yes
+loss-to-pawns-and-queen	f7f8n	mate -1	mate -1	yes
+loss-to-pawns-and-queen	f7f8q	mate -1	mate -1	yes
+loss-to-pawns-and-queen	f7f8r	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	c4c3	mate -3	mate -3	yes
+loss-to-pawns-and-queen-mirrored	e2e1b	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	e2e1n	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	e2e1q	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	e2e1r	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	e4d4	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	e4e3	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	e4e5	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	e4e6	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	e4e7	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	e4f4	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	e4g4	mate -2	mate -2	yes
+loss-to-pawns-and-queen-mirrored	e4h4	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	f2f1b	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	f2f1n	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	f2f1q	mate -1	mate -1	yes
+loss-to-pawns-and-queen-mirrored	f2f1r	mate -1	mate -1	yes
+avoidable-knight-and-bishop	a4b2	mate -2	mate -2	yes
+avoidable-knight-and-bishop	a4b6	none-6	no mate at depth 20	yes
+avoidable-knight-and-bishop	a4c3	none-6	no mate at depth 20	yes
+avoidable-knight-and-bishop	a4c5	none-6	mate -8	yes
+avoidable-knight-and-bishop	a6a7	mate -1	mate -1	yes
+avoidable-knight-and-bishop	a6b7	mate -3	mate -3	yes
+avoidable-knight-and-bishop	b8a7	none-6	no mate at depth 20	yes
+avoidable-knight-and-bishop	b8a8	mate -2	mate -2	yes
+avoidable-knight-and-bishop	b8c8	mate -1	mate -1	yes
+avoidable-knight-and-bishop	d4a1	mate -2	mate -2	yes
+avoidable-knight-and-bishop	d4a7	mate -1	mate -1	yes
+avoidable-knight-and-bishop	d4b2	mate -2	mate -2	yes
+avoidable-knight-and-bishop	d4b6	none-6	mate -13	yes
+avoidable-knight-and-bishop	d4c3	mate -2	mate -2	yes
+avoidable-knight-and-bishop	d4c5	mate -2	mate -2	yes
+avoidable-knight-and-bishop	d4e3	mate -2	mate -2	yes
+avoidable-knight-and-bishop	d4f2	mate -2	mate -2	yes
+avoidable-knight-and-bishop	d4g1	mate -2	mate -2	yes
+avoidable-knight-and-bishop	e5e6	none-6	mate -11	yes
+avoidable-knight-and-bishop-mirrored	a3a2	mate -1	mate -1	yes
+avoidable-knight-and-bishop-mirrored	a3b2	mate -3	mate -3	yes
+avoidable-knight-and-bishop-mirrored	a5b3	none-6	no mate at depth 20	yes
+avoidable-knight-and-bishop-mirrored	a5b7	mate -2	mate -2	yes
+avoidable-knight-and-bishop-mirrored	a5c4	none-6	mate -10	yes
+avoidable-knight-and-bishop-mirrored	a5c6	none-6	no mate at depth 20	yes
+avoidable-knight-and-bishop-mirrored	b1a1	mate -2	mate -2	yes
+avoidable-knight-and-bishop-mirrored	b1a2	none-6	no mate at depth 20	yes
+avoidable-knight-and-bishop-mirrored	b1c1	mate -1	mate -1	yes
+avoidable-knight-and-bishop-mirrored	d5a2	mate -1	mate -1	yes
+avoidable-knight-and-bishop-mirrored	d5a8	mate -2	mate -2	yes
+avoidable-knight-and-bishop-mirrored	d5b3	none-6	no mate at depth 20	yes
+avoidable-knight-and-bishop-mirrored	d5b7	mate -2	mate -2	yes
+avoidable-knight-and-bishop-mirrored	d5c4	mate -2	mate -2	yes
+avoidable-knight-and-bishop-mirrored	d5c6	mate -2	mate -2	yes
+avoidable-knight-and-bishop-mirrored	d5e6	mate -2	mate -2	yes
+avoidable-knight-and-bishop-mirrored	d5f7	mate -2	mate -2	yes
+avoidable-knight-and-bishop-mirrored	d5g8	mate -2	mate -2	yes
+avoidable-knight-and-bishop-mirrored	e4e3	none-6	no mate at depth 20	yes
+avoidable-rook-and-knight	a1b3	none-6	mate -7	yes
+avoidable-rook-and-knight	a1c2	none-6	mate -4	yes
+avoidable-rook-and-knight	b5a5	none-6	mate -7	yes
+avoidable-rook-and-knight	b5b1	none-6	mate -4	yes
+avoidable-rook-and-knight	b5b2	mate -2	mate -2	yes
+avoidable-rook-and-knight	b5b3	mate -2	mate -2	yes
+avoidable-rook-and-knight	b5b4	mate -1	mate -1	yes
+avoidable-rook-and-knight	b5b6	mate -1	mate -1	yes
+avoidable-rook-and-knight	b5b7	none-6	mate -7	yes
+avoidable-rook-and-knight	b5b8	mate -1	mate -1	yes
+avoidable-rook-and-knight	b5c5	none-6	no mate at depth 20	yes
+avoidable-rook-and-knight	c6c7	mate -1	mate -1	yes
+avoidable-rook-and-knight	e4e5	mate -1	mate -1	yes
+avoidable-rook-and-knight	e4f5	mate -2	mate -2	yes
+avoidable-rook-and-knight	f4g5	none-6	mate -5	yes
+avoidable-rook-and-knight-mirrored	a8b6	none-6	mate -6	yes
+avoidable-rook-and-knight-mirrored	a8c7	none-6	mate -4	yes
+avoidable-rook-and-knight-mirrored	b4a4	none-6	no mate at depth 20	yes
+avoidable-rook-and-knight-mirrored	b4b1	mate -1	mate -1	yes
+avoidable-rook-and-knight-mirrored	b4b2	none-6	mate -8	yes
+avoidable-rook-and-knight-mirrored	b4b3	mate -1	mate -1	yes
+avoidable-rook-and-knight-mirrored	b4b5	mate -1	mate -1	yes
+avoidable-rook-and-knight-mirrored	b4b6	mate -2	mate -2	yes
+avoidable-rook-and-knight-mirrored	b4b7	mate -2	mate -2	yes
+avoidable-rook-and-knight-mirrored	b4b8	none-6	mate -4	yes
+avoidable-rook-and-knight-mirrored	b4c4	none-6	no mate at depth 20	yes
+avoidable-rook-and-knight-mirrored	c3c2	mate -1	mate -1	yes
+avoidable-rook-and-knight-mirrored	e5e4	mate -1	mate -1	yes
+avoidable-rook-and-knight-mirrored	e5f4	mate -2	mate -2	yes
+avoidable-rook-and-knight-mirrored	f5g4	none-6	mate -5	yes

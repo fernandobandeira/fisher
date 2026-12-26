@@ -1,0 +1,42 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by audit.py on python-chess 1.11.2, never from fisher.
+# README.md names the sources and says what each column means. Audited at caa096f4.
+history	pieces	table-reads	table-writes	first-reply-searches	reached-only-as	reductions	unreachable-because
+unique-ply3	32	150	134	22	read	0	remaining depth 1, one play allowed
+earlier-ply3	32	150	134	82	read	0	remaining depth 1, one play allowed
+unique-ply4	32	10	6	0	read	0	no search is asked
+game-and-root	32	10	6	8	read	0	remaining depth 1, one play allowed
+unique-ply7	32	10	6	0	read	0	no search is asked
+game-and-path	32	10	6	8	read	0	remaining depth 1, one play allowed
+unique-ply8	32	10	6	0	read	0	no search is asked
+root-and-path	32	10	6	8	read	0	remaining depth 1, one play allowed
+unique-ply2	32	10	6	0	read	0	no search is asked
+game-and-current	32	10	6	8	read	0	remaining depth 1, one play allowed
+root-and-current	32	4	4	2	read	0	remaining depth 1, one play allowed
+pawn-reset-game	32	4	4	0	read	0	no search is asked
+pawn-reset-path	32	4	4	0	read	0	no search is asked
+pawn-reset-current	32	4	4	0	read	0	no search is asked
+pawn-reset-small	4	12	12	0	read	0	no search is asked
+capture-reset-game	4	4	4	0	read	0	no search is asked
+capture-reset-path	4	4	4	0	read	0	no search is asked
+capture-reset-current	4	12	12	0	read	0	no search is asked
+repeat-after-pawn	32	4	4	2	read	0	remaining depth 1, one play allowed
+repeat-after-capture	4	4	4	2	read	0	remaining depth 1, one play allowed
+fen-clock-unique	32	10	6	0	read	0	no search is asked
+fen-clock-earlier	32	10	6	8	read	0	remaining depth 1, one play allowed
+near-hundred-unique	32	18	14	0	read	0	no search is asked
+near-hundred-earlier	32	18	14	10	read	0	remaining depth 1, one play allowed
+castling-lost	22	4	4	0	read	0	no search is asked
+castling-same	22	4	4	2	read	0	remaining depth 1, one play allowed
+other-side-to-move	4	4	4	0	read	0	no search is asked
+en-passant-gone	32	4	4	0	read	0	no search is asked
+small-unique	4	24	20	0	read	0	no search is asked
+small-earlier	4	24	20	8	read	0	remaining depth 1, one play allowed
+black-session	5	4	4	2	read	0	remaining depth 1, one play allowed
+white-session	5	4	4	2	read	0	remaining depth 1, one play allowed
+third-session	5	4	4	2	read	0	remaining depth 1, one play allowed
+path-and-current	32	0	0	0	drawn	0	no search is asked
+third-occurrence	32	0	0	0	drawn	0	no search is asked
+six-unique	4	10	6	0	read	0	no search is asked
+six-apart	4	10	6	8	read	0	remaining depth 1, one play allowed
+twelve-unique	4	10	6	0	read	0	no search is asked
+twelve-apart	4	10	6	8	read	0	remaining depth 1, one play allowed

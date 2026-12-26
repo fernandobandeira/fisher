@@ -1,0 +1,123 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by origin.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means. KRBvKR.rtbw is a committed fixture.
+id	memory	ply	after	position	remaining	window	score-for-the-side-to-move	origin
+cursed-win-king	cold	2	d6e6	4b3/1r3Nk1/4K1P1/6B1/2R5/8/8/8 b - - 2 2	4	-488..-487	-1	tablebase
+cursed-win-king	cold	3	d6e6 e8f7	8/1r3bk1/4K1P1/6B1/2R5/8/8/8 w - - 0 3	3	487..488	1	tablebase
+cursed-win-king	cold	4	d6e6 e8f7 g6f7	8/1r3Pk1/4K3/6B1/2R5/8/8/8 b - - 0 3	2	-488..-487	-1	tablebase
+cursed-win-king	cold	5	d6e6 e8f7 g6f7 b7f7	8/5rk1/4K3/6B1/2R5/8/8/8 w - - 0 4	1	487..488	1	tablebase
+cursed-win-king	warm	2	d6e6	4b3/1r3Nk1/4K1P1/6B1/2R5/8/8/8 b - - 2 2	4	-488..-487	-1	tablebase
+cursed-win-king	warm	3	d6e6 e8f7	8/1r3bk1/4K1P1/6B1/2R5/8/8/8 w - - 0 3	3	487..488	1	tablebase
+cursed-win-king	warm	4	d6e6 e8f7 g6f7	8/1r3Pk1/4K3/6B1/2R5/8/8/8 b - - 0 3	2	-488..-487	-1	tablebase
+cursed-win-king	warm	5	d6e6 e8f7 g6f7 b7f7	8/5rk1/4K3/6B1/2R5/8/8/8 w - - 0 4	1	487..488	1	tablebase
+cursed-win-king	leaf-remembered	2	d6e6	4b3/1r3Nk1/4K1P1/6B1/2R5/8/8/8 b - - 2 2	4	-488..-487	-1	unresolved
+cursed-win-king	leaf-remembered	3	d6e6 e8f7	8/1r3bk1/4K1P1/6B1/2R5/8/8/8 w - - 0 3	3	487..488	1	unresolved
+cursed-win-king	leaf-remembered	4	d6e6 e8f7 g6f7	8/1r3Pk1/4K3/6B1/2R5/8/8/8 b - - 0 3	2	-488..-487	-1	unresolved
+cursed-win-king	leaf-remembered	5	d6e6 e8f7 g6f7 b7f7	8/5rk1/4K3/6B1/2R5/8/8/8 w - - 0 4	1	487..488	1	unresolved
+cursed-win-king-mirrored	cold	2	d3e3	8/8/8/2r5/6b1/4k1p1/1R3nK1/4B3 w - - 2 2	4	-488..-487	-1	tablebase
+cursed-win-king-mirrored	cold	3	d3e3 e1f2	8/8/8/2r5/6b1/4k1p1/1R3BK1/8 b - - 0 2	3	487..488	1	tablebase
+cursed-win-king-mirrored	cold	4	d3e3 e1f2 g3f2	8/8/8/2r5/6b1/4k3/1R3pK1/8 w - - 0 3	2	-488..-487	-1	tablebase
+cursed-win-king-mirrored	cold	5	d3e3 e1f2 g3f2 b2f2	8/8/8/2r5/6b1/4k3/5RK1/8 b - - 0 3	1	487..488	1	tablebase
+cursed-win-king-mirrored	warm	2	d3e3	8/8/8/2r5/6b1/4k1p1/1R3nK1/4B3 w - - 2 2	4	-488..-487	-1	tablebase
+cursed-win-king-mirrored	warm	3	d3e3 e1f2	8/8/8/2r5/6b1/4k1p1/1R3BK1/8 b - - 0 2	3	487..488	1	tablebase
+cursed-win-king-mirrored	warm	4	d3e3 e1f2 g3f2	8/8/8/2r5/6b1/4k3/1R3pK1/8 w - - 0 3	2	-488..-487	-1	tablebase
+cursed-win-king-mirrored	warm	5	d3e3 e1f2 g3f2 b2f2	8/8/8/2r5/6b1/4k3/5RK1/8 b - - 0 3	1	487..488	1	tablebase
+cursed-win-king-mirrored	leaf-remembered	2	d3e3	8/8/8/2r5/6b1/4k1p1/1R3nK1/4B3 w - - 2 2	4	-488..-487	-1	unresolved
+cursed-win-king-mirrored	leaf-remembered	3	d3e3 e1f2	8/8/8/2r5/6b1/4k1p1/1R3BK1/8 b - - 0 2	3	487..488	1	unresolved
+cursed-win-king-mirrored	leaf-remembered	4	d3e3 e1f2 g3f2	8/8/8/2r5/6b1/4k3/1R3pK1/8 w - - 0 3	2	-488..-487	-1	unresolved
+cursed-win-king-mirrored	leaf-remembered	5	d3e3 e1f2 g3f2 b2f2	8/8/8/2r5/6b1/4k3/5RK1/8 b - - 0 3	1	487..488	1	unresolved
+cursed-win-rook	cold	2	d5d8	Rr1R4/1k3B2/8/K7/6R1/8/2r5/8 b - - 2 2	4	-857..-856	-1	tablebase
+cursed-win-rook	cold	3	d5d8 b8a8	r2R4/1k3B2/8/K7/6R1/8/2r5/8 w - - 0 3	3	856..857	1	tablebase
+cursed-win-rook	cold	4	d5d8 b8a8 d8a8	R7/1k3B2/8/K7/6R1/8/2r5/8 b - - 0 3	2	-857..-856	-1	tablebase
+cursed-win-rook	cold	5	d5d8 b8a8 d8a8 b7a8	k7/5B2/8/K7/6R1/8/2r5/8 w - - 0 4	1	856..857	1	tablebase
+cursed-win-rook	warm	2	d5d8	Rr1R4/1k3B2/8/K7/6R1/8/2r5/8 b - - 2 2	4	-857..-856	-1	tablebase
+cursed-win-rook	warm	3	d5d8 b8a8	r2R4/1k3B2/8/K7/6R1/8/2r5/8 w - - 0 3	3	856..857	1	tablebase
+cursed-win-rook	warm	4	d5d8 b8a8 d8a8	R7/1k3B2/8/K7/6R1/8/2r5/8 b - - 0 3	2	-857..-856	-1	tablebase
+cursed-win-rook	warm	5	d5d8 b8a8 d8a8 b7a8	k7/5B2/8/K7/6R1/8/2r5/8 w - - 0 4	1	856..857	1	tablebase
+cursed-win-rook	leaf-remembered	2	d5d8	Rr1R4/1k3B2/8/K7/6R1/8/2r5/8 b - - 2 2	4	-857..-856	-1	unresolved
+cursed-win-rook	leaf-remembered	3	d5d8 b8a8	r2R4/1k3B2/8/K7/6R1/8/2r5/8 w - - 0 3	3	856..857	1	unresolved
+cursed-win-rook	leaf-remembered	4	d5d8 b8a8 d8a8	R7/1k3B2/8/K7/6R1/8/2r5/8 b - - 0 3	2	-857..-856	-1	unresolved
+cursed-win-rook	leaf-remembered	5	d5d8 b8a8 d8a8 b7a8	k7/5B2/8/K7/6R1/8/2r5/8 w - - 0 4	1	856..857	1	unresolved
+cursed-win-rook-mirrored	cold	2	d4d1	8/2R5/8/6r1/k7/8/1K3b2/rR1r4 w - - 2 2	4	-857..-856	-1	tablebase
+cursed-win-rook-mirrored	cold	3	d4d1 b1a1	8/2R5/8/6r1/k7/8/1K3b2/R2r4 b - - 0 2	3	856..857	1	tablebase
+cursed-win-rook-mirrored	cold	4	d4d1 b1a1 d1a1	8/2R5/8/6r1/k7/8/1K3b2/r7 w - - 0 3	2	-857..-856	-1	tablebase
+cursed-win-rook-mirrored	cold	5	d4d1 b1a1 d1a1 b2a1	8/2R5/8/6r1/k7/8/5b2/K7 b - - 0 3	1	856..857	1	tablebase
+cursed-win-rook-mirrored	warm	2	d4d1	8/2R5/8/6r1/k7/8/1K3b2/rR1r4 w - - 2 2	4	-857..-856	-1	tablebase
+cursed-win-rook-mirrored	warm	3	d4d1 b1a1	8/2R5/8/6r1/k7/8/1K3b2/R2r4 b - - 0 2	3	856..857	1	tablebase
+cursed-win-rook-mirrored	warm	4	d4d1 b1a1 d1a1	8/2R5/8/6r1/k7/8/1K3b2/r7 w - - 0 3	2	-857..-856	-1	tablebase
+cursed-win-rook-mirrored	warm	5	d4d1 b1a1 d1a1 b2a1	8/2R5/8/6r1/k7/8/5b2/K7 b - - 0 3	1	856..857	1	tablebase
+cursed-win-rook-mirrored	leaf-remembered	2	d4d1	8/2R5/8/6r1/k7/8/1K3b2/rR1r4 w - - 2 2	4	-857..-856	-1	unresolved
+cursed-win-rook-mirrored	leaf-remembered	3	d4d1 b1a1	8/2R5/8/6r1/k7/8/1K3b2/R2r4 b - - 0 2	3	856..857	1	unresolved
+cursed-win-rook-mirrored	leaf-remembered	4	d4d1 b1a1 d1a1	8/2R5/8/6r1/k7/8/1K3b2/r7 w - - 0 3	2	-857..-856	-1	unresolved
+cursed-win-rook-mirrored	leaf-remembered	5	d4d1 b1a1 d1a1 b2a1	8/2R5/8/6r1/k7/8/5b2/K7 b - - 0 3	1	856..857	1	unresolved
+blessed-loss-knight	cold	2	h6f7	7B/5n2/3Br3/4r1R1/2K5/8/8/k7 w - - 2 2	4	-80..-79	1	tablebase
+blessed-loss-knight	cold	3	h6f7 d6e5	7B/5n2/4r3/4B1R1/2K5/8/8/k7 b - - 0 2	3	79..80	-1	tablebase
+blessed-loss-knight	cold	4	h6f7 d6e5 f7e5	7B/8/4r3/4n1R1/2K5/8/8/k7 w - - 0 3	2	-80..-79	1	tablebase
+blessed-loss-knight	cold	5	h6f7 d6e5 f7e5 h8e5	8/8/4r3/4B1R1/2K5/8/8/k7 b - - 0 3	1	79..80	-1	tablebase
+blessed-loss-knight	warm	2	h6f7	7B/5n2/3Br3/4r1R1/2K5/8/8/k7 w - - 2 2	4	-80..-79	1	tablebase
+blessed-loss-knight	warm	3	h6f7 d6e5	7B/5n2/4r3/4B1R1/2K5/8/8/k7 b - - 0 2	3	79..80	-1	tablebase
+blessed-loss-knight	warm	4	h6f7 d6e5 f7e5	7B/8/4r3/4n1R1/2K5/8/8/k7 w - - 0 3	2	-80..-79	1	tablebase
+blessed-loss-knight	warm	5	h6f7 d6e5 f7e5 h8e5	8/8/4r3/4B1R1/2K5/8/8/k7 b - - 0 3	1	79..80	-1	tablebase
+blessed-loss-knight	leaf-remembered	2	h6f7	7B/5n2/3Br3/4r1R1/2K5/8/8/k7 w - - 2 2	4	-80..-79	1	unresolved
+blessed-loss-knight	leaf-remembered	3	h6f7 d6e5	7B/5n2/4r3/4B1R1/2K5/8/8/k7 b - - 0 2	3	79..80	-1	unresolved
+blessed-loss-knight	leaf-remembered	4	h6f7 d6e5 f7e5	7B/8/4r3/4n1R1/2K5/8/8/k7 w - - 0 3	2	-80..-79	1	unresolved
+blessed-loss-knight	leaf-remembered	5	h6f7 d6e5 f7e5 h8e5	8/8/4r3/4B1R1/2K5/8/8/k7 b - - 0 3	1	79..80	-1	unresolved
+blessed-loss-knight-mirrored	cold	2	h3f2	K7/8/8/2k5/4R1r1/3bR3/5N2/7b b - - 2 2	4	-80..-79	1	tablebase
+blessed-loss-knight-mirrored	cold	3	h3f2 h1e4	K7/8/8/2k5/4b1r1/3bR3/5N2/8 w - - 0 3	3	79..80	-1	tablebase
+blessed-loss-knight-mirrored	cold	4	h3f2 h1e4 f2e4	K7/8/8/2k5/4N1r1/3bR3/8/8 b - - 0 3	2	-80..-79	1	tablebase
+blessed-loss-knight-mirrored	cold	5	h3f2 h1e4 f2e4 d3e4	K7/8/8/2k5/4b1r1/4R3/8/8 w - - 0 4	1	79..80	-1	tablebase
+blessed-loss-knight-mirrored	warm	2	h3f2	K7/8/8/2k5/4R1r1/3bR3/5N2/7b b - - 2 2	4	-80..-79	1	tablebase
+blessed-loss-knight-mirrored	warm	3	h3f2 h1e4	K7/8/8/2k5/4b1r1/3bR3/5N2/8 w - - 0 3	3	79..80	-1	tablebase
+blessed-loss-knight-mirrored	warm	4	h3f2 h1e4 f2e4	K7/8/8/2k5/4N1r1/3bR3/8/8 b - - 0 3	2	-80..-79	1	tablebase
+blessed-loss-knight-mirrored	warm	5	h3f2 h1e4 f2e4 d3e4	K7/8/8/2k5/4b1r1/4R3/8/8 w - - 0 4	1	79..80	-1	tablebase
+blessed-loss-knight-mirrored	leaf-remembered	2	h3f2	K7/8/8/2k5/4R1r1/3bR3/5N2/7b b - - 2 2	4	-80..-79	1	unresolved
+blessed-loss-knight-mirrored	leaf-remembered	3	h3f2 h1e4	K7/8/8/2k5/4b1r1/3bR3/5N2/8 w - - 0 3	3	79..80	-1	unresolved
+blessed-loss-knight-mirrored	leaf-remembered	4	h3f2 h1e4 f2e4	K7/8/8/2k5/4N1r1/3bR3/8/8 b - - 0 3	2	-80..-79	1	unresolved
+blessed-loss-knight-mirrored	leaf-remembered	5	h3f2 h1e4 f2e4 d3e4	K7/8/8/2k5/4b1r1/4R3/8/8 w - - 0 4	1	79..80	-1	unresolved
+blessed-loss-rook	cold	2	h7h3	6b1/1B6/8/1R1r4/5K2/1B5r/8/7k w - - 2 2	4	-156..-155	1	tablebase
+blessed-loss-rook	cold	3	h7h3 b3d5	6b1/1B6/8/1R1B4/5K2/7r/8/7k b - - 0 2	3	155..156	-1	tablebase
+blessed-loss-rook	cold	4	h7h3 b3d5 g8d5	8/1B6/8/1R1b4/5K2/7r/8/7k w - - 0 3	2	-156..-155	1	tablebase
+blessed-loss-rook	cold	5	h7h3 b3d5 g8d5 b7d5	8/8/8/1R1B4/5K2/7r/8/7k b - - 0 3	1	155..156	-1	tablebase
+blessed-loss-rook	warm	2	h7h3	6b1/1B6/8/1R1r4/5K2/1B5r/8/7k w - - 2 2	4	-156..-155	1	tablebase
+blessed-loss-rook	warm	3	h7h3 b3d5	6b1/1B6/8/1R1B4/5K2/7r/8/7k b - - 0 2	3	155..156	-1	tablebase
+blessed-loss-rook	warm	4	h7h3 b3d5 g8d5	8/1B6/8/1R1b4/5K2/7r/8/7k w - - 0 3	2	-156..-155	1	tablebase
+blessed-loss-rook	warm	5	h7h3 b3d5 g8d5 b7d5	8/8/8/1R1B4/5K2/7r/8/7k b - - 0 3	1	155..156	-1	tablebase
+blessed-loss-rook	leaf-remembered	2	h7h3	6b1/1B6/8/1R1r4/5K2/1B5r/8/7k w - - 2 2	4	-156..-155	1	unresolved
+blessed-loss-rook	leaf-remembered	3	h7h3 b3d5	6b1/1B6/8/1R1B4/5K2/7r/8/7k b - - 0 2	3	155..156	-1	unresolved
+blessed-loss-rook	leaf-remembered	4	h7h3 b3d5 g8d5	8/1B6/8/1R1b4/5K2/7r/8/7k w - - 0 3	2	-156..-155	1	unresolved
+blessed-loss-rook	leaf-remembered	5	h7h3 b3d5 g8d5 b7d5	8/8/8/1R1B4/5K2/7r/8/7k b - - 0 3	1	155..156	-1	unresolved
+blessed-loss-rook-mirrored	cold	2	h2h6	7K/8/1b5R/5k2/1r1R4/8/1b6/6B1 b - - 2 2	4	-156..-155	1	tablebase
+blessed-loss-rook-mirrored	cold	3	h2h6 b2d4	7K/8/1b5R/5k2/1r1b4/8/8/6B1 w - - 0 3	3	155..156	-1	tablebase
+blessed-loss-rook-mirrored	cold	4	h2h6 b2d4 g1d4	7K/8/1b5R/5k2/1r1B4/8/8/8 b - - 0 3	2	-156..-155	1	tablebase
+blessed-loss-rook-mirrored	cold	5	h2h6 b2d4 g1d4 b6d4	7K/8/7R/5k2/1r1b4/8/8/8 w - - 0 4	1	155..156	-1	tablebase
+blessed-loss-rook-mirrored	warm	2	h2h6	7K/8/1b5R/5k2/1r1R4/8/1b6/6B1 b - - 2 2	4	-156..-155	1	tablebase
+blessed-loss-rook-mirrored	warm	3	h2h6 b2d4	7K/8/1b5R/5k2/1r1b4/8/8/6B1 w - - 0 3	3	155..156	-1	tablebase
+blessed-loss-rook-mirrored	warm	4	h2h6 b2d4 g1d4	7K/8/1b5R/5k2/1r1B4/8/8/8 b - - 0 3	2	-156..-155	1	tablebase
+blessed-loss-rook-mirrored	warm	5	h2h6 b2d4 g1d4 b6d4	7K/8/7R/5k2/1r1b4/8/8/8 w - - 0 4	1	155..156	-1	tablebase
+blessed-loss-rook-mirrored	leaf-remembered	2	h2h6	7K/8/1b5R/5k2/1r1R4/8/1b6/6B1 b - - 2 2	4	-156..-155	1	unresolved
+blessed-loss-rook-mirrored	leaf-remembered	3	h2h6 b2d4	7K/8/1b5R/5k2/1r1b4/8/8/6B1 w - - 0 3	3	155..156	-1	unresolved
+blessed-loss-rook-mirrored	leaf-remembered	4	h2h6 b2d4 g1d4	7K/8/1b5R/5k2/1r1B4/8/8/8 b - - 0 3	2	-156..-155	1	unresolved
+blessed-loss-rook-mirrored	leaf-remembered	5	h2h6 b2d4 g1d4 b6d4	7K/8/7R/5k2/1r1b4/8/8/8 w - - 0 4	1	155..156	-1	unresolved
+table-draw-rook	cold	2	f2f5	8/3K4/1R6/4BrB1/1n5r/8/8/1k6 w - - 2 2	4	-205..-204	0	tablebase
+table-draw-rook	cold	3	f2f5 g5h4	8/3K4/1R6/4Br2/1n5B/8/8/1k6 b - - 0 2	3	204..205	0	tablebase
+table-draw-rook	cold	4	f2f5 g5h4 f5e5	8/3K4/1R6/4r3/1n5B/8/8/1k6 w - - 0 3	2	-205..-204	0	tablebase
+table-draw-rook	cold	5	f2f5 g5h4 f5e5 b6b4	8/3K4/8/4r3/1R5B/8/8/1k6 b - - 0 3	1	204..205	0	tablebase
+table-draw-rook	warm	2	f2f5	8/3K4/1R6/4BrB1/1n5r/8/8/1k6 w - - 2 2	4	-205..-204	0	tablebase
+table-draw-rook	warm	3	f2f5 g5h4	8/3K4/1R6/4Br2/1n5B/8/8/1k6 b - - 0 2	3	204..205	0	tablebase
+table-draw-rook	warm	4	f2f5 g5h4 f5e5	8/3K4/1R6/4r3/1n5B/8/8/1k6 w - - 0 3	2	-205..-204	0	tablebase
+table-draw-rook	warm	5	f2f5 g5h4 f5e5 b6b4	8/3K4/8/4r3/1R5B/8/8/1k6 b - - 0 3	1	204..205	0	tablebase
+table-draw-rook	leaf-remembered	2	f2f5	8/3K4/1R6/4BrB1/1n5r/8/8/1k6 w - - 2 2	4	-205..-204	0	unresolved
+table-draw-rook	leaf-remembered	3	f2f5 g5h4	8/3K4/1R6/4Br2/1n5B/8/8/1k6 b - - 0 2	3	204..205	0	unresolved
+table-draw-rook	leaf-remembered	4	f2f5 g5h4 f5e5	8/3K4/1R6/4r3/1n5B/8/8/1k6 w - - 0 3	2	-205..-204	0	unresolved
+table-draw-rook	leaf-remembered	5	f2f5 g5h4 f5e5 b6b4	8/3K4/8/4r3/1R5B/8/8/1k6 b - - 0 3	1	204..205	0	unresolved
+table-draw-rook-mirrored	cold	2	f7f4	1K6/8/8/1N5R/4bRb1/1r6/3k4/8 b - - 2 2	4	-205..-204	0	tablebase
+table-draw-rook-mirrored	cold	3	f7f4 g4h5	1K6/8/8/1N5b/4bR2/1r6/3k4/8 w - - 0 3	3	204..205	0	tablebase
+table-draw-rook-mirrored	cold	4	f7f4 g4h5 f4e4	1K6/8/8/1N5b/4R3/1r6/3k4/8 b - - 0 3	2	-205..-204	0	tablebase
+table-draw-rook-mirrored	cold	5	f7f4 g4h5 f4e4 b3b5	1K6/8/8/1r5b/4R3/8/3k4/8 w - - 0 4	1	204..205	0	tablebase
+table-draw-rook-mirrored	warm	2	f7f4	1K6/8/8/1N5R/4bRb1/1r6/3k4/8 b - - 2 2	4	-205..-204	0	tablebase
+table-draw-rook-mirrored	warm	3	f7f4 g4h5	1K6/8/8/1N5b/4bR2/1r6/3k4/8 w - - 0 3	3	204..205	0	tablebase
+table-draw-rook-mirrored	warm	4	f7f4 g4h5 f4e4	1K6/8/8/1N5b/4R3/1r6/3k4/8 b - - 0 3	2	-205..-204	0	tablebase
+table-draw-rook-mirrored	warm	5	f7f4 g4h5 f4e4 b3b5	1K6/8/8/1r5b/4R3/8/3k4/8 w - - 0 4	1	204..205	0	tablebase
+table-draw-rook-mirrored	leaf-remembered	2	f7f4	1K6/8/8/1N5R/4bRb1/1r6/3k4/8 b - - 2 2	4	-205..-204	0	unresolved
+table-draw-rook-mirrored	leaf-remembered	3	f7f4 g4h5	1K6/8/8/1N5b/4bR2/1r6/3k4/8 w - - 0 3	3	204..205	0	unresolved
+table-draw-rook-mirrored	leaf-remembered	4	f7f4 g4h5 f4e4	1K6/8/8/1N5b/4R3/1r6/3k4/8 b - - 0 3	2	-205..-204	0	unresolved
+table-draw-rook-mirrored	leaf-remembered	5	f7f4 g4h5 f4e4 b3b5	1K6/8/8/1r5b/4R3/8/3k4/8 w - - 0 4	1	204..205	0	unresolved

@@ -1,0 +1,17 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by audit.py on python-chess 1.11.2, never from fisher.
+# README.md names the sources and says what each column means. Audited at caa096f4.
+tests	what-is-searched	largest-pieces	deepest	cannot-reduce-because
+search/src/tests/search_mode.rs	wider-window, two calls	8	depth 2	a root needs depth 5
+search/src/tests/search_mode.rs	the start position, two calls, one interrupted	32	depth 3	a root needs depth 5
+search/src/tests/move_order_memory/reuse.rs	roots asked in both modes	5	depth 6	seven pieces or fewer
+search/src/tests/null_move_trial.rs	both sets of endgames	7	depth 5	seven pieces or fewer
+search/src/tests/null_move_trial.rs	real probes at ply 1	5	R 3	seven pieces or fewer
+search/src/tests/syzygy/ranked_reports.rs	fisher-fbtr roots	4	any	seven pieces or fewer
+fisher/tests/transcripts.rs	fisher-fbtr and fisher-wrmg sessions, iteration-18 endgames	7	any	seven pieces or fewer
+deepening/src/tests/search_mode.rs, tests/game.rs	after 1. e4 e5 2. Nf3	32	depth 3	a root needs depth 5
+deepening/tests/search.rs	roots whose moves tie	32	depth 2	a root needs depth 5
+deepening/src/tests.rs, clocks.rs, movetime.rs, pondering.rs	the start position, a puzzle and a fork	32	depth 4	a root needs depth 5
+deepening, the other roots	one legal move, mates, tables	7	any	seven pieces or fewer
+uci/tests/threaded_session.rs	after 1. e4	32	depth 4	a root needs depth 5
+uci/tests/threaded_session.rs	the puzzle, stopped before its first play	32	none	nothing is played
+uci/tests and uci/src/session/tests, the other roots	one legal move, tables	7	any	seven pieces or fewer

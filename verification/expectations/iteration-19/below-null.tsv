@@ -1,0 +1,37 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by derive.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means. questions.py holds each outcome, written by hand.
+id	fen	ply	remaining	window	place	move	attempts
+below-a-null-move	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	1	3	-400..-399	4	g1f2	only 2
+below-a-null-move	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	1	3	-400..-399	5	g1f1	only 2
+below-a-null-move	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	1	3	-400..-399	6	g1g2	only 2
+below-a-null-move	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	1	3	-400..-399	7	g1h1	only 2
+below-a-null-move	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	1	3	-400..-399	8	a2a3	only 2
+below-a-null-move	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	1	3	-400..-399	9	a2a4	only 2
+below-a-null-move	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	1	3	-400..-399	10	h2h3	only 2
+below-a-null-move	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	1	3	-400..-399	11	h2h4	only 2
+below-a-null-move-mirrored	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	1	3	-400..-399	4	h7h5	only 2
+below-a-null-move-mirrored	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	1	3	-400..-399	5	b8a6	only 2
+below-a-null-move-mirrored	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	1	3	-400..-399	6	b8c6	only 2
+below-a-null-move-mirrored	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	1	3	-400..-399	7	b8d7	only 2
+below-a-null-move-mirrored	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	1	3	-400..-399	8	g8f7	only 2
+below-a-null-move-mirrored	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	1	3	-400..-399	9	g8f8	only 2
+below-a-null-move-mirrored	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	1	3	-400..-399	10	g8g7	only 2
+below-a-null-move-mirrored	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	1	3	-400..-399	11	g8h8	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	4	g1h1	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	5	h2h3	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	6	h2h4	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	7	c3a2	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	8	c3a4	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	9	c3b1	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	10	c3b5	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	11	c3d1	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	12	c3d5	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	13	c3e2	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	14	c3e4	only 2
+below-a-null-move-after-a-reply	6k1/p5p1/8/2p5/3p4/2N1R3/7P/6K1 w - - 0 2	2	3	-258..-257	15	e3d3	only 2
+below-a-null-move-after-a-reply-mirrored	6k1/7p/2n1r3/3P4/2P5/8/P5P1/6K1 b - - 0 1	2	3	-258..-257	4	c6b8	only 2
+below-a-null-move-after-a-reply-mirrored	6k1/7p/2n1r3/3P4/2P5/8/P5P1/6K1 b - - 0 1	2	3	-258..-257	5	c6d4	only 2
+below-a-null-move-after-a-reply-mirrored	6k1/7p/2n1r3/3P4/2P5/8/P5P1/6K1 b - - 0 1	2	3	-258..-257	6	c6d8	only 2
+below-a-null-move-after-a-reply-mirrored	6k1/7p/2n1r3/3P4/2P5/8/P5P1/6K1 b - - 0 1	2	3	-258..-257	7	c6e5	only 2
+below-a-null-move-after-a-reply-mirrored	6k1/7p/2n1r3/3P4/2P5/8/P5P1/6K1 b - - 0 1	2	3	-258..-257	8	c6e7	only 2
+below-a-null-move-after-a-reply-mirrored	6k1/7p/2n1r3/3P4/2P5/8/P5P1/6K1 b - - 0 1	2	3	-258..-257	9	e6d6	only 2

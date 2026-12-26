@@ -1,0 +1,19 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by delivery.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means.
+root	fen	go	root-moves-played	root-moves-reduced	reductions-at-ply-1	reductions-deeper	first-ply-that-reduces	reductions-in-the-exact-search
+win-knight-and-rook	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	go depth 6	179	0	0	44	2	0
+win-knight-and-rook-mirrored	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	go depth 6	175	0	0	21	2	0
+win-queen-and-knight	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	go depth 6	160	0	0	15	2	0
+win-queen-and-knight-mirrored	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	go depth 6	134	0	0	0	-	0
+loss-to-queen-and-rook	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	go depth 6	160	0	0	42	2	0
+loss-to-queen-and-rook-mirrored	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	go depth 6	160	0	0	41	2	0
+loss-to-pawns-and-queen	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	go depth 6	136	0	0	310	2	0
+loss-to-pawns-and-queen-mirrored	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	go depth 6	136	0	0	166	2	0
+avoidable-knight-and-bishop	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	go depth 6	134	0	0	904	2	0
+avoidable-knight-and-bishop-mirrored	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	go depth 6	134	0	0	1112	2	0
+avoidable-rook-and-knight	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	go depth 6	90	0	0	130	3	0
+avoidable-rook-and-knight-mirrored	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	go depth 6	90	0	0	130	3	0
+knights	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	go depth 6	66	0	0	70	3	0
+knights-mirrored	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	go depth 6	66	0	0	61	3	0
+fork	6k1/2n5/8/8/3p4/2N1R3/P6P/6K1 w - - 0 1	go depth 6	181	0	0	40	3	0
+fork-mirrored	6k1/p6p/2n1r3/3P4/8/8/2N5/6K1 b - - 0 1	go depth 6	173	0	0	40	3	0

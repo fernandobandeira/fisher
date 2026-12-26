@@ -8,8 +8,9 @@ use std::{
 use shakmaty::{Position as _, uci::UciMove};
 
 use super::{
-    Engine, HANG_TIMEOUT, Tracked, TranscriptIo, bestmove_words, principal_variation,
-    reference_move, reference_position, repository_root, search_info,
+    Engine, HANG_TIMEOUT, Tracked, TranscriptIo, bestmove_words, checked_score,
+    principal_variation, reference_move, reference_position, repository_root, score_matches,
+    search_info,
 };
 
 macro_rules! evidence {
@@ -66,10 +67,12 @@ fn option<'a>(command: &'a str, key: &str) -> io::Result<&'a str> {
 }
 
 fn mate_distance(mate: i16) -> io::Result<i16> {
-    if mate == 0 || mate.unsigned_abs() > 127 {
-        return Err(io::Error::other(format!("invalid mate distance {mate}")));
-    }
-    Ok(2 * mate - i16::from(mate.is_positive()))
+    let plies = 2 * i32::from(mate) - i32::from(mate.is_positive());
+    let distance = u8::try_from(plies.unsigned_abs())
+        .ok()
+        .filter(|distance| *distance != 0)
+        .ok_or_else(|| io::Error::other(format!("invalid mate distance {mate}")))?;
+    Ok(i16::from(distance) * mate.signum())
 }
 
 fn mate_number(score: &str) -> io::Result<i16> {
@@ -252,6 +255,9 @@ fn judge(root: &Root, place: u8, movement: &str, mate: i16) -> io::Result<bool> 
 }
 
 fn bounded_claim(root: &str, place: u8, movement: &str, mate: i16) -> io::Result<bool> {
+    // Mate 128 is 255 plies. The helper accepts up to mate 127 and searches
+    // at most 15 plies, so its verdict has the same bound for either claim.
+    let helper_mate = mate.min(127);
     let output = Command::new("python3")
         .current_dir(repository_root())
         .args([
@@ -261,7 +267,7 @@ fn bounded_claim(root: &str, place: u8, movement: &str, mate: i16) -> io::Result
             root,
             &place.to_string(),
             movement,
-            &mate.to_string(),
+            &helper_mate.to_string(),
         ])
         .output()?;
     let line = String::from_utf8(output.stdout).map_err(io::Error::other)?;
@@ -440,6 +446,10 @@ struct Place<'a> {
 fn interpret(line: &str) -> io::Result<Place<'_>> {
     let info =
         search_info(line).ok_or_else(|| io::Error::other(format!("invalid info: {line}")))?;
+    if !score_matches(info.score) {
+        return Err(io::Error::other(format!("invalid score: {}", info.score)));
+    }
+    checked_score(info.score)?;
     let full = info
         .full
         .ok_or_else(|| io::Error::other(format!("missing variation: {line}")))?;
@@ -465,6 +475,33 @@ struct FinishedPlace {
     proved: bool,
 }
 
+struct SearchReplies {
+    reports: Vec<String>,
+    movement: String,
+    ponder: Option<String>,
+}
+
+fn read_search_replies(engine: &mut Engine, root: &str) -> io::Result<SearchReplies> {
+    let deadline = Instant::now() + HANG_TIMEOUT;
+    let mut reports = Vec::new();
+    while let Some(line) = engine.read_reply(deadline)? {
+        if let Some((movement, ponder)) = bestmove_words(&line) {
+            return Ok(SearchReplies {
+                reports,
+                movement: movement.to_owned(),
+                ponder: ponder.map(str::to_owned),
+            });
+        }
+        if !line.starts_with("info depth ") {
+            return Err(io::Error::other(format!(
+                "{root}: unexpected search reply {line}"
+            )));
+        }
+        reports.push(line);
+    }
+    Err(io::Error::other(format!("{root}: no bestmove")))
+}
+
 fn run_search(
     engine: &mut Engine,
     root: &Root,
@@ -485,21 +522,15 @@ fn run_search(
     send(engine, &format!("setoption name MultiPV value {multipv}"))?;
     send(engine, command)?;
     send(engine, go)?;
-    let deadline = Instant::now() + HANG_TIMEOUT;
+    let SearchReplies {
+        reports,
+        movement,
+        ponder,
+    } = read_search_replies(engine, root.name)?;
     let mut finished = BTreeMap::new();
-    let mut best = None;
-    while let Some(line) = engine.read_reply(deadline)? {
-        if let Some((movement, ponder)) = bestmove_words(&line) {
-            best = Some((movement.to_owned(), ponder.map(str::to_owned)));
-            break;
-        }
-        if !line.starts_with("info depth ") {
-            return Err(io::Error::other(format!(
-                "{}: unexpected search reply {line}",
-                root.name
-            )));
-        }
-        let place = interpret(&line)?;
+    let mut moves_by_depth = BTreeSet::new();
+    for line in &reports {
+        let place = interpret(line)?;
         let mate = place
             .score
             .starts_with("mate ")
@@ -512,6 +543,12 @@ fn run_search(
             return Err(io::Error::other(format!(
                 "{}: unexpected depth, place or root move in {line}",
                 root.name
+            )));
+        }
+        if !moves_by_depth.insert((place.depth, place.root_move)) {
+            return Err(io::Error::other(format!(
+                "{}: root move {} repeated at depth {}",
+                root.name, place.root_move, place.depth
             )));
         }
         let proved = check_report(root, &place, mate, failures)?;
@@ -530,8 +567,6 @@ fn run_search(
             )));
         }
     }
-    let (movement, ponder) =
-        best.ok_or_else(|| io::Error::other(format!("{}: no bestmove", root.name)))?;
     let (&(depth, _), _) = finished
         .last_key_value()
         .ok_or_else(|| io::Error::other("no finished depths"))?;

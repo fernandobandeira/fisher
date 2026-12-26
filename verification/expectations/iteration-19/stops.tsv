@@ -1,0 +1,71 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by derive.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means. questions.py holds each outcome, written by hand.
+id	stop	refused-play	charged	where	first-of-its-attempt	moves-answered	entry-of-the-question	killer-moves-at-ply	earlier-positions	answer
+equal-to-beta	refused play	36	35	g1f1, the move itself	yes	3	as it was	as they were	as they were	none
+equal-to-beta	refused play	37	36	g1f1, full	yes	3	as it was	as they were	as they were	none
+equal-to-beta	refused play	49	48	g1f1, full	no	3	as it was	as they were	as they were	none
+equal-to-beta	refused play	63	62	h2h4, shorter	yes	10	as it was	as they were	as they were	none
+equal-to-beta	refused play	64	63	after the last play	-	11	written	as they were	as they were	below
+equal-to-beta-mirrored	refused play	36	35	g8f8, the move itself	yes	3	as it was	as they were	as they were	none
+equal-to-beta-mirrored	refused play	37	36	g8f8, full	yes	3	as it was	as they were	as they were	none
+equal-to-beta-mirrored	refused play	49	48	g8f8, full	no	3	as it was	as they were	as they were	none
+equal-to-beta-mirrored	refused play	63	62	g8g7, shorter	yes	10	as it was	as they were	as they were	none
+equal-to-beta-mirrored	refused play	64	63	after the last play	-	11	written	as they were	as they were	below
+full-variation-stands	refused play	46	45	b1c3, the move itself	yes	3	as it was	as they were	as they were	none
+full-variation-stands	refused play	47	46	b1c3, full	yes	3	as it was	as they were	as they were	none
+full-variation-stands	refused play	75	74	b1c3, full	no	3	as it was	as they were	as they were	none
+full-variation-stands	refused play	89	88	h2h4, shorter	yes	10	as it was	as they were	as they were	none
+full-variation-stands	refused play	90	89	after the last play	-	11	written	as they were	as they were	below
+full-variation-stands-mirrored	refused play	36	35	b8c6, the move itself	yes	3	as it was	as they were	as they were	none
+full-variation-stands-mirrored	refused play	37	36	b8c6, full	yes	3	as it was	as they were	as they were	none
+full-variation-stands-mirrored	refused play	58	57	b8c6, full	no	3	as it was	as they were	as they were	none
+full-variation-stands-mirrored	refused play	72	71	g8g7, shorter	yes	10	as it was	as they were	as they were	none
+full-variation-stands-mirrored	refused play	73	72	after the last play	-	11	written	as they were	as they were	below
+confirmed-by-play	refused play	49	48	c3b5, the move itself	yes	3	as it was	as they were	as they were	none
+confirmed-by-play	refused play	50	49	c3b5, shorter	yes	3	as it was	as they were	as they were	none
+confirmed-by-play	refused play	63	62	c3b5, shorter	no	3	as it was	as they were	as they were	none
+confirmed-by-play	refused play	64	63	c3b5, full	yes	3	as it was	as they were	as they were	none
+confirmed-by-play	refused play	126	125	c3b5, full	no	3	as it was	as they were	as they were	none
+confirmed-by-play	refused play	127	126	after the last play	-	4	written	credited	as they were	at least
+confirmed-by-play-mirrored	refused play	49	48	c6b4, the move itself	yes	3	as it was	as they were	as they were	none
+confirmed-by-play-mirrored	refused play	50	49	c6b4, shorter	yes	3	as it was	as they were	as they were	none
+confirmed-by-play-mirrored	refused play	63	62	c6b4, shorter	no	3	as it was	as they were	as they were	none
+confirmed-by-play-mirrored	refused play	64	63	c6b4, full	yes	3	as it was	as they were	as they were	none
+confirmed-by-play-mirrored	refused play	107	106	c6b4, full	no	3	as it was	as they were	as they were	none
+confirmed-by-play-mirrored	refused play	108	107	after the last play	-	4	written	credited	as they were	at least
+overturned-by-play	refused play	174	173	a5d2, the move itself	yes	3	as it was	as they were	as they were	none
+overturned-by-play	refused play	175	174	a5d2, shorter	yes	3	as it was	as they were	as they were	none
+overturned-by-play	refused play	188	187	a5d2, shorter	no	3	as it was	as they were	as they were	none
+overturned-by-play	refused play	189	188	a5d2, full	yes	3	as it was	as they were	as they were	none
+overturned-by-play	refused play	220	219	a5d2, full	no	3	as it was	as they were	as they were	none
+overturned-by-play	refused play	257	256	c8b8, the move itself	yes	6	as it was	as they were	as they were	none
+overturned-by-play	refused play	258	257	c8b8, shorter	yes	6	as it was	as they were	as they were	none
+overturned-by-play	refused play	273	272	c8b8, shorter	no	6	as it was	as they were	as they were	none
+overturned-by-play	refused play	274	273	c8b8, full	yes	6	as it was	as they were	as they were	none
+overturned-by-play	refused play	298	297	c8b8, full	no	6	as it was	as they were	as they were	none
+overturned-by-play	refused play	349	348	c8d8, shorter	no	8	as it was	as they were	as they were	none
+overturned-by-play	refused play	350	349	after the last play	-	9	written	as they were	as they were	below
+overturned-by-play-mirrored	refused play	118	117	c1c2, the move itself	yes	3	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	119	118	c1c2, shorter	yes	3	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	132	131	c1c2, shorter	no	3	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	133	132	c1c2, full	yes	3	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	154	153	c1c2, full	no	3	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	167	166	a4b5, the move itself	yes	5	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	168	167	a4b5, shorter	yes	5	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	181	180	a4b5, shorter	no	5	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	182	181	a4b5, full	yes	5	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	268	267	a4b5, full	no	5	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	372	371	a4e8, shorter	no	8	as it was	as they were	as they were	none
+overturned-by-play-mirrored	refused play	373	372	after the last play	-	9	written	as they were	as they were	below
+fifty-moves	refused play	26	25	g1f1, the move itself	yes	3	as it was	as they were	as they were	none
+fifty-moves	refused play	27	26	b1a3, the move itself	yes	4	as it was	as they were	as they were	none
+fifty-moves	refused play	35	34	h2h4, shorter	yes	10	as it was	as they were	as they were	none
+fifty-moves	refused play	36	35	after the last play	-	11	written	as they were	as they were	below
+fifty-moves-mirrored	refused play	26	25	g8f8, the move itself	yes	3	as it was	as they were	as they were	none
+fifty-moves-mirrored	refused play	27	26	a7a5, the move itself	yes	4	as it was	as they were	as they were	none
+fifty-moves-mirrored	refused play	28	27	a7a5, shorter	yes	4	as it was	as they were	as they were	none
+fifty-moves-mirrored	refused play	35	34	g8g7, the move itself	yes	10	as it was	as they were	as they were	none
+fifty-moves-mirrored	refused play	36	35	after the last play	-	11	written	as they were	as they were	below
+blessed-loss-knight	unreadable KRvKN	-	1502	h6f7, full	-	9	as it was	as they were	as they were	none
+blessed-loss-knight-mirrored	unreadable KRvKN	-	515	h3f2, full	-	5	as it was	as they were	as they were	none
+blessed-loss-knight-mirrored	unreadable KRBvKR	-	335	h3f2, shorter	-	5	as it was	as they were	as they were	none

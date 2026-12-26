@@ -1,0 +1,132 @@
+"""Checks of the tools here, so that agreement means something.
+
+    python3 selftest.py [STOCKFISH]
+
+- model.py gives the published position keys and the staged pairs, PeSTO's
+  evaluation, and, with the reduction off, the node counts of depth 5 that
+  crates/bench/tests/signature.rs keeps. Those counts are fisher's. They test
+  the model and are no expected value of iteration 19.
+- proof.py finds the published mates in two and refuses them one move sooner,
+  and refuses a mate that the defender's draw by repetition stops.
+- witness.py, given Stockfish, refuses each of seven wrong rows.
+"""
+
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import chess
+
+import audit
+import model
+import pesto
+import proof
+from model import HERE
+from tables import rows
+
+EXPECTATIONS = HERE.parent
+COUNTS = (13017, 105796, 3617, 25108, 48023, 73100)
+
+
+def expect(what, holds):
+    if not holds:
+        sys.exit(f"FAILS: {what}")
+    print(f"holds: {what}")
+
+
+def lines(path):
+    return [line.rstrip("\n").split("\t") for line in open(EXPECTATIONS / path, encoding="utf-8")
+            if line.strip() and not line.startswith("#")]
+
+
+def model_holds():
+    keys = [row for row in lines("position-hash/polyglot-keys.tsv") if any("/" in part for part in row)]
+    for row in keys:
+        fen = next(part for part in row if "/" in part)
+        published = next(part for part in row if part != fen)
+        expect(f"the published key of {fen}", model.position_hash(chess.Board(fen)) == int(published, 16))
+    pairs = [row for row in lines("position-hash/position-hash-pairs.tsv") if len(row) > 3 and "/" in row[2]]
+    same = [(model.position_hash(chess.Board(row[2])) == model.position_hash(chess.Board(row[3]))) == (row[1] == "same")
+            for row in pairs]
+    expect(f"{len(pairs)} staged pairs of position hashes", pairs and all(same))
+    chosen, board = random.Random(19), chess.Board()
+    for _ in range(300):
+        if board.is_game_over():
+            board = chess.Board()
+        board.push(chosen.choice(list(board.legal_moves)))
+        if model.evaluate(board) != pesto.evaluate(board):
+            sys.exit(f"FAILS: the evaluation of {board.fen()}")
+    print("holds: 300 evaluations")
+    fens = [row[0].split(";")[0].strip() for row in lines("perft/perft.epd")]
+    for fen, count in zip(fens, COUNTS, strict=True):
+        go = model.Go(chess.Board(fen), table=model.Table(audit.HASH_16), reduce=False)
+        go.run(5)
+        expect(f"{count} nodes at depth 5 without the reduction", go.nodes == count)
+
+
+def proof_holds():
+    mates = lines("mate-in-two/mate-in-two.tsv")[:20]
+    for _, fen, move, *_ in mates:
+        board = chess.Board(fen)
+        if not proof.proves(board, move, "mate 2") or proof.proves(board, move, "mate 1"):
+            sys.exit(f"FAILS: the published mate in two of {fen}")
+    print(f"holds: {len(mates)} published mates in two, and none in one")
+    # Only the staged game makes a2b1 a defence: ../fisher-wrmg/claims.tsv.
+    root = next(row for row in rows(EXPECTATIONS / "fisher-wrmg/sessions.tsv") if row["name"] == "black-depth")
+    words = root["position"].split()
+    start, moves = " ".join(words[2:8]), words[9:]
+    board, earlier = model.game(start, moves)
+    after = board.copy(stack=False)
+    after.push_uci("a2b1")
+    game = earlier + [model.key(board), model.key(after)]
+    expect("with the game counted a2b1 is not mated within 3 plies",
+           not proof.forces(after, after.turn, 3, game, len(game) - 2))
+    expect("with the game left out it is", proof.forces(after, after.turn, 3, [model.key(after)], 0))
+
+
+WRONG = (  # file, id, move or None, column, value
+    ("moves.tsv", "control", "g1f1", "reduced", "no"),
+    ("moves.tsv", "control", "h2h3", "reduced", "yes"),
+    ("moves.tsv", "control", "g1f1", "attempts", "shorter 2"),
+    ("moves.tsv", "control", "g1f1", "first-to-beta", "above"),
+    ("moves.tsv", "equal-to-beta", "g1f1", "attempts", "shorter 1"),
+    ("moves.tsv", "confirmed-at-beta", "b1c3", "second-to-beta", "below"),
+    ("questions.tsv", "seven-pieces", None, "pieces", "8"),
+)
+
+
+def witness_holds(stockfish):
+    for name, identity, move, column, value in WRONG:
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder) / "expectations"
+            (place / "iteration-19").mkdir(parents=True)
+            for needed in ("halfmove-clock-reuse", "searchmoves", "static-exchange-evaluation", "piece-square-tables"):
+                (place / needed).symlink_to(EXPECTATIONS / needed)
+            for needed in ("witness.py", "questions.tsv", "moves.tsv", "origin.tsv"):
+                shutil.copy(HERE / needed, place / "iteration-19" / needed)
+            path = place / "iteration-19" / name
+            text, columns, changed = [], None, 0
+            for line in path.read_text(encoding="utf-8").split("\n"):
+                parts = line.split("\t")
+                if not line.startswith("#") and columns is None:
+                    columns = parts
+                elif columns and parts[0] == identity and (move is None or parts[columns.index("move")] == move):
+                    parts[columns.index(column)] = value
+                    changed += 1
+                text.append("\t".join(parts))
+            path.write_text("\n".join(text), encoding="utf-8")
+            ran = subprocess.run([sys.executable, "-I", "-B", str(place / "iteration-19/witness.py"), stockfish],
+                                 capture_output=True, text=True)
+            told = ran.stderr.strip()
+            expect(f"witness.py refuses {identity}, {column} {value}: {told}",
+                   changed == 1 and ran.returncode == 1 and told.startswith(identity + ":"))
+
+
+if __name__ == "__main__":
+    model_holds()
+    proof_holds()
+    if len(sys.argv) > 1:
+        witness_holds(sys.argv[1])

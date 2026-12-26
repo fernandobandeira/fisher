@@ -1,0 +1,157 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by audit.py on python-chess 1.11.2, never from fisher.
+# README.md names the sources and says what each column means. Audited at caa096f4.
+source	id	pieces	ply	remaining	alpha	beta	staged	shipped	reduced	staged-null	null	eligible	drawn	shorter	dismissed	retried	retried-for	at-the-question	unreachable-because	staged-length	length	stands
+cutoff.tsv	control	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+cutoff.tsv	control-mirrored	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+cutoff.tsv	control-lower-beta	8	1	3	99	100	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+cutoff.tsv	control-lower-beta-mirrored	8	1	3	99	100	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+cutoff.tsv	control-deeper	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+cutoff.tsv	control-deeper-mirrored	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+cutoff.tsv	control-tried-and-failed	8	1	4	67	68	below	below	below	fails	fails	2	0	2	2	0	-	2	-	-	1	yes
+cutoff.tsv	control-tried-and-failed-mirrored	8	1	4	67	68	below	below	below	fails	fails	2	0	2	2	0	-	2	-	-	2	yes
+cutoff.tsv	tried-and-failed-then-a-move	8	1	3	525	526	at least	at least	at least	fails	fails	3	0	3	2	1	at-least-beta	3	-	-	1	yes
+cutoff.tsv	tried-and-failed-then-a-move-mirrored	8	1	3	525	526	at least	at least	at least	fails	fails	0	0	0	0	0	-	0	every move is refused, the nearest by place	-	2	yes
+cutoff.tsv	remaining-depth-2	8	1	2	144	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by remaining-depth	-	1	yes
+cutoff.tsv	remaining-depth-2-mirrored	8	1	2	144	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by remaining-depth	-	2	yes
+cutoff.tsv	remaining-depth-1	8	1	1	160	161	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by remaining-depth	-	1	yes
+cutoff.tsv	remaining-depth-1-mirrored	8	1	1	160	161	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by remaining-depth	-	1	yes
+cutoff.tsv	evaluation-one-below	8	1	3	145	146	below	below	below	not tried	not tried	2	0	2	2	0	-	2	-	-	1	yes
+cutoff.tsv	evaluation-one-below-mirrored	8	1	3	145	146	below	below	below	not tried	not tried	2	0	2	2	0	-	2	-	-	2	yes
+cutoff.tsv	evaluation-below-beta	9	1	4	355	356	below	below	below	not tried	not tried	6	0	6	3	3	at-least-beta	6	-	-	4	yes
+cutoff.tsv	evaluation-below-beta-mirrored	9	1	4	355	356	below	below	below	not tried	not tried	5	0	5	2	3	at-least-beta	5	-	-	4	yes
+cutoff.tsv	wider-window	8	1	3	-54	145	-53	-53	-53	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by remaining-depth or window	-	1	yes
+cutoff.tsv	wider-window-mirrored	8	1	3	-54	145	-53	-53	-53	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by remaining-depth or window	-	2	yes
+cutoff.tsv	window-of-two	8	1	3	143	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by remaining-depth or window	-	1	yes
+cutoff.tsv	window-of-two-mirrored	8	1	3	143	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by remaining-depth or window	-	2	yes
+cutoff.tsv	beta-12751	10	1	3	-12752	-12751	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+cutoff.tsv	beta-12751-mirrored	10	1	3	-12752	-12751	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+cutoff.tsv	beta-12752	10	1	3	-12753	-12752	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by beta	-	2	yes
+cutoff.tsv	beta-12752-mirrored	10	1	3	-12753	-12752	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by beta	-	2	yes
+cutoff.tsv	no-legal-move	9	1	3	153	154	below	below	below	not tried	not tried	0	0	0	0	0	-	0	no move is played	-	0	yes
+cutoff.tsv	no-legal-move-mirrored	9	1	3	153	154	below	below	below	not tried	not tried	0	0	0	0	0	-	0	no move is played	-	0	yes
+cutoff.tsv	checkmated	10	1	3	-279	-278	below	below	below	not tried	not tried	0	0	0	0	0	-	0	no move is played	-	0	yes
+cutoff.tsv	checkmated-mirrored	10	1	3	-279	-278	below	below	below	not tried	not tried	0	0	0	0	0	-	0	no move is played	-	0	yes
+cutoff.tsv	third-occurrence	8	1	3	144	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	a draw ends it	-	0	yes
+cutoff.tsv	third-occurrence-mirrored	8	1	3	144	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	a draw ends it	-	0	yes
+cutoff.tsv	fifty-move-draw	8	1	3	144	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	a draw ends it	-	0	yes
+cutoff.tsv	fifty-move-draw-mirrored	8	1	3	144	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	a draw ends it	-	0	yes
+cutoff.tsv	one-ply-before-the-draw	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+cutoff.tsv	one-ply-before-the-draw-mirrored	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+cutoff.tsv	seven-pieces	7	1	3	261	262	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by seven-or-fewer	-	1	yes
+cutoff.tsv	seven-pieces-mirrored	7	1	3	261	262	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by seven-or-fewer	-	3	yes
+cutoff.tsv	capture-leaves-seven	8	1	4	-114	-113	at least	at least	at least	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by seven-or-fewer	-	0	yes
+cutoff.tsv	capture-leaves-seven-mirrored	8	1	4	-114	-113	at least	at least	at least	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by seven-or-fewer	-	0	yes
+cutoff.tsv	king-and-pawns	8	1	3	8	9	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by king-and-pawns	-	1	yes
+cutoff.tsv	king-and-pawns-mirrored	8	1	3	8	9	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by king-and-pawns	-	3	yes
+cutoff.tsv	in-check	8	1	3	198	199	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by in-check	-	1	yes
+cutoff.tsv	in-check-mirrored	8	1	3	198	199	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by in-check	-	1	yes
+cutoff.tsv	below-a-null-move	8	1	3	144	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by below-a-null-move	-	1	yes
+cutoff.tsv	below-a-null-move-mirrored	8	1	3	144	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by below-a-null-move	-	3	yes
+cutoff.tsv	no-second-null-move-after-a-reply	8	1	7	145	146	below	below	below	fails	fails	55	0	55	55	0	-	2	-	-	7	yes
+cutoff.tsv	no-second-null-move-after-a-reply-mirrored	8	1	7	145	146	below	below	below	fails	fails	70	0	70	70	0	-	2	-	-	4	yes
+cutoff.tsv	root	8	0	3	144	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by remaining-depth or root	-	1	yes
+cutoff.tsv	root-mirrored	8	0	3	144	145	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by remaining-depth or root	-	2	yes
+cutoff.tsv	less-3-not-2	8	1	4	72	73	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+cutoff.tsv	less-3-not-2-mirrored	8	1	4	72	73	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+cutoff.tsv	less-3-not-2-refuted	9	1	4	30	31	below	below	below	fails	fails	6	0	6	4	2	at-least-beta	6	-	-	3	yes
+cutoff.tsv	less-3-not-2-refuted-mirrored	9	1	4	30	31	below	below	below	fails	fails	6	0	6	2	4	at-least-beta	6	-	-	3	yes
+cutoff.tsv	less-3-not-4	8	1	4	-127	-126	below	below	below	fails	fails	9	0	9	8	1	at-least-beta	6	-	-	4	yes
+cutoff.tsv	less-3-not-4-mirrored	8	1	4	-127	-126	below	below	below	fails	fails	6	0	6	6	0	-	6	-	-	4	yes
+cutoff.tsv	repeated-across	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+cutoff.tsv	repeated-across-mirrored	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+cutoff.tsv	same-without-earlier-positions	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+cutoff.tsv	same-without-earlier-positions-mirrored	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+cutoff.tsv	only-a-mate-reaches-beta	9	1	5	249	250	below	below	below	fails	fails	3	3	0	0	0	-	3	-	-	1	yes
+cutoff.tsv	only-a-mate-reaches-beta-mirrored	9	1	5	249	250	below	below	below	fails	fails	3	3	0	0	0	-	3	-	-	1	yes
+cutoff.tsv	no-mate-within-three-plies	8	1	5	99995	99996	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by beta	-	6	yes
+cutoff.tsv	no-mate-within-three-plies-mirrored	8	1	5	99995	99996	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by beta	-	6	yes
+cutoff.tsv	mate-that-is-farther	10	1	5	99995	99996	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by beta	-	1	yes
+cutoff.tsv	mate-that-is-farther-mirrored	10	1	5	99995	99996	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by beta	-	1	yes
+cutoff.tsv	zugzwang.002-reached	6	1	3	-95	-94	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by seven-or-fewer	-	3	yes
+cutoff.tsv	zugzwang.002-reached-mirrored	6	1	3	-95	-94	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by seven-or-fewer	-	3	yes
+cutoff.tsv	pawn-root-reached	4	1	3	-3	-2	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by seven-or-fewer,king-and-pawns	-	1	yes
+cutoff.tsv	pawn-root-reached-mirrored	4	1	3	-3	-2	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by seven-or-fewer,king-and-pawns	-	1	yes
+cutoff.tsv	morphy-reached	7	1	3	-233	-232	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by seven-or-fewer	-	1	yes
+cutoff.tsv	morphy-reached-mirrored	7	1	3	-233	-232	below	below	below	not tried	not tried	0	0	0	0	0	-	0	every move is refused, the nearest by seven-or-fewer	-	1	yes
+repeated-across-long.tsv	repeated-across-long	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+repeated-across-long.tsv	repeated-across-long-mirrored	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+restored-history.tsv	restored-history	8	1	4	-127	-126	at least	at least	at least	fails	fails	7	1	6	5	1	at-least-beta	4	-	-	4	yes
+restored-history.tsv	restored-history-mirrored	8	1	4	-127	-126	at least	at least	at least	fails	fails	0	0	0	0	0	-	0	every move is refused, the nearest by place or remaining-depth	-	4	yes
+cutoff.tsv, tables loaded	control	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+cutoff.tsv, tables loaded	control-mirrored	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+cutoff.tsv, a score left after the null move	control-tried-and-failed	8	1	4	67	68	below	below	below	fails	fails	2	0	2	2	0	-	2	-	-	1	yes
+cutoff.tsv, a score left after the null move	control-tried-and-failed-mirrored	8	1	4	67	68	below	below	below	fails	fails	2	0	2	2	0	-	2	-	-	2	yes
+cutoff.tsv, third occurrence below a null move	third-occurrence	8	8	3	144	145	below	below	below	-	not tried	0	0	0	0	0	-	0	a draw ends it	-	0	yes
+cutoff.tsv, second occurrence at ply 5	third-occurrence	8	5	3	144	145	-	below	below	-	not tried	0	0	0	0	0	-	0	a draw ends it	-	0	yes
+cutoff.tsv, second occurrence at ply 5	third-occurrence	8	5	3	144	145	-	below	below	-	not tried	0	0	0	0	0	-	0	a draw ends it	-	0	yes
+cutoff.tsv, third occurrence below a null move	third-occurrence-mirrored	8	8	3	144	145	below	below	below	-	not tried	0	0	0	0	0	-	0	a draw ends it	-	0	yes
+cutoff.tsv, second occurrence at ply 5	third-occurrence-mirrored	8	5	3	144	145	-	below	below	-	not tried	0	0	0	0	0	-	0	a draw ends it	-	0	yes
+cutoff.tsv, second occurrence at ply 5	third-occurrence-mirrored	8	5	3	144	145	-	below	below	-	not tried	0	0	0	0	0	-	0	a draw ends it	-	0	yes
+cutoff.tsv, principal variation search below a null move	no-second-null-move-after-a-reply	8	1	7	145	146	below	below	below	fails	fails	55	0	55	55	0	-	2	-	-	7	yes
+cutoff.tsv, principal variation search below a null move	less-3-not-2	8	1	4	72	73	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+null-window.tsv	control	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+null-window.tsv	control-mirrored	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+null-window.tsv	beta-12751	10	1	3	-12752	-12751	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+null-window.tsv	beta-12751-mirrored	10	1	3	-12752	-12751	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+null-window.tsv	less-3-not-4	8	1	4	-127	-126	below	below	below	fails	fails	9	0	9	8	1	at-least-beta	6	-	-	4	yes
+null-window.tsv	less-3-not-4-mirrored	8	1	4	-127	-126	below	below	below	fails	fails	6	0	6	6	0	-	6	-	-	4	yes
+failed-trial.tsv	failed-null-move	9	1	4	503	504	below	below	below	fails	fails	3	0	3	3	0	-	3	-	1..1	1	yes
+failed-trial.tsv	failed-null-move-mirrored	9	1	4	503	504	below	below	below	fails	fails	3	0	3	3	0	-	3	-	1..1	1	yes
+failed-trial.tsv	failed-null-move-clock-1	9	1	4	503	504	below	below	below	fails	fails	3	0	3	3	0	-	3	-	1..1	1	yes
+failed-trial.tsv	failed-null-move-clock-1-mirrored	9	1	4	503	504	below	below	below	fails	fails	3	0	3	3	0	-	3	-	1..1	1	yes
+legal-dependency.tsv	king-alone-to-face	8	1	4	1008	1009	below	below	below	fails	fails	17	0	17	16	1	at-least-beta	17	-	4..4	4	yes
+legal-dependency.tsv	king-alone-to-face-mirrored	8	1	4	1008	1009	below	below	below	fails	fails	17	0	17	15	2	at-least-beta	17	-	4..4	4	yes
+legal-dependency.tsv	less-3-not-4	8	1	4	-127	-126	below	below	below	fails	fails	9	0	9	8	1	at-least-beta	6	-	4..5	4	yes
+legal-dependency.tsv	less-3-not-4-mirrored	8	1	4	-127	-126	below	below	below	fails	fails	6	0	6	6	0	-	6	-	4..5	4	yes
+trial-repetition.tsv	back-to-the-switched-position	8	1	7	417	418	at least	at least	at least	fails	fails	0	0	0	0	0	-	0	every move is refused, the nearest by below-a-null-move or place	-	4	yes
+trial-repetition.tsv	back-to-the-switched-position-mirrored	8	1	7	417	418	at least	at least	at least	fails	fails	31	0	31	30	1	at-least-beta	1	-	-	8	yes
+trial-repetition.tsv	one-ply-too-short	8	1	6	417	418	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	3	yes
+trial-repetition.tsv	one-ply-too-short-mirrored	8	1	6	417	418	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	3	yes
+trial-repetition.tsv	beta-within-reach	8	1	7	148	149	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	2	yes
+trial-repetition.tsv	beta-within-reach-mirrored	8	1	7	148	149	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	2	yes
+nodes.tsv	no-reply-played limit none	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+nodes.tsv	no-reply-played limit 0	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+nodes.tsv	no-reply-played limit 1	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+nodes.tsv	no-reply-played-mirrored limit none	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+nodes.tsv	no-reply-played-mirrored limit 0	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+nodes.tsv	no-reply-played-mirrored limit 1	8	1	3	144	145	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	0	yes
+nodes.tsv	two-replies limit none	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	two-replies limit 0	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	two-replies limit 1	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	two-replies limit 2	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	two-replies limit 3	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	two-replies-mirrored limit none	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	two-replies-mirrored limit 0	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	two-replies-mirrored limit 1	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	two-replies-mirrored limit 2	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	two-replies-mirrored limit 3	8	1	4	66	67	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit none	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 0	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 1	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 2	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 3	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 4	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 5	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 6	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 7	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 8	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 9	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 10	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies limit 11	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit none	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 0	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 1	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 2	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 3	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 4	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 5	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 6	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 7	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 8	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 9	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 10	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+nodes.tsv	ten-replies-mirrored limit 11	8	1	4	83	84	at least	at least	at least	cuts off	cuts off	0	0	0	0	0	-	0	the null move cuts off	-	1	yes
+mate-behind-a-null-move.tsv	only-a-mate-reaches-beta	9	1	5	249	250	below	below	below	-	fails	3	3	0	0	0	-	3	-	-	1	yes
+mate-behind-a-null-move.tsv	only-a-mate-reaches-beta-mirrored	9	1	5	249	250	below	below	below	-	fails	3	3	0	0	0	-	3	-	-	1	yes
+mate-behind-a-null-move.tsv	mate-or-an-ordinary-score	10	1	5	467	468	below	below	below	-	fails	17	10	7	7	0	-	10	-	-	1	yes
+mate-behind-a-null-move.tsv	mate-or-an-ordinary-score-mirrored	10	1	5	467	468	below	below	below	-	fails	17	10	7	7	0	-	10	-	-	1	yes

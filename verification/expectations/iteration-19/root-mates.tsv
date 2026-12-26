@@ -1,0 +1,239 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by mates.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means. proof.py proves every mate against all defences.
+root	kind	fen	pieces	move	shortest-plies	report
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	c2c3	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	c2c4	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	c6a5	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	c6a7	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	c6b4	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	c6b8	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	c6d4	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	c6d8	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	c6e5	5	mate 3
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	c6e7	5	mate 3
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	e2e3	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	f7f8b	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	f7f8n	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	f7f8q	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	f7f8r	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	g6d6	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	g6e6	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	g6f6	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	g6g4	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	g6g5	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	g6g7	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	g6g8	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	g6h6	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	h2g1	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	h2g2	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	h2g3	-	none-6
+win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	11	h2h1	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	c3a2	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	c3a4	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	c3b1	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	c3b5	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	c3d1	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	c3d5	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	c3e2	5	mate 3
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	c3e4	5	mate 3
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	c7c5	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	c7c6	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	e7e6	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	f2f1b	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	f2f1n	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	f2f1q	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	f2f1r	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	g3d3	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	g3e3	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	g3f3	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	g3g1	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	g3g2	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	g3g4	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	g3g5	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	g3h3	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	h7g6	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	h7g7	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	h7g8	-	none-6
+win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	11	h7h8	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	c8a7	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	c8b6	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	c8e7	5	mate 3
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	d6d7	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	g2f3	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	g2g3	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	g2g4	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h3g3	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h3g4	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h3h2	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h6e6	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h6f6	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h6f8	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h6g5	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h6g6	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h6g7	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h6h4	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h6h5	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h6h7	-	none-6
+win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	10	h6h8	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	c1a2	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	c1b3	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	c1e2	5	mate 3
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	d3d2	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	g7f6	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	g7g5	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	g7g6	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h3e3	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h3f1	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h3f3	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h3g2	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h3g3	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h3g4	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h3h1	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h3h2	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h3h4	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h3h5	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h6g5	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h6g6	-	none-6
+win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	10	h6h7	-	none-6
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	a2a1	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	a2a3	-6	mate -3
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	a2b1	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7a7	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7b7	-6	mate -3
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7c7	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7d1	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7d2	-6	mate -3
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7d3	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7d4	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7d5	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7d6	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7d8	-6	mate -3
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7e7	-6	mate -3
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7f7	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7g7	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	d7h7	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	e4e5	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	h2h3	-2	mate -1
+loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	10	h2h4	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	a7a6	-6	mate -3
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	a7a8	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	a7b8	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2a2	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2b2	-6	mate -3
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2c2	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2d1	-6	mate -3
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2d3	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2d4	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2d5	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2d6	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2d7	-6	mate -3
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2d8	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2e2	-6	mate -3
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2f2	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2g2	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	d2h2	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	e5e4	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	h7h5	-2	mate -1
+loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	10	h7h6	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	c5c6	-6	mate -3
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e5d5	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e5e2	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e5e3	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e5e4	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e5e6	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e5f5	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e5g5	-4	mate -2
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e5h5	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e7e8b	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e7e8n	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e7e8q	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	e7e8r	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	f7f8b	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	f7f8n	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	f7f8q	-2	mate -1
+loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	10	f7f8r	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	c4c3	-6	mate -3
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e2e1b	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e2e1n	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e2e1q	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e2e1r	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e4d4	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e4e3	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e4e5	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e4e6	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e4e7	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e4f4	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e4g4	-4	mate -2
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	e4h4	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	f2f1b	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	f2f1n	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	f2f1q	-2	mate -1
+loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	10	f2f1r	-2	mate -1
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	a4b2	-4	mate -2
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	a4b6	-	none-6
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	a4c3	-	none-6
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	a4c5	-	none-6
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	a6a7	-2	mate -1
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	a6b7	-6	mate -3
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	b8a7	-	none-6
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	b8a8	-4	mate -2
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	b8c8	-2	mate -1
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	d4a1	-4	mate -2
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	d4a7	-2	mate -1
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	d4b2	-4	mate -2
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	d4b6	-	none-6
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	d4c3	-4	mate -2
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	d4c5	-4	mate -2
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	d4e3	-4	mate -2
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	d4f2	-4	mate -2
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	d4g1	-4	mate -2
+avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	11	e5e6	-	none-6
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	a3a2	-2	mate -1
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	a3b2	-6	mate -3
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	a5b3	-	none-6
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	a5b7	-4	mate -2
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	a5c4	-	none-6
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	a5c6	-	none-6
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	b1a1	-4	mate -2
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	b1a2	-	none-6
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	b1c1	-2	mate -1
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	d5a2	-2	mate -1
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	d5a8	-4	mate -2
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	d5b3	-	none-6
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	d5b7	-4	mate -2
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	d5c4	-4	mate -2
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	d5c6	-4	mate -2
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	d5e6	-4	mate -2
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	d5f7	-4	mate -2
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	d5g8	-4	mate -2
+avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	11	e4e3	-	none-6
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	a1b3	-	none-6
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	a1c2	-	none-6
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	b5a5	-	none-6
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	b5b1	-	none-6
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	b5b2	-4	mate -2
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	b5b3	-4	mate -2
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	b5b4	-2	mate -1
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	b5b6	-2	mate -1
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	b5b7	-	none-6
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	b5b8	-2	mate -1
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	b5c5	-	none-6
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	c6c7	-2	mate -1
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	e4e5	-2	mate -1
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	e4f5	-4	mate -2
+avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	10	f4g5	-	none-6
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	a8b6	-	none-6
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	a8c7	-	none-6
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	b4a4	-	none-6
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	b4b1	-2	mate -1
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	b4b2	-	none-6
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	b4b3	-2	mate -1
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	b4b5	-2	mate -1
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	b4b6	-4	mate -2
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	b4b7	-4	mate -2
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	b4b8	-	none-6
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	b4c4	-	none-6
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	c3c2	-2	mate -1
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	e5e4	-2	mate -1
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	e5f4	-4	mate -2
+avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	10	f5g4	-	none-6

@@ -1,0 +1,47 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by mates.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means. proof.py proves every mate against all defences.
+name	root	kind	fen	multipv	go	must-finish	may-stop-on	last-depth-by-the-model	reductions-by-the-model	mates-proved-by-the-model	reductions-in-the-exact-search
+win-knight-and-rook-1	win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	1	go depth 5	5	-	5	44	1	0
+win-knight-and-rook-2	win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	3	go depth 6	6	-	6	57	4	0
+win-knight-and-rook-3	win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	1	go mate 3 depth 6	-	mate 3	5	44	1	0
+win-knight-and-rook-4	win-knight-and-rook	forced	8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1	1	go mate 2 depth 6	6	-	6	44	2	0
+win-knight-and-rook-mirrored-1	win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	1	go depth 5	5	-	5	21	1	0
+win-knight-and-rook-mirrored-2	win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	3	go depth 6	6	-	6	220	4	0
+win-knight-and-rook-mirrored-3	win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	1	go mate 3 depth 6	-	mate 3	5	21	1	0
+win-knight-and-rook-mirrored-4	win-knight-and-rook-mirrored	forced	8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1	1	go mate 2 depth 6	6	-	6	21	2	0
+win-queen-and-knight-1	win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	1	go depth 5	5	-	5	15	1	0
+win-queen-and-knight-2	win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	3	go depth 6	6	-	6	101	2	0
+win-queen-and-knight-3	win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	1	go mate 3 depth 6	-	mate 3	5	15	1	0
+win-queen-and-knight-4	win-queen-and-knight	forced	2N3k1/8/3Pp2Q/6p1/8/r4p1K/6P1/8 w - - 0 1	1	go mate 2 depth 6	6	-	6	15	2	0
+win-queen-and-knight-mirrored-1	win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	1	go depth 5	5	-	5	0	1	0
+win-queen-and-knight-mirrored-2	win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	3	go depth 6	6	-	6	98	2	0
+win-queen-and-knight-mirrored-3	win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	1	go mate 3 depth 6	-	mate 3	5	0	1	0
+win-queen-and-knight-mirrored-4	win-queen-and-knight-mirrored	forced	8/6p1/R4P1k/8/6P1/3pP2q/8/2n3K1 b - - 0 1	1	go mate 2 depth 6	6	-	6	0	2	0
+loss-to-queen-and-rook-1	loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	1	go depth 6	6	-	6	42	1	0
+loss-to-queen-and-rook-2	loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	3	go depth 6	6	-	6	13	3	0
+loss-to-queen-and-rook-3	loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	1	go mate 3 depth 6	-	mate -3	6	42	1	0
+loss-to-queen-and-rook-4	loss-to-queen-and-rook	mated	4k3/3R4/1q2p3/7p/4P3/8/KP3r1P/8 w - - 0 1	1	go mate 2 depth 6	6	-	6	42	1	0
+loss-to-queen-and-rook-mirrored-1	loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	1	go depth 6	6	-	6	41	1	0
+loss-to-queen-and-rook-mirrored-2	loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	3	go depth 6	6	-	6	13	3	0
+loss-to-queen-and-rook-mirrored-3	loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	1	go mate 3 depth 6	-	mate -3	6	41	1	0
+loss-to-queen-and-rook-mirrored-4	loss-to-queen-and-rook-mirrored	mated	8/kp3R1p/8/4p3/7P/1Q2P3/3r4/4K3 b - - 0 1	1	go mate 2 depth 6	6	-	6	41	1	0
+loss-to-pawns-and-queen-1	loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	1	go depth 6	6	-	6	310	1	0
+loss-to-pawns-and-queen-2	loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	3	go depth 6	6	-	6	11	11	0
+loss-to-pawns-and-queen-3	loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	1	go mate 3 depth 6	-	mate -3	6	310	1	0
+loss-to-pawns-and-queen-4	loss-to-pawns-and-queen	mated	8/4PP2/6r1/k1P1R3/p7/2p2q2/8/4K3 w - - 0 1	1	go mate 2 depth 6	6	-	6	310	1	0
+loss-to-pawns-and-queen-mirrored-1	loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	1	go depth 6	6	-	6	166	1	0
+loss-to-pawns-and-queen-mirrored-2	loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	3	go depth 6	6	-	6	11	11	0
+loss-to-pawns-and-queen-mirrored-3	loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	1	go mate 3 depth 6	-	mate -3	6	166	1	0
+loss-to-pawns-and-queen-mirrored-4	loss-to-pawns-and-queen-mirrored	mated	4k3/8/2P2Q2/P7/K1p1r3/6R1/4pp2/8 b - - 0 1	1	go mate 2 depth 6	6	-	6	166	1	0
+avoidable-knight-and-bishop-1	avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	1	go depth 6	6	-	6	904	0	0
+avoidable-knight-and-bishop-2	avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	20	go depth 5	5	-	5	21	30	0
+avoidable-knight-and-bishop-3	avoidable-knight-and-bishop	avoidable	1K6/1p1r2p1/P5P1/4P1q1/N2B4/8/4k3/8 w - - 0 1	20	go mate 2 depth 5	5	-	5	21	30	0
+avoidable-knight-and-bishop-mirrored-1	avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	1	go depth 6	6	-	6	1112	0	0
+avoidable-knight-and-bishop-mirrored-2	avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	20	go depth 5	5	-	5	22	30	0
+avoidable-knight-and-bishop-mirrored-3	avoidable-knight-and-bishop-mirrored	avoidable	8/4K3/8/n2b4/4p1Q1/p5p1/1P1R2P1/1k6 b - - 0 1	20	go mate 2 depth 5	5	-	5	22	30	0
+avoidable-rook-and-knight-1	avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	1	go depth 6	6	-	6	130	0	0
+avoidable-rook-and-knight-2	avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	20	go depth 5	5	-	5	14	37	0
+avoidable-rook-and-knight-3	avoidable-rook-and-knight	avoidable	8/k7/2P5/1Rr2p2/4PK2/7q/2p5/N7 w - - 0 1	20	go mate 2 depth 5	5	-	5	14	37	0
+avoidable-rook-and-knight-mirrored-1	avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	1	go depth 6	6	-	6	130	0	0
+avoidable-rook-and-knight-mirrored-2	avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	20	go depth 5	5	-	5	14	37	0
+avoidable-rook-and-knight-mirrored-3	avoidable-rook-and-knight-mirrored	avoidable	n7/2P5/7Q/4pk2/1rR2P2/2p5/K7/8 b - - 0 1	20	go mate 2 depth 5	5	-	5	14	37	0

@@ -1,0 +1,51 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by mates.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means. proof.py proves every mate against all defences.
+root	place	move	report	verdict	because
+win-knight-and-rook	1	c6e7	mate 3	true	-
+win-knight-and-rook	1	c6e7	mate 2	false	c6e7: mate 3
+win-knight-and-rook	1	c6e5	mate 3	true	-
+win-knight-and-rook	1	c6e5	mate 2	false	c6e5: mate 3
+win-knight-and-rook-mirrored	1	c3e4	mate 3	true	-
+win-knight-and-rook-mirrored	1	c3e4	mate 2	false	c3e4: mate 3
+win-knight-and-rook-mirrored	1	c3e2	mate 3	true	-
+win-knight-and-rook-mirrored	1	c3e2	mate 2	false	c3e2: mate 3
+win-queen-and-knight	1	c8e7	mate 3	true	-
+win-queen-and-knight	1	c8e7	mate 2	false	c8e7: mate 3
+win-queen-and-knight-mirrored	1	c1e2	mate 3	true	-
+win-queen-and-knight-mirrored	1	c1e2	mate 2	false	c1e2: mate 3
+loss-to-queen-and-rook	2	d7e7	mate -3	true	-
+loss-to-queen-and-rook	2	d7e7	mate -2	false	d7e7: mate -3
+loss-to-queen-and-rook	2	a2a1	mate -1	true	-
+loss-to-queen-and-rook	1	d7e7	mate -3	true	-
+loss-to-queen-and-rook	1	a2a1	mate -1	false	a2a3: mate -3
+loss-to-queen-and-rook-mirrored	2	d2e2	mate -3	true	-
+loss-to-queen-and-rook-mirrored	2	d2e2	mate -2	false	d2e2: mate -3
+loss-to-queen-and-rook-mirrored	2	a7a8	mate -1	true	-
+loss-to-queen-and-rook-mirrored	1	d2e2	mate -3	true	-
+loss-to-queen-and-rook-mirrored	1	a7a8	mate -1	false	a7a6: mate -3
+loss-to-pawns-and-queen	2	c5c6	mate -3	true	-
+loss-to-pawns-and-queen	2	c5c6	mate -2	false	c5c6: mate -3
+loss-to-pawns-and-queen	2	e5d5	mate -1	true	-
+loss-to-pawns-and-queen	1	c5c6	mate -3	true	-
+loss-to-pawns-and-queen	1	e5d5	mate -1	false	c5c6: mate -3
+loss-to-pawns-and-queen-mirrored	2	c4c3	mate -3	true	-
+loss-to-pawns-and-queen-mirrored	2	c4c3	mate -2	false	c4c3: mate -3
+loss-to-pawns-and-queen-mirrored	2	e2e1b	mate -1	true	-
+loss-to-pawns-and-queen-mirrored	1	c4c3	mate -3	true	-
+loss-to-pawns-and-queen-mirrored	1	e2e1b	mate -1	false	c4c3: mate -3
+avoidable-knight-and-bishop	2	a6b7	mate -3	true	-
+avoidable-knight-and-bishop	2	a6b7	mate -2	false	a6b7: mate -3
+avoidable-knight-and-bishop	2	a6a7	mate -1	true	-
+avoidable-knight-and-bishop	1	a6a7	mate -1	false	a4b2: mate -2
+avoidable-knight-and-bishop-mirrored	2	a3b2	mate -3	true	-
+avoidable-knight-and-bishop-mirrored	2	a3b2	mate -2	false	a3b2: mate -3
+avoidable-knight-and-bishop-mirrored	2	a3a2	mate -1	true	-
+avoidable-knight-and-bishop-mirrored	1	a3a2	mate -1	false	a3b2: mate -3
+avoidable-rook-and-knight	2	e4f5	mate -2	true	-
+avoidable-rook-and-knight	2	e4f5	mate -1	false	e4f5: mate -2
+avoidable-rook-and-knight	2	b5b4	mate -1	true	-
+avoidable-rook-and-knight	1	b5b4	mate -1	false	a1b3: no mate within 2 plies
+avoidable-rook-and-knight-mirrored	2	e5f4	mate -2	true	-
+avoidable-rook-and-knight-mirrored	2	e5f4	mate -1	false	e5f4: mate -2
+avoidable-rook-and-knight-mirrored	2	b4b1	mate -1	true	-
+avoidable-rook-and-knight-mirrored	1	b4b1	mate -1	false	a8b6: no mate within 2 plies

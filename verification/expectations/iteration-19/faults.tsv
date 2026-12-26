@@ -1,0 +1,51 @@
+# Derived for fisher-d4k.3.1 on 2026-12-26 by derive.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means. questions.py holds each outcome, written by hand.
+fault	what-it-does	questions-that-show-it	the-first-ones
+no-exact-search	the exact search reduces too	2	exact-search, exact-search-mirrored
+no-root	ply 0 reduces	2	direct-ply-0, direct-ply-0-mirrored
+no-below-a-null-move	reductions below a null move	2	below-a-null-move, below-a-null-move-mirrored
+no-in-check	evasions are reduced	2	in-check, in-check-mirrored
+no-seven-or-fewer	no piece count	6	seven-pieces, seven-pieces-mirrored, replies-of-replies
+pieces-more	eight pieces are too few	134	control, control-mirrored, ply-2
+pieces-less	seven pieces are enough	6	seven-pieces, seven-pieces-mirrored, replies-of-replies
+no-king-and-pawns	a king and pawns are enough	4	king-and-pawns, king-and-pawns-mirrored, overturned-by-play
+no-remaining-depth	no least depth	23	remaining-2, remaining-2-mirrored, replies-of-replies
+remaining-less	R = 2 is enough	23	remaining-2, remaining-2-mirrored, replies-of-replies
+remaining-more	R = 3 is not enough	134	control, control-mirrored, ply-2
+no-window	any window	6	window-2, window-2-mirrored, narrow-inside-wide
+window-more	a window two wide	4	window-2, window-2-mirrored, remaining-3-window-2-beta-12751
+no-beta	any beta	8	beta-12752, beta-12752-mirrored, beta-minus-12751
+beta-more	beta 12752	8	beta-12752, beta-12752-mirrored, beta-minus-12751
+beta-less	beta 12750 at most	6	beta-12751, beta-12751-mirrored, beta-minus-12751
+only-below-beta	an evaluation threshold	14	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+place-less	from the third move	129	control, control-mirrored, ply-2
+place-more	from the fifth move	130	control, control-mirrored, ply-2
+counts-legal-order	the place in legal order	132	control, control-mirrored, ply-2
+counts-quiet-moves	only quiet moves counted	30	rook, rook-mirrored, queen
+no-killer-move	killer moves are reduced	4	killers-third-and-fourth, killers-third-and-fourth-mirrored, killers-after-captures
+no-capture	captures are reduced	8	winning-captures, winning-captures-mirrored, killers-after-captures
+no-promotion	promotions are reduced	2	promotions, promotions-mirrored
+no-gives-check	checks are reduced	23	queen, queen-mirrored, not-in-check
+the-reply-s-sign	the reply's sign for the mover's	42	replies-of-replies, replies-of-replies-mirrored, narrow-inside-wide
+only-above-beta	equality is dismissed	16	equal-to-beta, equal-to-beta-mirrored, confirmed-at-beta
+always-retry	a dismissal is searched again	132	control, control-mirrored, ply-2
+never-retry	nothing is searched again	54	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+no-at-least-beta	beta alone retries nothing	32	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+no-mate-band	the mate band retries nothing	12	beta-minus-12751, beta-minus-12751-mirrored, mated-at-the-edge
+no-tablebase-band	the tablebase band retries nothing	4	table-loss-at-the-edge, table-loss-at-the-edge-mirrored, table-loss-at-ply-2
+no-tablebase-origin	the origin retries nothing	16	cursed-win-king, cold, cursed-win-king, warm, cursed-win-king-mirrored, cold
+two-shorter	R - 3	140	control, control-mirrored, ply-2
+retry-no-deeper	the second attempt at R - 2	54	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+cut-off-by-the-shorter	the shorter attempt establishes a cutoff	40	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+charge-each-attempt	two charges	54	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+shorter-length-only	only the shorter attempt's length	8	replies-of-replies-mirrored, beta-minus-12751, beta-minus-12751-mirrored
+full-length-only	only the full attempt's length	2	shorter-attempt-is-longer, shorter-attempt-is-longer-mirrored
+lengths-added	the two lengths added	12	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+shorter-variation	the shorter attempt's variation	2	full-variation-stands, full-variation-stands-mirrored
+shorter-origin	the shorter attempt's origin	40	equal-to-beta, equal-to-beta-mirrored, one-above-beta
+shorter-score	the shorter attempt's score	34	after-a-failed-null-move, after-a-failed-null-move-mirrored, equal-to-beta
+null-length-forgotten	a failed null move's length forgotten	2	failed-null-move-is-longer, failed-null-move-is-longer-mirrored
+null-length-adds-one	a failed null move counted as a ply	2	failed-null-move-is-longer, failed-null-move-is-longer-mirrored
+no-table-move	the table move is always first, so its place keeps it	0	none: the same rule
+no-previous-variation	the previous variation's move is first or second, so its place keeps it	0	none: the same rule
+no-winning-bands	a win in either band is above any beta that allows a reduction	0	none: the same rule

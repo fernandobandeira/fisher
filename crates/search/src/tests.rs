@@ -136,5 +136,4 @@ fn search_depth(
     )
 }
 
-#[path = "../tests/staged/fisher_wrmg/mod.rs"]
 mod remembered_mates;

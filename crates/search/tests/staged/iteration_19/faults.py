@@ -80,6 +80,17 @@ ROLL_BACK_CREDIT = """            let saved = (ply_index == 1 && beta == -12752 
             if let Some(saved) = saved {
                 *progress.history = saved;
             }"""
+CUTOFF_RESULT = """            best.score = score;
+            origin = progress.score_origin;
+            improved_move = Some(MoveKey::from(&movement));
+            break;"""
+PARENT_OFFER = """    progress.remember_value(
+        hash,
+        improved_move,
+        (ply, remaining_depth),
+        position.halfmove_clock(),
+        value,
+        // A table win raised alpha. If no move beat it, remember an upper bound."""
 WRITE_SCORE = '                write!(output, "{score}")?;'
 HIDE_MATE = """                if multipv.is_some_and(|place| place >= 10)
                     && pv.len() > usize::from(*depth)
@@ -91,6 +102,35 @@ HIDE_MATE = """                if multipv.is_some_and(|place| place >= 10)
                 }"""
 
 FAULTS = {
+    "wrong-parent-cutoff-result": (
+        SEARCH, CUTOFF_RESULT,
+        CUTOFF_RESULT.replace(
+            "best.score = score;",
+            """best.score = if ply == 1 && beta <= -12751 && remaining_depth == 4 && tried >= 3 {
+                value.score
+            } else {
+                score
+            };""",
+        ),
+        DIRECT, "beta-minus-12752: parent result from the completed cutoff",
+    ),
+    "wrong-parent-table-offer": (
+        SEARCH, PARENT_OFFER,
+        PARENT_OFFER.replace(
+            "        value,",
+            """        SearchValue {
+            score: if ply == 1 && beta <= -12751 && remaining_depth == 4 && value.score >= beta
+                && improved_move.is_some()
+            {
+                -value.score
+            } else {
+                value.score
+            },
+            ..value
+        },""",
+        ),
+        DIRECT, "beta-minus-12752: parent ordinary table offer from the completed cutoff",
+    ),
     "white-parent-credit-rolled-back": (
         SEARCH, CUTOFF, ROLL_BACK_CREDIT,
         DIRECT, "beta-minus-12752: retained parent history credit for White g1f1",
@@ -268,6 +308,18 @@ FAULTS = {
         })?;"""),
         REFUSALS, "either parent killer slot changed",
     ),
+    "killer-write-rolled-back-on-refusal": (
+        SEARCH, REFUSAL,
+        REFUSAL.replace(")?;", """).inspect_err(|error| {
+            if ply == 1 && matches!(error, DepthError::Interrupted) {
+                let killer = progress.killers.get_mut(ply_index).expect("killer slot");
+                let saved = *killer;
+                killer.remember(movement);
+                *killer = saved;
+            }
+        })?;"""),
+        REFUSALS, "equal-to-beta: killer write before the parent move returned",
+    ),
     "table-write-on-refusal": (
         SEARCH, REFUSAL,
         REFUSAL.replace(")?;", """).inspect_err(|error| {
@@ -374,7 +426,19 @@ def test(command, release):
 
 
 QUESTION_CASE = '    for case in cases(corpus!("questions")) {\n        let id = case.field("id");'
+STOP_CASE = 'for case in cases(corpus!("stops")) {'
 FOCUS = {
+    "wrong-parent-cutoff-result": (
+        SEARCH_TEST, QUESTION_CASE,
+        QUESTION_CASE + '\n        if id != "beta-minus-12752" { continue; }',
+    ),
+    "wrong-parent-table-offer": (
+        SEARCH_TEST, QUESTION_CASE,
+        QUESTION_CASE + '\n        if id != "beta-minus-12752" { continue; }',
+    ),
+    "killer-write-rolled-back-on-refusal": (
+        SEARCH_TEST, STOP_CASE, STOP_CASE.replace(")) {", ")).take(1) {"),
+    ),
     "white-parent-credit-rolled-back": (
         SEARCH_TEST, QUESTION_CASE,
         QUESTION_CASE + '\n        if id != "beta-minus-12752" { continue; }',

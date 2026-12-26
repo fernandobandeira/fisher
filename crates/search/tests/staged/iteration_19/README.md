@@ -32,6 +32,14 @@ unreadable-table endings and actual origin cutoffs compare the retained
 credit with their observed write where the staged case supplies no value.
 An ending with no parent credit can still leave changes from descendants.
 
+For a completed legal cutoff, the accepted move score in the mover's sign
+must survive in the parent answer and in the actual ordinary table offer.
+A real upper probe can cap the answer and a lower probe can raise the
+table offer's alpha. Where the clock allows an ordinary score, the retained
+entry must carry the same value in the table's distance representation.
+Refusal and reader-error endings also check write timing, even if an
+unwind restores the final memory slots.
+
 `refused-by` documents each boundary. `below-null.tsv` stores the bounds
 from the reply's side, as emitted by the staged derivation. The runtime
 assertions use the issued depths, charges, effects and stopping observations.
@@ -212,6 +220,9 @@ the last variation move together with that replacement. The retained
 `beta-minus-12752` question rejects an early killer and a parent lower-bound
 offer. That question and its mirror also reject rolling back the credited
 history immediately after the cutoff, even though the credit event remains.
+A separate pair of faults flips the sign only in the parent result or only
+in its raw table offer. The first refusal rejects a killer write even when
+the faulty unwind restores both slots.
 A table clear at the first refusal fails the comparison with the
 table at the moment the play was refused. Refusal and delivery faults use the first corresponding
 landed case, which the retained search can reach. The paired partial-result
@@ -243,7 +254,12 @@ inputs and check every earlier active suite in both modes.
   the warm, negative and zero cases), restore the shorter score and
   `Tablebase` origin only after the real full retry and require the parent
   return comparison to fail. The full numeric score comes from that actual
-  attempt. Credit the parent before returning from a dismissed shorter
+  attempt. In `confirmed-at-beta` and its mirror, keep the correct full
+  move return for `b1c3` and `b8c6`. Substitute the actual shorter mover
+  score only in the final parent result, then in a separate fault substitute
+  it only in the ordinary table offer. Require each fault to fail even
+  though the score still reaches beta and the offer is a lower bound.
+  Credit the parent before returning from a dismissed shorter
   `g1f1` in `control`, and separately copy a child's physical killer
   slots to the parent there. On `beta-minus-12751` and its mirror, credit
   `g1f1` and `g8f8` just before the full retry. Demonstrate a premature

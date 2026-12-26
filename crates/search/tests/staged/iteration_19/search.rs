@@ -6,7 +6,7 @@ use rules::{Color, Move, Position, Promotion, Square};
 use tablebase::Tablebase;
 
 use crate::tests::{
-    observer::{self, Outcome, Record, TableAccess, TableBound, TableSlot},
+    observer::{self, Outcome, Reached, Record, TableAccess, TableBound, TableOffer, TableSlot},
     predecessor_history::{matches_staged_position, move_named, replay_moves},
     predicate::cases,
 };
@@ -715,17 +715,120 @@ fn check_parent_write_timing(run: &Run, question: &Question<'_>, id: &str) {
         vec![None; expected],
         "{id}: table write before the parent move returned"
     );
-    let writes = run.record.table.iter().filter(|event| {
-        (event.site.hash, event.site.ply) == (question.position.position_hash(), question.ply)
+    assert_eq!(
+        parent_search_writes(run, question).count(),
+        expected,
+        "{id}: actual parent table writes"
+    );
+}
+
+fn parent_search_writes<'a>(
+    run: &'a Run,
+    question: &Question<'_>,
+) -> impl Iterator<Item = &'a observer::TableEvent> {
+    let site = (question.position.position_hash(), question.ply);
+    run.record.table.iter().filter(move |event| {
+        (event.site.hash, event.site.ply) == site
             && matches!(
                 event.access,
                 TableAccess::Write {
-                    offer: observer::TableOffer::Search { .. },
+                    offer: TableOffer::Search { .. },
                     ..
                 }
             )
-    });
-    assert_eq!(writes.count(), expected, "{id}: actual parent table writes");
+    })
+}
+
+fn check_parent_result(run: &Run, question: &Question<'_>, memory: &Memory, id: &str) {
+    check_parent_write_timing(run, question, id);
+    let Ok(answer) = &run.answer else { return };
+    let (alpha, beta) = question.window;
+    let mut replies = run.trace.returned.iter().filter(|event| event.site == 0);
+    let Some(cutoff) = replies.find(|event| -event.score >= beta) else {
+        return;
+    };
+    assert!(
+        replies.next().is_none(),
+        "{id}: played past the accepted cutoff"
+    );
+    let depth = (question.ply, u8::try_from(question.remaining).unwrap());
+    let probe = run
+        .record
+        .probe_calls
+        .iter()
+        .find(|call| call.reached == Reached::Root && call.depth == depth)
+        .and_then(|call| call.answered);
+    let score = -cutoff.score;
+    let (score, alpha) = match probe {
+        Some((limit, TableBound::Upper)) => (score.min(limit), alpha),
+        Some((limit, TableBound::Lower)) => (score, alpha.max(limit)),
+        _ => (score, alpha),
+    };
+    assert_eq!(
+        answer.score, score,
+        "{id}: parent result from the completed cutoff"
+    );
+    if !question.below_null {
+        check_cutoff_offer(run, question, memory, (score, (alpha, beta)), id);
+    }
+}
+
+fn check_cutoff_offer(
+    run: &Run,
+    question: &Question<'_>,
+    memory: &Memory,
+    (score, window): (i32, (i32, i32)),
+    id: &str,
+) {
+    let write = parent_search_writes(run, question)
+        .next()
+        .expect("a finished cutoff must make an ordinary table offer");
+    let TableAccess::Write {
+        offer: TableOffer::Search { value, bounds, .. },
+        offered,
+        slots,
+    } = &write.access
+    else {
+        unreachable!("only ordinary writes were selected");
+    };
+    assert_eq!(
+        (*value, *bounds),
+        (score, window),
+        "{id}: parent ordinary table offer from the completed cutoff"
+    );
+    let clock = question.position.halfmove_clock();
+    if clock.saturating_add(u64::try_from(question.remaining).unwrap())
+        >= crate::draws::FIFTY_MOVE_PLIES
+    {
+        return;
+    }
+    let normalized = if band(score) == "none" {
+        score
+    } else {
+        score + score.signum() * i32::from(question.ply)
+    };
+    let bound = if score <= window.0 {
+        TableBound::Upper
+    } else if score >= window.1 {
+        TableBound::Lower
+    } else {
+        TableBound::Exact
+    };
+    let stored = slots
+        .iter()
+        .flatten()
+        .find(|slot| slot.hash == write.site.hash)
+        .expect("the ordinary cutoff entry was not stored");
+    assert_eq!(
+        (stored.entry, stored.entry.score, stored.from_probe),
+        (*offered, Some((normalized, bound)), false),
+        "{id}: stored ordinary score from the completed cutoff"
+    );
+    assert_eq!(
+        memory.slot(&question.position).as_ref(),
+        Some(stored),
+        "{id}: the completed cutoff entry did not remain in the table"
+    );
 }
 
 fn check_effects(run: &Run, question: &Question<'_>, memory: &Memory, case: &StagedCase) {
@@ -775,7 +878,7 @@ fn check_effects(run: &Run, question: &Question<'_>, memory: &Memory, case: &Sta
         case["killer-moves-one-ply-below"],
         id,
     );
-    check_parent_write_timing(run, question, id);
+    check_parent_result(run, question, memory, id);
     check_reply_history(memory, position, case);
     let slots = memory.table.observed_image().entries;
     let remembered: Vec<_> = own
@@ -997,7 +1100,7 @@ fn real_table_origin_and_remembered_returns_have_distinct_retries() {
         }
         let returned = reply.parent_return(&context);
         reply.check_parent_return(returned, &context);
-        check_parent_write_timing(&run, &question, &context);
+        check_parent_result(&run, &question, &memory, &context);
         check_origin_credit(&run, &question, &memory.history, returned, &context);
         check_origin_branch(&reply, &question, &traces, &case, &context);
     }
@@ -1082,6 +1185,7 @@ fn check_question_memory(
         }
         _ => unreachable!("{context}: unknown killer outcome {killers}"),
     }
+    check_parent_result(run, question, memory, context);
 }
 
 fn check_parent_entry(
@@ -1386,6 +1490,7 @@ fn unreadable_table_errors_unwind_the_attempt_and_allow_a_healthy_repeat() {
         check_error_location(&run, &question, &case, &id);
         question.tables = Some(&whole);
         let healthy = ask(&question, &mut memory, &[], u64::MAX);
+        check_parent_result(&healthy, &question, &memory, &id);
         check_answer(
             healthy.answer.as_ref().unwrap().score,
             question.window,

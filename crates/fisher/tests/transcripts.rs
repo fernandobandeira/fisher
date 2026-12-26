@@ -5228,3 +5228,6 @@ fn fen_comparison_runner() -> io::Result<()> {
     }
     output.flush()
 }
+
+#[path = "staged/fisher_wrmg/mod.rs"]
+mod remembered_mates;

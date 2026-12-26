@@ -135,3 +135,6 @@ fn search_depth(
         node_budget::with_node_budget(interrupted),
     )
 }
+
+#[path = "../tests/staged/fisher_wrmg/mod.rs"]
+mod remembered_mates;

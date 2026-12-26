@@ -9,8 +9,9 @@ fisher's search source, and says [below](#what-was-read-in-fisher) what for.
 Once merged the files are frozen. A value that looks wrong stops the work.
 
 **Corrected on 2026-12-26**, before any merge, after independent readings of
-the first version. No answer staged there changed. [What did](#what-the-correction-changed)
-is listed at the end.
+the first version. Two staged stops were wrong and are withdrawn: a damaged `KRvKN`
+that no reader opens. No other staged outcome changed, and no shipped answer did.
+[Every change](#what-the-correction-changed) is listed at the end.
 
 **These cases cannot show that every dismissal is harmless.** One of them,
 `dismissed-though-a-full-search-reaches-beta`, is a dismissal that loses a

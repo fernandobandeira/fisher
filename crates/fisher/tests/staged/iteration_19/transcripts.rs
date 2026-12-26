@@ -99,12 +99,10 @@ fn start() -> io::Result<(Engine, Option<io::PipeReader>)> {
 }
 
 fn check_receiving_mode(
-    mut observations: io::PipeReader,
+    observed: &[&str],
     (go, multipv, selective): (&str, u8, bool),
     reports: &[String],
 ) -> io::Result<()> {
-    let mut observed = String::new();
-    observations.read_to_string(&mut observed)?;
     assert!(
         !observed.is_empty(),
         "{go}, MultiPV {multipv}: no receiving mode trace"
@@ -117,11 +115,11 @@ fn check_receiving_mode(
     // Each staged node limit refuses a play in the next depth.
     let interrupted = usize::from(go.starts_with("go nodes "));
     assert_eq!(
-        observed.lines().count(),
+        observed.len(),
         last_depth + interrupted,
         "{go}, MultiPV {multipv}: trace does not cover each requested receiving depth",
     );
-    for (index, line) in observed.lines().enumerate() {
+    for (index, &line) in observed.iter().enumerate() {
         assert_eq!(
             line,
             format!("iteration-19 receiver {} {selective}", index + 1),
@@ -132,8 +130,39 @@ fn check_receiving_mode(
     Ok(())
 }
 
+fn check_found_mates(observed: &[&str], reports: &[String], go: &str, multipv: u8) {
+    let wire: Vec<_> = reports
+        .iter()
+        .filter_map(|line| {
+            let info = search_info(line).unwrap_or_else(|| unreachable!("invalid report: {line}"));
+            let score = mate(info.score)?;
+            let full = info
+                .full
+                .unwrap_or_else(|| unreachable!("incomplete report: {line}"));
+            let plies =
+                i16::from(distance(score).unwrap_or_else(|| unreachable!("invalid mate: {line}")));
+            let signed_plies = plies * score.signum();
+            Some(format!(
+                "iteration-19 mate {} {} {signed_plies}",
+                info.depth, full.multipv
+            ))
+        })
+        .collect();
+    assert_eq!(
+        observed, wire,
+        "{go}, MultiPV {multipv}: mate reports differ from actual search results"
+    );
+}
+
 fn play(fen: &str, go: &str, multipv: u8, selective: bool) -> io::Result<Transcript> {
     let (mut engine, observations) = start()?;
+    let observations = observations.map(|mut pipe| {
+        std::thread::spawn(move || {
+            let mut observed = String::new();
+            pipe.read_to_string(&mut observed)?;
+            Ok::<_, io::Error>(observed)
+        })
+    });
     send(&mut engine, "uci")?;
     through(&mut engine, "uciok")?;
     send(
@@ -164,7 +193,14 @@ fn play(fen: &str, go: &str, multipv: u8, selective: bool) -> io::Result<Transcr
     );
     engine.wait_for_success(HANG_TIMEOUT)?;
     if let Some(observations) = observations {
-        check_receiving_mode(observations, (go, multipv, selective), &reports)?;
+        let observed = observations
+            .join()
+            .map_err(|_| io::Error::other("search observation failed"))??;
+        let (mates, receivers): (Vec<_>, Vec<_>) = observed
+            .lines()
+            .partition(|line| line.starts_with("iteration-19 mate "));
+        check_receiving_mode(&receivers, (go, multipv, selective), &reports)?;
+        check_found_mates(&mates, &reports, go, multipv);
     }
     Ok(Transcript { reports, best_move })
 }

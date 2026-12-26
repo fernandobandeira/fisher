@@ -5,7 +5,10 @@ use std::{cell::RefCell, collections::BTreeMap};
 use rules::{Color, Move, Position};
 
 use crate::tests::observer;
-use crate::{DepthError, MovePriority, ScoreOrigin, SearchProgress, SearchValue};
+use crate::{
+    DepthError, KillerMoves, MovePriority, ScoreOrigin, SearchProgress, SearchValue,
+    TranspositionTable,
+};
 
 #[derive(Default)]
 pub(crate) struct Trace {
@@ -17,6 +20,11 @@ pub(crate) struct Trace {
     pub(crate) credits: Vec<Credit>,
     pub(crate) adjustments: BTreeMap<usize, Adjustment>,
     pub(crate) errors: Vec<(Option<usize>, Position)>,
+    pub(crate) table_at_failure: Option<observer::TableImage>,
+    pub(crate) early_killers: Vec<(Move, Move)>,
+    pub(crate) question_writes: Vec<Option<Move>>,
+    question_killers: Option<*const KillerMoves>,
+    question_move: Option<Move>,
     first_receivers: Vec<Option<usize>>,
     open: Vec<usize>,
     playing: Vec<usize>,
@@ -132,6 +140,12 @@ pub(crate) fn enter(
     let mut entered = None;
     record(|trace| {
         let index = trace.sites.len();
+        if index == 0 {
+            trace.question_killers = progress
+                .killers
+                .get(usize::from(ply))
+                .map(std::ptr::from_ref);
+        }
         let attempt = observer::last_attempt();
         if let Some(attempt) = attempt {
             if trace.first_receivers.len() <= attempt {
@@ -238,6 +252,9 @@ pub(crate) fn chosen(
         let Some(&site) = trace.open.last() else {
             return;
         };
+        if site == 0 {
+            trace.question_move = Some(movement);
+        }
         trace.moves.push(OrderedMove {
             site,
             movement,
@@ -270,6 +287,9 @@ pub(crate) fn returned(
         let Some(&site) = trace.open.last() else {
             return;
         };
+        if site == 0 {
+            assert_eq!(trace.question_move.take(), Some(movement));
+        }
         trace.returned.push(ReturnedMove {
             site,
             movement,
@@ -314,6 +334,39 @@ pub(crate) fn credit(color: Color, movement: Move, history: &crate::History) {
 
 pub(crate) fn table_error(position: &Position) {
     record(|trace| trace.errors.push((trace.open.last().copied(), *position)));
+}
+
+pub(crate) fn failing_table(table: &TranspositionTable) {
+    record(|trace| {
+        assert!(
+            trace
+                .table_at_failure
+                .replace(table.observed_image())
+                .is_none()
+        )
+    });
+}
+
+pub(crate) fn killer_write(killers: &KillerMoves, movement: Move) {
+    record(|trace| {
+        if trace.question_killers == Some(std::ptr::from_ref(killers))
+            && let Some(pending) = trace.question_move
+        {
+            trace.early_killers.push((pending, movement));
+        }
+    });
+}
+
+pub(crate) fn table_write(hash: u64, ply: u8) {
+    record(|trace| {
+        if trace
+            .sites
+            .first()
+            .is_some_and(|site| (site.position.position_hash(), site.ply) == (hash, ply))
+        {
+            trace.question_writes.push(trace.question_move);
+        }
+    });
 }
 
 pub(crate) struct Adjustment {

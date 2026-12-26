@@ -52,6 +52,15 @@ RECEIVER = """                    let value = search_position(
                         replies,"""
 CHECKING = "position.is_in_check() && ply == 2"
 MOVE_RETURN = "    tests::observer::retried_move(retried_play, value.plies_before_reset);"
+PLAY_MOVE = "    let value = search_played_move(\n        position_and_move,"
+BEFORE_PARENT_RETURN = """    let (parent, movement) = position_and_move;
+    if ply == 2 && bounds == (12752, 12753) && replies.len() == 3
+        && movement.from() == rules::Square::parse("{from_square}").expect("from")
+        && movement.to() == rules::Square::parse("{to_square}").expect("to")
+    {{
+        {effect}
+    }}
+""" + PLAY_MOVE
 EXACT_REPLY = """    let (parent, movement) = position_and_move;
     if !progress.selective_search && ply == 2 && bounds == (-400, -399)
         && value.score >= bounds.1
@@ -69,6 +78,33 @@ HIDE_MATE = """                if multipv.is_some_and(|place| place >= 10)
                 }"""
 
 FAULTS = {
+    "parent-killer-before-return": (
+        SEARCH, PLAY_MOVE,
+        BEFORE_PARENT_RETURN.format(
+            from_square="g1", to_square="f1",
+            effect='progress.killers.get_mut(1).expect("killer slot").remember(movement);',
+        ).replace("let (parent,", "let (_parent,"),
+        DIRECT, "beta-minus-12752: killer write before the parent move returned",
+    ),
+    "parent-table-before-return": (
+        SEARCH, PLAY_MOVE,
+        BEFORE_PARENT_RETURN.format(
+            from_square="a2", to_square="a4",
+            effect="""progress.remember_value(parent.position_hash(), Some(MoveKey::from(&movement)),
+            (1, 4), parent.halfmove_clock(), SearchValue::at_position(-12752), (-12753, -12752));""",
+        ),
+        DIRECT, "beta-minus-12752: table write before the parent move returned",
+    ),
+    "raw-parent-table-before-return": (
+        SEARCH, PLAY_MOVE,
+        BEFORE_PARENT_RETURN.format(
+            from_square="a2", to_square="a4",
+            effect="""progress.table.remember_value(parent.position_hash(), Some(MoveKey::from(&movement)),
+            (1, 4), parent.halfmove_clock(), (SearchValue::at_position(-12752), (-12753, -12752)),
+            progress.probes_below_root());""",
+        ),
+        DIRECT, "beta-minus-12752: actual parent table writes",
+    ),
     "history-credit-before-return": (
         SEARCH, MOVE_RETURN,
         f"""{MOVE_RETURN}
@@ -221,6 +257,15 @@ FAULTS = {
         })?;"""),
         REFUSALS, "parent table entry changed",
     ),
+    "finished-entries-cleared-on-refusal": (
+        SEARCH, REFUSAL,
+        REFUSAL.replace(")?;", """).inspect_err(|error| {
+            if ply == 1 && matches!(error, DepthError::Interrupted) {
+                progress.table.clear();
+            }
+        })?;"""),
+        REFUSALS, "table at failure changed during unwind",
+    ),
     "range-bypasses-score-kind": (
         UCI, '                write!(output, "{score}")?;',
         """                if *multipv == Some(3) {
@@ -308,6 +353,10 @@ def test(command, release):
 
 
 FOCUS = {
+    "finished-entries-cleared-on-refusal": (
+        SEARCH_TEST, 'for case in cases(corpus!("stops")) {',
+        'for case in cases(corpus!("stops")).take(1) {',
+    ),
     "killer-on-refusal": (
         SEARCH_TEST, 'for case in cases(corpus!("stops")) {',
         'for case in cases(corpus!("stops")).take(1) {',

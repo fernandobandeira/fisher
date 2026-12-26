@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 import hashlib
 from pathlib import Path
+import re
 import subprocess
 
 HERE = Path(__file__).resolve().parent
@@ -20,8 +21,9 @@ COPIES = {
     # The transcript is registered directly at its staged path.
 }
 TRANSCRIPT = Path("crates/fisher/tests/staged/iteration_19/transcripts.rs")
+SEARCH_LIBRARY = "crates/search/src/lib.rs"
 REGISTRATIONS = (
-    "crates/search/src/lib.rs",
+    SEARCH_LIBRARY,
     "crates/search/src/history.rs",
     "crates/search/src/move_order.rs",
     "crates/search/src/tests.rs",
@@ -46,11 +48,15 @@ def inventory(name, wanted):
     return entries
 
 
-def check_bytes(manifest, expected):
-    for relative, sha in inventory(manifest, expected).items():
+def check_digests(label, entries):
+    for relative, sha in entries.items():
         path = ROOT / relative
         actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "-"
-        require(actual == sha, f"{manifest}: {relative}: expected {sha}, found {actual}")
+        require(actual == sha, f"{label}: {relative}: expected {sha}, found {actual}")
+
+
+def check_bytes(manifest, expected):
+    check_digests(manifest, inventory(manifest, expected))
 
 
 def check_staged():
@@ -64,7 +70,7 @@ def check_staged():
     check_bytes("staged.sha256", staged)
 
 
-def check_live(active):
+def check_copies(active):
     wanted = set(COPIES) if active else set()
     found = {
         str(path.relative_to(ROOT))
@@ -79,7 +85,21 @@ def check_live(active):
                 (ROOT / target).read_bytes() == marker + (ROOT / source).read_bytes(),
                 f"{target}: byte drift from {source}",
             )
+
+
+def check_live(active):
+    check_copies(active)
     check_bytes("after.sha256" if active else "before.sha256", (*REGISTRATIONS, *COPIES))
+
+
+def check_trial(search_sha256):
+    require(re.fullmatch(r"[0-9a-f]{64}", search_sha256), "expected a lowercase trial search SHA-256")
+    check_staged()
+    check_copies(True)
+    entries = inventory("after.sha256", (*REGISTRATIONS, *COPIES))
+    del entries[SEARCH_LIBRARY]
+    check_digests("after.sha256", entries)
+    check_digests("trial search SHA-256", {SEARCH_LIBRARY: search_sha256})
 
 
 def patch(*args):

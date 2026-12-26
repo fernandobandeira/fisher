@@ -272,6 +272,23 @@ fn ask(question: &Question<'_>, memory: &mut Memory, previous: &[Move], limit: u
     }
 }
 
+fn check_retained_table(table: &TranspositionTable, trace: &Trace) {
+    let before = trace
+        .table_at_failure
+        .as_ref()
+        .expect("missing table at failure");
+    let after = table.observed_image();
+    assert_eq!(
+        (after.capacity, after.generation, after.entries.len()),
+        (before.capacity, before.generation, before.entries.len()),
+        "table at failure changed during unwind"
+    );
+    assert_eq!(
+        after.entries, before.entries,
+        "table at failure changed during unwind"
+    );
+}
+
 fn words(value: &str) -> impl Iterator<Item = &str> {
     value.split_ascii_whitespace().filter(|&word| word != "-")
 }
@@ -671,6 +688,34 @@ fn check_effect_credits(
     assert_eq!(attributed, expected, "{id}: parent credit");
 }
 
+fn check_parent_write_timing(run: &Run, question: &Question<'_>, id: &str) {
+    assert!(
+        run.trace.early_killers.is_empty(),
+        "{id}: killer write before the parent move returned: {:?}",
+        run.trace.early_killers
+    );
+    if !run.trace.moves.iter().any(|movement| movement.site == 0) {
+        return;
+    }
+    let expected = usize::from(!question.below_null && run.answer.is_ok());
+    assert_eq!(
+        run.trace.question_writes,
+        vec![None; expected],
+        "{id}: table write before the parent move returned"
+    );
+    let writes = run.record.table.iter().filter(|event| {
+        (event.site.hash, event.site.ply) == (question.position.position_hash(), question.ply)
+            && matches!(
+                event.access,
+                TableAccess::Write {
+                    offer: observer::TableOffer::Search { .. },
+                    ..
+                }
+            )
+    });
+    assert_eq!(writes.count(), expected, "{id}: actual parent table writes");
+}
+
 fn check_effects(run: &Run, question: &Question<'_>, memory: &Memory, case: &StagedCase) {
     let id = case.field("id");
     let value = match &run.answer {
@@ -718,6 +763,7 @@ fn check_effects(run: &Run, question: &Question<'_>, memory: &Memory, case: &Sta
         case["killer-moves-one-ply-below"],
         id,
     );
+    check_parent_write_timing(run, question, id);
     check_reply_history(memory, position, case);
     let slots = memory.table.observed_image().entries;
     let remembered: Vec<_> = own
@@ -939,6 +985,7 @@ fn real_table_origin_and_remembered_returns_have_distinct_retries() {
         }
         let returned = reply.parent_return(&context);
         reply.check_parent_return(returned, &context);
+        check_parent_write_timing(&run, &question, &context);
         check_origin_credit(&run, &question, returned, &context);
         check_origin_branch(&reply, &question, &traces, &case, &context);
     }
@@ -1095,6 +1142,7 @@ fn verify_stopped(
         matches!(run.answer, Err(DepthError::Interrupted)),
         "{id}: expected a true refusal"
     );
+    check_retained_table(&memory.table, &run.trace);
     assert!(
         run.trace
             .returned
@@ -1289,6 +1337,7 @@ fn unreadable_table_errors_unwind_the_attempt_and_allow_a_healthy_repeat() {
             unreachable!("{id}: expected a genuine table reader error")
         };
         verify_reader_error(error, &case, &id);
+        check_retained_table(&memory.table, &run.trace);
         assert_eq!(
             run.nodes,
             number(case.field("charged")),

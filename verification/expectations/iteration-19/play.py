@@ -9,23 +9,51 @@ import model
 
 
 class Watcher:
-    """What a search did at the question itself, move by move, and a count of
-    the shorter attempts below it."""
+    """What a search did at the question itself, move by move, a count of the
+    shorter attempts below it, and what the guard of a null move kept."""
 
     def __init__(self, ply, below):
         self.ply, self.below, self.inside = ply, below, 0
         self.moves, self.null, self.null_length, self.ended = [], "not tried", None, ""
-        self.deeper, self.below_null, self.null_depth = Counter(), 0, False
-        self.order = []
+        self.deeper = Counter()
+        self.shorter_below_null, self.guarded, self.pending = 0, [], None
+        self.order, self.unread, self.paths = [], False, []
+
+    def guards(self, kind, facts):
+        """Below a null move, the question's own or one above it: each shorter
+        attempt, which the rule never allows, and each move that nothing but the
+        null move keeps from one."""
+        if kind == "ask":
+            self.shorter_below_null += facts["attempt"] == "shorter"
+            if self.pending:
+                self.pending["asked"].append((facts["attempt"], facts["remaining"]))
+            self.pending = None
+        else:
+            self.pending = None
+            if facts["refused"] == ["below-a-null-move"]:
+                self.pending = dict(fen=facts["board"].fen(), ply=facts["ply"] - 1, remaining=facts["remaining"] + 1,
+                                    window=facts["window"], place=facts["place"], move=facts["move"].uci(), asked=[])
+                self.guarded.append(self.pending)
 
     def __call__(self, kind, facts):
+        if facts.get("below_null") and kind in ("ask", "move"):
+            self.guards(kind, facts)
         if kind == "ask":
             self.inside += 1
+            self.unread = self.inside == 1
             if self.inside > 1 and facts["attempt"] == "shorter":
                 self.deeper[facts["ply"], facts["remaining"]] += 1
+            if self.inside == 1 and self.moves:
+                self.moves[-1]["paths"].append(facts["path"])
+        elif kind == "lookup" and self.unread:
+            self.unread = False
+            told = "score" if facts["value"] else f"move {facts['move'].uci()}" if facts["move"] else "nothing"
+            if self.moves:
+                self.moves[-1]["lookups"].append((facts["remaining"], told))
         elif kind == "answer":
             self.inside -= 1
-            if not self.inside and self.null_depth is False:
+            self.unread = False
+            if not self.inside:
                 self.moves[-1]["asked"].append((facts["attempt"], facts["remaining"], facts["window"], facts["value"],
                                                facts["nodes"]))
         elif kind == "order" and not self.inside and facts["below_null"] == self.below and not self.order:
@@ -38,6 +66,7 @@ class Watcher:
             self.moves = []
         elif kind == "move":
             self.moves.append(dict(move=facts["move"], reduced=facts["reduced"], refused=facts["refused"], asked=[],
+                                   lookups=[], paths=[],
                                    why=[], drawn="", score=None, group=facts["group"]))
         elif kind == "reached" and self.moves and facts["drawn"]:
             self.moves[-1]["drawn"] = facts["drawn"]
@@ -143,7 +172,8 @@ def differences(played):
     same("answer", played.answer, question.answer)
     same("null move", watch.null, question.null)
     same("ended", played.ended, question.ended)
-    same("reductions below a null move", watch.below_null, 0)
+    same("shorter attempts below a null move", watch.shorter_below_null, 0)
+    same("moves the null move alone keeps", "some" if watch.guarded else "none", question.guarded)
     if question.deeper != "-":
         same("reductions below the question", "some" if watch.deeper else "none", question.deeper)
     if question.ended:
@@ -169,6 +199,12 @@ def differences(played):
         shorter = place > 3 and not expected
         same(f"{name} reduced", entry["reduced"], shorter)
         attempts = [attempt for attempt, *_ in entry["asked"]]
+        same(f"{name} lookups", [remaining for remaining, _ in entry["lookups"]],
+             [remaining for _, remaining, *_ in entry["asked"]])
+        # One path for every attempt: the reply once, after the question and what came before it.
+        there = after(played.board, name)
+        for path in entry["paths"]:
+            same(f"{name} path", path, (*played.earlier, model.key(played.board), model.key(there)))
         same(f"{name} drawn", bool(entry["drawn"]), name in question.drawn)
         if entry["drawn"]:
             same(f"{name} attempts", attempts, [])

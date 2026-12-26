@@ -8,6 +8,10 @@ fisher's search source, and says [below](#what-was-read-in-fisher) what for.
 
 Once merged the files are frozen. A value that looks wrong stops the work.
 
+**Corrected on 2026-12-26**, before any merge, after independent readings of
+the first version. No answer staged there changed. [What did](#what-the-correction-changed)
+is listed at the end.
+
 **These cases cannot show that every dismissal is harmless.** One of them,
 `dismissed-though-a-full-search-reaches-beta`, is a dismissal that loses a
 cutoff, and the rule asks for it.
@@ -48,24 +52,48 @@ cursed win and -1 for a blessed loss. [`origin.tsv`](origin.tsv) has the cases a
 [`origin-trace.tsv`](origin-trace.tsv) what each search up to the question
 received.
 
-**2. The shipped questions that reach a reduction keep their answers.** Cases and
-searches are counted apart, because one case can be asked twice.
+**2. The shipped questions that have an eligible move keep their answers.** Three
+things are counted apart. A **call** is one time a shipped test asks. A **question**
+is one position with its bounds, limits and memory. A **control** is a search made
+here that no shipped test makes.
 
-| Shipped source | Cases | Searches | Searches that reach a reduction | Answers that change |
-|---|---|---|---|---|
-| `iteration-18/cutoff.tsv` | 72 | 72 | 15 | 0 |
-| Every other direct question of the search tests, 13 sources | 80 | 82 | 19 | 0 |
-| Searches from a root: mates, perft roots, commands, 8 sources | 53 | 147 | 20 | 0 |
-| `fisher-wrmg/histories.tsv`, in one mode | 39, of them 24 above seven pieces | 192 | 0 | 0 |
+| Shipped source | Questions | Calls | With an eligible move | Of those, with a shorter attempt | Answers that change |
+|---|---|---|---|---|---|
+| Direct questions of the search tests, 15 groups | 140 | 158 | 34 | 30 | 0 |
+| Searches from a root: mates, commands, perft roots, `bench`, 8 groups | 148 | 229 | 20 | 20 | 0 |
+| `fisher-wrmg/histories.tsv`, in one mode | - | 192 | 0 | 0 | 0 |
 
+- **Eligible is not the same as searched shorter.** A draw ends an eligible move
+  before any attempt. In four calls every eligible move draws, so no attempt is
+  made: `only-a-mate-reaches-beta` and its mirror, once from `cutoff.tsv` and once
+  from `mate-behind-a-null-move.tsv`. `audit-totals.tsv` counts eligible moves,
+  draws, shorter attempts and full attempts in columns of their own.
+- **Each call is asked as its test asks it.** `nodes.tsv` is asked with its play
+  limits: 24 of its 42 calls are interrupted. The six calls with a previous
+  variation or a killer move are in. The two ply-0 rows of `cutoff.tsv` are never
+  asked directly, so they count as one fresh depth 3 from the root. The perft
+  roots are searched in both modes, because their test compares the null moves.
+- **A losing mate at the first place is proved for every eligible root move**, not
+  for the reported one alone. h7h6 `mate -1` in `mated-below-the-first-place` is
+  true at a lower place and false at the first. No shipped report fails this.
 - **`fisher-wrmg/` reads and sequences search nothing.** They are 608 table reads
   and 504 writes. The 192 searches of a first reply have 1 remaining and one
   play allowed.
-- **Live sessions** hold 362 `go` commands. 256 have seven pieces or fewer and 80
-  stop at depth 4 or less. Of the other 26, 15 end before depth 5, 2 finish it,
-  and 9 end by time or `stop`. A search from a root cannot reduce before depth 5.
-  No session above seven pieces pins a score of the default mode, so the 2 and
-  the 9 have structural checks alone.
+- **Live sessions** hold 362 `go` commands. 263 have seven pieces or fewer, and 74
+  stop at depth 4 or less. Of the other 25, 15 cannot begin depth 5, 2 have to
+  finish it and 8 end by time or `stop`. Only the clock of the side to move lifts
+  the default depth of 4. A search from a root cannot reduce before depth 5, and
+  no session above seven pieces pins a score of the default mode, so the 2 and
+  the 8 have structural checks alone.
+- **`go mate 1 depth 5`** of `go-parameters.uci` follows eight searches in its
+  process, two of them ended by time. What those two leave in the table is not
+  known, so no single search is the shipped one. Three controls bracket it, none
+  with an eligible move.
+- **`audit-others.tsv`** lists the other selective searches of the shipped tests. They
+  have seven pieces or fewer, or stop before depth 5. That list is by reading.
+- **`bench`.** `crates/bench/tests/signature.rs` pins node counts measured on fisher.
+  Two of its six roots have eligible moves, so those counts will move. They are a
+  baseline of a revision, not an answer.
 - **Statement 4 of [`iteration-18/README.md`](../iteration-18/README.md) is not
   used.** It says the order of moves rarely matters. With a reduction the order
   decides which moves are fourth or later. Every answer above was derived in the
@@ -77,22 +105,25 @@ searches are counted apart, because one case can be asked twice.
 |---|---|
 | [`origin.tsv`](origin.tsv), [`origin-trace.tsv`](origin-trace.tsv) | 24 rows: 8 questions, each cold, warm and with the table's answer remembered. 96 returns |
 | [`origin-witness.tsv`](origin-witness.tsv) | shakmaty-syzygy's reading of the 8 table positions |
-| [`audit-totals.tsv`](audit-totals.tsv) | The count of cases, searches, reductions and changed answers for each shipped source |
-| [`audit.tsv`](audit.tsv), [`audit-roots.tsv`](audit-roots.tsv), [`audit-reads.tsv`](audit-reads.tsv), [`audit-sessions.tsv`](audit-sessions.tsv) | 154 direct questions, 147 searches from a root, 39 histories and 26 `go` commands, one by one |
-| [`questions.tsv`](questions.tsv), [`moves.tsv`](moves.tsv), [`effects.tsv`](effects.tsv) | 188 direct questions: how to ask, the 2,194 moves played, and what is left behind |
-| [`stops.tsv`](stops.tsv) | 68 questions stopped by a refused play or an unreadable table |
-| [`faults.tsv`](faults.tsv) | 45 wrong forms of the rule and how many questions show each, and 3 that are the same rule |
+| [`audit-totals.tsv`](audit-totals.tsv) | Cases, questions, calls, eligible moves, draws, attempts and changed answers for each source. `kind` tells a shipped call from a control |
+| [`audit.tsv`](audit.tsv), [`audit-roots.tsv`](audit-roots.tsv), [`audit-reads.tsv`](audit-reads.tsv), [`audit-sessions.tsv`](audit-sessions.tsv), [`audit-others.tsv`](audit-others.tsv) | 158 direct calls, 151 searches from a root (3 are controls), 39 histories, 25 `go` commands and 14 groups of other searches, one by one |
+| [`questions.tsv`](questions.tsv), [`moves.tsv`](moves.tsv), [`effects.tsv`](effects.tsv) | 202 direct questions: how to ask, the 2,310 moves played, and what is left behind |
+| [`below-null.tsv`](below-null.tsv) | 34 moves below a null move that only the null move keeps from a reduction |
+| [`stops.tsv`](stops.tsv) | 65 questions stopped by a refused play, and their controls |
+| [`unreadable.tsv`](unreadable.tsv) | 6 questions asked with whole, missing and damaged tables, 34 rows |
+| [`faults.tsv`](faults.tsv) | 54 wrong forms of the rule and how many questions show each, and 3 that are the same rule |
 | [`root-mates.tsv`](root-mates.tsv), [`claims.tsv`](claims.tsv), [`mates-witness.tsv`](mates-witness.tsv) | What each of 236 root moves leads to against every defence, 48 reports to judge, and Stockfish's answers |
-| [`sessions.tsv`](sessions.tsv) | 44 sessions above seven pieces |
-| [`delivery.tsv`](delivery.tsv), [`actual-roots.tsv`](actual-roots.tsv) | 20 node limits that fall in a reduction, and where 16 actual searches reduce |
+| [`sessions.tsv`](sessions.tsv) | 48 sessions above seven pieces |
+| [`delivery.tsv`](delivery.tsv), [`actual-roots.tsv`](actual-roots.tsv) | 20 stops that fall in a reduction, at 17 different node limits, and where 16 actual searches reduce |
 | [`model.py`](model.py), [`proof.py`](proof.py), [`questions.py`](questions.py), [`play.py`](play.py), [`tables.py`](tables.py) | The selective search written again, the mate prover, the outcomes written by hand, and helpers |
-| [`origin.py`](origin.py), [`audit.py`](audit.py), [`derive.py`](derive.py), [`mates.py`](mates.py), [`delivery.py`](delivery.py) | What writes the tables above |
+| [`origin.py`](origin.py), [`audit.py`](audit.py), [`derive.py`](derive.py), [`unreadable.py`](unreadable.py), [`mates.py`](mates.py), [`delivery.py`](delivery.py) | What writes the tables above |
 | [`witness.py`](witness.py), [`selftest.py`](selftest.py) | A second derivation, and checks of the tools |
 | [`sources.sha256`](sources.sha256), [`SHA256SUMS`](SHA256SUMS) | Digests of the files read here and of the files above |
 
 Every case comes with its mirror, the colors exchanged. A mirror is a case of its
 own: legal order is not symmetric, so its moves can take other places and its
-counts differ.
+counts differ. A mirror repeats the claim of its original, with the original's
+moves.
 
 ## Asking a direct question
 
@@ -102,7 +133,9 @@ game from `start`, and `fen` is where it ends.
 
 Ask `questions.tsv` in this state:
 
-- **Table.** Empty, apart from `table-entries`. A score there is as the table
+- **Table.** A new one of 4,096 entries (1,024 clusters of four), empty apart from
+  `table-entries`. The size matters: with another one the count of
+  `after-a-failed-null-move` differs. A score there is as the table
   stores it: from the side to move of that position, a mate or table win counted
   from the position. `after g1f1` is the position one move on. `-` in the place of
   a move means the entry has none. Every entry was written with probing off.
@@ -111,10 +144,19 @@ Ask `questions.tsv` in this state:
 - **`previous-variation`** is what the last depth left from this position on.
 - **`asked-first`** is a question to ask before, with the same memory, at that R
   and with that beta. Then add the entries, killer moves and history.
-- **Probing** is off when `tables` is `none`. Otherwise load the two named fixture
-  directories with the default options.
+- **Probing** is off when `tables` is `none`. Otherwise load
+  `verification/fixtures/syzygy` and `verification/fixtures/syzygy/cursed-win`, with
+  the default options: probe limit 7, probe depth 1, fifty-move rule on.
 - **`below-a-null-move`** says that the question is itself inside the search after
   a null move.
+
+`origin.tsv` is asked the same way, with both directories loaded, at ply 1 and R 6:
+
+- **`cold`** starts from an empty table and empty order memory.
+- **`warm`** first asks the same question at R 5, with the same bounds and memory.
+- **`leaf-remembered`** starts with one entry, at `table-position`: the table's WDL
+  answer as an exact score, tablebase origin unresolved, no move, length 0, and
+  remaining depth 7. A probe with 1 remaining stores its answer 6 deeper.
 
 Separate the questions by what they rest on. In `attempts`, `memory` and
 `lengths` most shorter scores are **seeds**: they are put into the table to reach
@@ -129,18 +171,38 @@ with a return. Only `origin.tsv` shows a real probe outside the bands.
 |---|---|
 | `place`, `legal-place` | The move's place in search order, and in legal order. The first decides |
 | `group` | The move's group in search order |
-| `reduced`, `refused-by` | Whether it is searched shorter first, and every condition that forbids it. `refused-by` explains, and need not be observed |
+| `reduced`, `refused-by` | Whether the move is eligible, and every condition that forbids it. `yes` with a `drawn` value is an eligible move that a draw ended, with no attempt. `refused-by` explains, and need not be observed |
 | `drawn` | The draw that ended the play. No attempt follows |
-| `attempts` | Each search of the reply and its remaining depth, in order. `only` is a move with no reduction |
+| `attempts` | Each search of the reply and its remaining depth, in order. `shorter` and `full` belong to an eligible move. The others do not: `only` is one search with the question's own bounds. In a window two or more wide, `narrow` is the one-centipawn search that a later move gets first, as shipped, and `wide` the search with the question's bounds that may follow |
 | `window` | The bounds each attempt gets, from the reply's view |
 | `plays` | Plays charged by each attempt. The first number includes the move itself, so `1` for a shorter attempt means the table answered it |
 | `first-to-beta`, `first-band`, `first-origin` | The shorter return from the mover's view |
 | `retried-for` | Every reason for the full attempt |
 | `second-to-beta` | The full return. Only this one can end the question |
+| `lookups` | What each attempt's own read of the table at the reply gave: a score, a move or nothing. `-` when no attempt follows |
 
-Both attempts are at one ply more than the question, on one play. **Do not pin
-the score of a dismissed move.** Only its relation to beta, its band and its
-origin are staged.
+Both attempts are at one ply more than the question, on one play. Three things
+about them do not show in a node count everywhere, so a verifier has to see the
+attempts themselves:
+
+- **One shared path.** The move puts the reply on the earlier positions once, and
+  both attempts search with that same path. `full-attempt-holds-the-reply-once` and
+  `shorter-attempt-holds-the-reply-once` differ by one play when it is there twice,
+  and the two without `-once` when it is missing.
+- **One lookup in each attempt.** The full attempt reads the table at the reply
+  again. It never gets a score there: a score needs an entry at exactly R - 1, and
+  after a shorter attempt the entry is at R - 2. It can get the move the shorter
+  attempt left, as in `full-attempt-reads-the-shorter-one-s-move`. For the other
+  rows, observe the lookup even when it gives nothing.
+- **A second attempt only for a reason in `retried-for`.** After
+  `a-stalemate-is-dismissed` a needless one plays nothing and costs nothing.
+
+`with-another-node-count` in `faults.tsv` says how many questions show each wrong
+form by node count alone. Where it is 0 or small, the events above or `effects.tsv`
+have to show it.
+
+**Do not pin the score of a dismissed move.** Only its relation to beta, its band
+and its origin are staged.
 
 ### What to check afterwards
 
@@ -154,13 +216,20 @@ origin are staged.
 | `origin` | Where its score came from |
 | `variation` | The variation it keeps, where a row says one |
 | `entry` | What the table then holds for the question. No score is given |
-| `killer-moves-at-ply`, `credited` | Killer moves at the question's ply, and the history value of the move that ended it. Neither changes for a shorter attempt alone |
+| `killer-moves-at-ply`, `credited` | Killer moves at the question's ply, and the history value of the move that ended the question. `none` means no move of its own was credited. Moves below it may still have changed history, as `history-of-the-other-side` shows. Neither changes for a shorter attempt alone |
 | `replies-remembered` | The remaining depth the table holds for each reply played: R - 2 after a dismissal, R - 1 after a full attempt |
 | `shorter-attempts-below` | How many reductions happened under the question's replies |
 | `killer-moves-one-ply-below`, `history-of-the-other-side` | What the replies left, both attempts included |
 
 ### Questions that need care
 
+- **`below-a-null-move`** and `below-a-null-move-after-a-reply`. `below-null.tsv` has
+  each move there that is fourth or later and meets every other condition. Each has one
+  attempt, `only`, at R - 1. The second pair starts above the null move, at R 7: it
+  shows that the guard outlasts a reply. A form that lets reductions return after
+  one legal reply differs there and nowhere else.
+- **`after-a-failed-null-move`** shows reductions at the question once its null move
+  has failed. It says little about the search under that null move.
 - **`warm-from-one-depth-sooner`.** The table answers every shorter attempt, so
   none plays a move.
 - **`full-variation-stands`.** A question that fails low still keeps a variation.
@@ -186,19 +255,57 @@ and stops it.
   `first-of-its-attempt` `yes` in a full attempt, it is the first play between the
   two attempts: the move itself must not be admitted or charged again.
 - **`after the last play`** is the control. The question finishes.
-- **`unreadable`** tables raise the search's error at the first probe of that set
-  of pieces, inside the attempt named. `KRvKN` has broken copies under
-  `verification/fixtures/syzygy/broken/`.
 - **Every stop** leaves the earlier positions as they were, writes no entry and no
   killer move for the question, and returns no score. Entries that finished
   replies wrote stay.
 
-`delivery.tsv` does the same from an actual root. Send `position` and `go nodes N`
-in the default mode, with the default `Hash` and no tables. Play `refused-play` is
-the first one refused, and it falls where `where` says, at a position with
-`remaining` at `ply`. The unfinished depth is thrown away: the last reported depth
-is `last-finished-depth`, and `bestmove` and its ponder move are the first two
-moves of that depth's first variation. `nodes` is exact. A stop with no finished
+### Missing and damaged tables
+
+`unreadable.tsv` asks six questions with the tables whole, one table missing, or one
+damaged. A table matters only when a probe opens it, and these are three different things:
+
+| Table | What a probe does | What the question does |
+|---|---|---|
+| Missing (`missing KRvKN`) | No answer, and no error (D139). fisher checks that it has the position's own table before it looks at captures | Finishes. The search goes on past the position, so the count differs from whole tables |
+| Damaged, never opened (`blessed-loss-knight` with a damaged `KRvKN`) | The rook takes the knight and wins, so the answer comes from `KRvK` | Finishes, with the count of whole tables |
+| Damaged and opened | An error | Ends in the attempt named, with nothing written for the question |
+
+- **`full-attempt-meets-the-error`** opens a damaged `KRvKN` first in a full attempt,
+  after the shorter one has returned. **`shorter-attempt-meets-the-error`** opens it in
+  a shorter attempt. Both use committed copies.
+- **`broken/wdl-bad-magic`** is `KRvKN.rtbw` with byte 0 XOR 0xFF.
+  **`broken/wdl-truncated`** is its first 63,231 bytes.
+- **`prepared KRBvKR`** is not committed as a damaged copy. Prepare it in a temporary
+  directory from `cursed-win/KRBvKR.rtbw`, byte 0 XOR 0xFF.
+- **A `missing` table** needs a directory with every other file of the two table
+  directories.
+- **Order of directories.** With two copies of a table fisher keeps the first
+  directory's, and python-chess and shakmaty-syzygy the last one's. Put the damaged
+  directory first for fisher.
+- **Healthy controls.** `none`, and `broken/dtz-bad-magic`, whose WDL file is whole.
+  Run each question again with whole tables after the error: it must finish.
+- **Do not use `broken/wdl-flipped-byte`** here. It reads wrong and raises nothing.
+
+### Stops from an actual root
+
+`delivery.tsv` stops a search from an actual root. Send `position` and `go nodes N` in
+the default mode, with the default `Hash` and no tables. Its 20 rows have 17 different
+limits, because one play can be both the first and the last of an attempt.
+
+Two positions matter, and they are not the same:
+
+- **The position that reduces.** `reducing-line` leads to it from the root, at
+  `reducing-ply` with `reducing-remaining`. It plays `reduced-move`. The reply is at
+  `reply-ply`, one more, with `shorter-remaining` and `full-remaining`, 2 and 1 less.
+- **The refused play.** `refused-play` is its number, `refused-move` the move, and
+  `refused-ply` the ply it would reach. It is the reduced move itself, or any play
+  below it.
+
+A UCI client sees `nodes`, the last reported depth, `bestmove` and its ponder move.
+Everything else in a row needs an observation inside the crate. The unfinished
+depth is thrown away: the last reported depth is `last-finished-depth`, and
+`bestmove` and its ponder move are the first two moves of that depth's first
+variation. `nodes` is exact. A stop with no finished
 depth cannot fall in a reduction, which needs depth 5 from a root. The existing
 `go nodes 0` and `go nodes 19` sessions keep that fallback.
 
@@ -219,7 +326,10 @@ moves are mated and others are not).
 - **`must-finish`** is a depth the search has to finish. Stopping sooner would be a
   mate it cannot have.
 - **`may-stop-on`** is the proved report that may end `go mate 3` before its depth.
-  For a `mated` root it is `mate -3`, true at the first place.
+  For a `mated` root it is `mate -3`, true at the first place. `go mate 3 depth 8`
+  leaves room for that stop: `exact-search-stops-by` 6 is the depth at which the
+  exact search has to have ended. A search that ignores a losing mate runs on to 8.
+  With `depth 6` it would pass.
 - **The columns that end in `by-the-model`** say what the model did. They show that
   a reduction is reached. Do not pin them. In three sessions of
   `win-queen-and-knight-mirrored` the model reduces nothing.
@@ -270,7 +380,7 @@ by their own READMEs.
 | Input | Used for |
 |---|---|
 | fisher-d4k.3, the 2026-12-25 specification and comment 6834548d | The rule |
-| D117, D119, D121, D128, D137, D141, D142, D151, D181, D198, D200, D201, D202, D204 in fisher-r6y | Everything around the rule |
+| D117, D119, D121, D128, D137, D139, D141, D142, D151, D181, D198, D200, D201, D202, D204 in fisher-r6y. That ticket has two decisions numbered D139. The one meant here is of 2026-12-01, on what a missing table means | Everything around the rule |
 | [python-chess 1.11.2](https://pypi.org/project/chess/1.11.2/) | Legal moves, checks, draws, and the reading of WDL tables |
 | `KRBvKR` and the other tables in `verification/fixtures/syzygy/`, published by lichess | Table results |
 | `../syzygy/shakmaty-probe` (shakmaty 0.30.3, shakmaty-syzygy 0.28.1) | A second reader of those tables |
@@ -294,6 +404,12 @@ them. `selftest.py` still compares the six default ones. They test the model and
 are no expected value here. A shared misreading of the search as shipped would not
 show in this comparison. The reduction itself has no counterpart to misread.
 
+An independent reader (comment 18d97755) ran the eight cold `origin.tsv` questions in
+shipped fisher with tables, and found another count in four. The model answered a
+missing table through a capture, which D139 rules out. Following D139, it gives
+fisher's nodes and probes in all four: 16,253 and 17, 17,988 and 17, 1,142 and 14,
+2,686 and 15.
+
 ## How it was checked
 
 - **The outcomes were written by hand** in `questions.py`: the first moves in
@@ -303,10 +419,11 @@ show in this comparison. The reduction itself has no counterpart to misread.
   rule.
 - **A second derivation**, `witness.py`, imports nothing from this directory. Legal
   moves and checks come from Stockfish, the pieces from the FEN's text, and
-  whether an attempt reaches beta from plain minimax. It agrees on 188 questions,
-  2,194 moves, of which 1,277 are searched shorter, 1,043 attempts and the 24 origin rows.
-  It judges an attempt with less than 3 remaining and no remembered reply.
-- **Wrong forms.** `derive.py --faults` breaks one rule at a time. Each of 45 wrong
+  whether an attempt reaches beta from plain minimax. It agrees on 202 questions,
+  2,310 moves, of which 1,357 are searched shorter, 1,091 attempts, the 34 moves below a
+  null move and the 24 origin rows. It judges an attempt with less than 3 remaining and
+  no score remembered at the reply or one move past it.
+- **Wrong forms.** `derive.py --faults` breaks one rule at a time. Each of 54 wrong
   forms changes an observable of at least two questions. A changed reason alone
   does not count.
 - **Three forms are the same rule**, so no test can tell them apart and none is
@@ -314,11 +431,14 @@ show in this comparison. The reduction itself has no counterpart to misread.
   first or second. A win in either band is always above beta, since beta is 12,751
   at most.
 - **The mates** were proved by `proof.py`, which tries every defence. Stockfish 19
-  agrees on all 236 root moves. All mates the model reports in the 44 sessions are
+  agrees on all 236 root moves. All mates the model reports in the 48 sessions are
   proved, in both modes.
 - **The tools** were tested by `selftest.py`: published position keys, 300
   evaluations, 20 published mates in two, a mate that a repetition stops, and
-  seven wrong rows that `witness.py` must refuse.
+  nine wrong rows that `witness.py` must refuse, and a losing mate that holds at a
+  lower place and not at the first.
+- **Damaged tables** were opened by python-chess, and shakmaty-syzygy fails at the same
+  position in all 10 rows that end in an error. Both read it with whole tables.
 - **Two interpreters**, CPython 3.15.1 and PyPy 3.11, write the same bytes.
 
 ## Limits
@@ -333,6 +453,14 @@ show in this comparison. The reduction itself has no counterpart to misread.
 - **`witness.py` does not judge** attempts with 3 or more remaining, table
   effects, lengths or node counts. The model alone gives those, checked by the
   outcomes written by hand where they say one.
+- **A missing table is read as fisher reads it, not as the other readers do.**
+  python-chess, shakmaty-syzygy and Stockfish look at captures first, so they can
+  answer for a position whose own table is missing. fisher gives no answer (D139).
+  `model.py` follows fisher, and `unreadable.tsv` rests on that: with captures first,
+  `full-attempt-meets-the-error` would fail sooner, in the shorter attempt. On whole
+  tables the two ways gave the same `origin.tsv` and `origin-trace.tsv`.
+- **`witness.py` cannot see a killer move or a remembered move** in `below-null.tsv`,
+  which leaves them out by the model.
 - **No table entry was installed in fisher and no question was run against it.**
   That is the verifier's work.
 - **The roots and the origin cases were found by searches that are not kept.** Each
@@ -352,6 +480,7 @@ python3 $D/origin.py --check --witness TARGET/release/shakmaty-probe
 python3 $D/audit.py --check
 python3 $D/derive.py --check
 python3 $D/derive.py --faults --check
+python3 $D/unreadable.py --check --witness TARGET/release/shakmaty-probe
 python3 $D/mates.py --check
 python3 $D/mates.py --stockfish STOCKFISH --check
 python3 $D/delivery.py --check
@@ -360,17 +489,36 @@ python3 -I -B $D/witness.py STOCKFISH
 ```
 
 `STOCKFISH` is the path of a Stockfish 19 binary, and `TARGET` a directory outside
-the repository. With CPython 3.15.1 the nine commands took 8 minutes in all, the
-longest `mates.py --check` at under 3.
+the repository. With CPython 3.15.1 the ten commands took 10 minutes in all, the longest
+`audit.py --check` at 3.
+
+## What the correction changed
+
+Every row of the first version is still here with the same values, apart from these:
+
+- **`delivery.tsv`** paired the reply's ply with the R of the position that reduces.
+  The two now have columns of their own. Limits and node counts are unchanged.
+- **`stops.tsv`** lost its three unreadable rows. Two raised an error for a damaged
+  `KRvKN` that no reader opens. `unreadable.tsv` replaces them with errors met by a real
+  reader, and has the third, a damaged `KRBvKR`, with the same count of 335.
+- **The audit** asks each call in its shipped setup, proves first-place losses for
+  every eligible move, and counts calls, questions and controls apart. It gained six
+  direct calls and two searches from a root, and lost two direct rows that no test asks.
+- **The count of reductions below a null move** always read 0, because nothing
+  updated it. `below-null.tsv` and two wrong forms now test it.
+- **14 questions, 4 sessions and 9 wrong forms** are new. The claim of
+  `after-a-failed-null-move` was too wide and is corrected.
+- **New columns:** `lookups`, `with-another-node-count`, `exact-search-stops-by` and
+  `last-depth-of-the-exact-search-by-the-model`.
 
 ## Claims
 
 | Claim | Proved wrong by | Expected value from | Result | Revision |
 |---|---|---|---|---|
 | Known tablebase origin alone can require a full attempt | No real shorter reply outside both bands and below beta, another reason to retry it, or a second reader that gives another result | Legal captures by python-chess, the committed `KRBvKR` table, shakmaty-syzygy | 16 of 16 cold and warm rows, both signs. Without the origin rule none has a full attempt. 8 of 8 table positions agree | caa096f4 |
-| Every shipped question that reaches a reduction is found, and its answer stands | A shipped question missing from the list, another count, or an answer, length or null-move outcome that differs from its staged value | The shipped cases, asked again in real order by `model.py` | 54 of 301 direct and root searches reach one, 0 answers change. 608 reads and 504 writes search nothing | caa096f4 |
-| The cases tell the approved rule from its wrong forms: eligibility, place, attempts, memory, lengths, charges | A wrong form that no question shows, or an outcome that differs from the one written by hand or from the second derivation | The specification, 6834548d, D200, D202, D204. `witness.py` with Stockfish and plain minimax | 188 of 188 agree with both. 45 of 45 wrong forms shown | caa096f4 |
-| The mate and delivery cases reach a reduction, and every staged mate holds against every defence | A kind of root with no reduction, a defence that escapes, or a stop that leaves something behind | `proof.py`, Stockfish 19, D143, D190, D199 | 236 of 236 root moves agree. 41 of 44 sessions reduce. 68 of 68 stops leave the question as it was, or finish it | caa096f4 |
+| Every shipped question with an eligible move is found, and its answer stands | A shipped question missing from the list, another count, or an answer, length or null-move outcome that differs from its staged value | The shipped cases, asked again in real order by `model.py` | 54 of 306 direct calls and root questions have an eligible move, 50 make a shorter attempt, 0 answers change. 608 reads and 504 writes search nothing | caa096f4 |
+| The cases tell the approved rule from its wrong forms: eligibility, place, attempts, memory, lengths, charges | A wrong form that no question shows, or an outcome that differs from the one written by hand or from the second derivation | The specification, 6834548d, D200, D202, D204. `witness.py` with Stockfish and plain minimax | 202 of 202 agree with both. 54 of 54 wrong forms shown | caa096f4 |
+| The mate and delivery cases reach a reduction, and every staged mate holds against every defence | A kind of root with no reduction, a defence that escapes, a stop that leaves something behind, or a table error that another reader does not meet | `proof.py`, Stockfish 19, D143, D190, D199 | 236 of 236 root moves agree. 45 of 48 sessions reduce. 65 of 65 stops and 34 of 34 table rows leave the question as it was, or finish it. 10 of 10 table errors met by both readers | caa096f4 |
 | The evidence reproduces byte for byte | A regenerated file or digest that differs | The sources above | Every table, with CPython and PyPy | caa096f4 |
 | The files are dormant and add nothing outside this directory | Another path in the diff, or a test that reads them | `git diff --stat` | Additions here only | caa096f4 |
 

@@ -1,29 +1,28 @@
 # Derived for fisher-d4k.3.1 on 2026-12-26 by audit.py on python-chess 1.11.2, never from fisher.
 # README.md names the sources and says what each column means. Audited at caa096f4.
-path	class	pieces	command	moves	limit	reaches-depth-5	checked-by
-searchmoves/sessions/held-move.uci	exact	32	go nodes 0 searchmoves g1f3	0	nodes 0	no	structural_sessions
-searchmoves/sessions/held-move.uci	exact	32	go nodes 0 searchmoves b1c3	0	nodes 0	no	structural_sessions
-searchmoves/sessions/held-move.uci	exact	32	go infinite searchmoves e2e4	0	time or stop	perhaps	structural_sessions
-searchmoves/sessions/searchmoves-first.uci	exact	32	go searchmoves e2e4 depth 5	0	depth 5	yes	structural_sessions
-uci-depth-and-nodes/sessions/go-nodes.uci	exact	32	go nodes 0	0	nodes 0	no	structural_sessions
-uci-depth-and-nodes/sessions/go-nodes.uci	exact	32	go nodes 19	0	nodes 19	no	structural_sessions
-uci-depth-and-nodes/sessions/go-nodes.uci	exact	32	go nodes 20	0	nodes 20	no	structural_sessions
-uci-depth-and-nodes/sessions/go-nodes.uci	exact	32	go nodes 21	0	nodes 21	no	structural_sessions
-uci-go-clocks/sessions/go-healthy-clock.uci	exact	32	go wtime 10100 winc 100	0	time or stop	perhaps	structural_sessions
-uci-go-clocks/sessions/go-healthy-clock.uci	exact	32	go btime 510 movestogo 1	1	time or stop	perhaps	structural_sessions
-uci-go-clocks/sessions/go-white-clock-exhausted.uci	default	32	go wtime 0	0	no time	no	its literal replies, no searched depth
-uci-go-clocks/sessions/go-white-clock-exhausted.uci	default	32	go wtime -500	0	no time	no	its literal replies, no searched depth
-uci-go-clocks/sessions/go-white-clock-exhausted.uci	default	32	go wtime 0 btime 60000	0	no time	no	its literal replies, no searched depth
-uci-go-clocks/sessions/go-white-clock-exhausted.uci	default	32	go wtime -500 btime 60000	0	no time	no	its literal replies, no searched depth
-uci-go-movetime/sessions/go-movetime.uci	exact	32	go movetime 50	0	time or stop	perhaps	structural_sessions
-uci-go-movetime/sessions/go-movetime.uci	exact	32	go movetime 0	0	no time	no	structural_sessions
-uci-go-movetime/sessions/go-movetime.uci	exact	32	go movetime 10	0	no time	no	structural_sessions
-uci-go-movetime/sessions/go-movetime.uci	exact	32	go infinite movetime 0	0	no time	no	structural_sessions
-uci-go-movetime/sessions/go-nodes-movetime.uci	default	32	go nodes 19 movetime 50	0	nodes 19	no	its literal replies, no searched depth
-uci/sessions/end-of-input-while-deepening.uci	exact	32	go infinite	0	time or stop	perhaps	structural_sessions
-uci/sessions/go-parameters.uci	exact	32	go nodes 20	0	nodes 20	no	structural_sessions
-uci/sessions/go-parameters.uci	exact	32	go movetime 50	0	time or stop	perhaps	structural_sessions
-uci/sessions/go-parameters.uci	exact	32	go wtime 60000	0	time or stop	perhaps	structural_sessions
-uci/sessions/go-parameters.uci	exact	32	go btime 60000	0	time or stop	perhaps	structural_sessions
-uci/sessions/go-parameters.uci	exact	32	go mate 1 depth 5	0	depth 5	yes	structural_sessions
-uci/sessions/quit-while-deepening.uci	exact	32	go infinite	0	time or stop	perhaps	structural_sessions
+path	class	pieces	side-to-move	command	moves	limit	reaches-depth-5	checked-by
+searchmoves/sessions/held-move.uci	exact	32	white	go nodes 0 searchmoves g1f3	0	nodes 0	no	structural_sessions
+searchmoves/sessions/held-move.uci	exact	32	white	go nodes 0 searchmoves b1c3	0	nodes 0	no	structural_sessions
+searchmoves/sessions/held-move.uci	exact	32	white	go infinite searchmoves e2e4	0	stop	perhaps	structural_sessions
+searchmoves/sessions/searchmoves-first.uci	exact	32	white	go searchmoves e2e4 depth 5	0	depth 5	yes	structural_sessions
+uci-depth-and-nodes/sessions/go-nodes.uci	exact	32	white	go nodes 0	0	nodes 0	no	structural_sessions
+uci-depth-and-nodes/sessions/go-nodes.uci	exact	32	white	go nodes 19	0	nodes 19	no	structural_sessions
+uci-depth-and-nodes/sessions/go-nodes.uci	exact	32	white	go nodes 20	0	nodes 20	no	structural_sessions
+uci-depth-and-nodes/sessions/go-nodes.uci	exact	32	white	go nodes 21	0	nodes 21	no	structural_sessions
+uci-go-clocks/sessions/go-healthy-clock.uci	exact	32	white	go wtime 10100 winc 100	0	426 ms	perhaps	structural_sessions
+uci-go-clocks/sessions/go-healthy-clock.uci	exact	32	black	go btime 510 movestogo 1	1	500 ms	perhaps	structural_sessions
+uci-go-clocks/sessions/go-white-clock-exhausted.uci	default	32	white	go wtime 0	0	0 ms	no	its literal replies, no searched depth
+uci-go-clocks/sessions/go-white-clock-exhausted.uci	default	32	white	go wtime -500	0	0 ms	no	its literal replies, no searched depth
+uci-go-clocks/sessions/go-white-clock-exhausted.uci	default	32	white	go wtime 0 btime 60000	0	0 ms	no	its literal replies, no searched depth
+uci-go-clocks/sessions/go-white-clock-exhausted.uci	default	32	white	go wtime -500 btime 60000	0	0 ms	no	its literal replies, no searched depth
+uci-go-movetime/sessions/go-movetime.uci	exact	32	white	go movetime 50	0	40 ms	perhaps	structural_sessions
+uci-go-movetime/sessions/go-movetime.uci	exact	32	white	go movetime 0	0	0 ms	no	structural_sessions
+uci-go-movetime/sessions/go-movetime.uci	exact	32	white	go movetime 10	0	0 ms	no	structural_sessions
+uci-go-movetime/sessions/go-movetime.uci	exact	32	white	go infinite movetime 0	0	0 ms	no	structural_sessions
+uci-go-movetime/sessions/go-nodes-movetime.uci	default	32	white	go nodes 19 movetime 50	0	nodes 19, 40 ms	no	its literal replies, no searched depth
+uci/sessions/end-of-input-while-deepening.uci	exact	32	white	go infinite	0	stop	perhaps	structural_sessions
+uci/sessions/go-parameters.uci	exact	32	white	go nodes 20	0	nodes 20	no	structural_sessions
+uci/sessions/go-parameters.uci	exact	32	white	go movetime 50	0	40 ms	perhaps	structural_sessions
+uci/sessions/go-parameters.uci	exact	32	white	go wtime 60000	0	1990 ms	perhaps	structural_sessions
+uci/sessions/go-parameters.uci	exact	32	white	go mate 1 depth 5	0	depth 5	yes	structural_sessions
+uci/sessions/quit-while-deepening.uci	exact	32	white	go infinite	0	stop	perhaps	structural_sessions

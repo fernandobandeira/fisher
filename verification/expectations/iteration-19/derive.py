@@ -1,8 +1,8 @@
 """Plays the direct questions of questions.py and writes questions.tsv,
-moves.tsv, effects.tsv and stops.tsv. Stops where the play is not the outcome
-written by hand.
+moves.tsv, effects.tsv, below-null.tsv and stops.tsv. Stops where the play is
+not the outcome written by hand.
 
-    python3 derive.py [--check]    write the four tables, or compare them
+    python3 derive.py [--check]    write the five tables, or compare them
     python3 derive.py --faults     break one rule at a time; writes faults.tsv
 """
 
@@ -24,7 +24,8 @@ README.md gives the sources and says what each column means. questions.py holds 
 QUESTIONS = ("id group fen start moves-played ply remaining alpha beta pieces evaluation selective-search below-a-null-move "
              "tables table-entries previous-variation killer-moves history asked-first claim").split()
 MOVES = ("id place move legal-place group reduced refused-by drawn attempts window plays first-to-beta first-band "
-         "first-origin retried-for second-to-beta").split()
+         "first-origin retried-for second-to-beta lookups").split()
+BELOW_NULL = "id fen ply remaining window place move attempts".split()
 EFFECTS = ("id answer ended-by null-move nodes length origin variation entry killer-moves-at-ply credited "
            "replies-remembered shorter-attempts-below killer-moves-one-ply-below history-of-the-other-side").split()
 GROUPS = {model.TABLE: "table", model.PREVIOUS: "previous", model.WINNING: "winning-capture", model.EQUAL: "equal-capture",
@@ -86,7 +87,18 @@ def moved(played):
             relation(-first.score, question.beta) if reduced else "-", band(-first.score) if reduced else "-",
             ("tablebase" if first.origin == model.TABLEBASE else "not tablebase") if reduced else "-",
             "+".join(entry["why"]) or "-",
-            relation(-second.score, question.beta) if second else "-"))))
+            relation(-second.score, question.beta) if second else "-",
+            " then ".join(told for _, told in entry["lookups"]) or "-"))))
+
+
+def guarded(played):
+    """The moves below a null move that meet every other condition. Nothing but
+    the null move keeps them, so each names the attempts it gets instead."""
+    for entry in played.watch.guarded:
+        yield dict(zip(BELOW_NULL, map(str, (
+            played.question.id, entry["fen"], entry["ply"], entry["remaining"], "..".join(map(str, entry["window"])),
+            entry["place"], entry["move"],
+            " then ".join(f"{name} {remaining}" for name, remaining in entry["asked"]) or "none, a draw"))))
 
 
 def remembered(played):
@@ -186,34 +198,6 @@ def stops(question, tables):
                    f"{marks[number - 1][0]}, {marks[number - 1][1]}", "-" if finishes else marks[number - 1][2])
 
 
-def material(board):
-    """A table's name for the pieces of a position, White's first."""
-    sides = ("".join(chess.piece_symbol(kind).upper() * len(board.pieces(kind, color)) for kind in range(6, 0, -1))
-             for color in chess.COLORS)
-    return "v".join(sides)
-
-
-# A table that cannot be read: KRvKN has broken copies among the fixtures. In
-# these questions its first probe is inside a full attempt, and that of KRBvKR,
-# with the colors exchanged, inside a shorter one.
-UNREADABLE = (("blessed-loss-knight", "KRvKN", "full"), ("blessed-loss-knight-mirrored", "KRvKN", "full"),
-              ("blessed-loss-knight-mirrored", "KRBvKR", "shorter"))
-
-
-def unreadable(tables):
-    for wanted, table, attempt in UNREADABLE:
-        name, start, entered, beta, move, _ = next(case for case in origin.cases() if case[0] == wanted)
-        question = questions.Question(name, "", start, moves=(entered,), beta=beta, remaining=origin.REMAINING,
-                                      tables=True)
-        names = {table, "v".join(reversed(table.split("v")))}
-        stopped = Played(question, tables, broken_at=lambda board, ply, remaining: material(board) in names)
-        last = stopped.watch.moves[-1]
-        inside = "full" if last["why"] else "shorter"
-        if stopped.stopped != "BrokenTable" or (last["move"].uci(), inside) != (move, attempt):
-            raise ValueError(f"{name}: {table} fails in {last['move']}, {inside}")
-        yield stop(stopped, f"unreadable {table}", "-", f"{move}, {inside}", "-")
-
-
 def stop(stopped, what, number, where, first):
     question, board = stopped.question, stopped.board
     before, after = stopped.before.table.get(board), stopped.memory.table.get(board)
@@ -275,6 +259,15 @@ FAULTS = {
     "shorter-origin": "the shorter attempt's origin", "shorter-score": "the shorter attempt's score",
     "null-length-forgotten": "a failed null move's length forgotten",
     "null-length-adds-one": "a failed null move counted as a ply",
+    "null-guard-ends-after-a-reply": "reductions return once a reply follows the null move",
+    "null-guard-starts-after-a-reply": "reductions right after the null move",
+    "no-lookup-for-the-shorter-attempt": "the shorter attempt never reads its own position",
+    "no-lookup-for-the-full-attempt": "the full attempt never reads its own position",
+    "path-twice-for-the-shorter-attempt": "the reply is on the path twice in the shorter attempt",
+    "path-twice-for-the-full-attempt": "the reply is on the path twice in the full attempt",
+    "path-without-the-reply-for-the-shorter-attempt": "the reply is not on the path in the shorter attempt",
+    "path-without-the-reply-for-the-full-attempt": "the reply is not on the path in the full attempt",
+    "retry-after-a-stalemate": "a stalemate is searched again",
 }
 # What no question can show, and why a rule that leaves it out is the same rule.
 SAME = {
@@ -282,7 +275,7 @@ SAME = {
     "no-previous-variation": "the previous variation's move is first or second, so its place keeps it",
     "no-winning-bands": "a win in either band is above any beta that allows a reduction",
 }
-FAULTY = "fault what-it-does questions-that-show-it the-first-ones".split()
+FAULTY = "fault what-it-does questions-that-show-it with-another-node-count the-first-ones".split()
 
 
 def seen(played):
@@ -291,28 +284,37 @@ def seen(played):
     told = ("refused-by", "retried-for")
     rows = tuple(tuple(value for name, value in row.items() if name not in told) for row in moved(played))
     return (rows, played.answer, played.search.nodes, played.value.length,
-            played.value.origin, played.ended, played.watch.null,
+            played.value.origin, played.ended, played.watch.null, played.watch.shorter_below_null,
             tuple(played.variation) if played.question.variation else (), remembered(played), below(played))
 
 
 def faults(tables):
-    right = [(played.question.id, seen(played)) for played in play_all(tables)]
+    """How many questions show each wrong form, and how many of them by the node
+    count alone. The rest need the events of a move: its attempts or lookups."""
+    right = [(played.question.id, seen(played), played.search.nodes) for played in play_all(tables)]
     rows = {row["id"] + ", " + row["memory"]: row for row in origin.derive(tables)[0]}
+
+    def shown(name):
+        found, counted = [], 0
+        for (identity, was, nodes), played in zip(right, play_all(tables, (name,)), strict=True):
+            if seen(played) != was:
+                found.append(identity)
+            counted += played.search.nodes != nodes
+        return found, counted
+
     for name, what in FAULTS.items():
-        shown = [identity for (identity, was), played in zip(right, play_all(tables, (name,)), strict=True)
-                 if seen(played) != was]
+        found, counted = shown(name)
         if name == "no-tablebase-origin":
-            shown += [identity for identity, row in rows.items()
+            found += [identity for identity, row in rows.items()
                       if row["full-attempts"] != "0" and row["without-the-origin-rule"] == "0 full attempts"]
-        if not shown:
+        if not found:
             sys.exit(f"no question shows the fault {name}")
-        yield dict(zip(FAULTY, (name, what, str(len(shown)), ", ".join(shown[:3]))))
+        yield dict(zip(FAULTY, (name, what, str(len(found)), str(counted), ", ".join(found[:3]))))
     for name, why in SAME.items():
-        shown = [identity for (identity, was), played in zip(right, play_all(tables, (name,)), strict=True)
-                 if seen(played) != was]
-        if shown:
-            sys.exit(f"{name} is not the same rule: {shown}")
-        yield dict(zip(FAULTY, (name, why, "0", "none: the same rule")))
+        found, _ = shown(name)
+        if found:
+            sys.exit(f"{name} is not the same rule: {found}")
+        yield dict(zip(FAULTY, (name, why, "0", "0", "none: the same rule")))
 
 
 if __name__ == "__main__":
@@ -321,7 +323,7 @@ if __name__ == "__main__":
     if "--faults" in sys.argv:
         write(HERE, "faults.tsv", FAULTY, list(faults(held)), COMMENT, check)
         sys.exit()
-    rows, moves, after = [], [], []
+    rows, moves, after, below_null = [], [], [], []
     for played in play_all(held):
         wrong = differences(played)
         if wrong:
@@ -329,10 +331,11 @@ if __name__ == "__main__":
         rows.append(asked(played.question, played.board))
         moves += moved(played)
         after.append(effects(played))
+        below_null += guarded(played)
     refused = [row for question in questions.every() if question.id.removesuffix("-mirrored") in STOPPED
                for row in stops(question, held)]
-    refused += unreadable(held)
     write(HERE, "questions.tsv", QUESTIONS, rows, COMMENT, check)
     write(HERE, "moves.tsv", MOVES, moves, COMMENT, check)
     write(HERE, "effects.tsv", EFFECTS, after, COMMENT, check)
+    write(HERE, "below-null.tsv", BELOW_NULL, below_null, COMMENT, check)
     write(HERE, "stops.tsv", STOPS, refused, COMMENT, check)

@@ -8,7 +8,9 @@
   the model and are no expected value of iteration 19.
 - proof.py finds the published mates in two and refuses them one move sooner,
   and refuses a mate that the defender's draw by repetition stops.
-- witness.py, given Stockfish, refuses each of seven wrong rows.
+- audit.py refuses a mate against the side to move at the first place when
+  another move escapes it, and accepts it at a lower place.
+- witness.py, given Stockfish, refuses each of nine wrong rows.
 """
 
 import random
@@ -87,6 +89,17 @@ def proof_holds():
     expect("with the game left out it is", proof.forces(after, after.turn, 3, [model.key(after)], 0))
 
 
+def audit_holds():
+    """h7h6 of the staged root is mated next move, and g8f8 is not."""
+    fens = {row["id"]: row["fen"] for row in rows(EXPECTATIONS / "iteration-18/mates.tsv")}
+    for name, move in (("mated-below-the-first-place", "h7h6"), ("mated-below-the-first-place-mirrored", "h2h3")):
+        board = chess.Board(fens[name])
+        expect(f"{name}: {move} mate -1 holds at the second place", audit.proved(board, 2, move, "mate -1"))
+        expect(f"{name}: {move} mate -1 does not hold at the first", not audit.proved(board, 1, move, "mate -1"))
+        expect(f"{name}: it holds there when {move} is the only eligible move",
+               audit.proved(board, 1, move, "mate -1", (move,)))
+
+
 WRONG = (  # file, id, move or None, column, value
     ("moves.tsv", "control", "g1f1", "reduced", "no"),
     ("moves.tsv", "control", "h2h3", "reduced", "yes"),
@@ -95,6 +108,8 @@ WRONG = (  # file, id, move or None, column, value
     ("moves.tsv", "equal-to-beta", "g1f1", "attempts", "shorter 1"),
     ("moves.tsv", "confirmed-at-beta", "b1c3", "second-to-beta", "below"),
     ("questions.tsv", "seven-pieces", None, "pieces", "8"),
+    ("below-null.tsv", "below-a-null-move", "a2a3", "attempts", "shorter 1"),
+    ("below-null.tsv", "below-a-null-move", "a2a3", "place", "3"),
 )
 
 
@@ -105,7 +120,7 @@ def witness_holds(stockfish):
             (place / "iteration-19").mkdir(parents=True)
             for needed in ("halfmove-clock-reuse", "searchmoves", "static-exchange-evaluation", "piece-square-tables"):
                 (place / needed).symlink_to(EXPECTATIONS / needed)
-            for needed in ("witness.py", "questions.tsv", "moves.tsv", "origin.tsv"):
+            for needed in ("witness.py", "questions.tsv", "moves.tsv", "below-null.tsv", "origin.tsv"):
                 shutil.copy(HERE / needed, place / "iteration-19" / needed)
             path = place / "iteration-19" / name
             text, columns, changed = [], None, 0
@@ -128,5 +143,6 @@ def witness_holds(stockfish):
 if __name__ == "__main__":
     model_holds()
     proof_holds()
+    audit_holds()
     if len(sys.argv) > 1:
         witness_holds(sys.argv[1])

@@ -1,5 +1,5 @@
-"""A second derivation of questions.tsv, moves.tsv and origin.tsv, written
-apart from model.py. It imports nothing of this directory.
+"""A second derivation of questions.tsv, moves.tsv, below-null.tsv and
+origin.tsv, written apart from model.py. It imports nothing of this directory.
 
     python3 -I -B witness.py STOCKFISH     # exit 1 at the first disagreement
 
@@ -10,7 +10,7 @@ apart from model.py. It imports nothing of this directory.
 - Whether an attempt reaches beta comes from ../halfmove-clock-reuse/reference.py,
   a plain minimax that prunes, remembers and reduces nothing. It is asked where
   nothing in the selective search can depart from it: an attempt with less than
-  3 remaining, with no score remembered at the reply.
+  3 remaining, with no score remembered at the reply or one move past it.
 """
 
 from pathlib import Path
@@ -139,7 +139,10 @@ def compared(question, row, attempts):
         return 0
     if int(question["fen"].split()[4]) + int(question["remaining"]) >= 100:
         return 0
-    seeded = any(entry.startswith(f"after {row['move']} ") for entry in question["table-entries"].split("; "))
+    entries = [entry.split(" remaining ")[0] for entry in question["table-entries"].split("; ")]
+    if any(entry.startswith(f"after {row['move']} ") for entry in entries):
+        return 0  # A score one move past the reply can serve either attempt.
+    seeded = f"after {row['move']}" in entries
     for turn, (attempt, column) in enumerate(zip(attempts, ("first-to-beta", "second-to-beta"))):
         remaining = int(attempt.split()[1])
         if remaining >= 3 or (seeded and turn == 0):
@@ -193,6 +196,19 @@ def main():
                 scored += compared(question, row, attempts)
                 reduced += 1
             checked += 1
+    kept = 0
+    for row in rows("below-null.tsv"):
+        low, high = map(int, row["window"].split(".."))
+        asked = row | {"alpha": str(-high), "beta": str(-low), "selective-search": "on", "below-a-null-move": "no",
+                       "table-entries": "-", "previous-variation": "-", "killer-moves": "-"}
+        legal, in_check = engine.position(row["fen"])
+        gives_check = engine.position(row["fen"], (row["move"],))[1]
+        if row["move"] not in legal or not position_allows(asked, in_check) or not move_allows(
+                asked, int(row["place"]), row["move"], gives_check):
+            fail(row, f"{row['move']} at place {row['place']}: more than the null move above it forbids a reduction")
+        if row["attempts"] != f"only {int(row['remaining']) - 1}":
+            fail(row, f"{row['move']} at place {row['place']}: {row['attempts']} below a null move")
+        kept += 1
     seen = 0
     for row in rows("origin.tsv"):
         board = chess.Board(row["start"])
@@ -209,7 +225,8 @@ def main():
             fail(row, "the line does not end in five pieces with a clock of 0")
         seen += 1
     print(f"{len(rows('questions.tsv'))} questions, {checked} moves, {reduced} reduced, "
-          f"{scored} attempts against the plain minimax, {seen} origin rows: all agree")
+          f"{scored} attempts against the plain minimax, {kept} moves below a null move, "
+          f"{seen} origin rows: all agree")
 
 
 if __name__ == "__main__":

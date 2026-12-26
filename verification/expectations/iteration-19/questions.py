@@ -11,7 +11,9 @@ A question names a position and what a search holds there. Its outcome names
 - `drawn`: the moves whose reply is a draw, which no attempt searches;
 - `retried`: the reduced moves searched again, with every reason;
 - `cuts`: the move that ends the question, if one does;
-- `answer`: whether the question's score is below beta or at least beta.
+- `answer`: whether the question's score is below beta or at least beta;
+- `guarded`: whether some move below a null move meets every other condition, so
+  that only the null move keeps it from a shorter attempt.
 """
 
 from dataclasses import dataclass, field, replace
@@ -53,6 +55,7 @@ class Question:
     length: int = -1  # Plies before the first pawn move or capture, where the outcome says.
     free: tuple | None = ()  # Reduced moves whose shorter attempt the table answers, playing nothing. None: not said.
     variation: tuple = ()  # What a question that fails low keeps, where the outcome says.
+    guarded: str = "none"  # Whether the null move alone keeps some move below it from a shorter attempt: some, none.
     claim: str = ""
 
 
@@ -115,7 +118,7 @@ def eligibility():
     yield ask("direct-ply-0", ply=0, whole="root", claim="a question at ply 0 is the root's")
     yield ask("ply-2", ply=2, claim="ply 1 is not the only one")
     yield ask("ply-5", ply=5, claim="ply 1 is not the only one")
-    yield ask("below-a-null-move", below_null=True, whole="below-a-null-move",
+    yield ask("below-a-null-move", below_null=True, whole="below-a-null-move", guarded="some",
               history=(), leading=("b1a3", "b1c3", "b1d2", "g1f2"), mirror=dict(leading=("a7a6", "a7a5", "h7h6", "h7h5")),
               claim="nothing below a null move is reduced")
     yield ask("seven-pieces", start="1n4k1/p7/8/8/8/8/P6P/1N4K1 w - - 0 1", whole="seven-or-fewer",
@@ -160,7 +163,12 @@ def eligibility():
     yield ask("evaluation-above-beta", FORKED, beta=591, claim="the same evaluation above beta: it is no condition")
     yield ask("after-a-failed-null-move", FORKED, beta=592, remaining=6, deeper="some",
               retried={"e3e7": ("at-least-beta",)},
-              claim="nothing below the null move is reduced, and the moves after it are")
+              claim="the moves after the null move are reduced. The position right after it ends with its first move, so "
+                    "nothing below it asks for the guard")
+    yield Question("below-a-null-move-after-a-reply", "", "6k1/p5p1/8/2pp4/8/2N1R3/7P/6K1 w - - 0 1", beta=258,
+                   remaining=7, null="cuts off", ended="null move", answer="at least", guarded="some",
+                   claim="after the null move Black, with a king and pawns, plays d5d4, and White's moves there meet every "
+                         "other condition: the guard outlasts a reply")
 
 
 def crossed():
@@ -275,6 +283,10 @@ def attempts():
               retried={"b1c3": ("at-least-beta",)}, variation=("b1c3", "b8a6", "h2h3"),
               mirror=dict(variation=("b8c6", "b1a3", "h7h6")),
               claim="b1c3 is best with 24, by the full attempt's replies. The shorter one had none to give")
+    order = ("c6d6", "c6d5", "c6c5", "c6b6")
+    yield Question("a-stalemate-is-dismissed", "", "k7/P7/2K5/8/5p1p/5P1P/8/7N w - - 0 1", beta=2000,
+                   history=order, leading=order, free=("c6b6",),
+                   claim="c6b6 stalemates. Its 0 is below beta, in no band and no table's, so there is one attempt")
     order = ("g1h1", "h2h3", "a2a3", "c3b5")
     yield ask("confirmed-by-play", FORKED, beta=300, history=order, leading=order, refused={}, cuts="c3b5",
               retried={"c3b5": ("at-least-beta",)}, answer="at least", claim="both attempts play, and both reach beta")
@@ -310,6 +322,26 @@ def memory():
               claim="D204 withholds the remembered mate, so the shorter attempt plays and is dismissed")
     yield ask("mate-read-without-a-repeat", start="1n5k/p6p/8/8/8/8/P6P/1N4K1 b - - 7 4", **withheld, free=("h8g7",),
               retried={"h8g7": ("mate-band",)}, claim="the same position, clock and entry with nothing repeated")
+    order = ("c1b1", "c1d1", "c1a1", "h2h3", "f2f3")
+    yield Question("full-attempt-reads-the-shorter-one-s-move", "", "6k1/1b6/8/6q1/8/8/5PPP/2R3K1 w - - 0 1", beta=-2500,
+                   history=order, leading=order, null="fails", cuts="f2f3", answer="at least",
+                   retried={"h2h3": ("mate-band",), "f2f3": ("at-least-beta",)},
+                   claim="after h2h3 the shorter attempt leaves g5g2, mate, in the table, and the full one plays it first")
+    # One path for both attempts. D204 withholds a remembered mate once a position repeats, so the replies
+    # after g1f1 say how often each attempt holds the position it searches.
+    mate = dict(retried={"g1f1": ("at-least-beta",)}, free=("g1f1",))
+    known = ("g1f1", 1, -400, "exact", 0)
+    yield ask("full-attempt-holds-the-reply-once", seeds=(known, ("g1f1 g8h8", 1, 99745, "exact", 0)),
+              reply_history=("g8h8",), **mate,
+              claim="nothing repeats, so the full attempt reads the mate after g8h8 and needs another reply")
+    yield ask("shorter-attempt-holds-the-reply-once", remaining=4, seeds=(("g1f1 g8h8", 1, 99745, "exact", 0),),
+              reply_history=("g8h8",), claim="the same in a shorter attempt")
+    again = dict(start="1n4k1/p6p/8/8/8/8/P4K1P/1N6 w - - 0 1", moves=("f2f1", "g8h8", "f1g1", "h8g8"),
+                 reply_history=("g8g7",))
+    yield ask("full-attempt-holds-the-reply", **again, seeds=(known, ("g1f1 g8g7", 1, 99745, "exact", 0)), **mate,
+              claim="g1f1 repeats a position of the game, so the full attempt plays on after g8g7, its first reply")
+    yield ask("shorter-attempt-holds-the-reply", **again, remaining=4, seeds=(("g1f1 g8g7", 1, 99745, "exact", 0),),
+              claim="the same in a shorter attempt")
 
 
 COUNTED = "1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 10 20"

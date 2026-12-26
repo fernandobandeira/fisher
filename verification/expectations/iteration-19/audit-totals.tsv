@@ -1,27 +1,31 @@
 # Derived for fisher-d4k.3.1 on 2026-12-26 by audit.py on python-chess 1.11.2, never from fisher.
 # README.md names the sources and says what each column means. Audited at caa096f4.
-source	cases	above-seven-pieces	selective-searches	reaching-a-reduction	shorter-attempts	full-attempts	answers-that-change
-cutoff.tsv	72	64	72	15	174	14	0
-repeated-across-long.tsv	2	2	2	0	0	0	0
-restored-history.tsv	2	2	2	1	6	1	0
-cutoff.tsv, tables loaded	2	2	2	0	0	0	0
-cutoff.tsv, a score left after the null move	2	2	2	2	4	0	0
-cutoff.tsv, third occurrence below a null move	2	2	2	0	0	0	0
-cutoff.tsv, second occurrence at ply 5	2	2	4	0	0	0	0
-cutoff.tsv, principal variation search below a null move	2	2	2	1	55	0	0
-null-window.tsv	6	6	6	2	15	1	0
-failed-trial.tsv	4	4	4	4	12	0	0
-legal-dependency.tsv	4	4	4	4	49	4	0
-trial-repetition.tsv	6	6	6	1	31	1	0
-nodes.tsv	42	42	42	0	0	0	0
-mate-behind-a-null-move.tsv	4	4	4	4	14	0	0
-cutoff.tsv, the actual root	2	2	2	0	0	0	0
-perft.epd, null moves from an actual root	6	6	6	2	113	0	0
-perft.epd, bench and go depth 5	6	6	6	2	113	0	0
-mate-scores.tsv, default	18	18	18	0	0	0	0
-mate-commands.tsv, default	18	18	112	16	399	10	0
-searchmoves-first.uci, default	1	1	1	0	0	0	0
-go-parameters.uci, default	1	1	1	0	0	0	0
-crates/deepening, one legal move then stalemate	1	1	1	0	0	0	0
-fisher-wrmg/histories.tsv, one mode	39	24	192	0	0	0	0
-every live session, its go commands	362	106	362	2 certain and 9 possible	-	-	-
+source	kind	cases	distinct-questions	calls	above-seven-pieces	with-an-eligible-move	with-draws-only	with-a-shorter-attempt	eligible-moves	ended-by-a-draw	shorter-attempts	full-attempts	answers-that-change
+cutoff.tsv	shipped	70	70	70	62	15	2	13	180	6	174	14	0
+repeated-across-long.tsv	shipped	2	2	2	2	0	0	0	0	0	0	0	0
+restored-history.tsv	shipped	2	2	2	2	1	0	1	7	1	6	1	0
+cutoff.tsv, tables loaded	shipped	2	2	2	2	0	0	0	0	0	0	0	0
+cutoff.tsv, a score left after the null move	shipped	2	2	2	2	2	0	2	4	0	4	0	0
+cutoff.tsv, third occurrence below a null move	shipped	2	2	2	2	0	0	0	0	0	0	0	0
+cutoff.tsv, second occurrence at ply 5	shipped	2	4	4	4	0	0	0	0	0	0	0	0
+cutoff.tsv, principal variation search below a null move	shipped	2	2	2	2	1	0	1	55	0	55	0	0
+null-window.tsv	shipped	6	6	6	6	2	0	2	15	0	15	1	0
+failed-trial.tsv	shipped	4	4	4	4	4	0	4	12	0	12	0	0
+legal-dependency.tsv	shipped	4	4	4	4	4	0	4	49	0	49	4	0
+trial-repetition.tsv	shipped	6	6	6	6	1	0	1	31	0	31	1	0
+nodes.tsv	shipped	6	42	42	42	0	0	0	0	0	0	0	0
+nodes.tsv, killer moves within reach of a null move	shipped	2	6	6	6	0	0	0	0	0	0	0	0
+mate-behind-a-null-move.tsv	shipped	4	4	4	4	4	2	2	40	26	14	0	0
+all direct questions	shipped	-	140	158	150	34	4	30	393	33	360	21	0
+cutoff.tsv, the actual root	shipped	2	2	2	2	0	0	0	0	0	0	0	0
+perft.epd, null moves from an actual root	shipped	6	6	6	6	2	0	2	113	0	113	0	0
+perft.epd, bench and go depth 5	shipped	6	6	31	6	2	0	2	113	0	113	0	0
+mate-scores.tsv, default	shipped	18	18	18	18	0	0	0	0	0	0	0	0
+mate-commands.tsv, default	shipped	18	112	166	112	16	0	16	402	3	399	10	0
+searchmoves-first.uci, default	shipped	1	1	1	1	0	0	0	0	0	0	0	0
+one legal move, then stalemate	shipped	1	1	3	1	0	0	0	0	0	0	0	0
+kings and pawns at two sizes of Hash	shipped	2	2	2	2	0	0	0	0	0	0	0	0
+all searches from a root	shipped	-	148	229	148	20	0	20	628	3	625	10	0
+go-parameters.uci, go mate 1 depth 5	control	1	3	-	3	0	0	0	0	0	0	0	0
+fisher-wrmg/histories.tsv, one mode	shipped	39	-	192	24	0	0	0	0	0	0	0	0
+every live session, its go commands	shipped	-	-	362	99	depth 5 certain in 2, possible in 8	-	-	-	-	-	-	-

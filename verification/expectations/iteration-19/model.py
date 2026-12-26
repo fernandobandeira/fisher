@@ -264,8 +264,7 @@ class Search:
     lists them."""
 
     def __init__(self, memory=None, selective=True, tables=None, probe_limit=7, probe_depth=1,
-                 fifty=True, reduce=True, faults=(), allowance=None, broken_at=None, refuse_when=None,
-                 killer_plies=255):
+                 fifty=True, reduce=True, faults=(), allowance=None, killer_plies=255):
         self.memory = memory or Memory()
         self.selective, self.reduce = selective, reduce
         self.tables, self.fifty = tables, fifty
@@ -274,10 +273,11 @@ class Search:
         self.probe_depth = 0 if probe_limit > largest else probe_depth
         self.faults = frozenset(faults)
         self.allowance = allowance
-        self.broken_at, self.refuse_when = broken_at, refuse_when
         self.nodes = self.hits = self.deepest = 0
         self.path = []  # keys: earlier positions, the root and the path
         self.below_null = False
+        self.null_root = 1  # Positions on the path when the null move's search began.
+        self.unread = False  # A fault: the next position is not looked up.
         self.killer_plies = killer_plies
         self.watch = None  # called with every event
 
@@ -323,8 +323,6 @@ class Search:
             return None
         if chess.popcount(board.occupied) == self.probe_limit and remaining < self.probe_depth:
             return None
-        if self.broken_at and self.broken_at(board, ply, remaining):
-            raise BrokenTable(board.fen())
         result = self.tables.wdl(board)
         if result is None:
             return None
@@ -405,8 +403,6 @@ class Search:
         the move."""
         if self.allowance is not None and self.nodes >= self.allowance:
             raise Refused(board.fen())
-        if self.refuse_when and self.refuse_when(self, board, move, ply):
-            raise Refused(board.fen())
         self.nodes += 1
         self.deepest = max(self.deepest, ply)
         self.tell("play", board=board, move=move, ply=ply, nodes=self.nodes)
@@ -435,7 +431,7 @@ class Search:
         found = [
             ("exact-search", not self.selective),
             ("root", ply == 0),
-            ("below-a-null-move", self.below_null),
+            ("below-a-null-move", self.below_null and not self.guard_ends()),
             ("in-check", board.is_check()),
             ("seven-or-fewer", chess.popcount(board.occupied) <= self.edge("pieces", 7)),
             ("king-and-pawns", not kinds),
@@ -445,6 +441,12 @@ class Search:
             ("evaluation", "only-below-beta" in self.faults and evaluate(board) >= beta),
         ]
         return [name for name, refuses in found if refuses and "no-" + name not in self.faults]
+
+    def guard_ends(self):
+        """Two faults: the guard holds right after the null move alone, or only
+        once a reply was played."""
+        replied = len(self.path) > self.null_root
+        return ("null-guard-ends-after-a-reply" if replied else "null-guard-starts-after-a-reply") in self.faults
 
     def edge(self, name, value):
         """A boundary, moved by one where a fault says so."""
@@ -481,6 +483,8 @@ class Search:
             found.append("tablebase-origin")
         if "always-retry" in self.faults:
             found.append("always")
+        if "retry-after-a-stalemate" in self.faults and origin == TERMINAL and score == 0:
+            found.append("stalemate")
         return [why for why in found if "no-" + why not in self.faults and "never-retry" not in self.faults]
 
     # The search -------------------------------------------------------------
@@ -488,7 +492,11 @@ class Search:
         """The value and the variation of a position the draws did not end."""
         if remaining == 0:
             return self.horizon(board, ply, alpha, beta)
-        table_move, known = self.read(board, ply, remaining, alpha, beta)
+        table_move, known = (None, None) if self.unread else self.read(board, ply, remaining, alpha, beta)
+        if self.unread:
+            self.unread = False
+        else:
+            self.tell("lookup", board=board, ply=ply, remaining=remaining, move=table_move, value=known)
         if known:
             self.tell("table", board=board, ply=ply, remaining=remaining, value=known)
             return known, []
@@ -532,7 +540,7 @@ class Search:
             refused = whole if whole and not self.watch else whole + self.move_refuses(board, count, entry)
             reduced = self.reduce and not refused
             value, replies = self.move(board, entry, ply + 1, remaining - 1, floor, beta, narrow, reduced,
-                                       previous[1:] if entry.previous else (), refused)
+                                       previous[1:] if entry.previous else (), refused, tried + 1)
             score = -value.score
             length = max(length, value.length)
             if score >= beta:
@@ -558,17 +566,24 @@ class Search:
         self.write(board, ply, remaining, improved, value, alpha, beta)
         return value, variation
 
-    def move(self, board, entry, ply, remaining, floor, beta, narrow, reduced, previous, refused):
+    def move(self, board, entry, ply, remaining, floor, beta, narrow, reduced, previous, refused, place=0):
         """The reply to one move, by the searches the rules ask for. `remaining`
-        is the reply's full remaining depth, R - 1."""
+        is the reply's full remaining depth, R - 1, and `place` the move's own."""
         replies = []
 
         def ask(low, high, left, attempt):
             nonlocal replies
-            before = self.nodes
-            facts = dict(board=board, move=entry.move, ply=ply, remaining=left, window=(low, high), attempt=attempt)
+            before, path = self.nodes, self.path
+            if f"path-twice-for-the-{attempt}-attempt" in self.faults:
+                self.path = path + path[-1:]
+            if f"path-without-the-reply-for-the-{attempt}-attempt" in self.faults:
+                self.path = path[:-1]
+            facts = dict(board=board, move=entry.move, ply=ply, remaining=left, window=(low, high), attempt=attempt,
+                         below_null=self.below_null, path=tuple(self.path))
+            self.unread = f"no-lookup-for-the-{attempt}-attempt" in self.faults
             self.tell("ask", **facts)
             value, replies = self.position(board, ply, left, low, high, previous)
+            self.path = path
             self.tell("answer", value=value, nodes=self.nodes - before, **facts)
             return value
 
@@ -604,7 +619,8 @@ class Search:
                 return second._replace(length=max(first.length, second.length))
             return ask(-beta, -floor, remaining, "only")
 
-        self.tell("move", board=board, move=entry.move, ply=ply, reduced=reduced, refused=refused, group=entry.group)
+        self.tell("move", board=board, move=entry.move, ply=ply, reduced=reduced, refused=refused, group=entry.group,
+                  below_null=self.below_null, window=(-beta, -floor), place=place, remaining=remaining)
         value = self.play(board, entry.move, ply, searches)
         return value, replies
 
@@ -618,6 +634,7 @@ class Search:
         after = board.copy(stack=False)
         after.turn, after.ep_square = not after.turn, None
         path, self.path, self.below_null = self.path, [key(after)], True
+        self.null_root = 1
         try:
             value, _ = self.position(after, ply, remaining - 3, -beta, -alpha)
         finally:
@@ -660,7 +677,11 @@ class Search:
 
 
 class Tables:
-    """The WDL tables of some directories, by python-chess's reader."""
+    """The WDL tables of some directories, by python-chess's reader. Where two
+    directories hold the same table it takes the later one. A position whose own
+    table is not there gives nothing, whatever a capture would lead to (D139).
+    A table that cannot be read raises BrokenTable, and only when a probe opens
+    it: a capture that wins answers without it."""
 
     def __init__(self, *directories):
         self.reader = chess.syzygy.open_tablebase(str(directories[0]), load_dtz=False)
@@ -669,10 +690,14 @@ class Tables:
         self.largest = max(sum(name.count(letter) for letter in "KQRBNP") for name in self.reader.wdl)
 
     def wdl(self, board):
+        if chess.syzygy.calc_key(board) not in self.reader.wdl:
+            return None
         try:
-            return self.reader.get_wdl(board)
+            return self.reader.probe_wdl(board)
         except KeyError:
             return None
+        except OSError as unreadable:
+            raise BrokenTable(str(unreadable).split(":")[0]) from unreadable
 
 
 def game(start, moves=()):
@@ -692,6 +717,7 @@ def direct(search, board, ply, remaining, alpha, beta, earlier=(), previous=()):
     """One question put to a position itself, as a search would reach it there:
     its earlier positions and itself are on the path."""
     search.path = list(earlier) + [key(board)]
+    search.null_root = len(search.path)
     return search.position(board, ply, remaining, alpha, beta, tuple(previous))
 
 

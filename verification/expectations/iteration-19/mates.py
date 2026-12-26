@@ -36,7 +36,8 @@ FURTHER = 10  # plies that --claim looks at
 # (MultiPV, go, the depth it must finish, or 0 where a proved mate may stop it sooner)
 PLAYED = {
     "forced": ((1, "go depth 5", 5), (3, "go depth 6", 6), (1, "go mate 3 depth 6", 0), (1, "go mate 2 depth 6", 6)),
-    "mated": ((1, "go depth 6", 6), (3, "go depth 6", 6), (1, "go mate 3 depth 6", 0), (1, "go mate 2 depth 6", 6)),
+    "mated": ((1, "go depth 6", 6), (3, "go depth 6", 6), (1, "go mate 3 depth 6", 0), (1, "go mate 2 depth 6", 6),
+              (1, "go mate 3 depth 8", 0)),  # Room to stop: the loss is proved within 6 plies.
     "avoidable": ((1, "go depth 6", 6), (20, "go depth 5", 5), (20, "go mate 2 depth 5", 5)),
 }
 
@@ -69,7 +70,8 @@ def spoken(plies):
 
 ROOT_MATES = "root kind fen pieces move shortest-plies report".split()
 SESSIONS = ("name root kind fen multipv go must-finish may-stop-on last-depth-by-the-model reductions-by-the-model "
-            "mates-proved-by-the-model reductions-in-the-exact-search").split()
+            "mates-proved-by-the-model reductions-in-the-exact-search exact-search-stops-by "
+            "last-depth-of-the-exact-search-by-the-model").split()
 CLAIMS = "root place move report verdict because".split()
 
 
@@ -129,13 +131,19 @@ def played(found):
                 outcome[mode] = finished[-1].depth, tally.eligible, len(reports)
             if outcome["exact"][1]:
                 raise ValueError(f"{root} {command}: {outcome}")
-            stop = "-"
+            stop = latest = "-"
             if not must:
                 best = max((int(plies) for plies in losses if plies != "-" and int(plies) > 0), default=None)
                 stop = "mate 3" if best else "mate -3"
+                # The exact search sees every mate no further than its depth: the soonest
+                # one the root can force, or the longest a mated root can hold out.
+                latest = min(int(plies) for plies in losses if plies != "-" and int(plies) > 0) if best else \
+                    max(-int(plies) for plies in losses)
+                if outcome["exact"][0] > latest:
+                    raise ValueError(f"{root} {command}: the exact search stops at {outcome['exact'][0]}, after {latest}")
             yield dict(zip(SESSIONS, map(str, (
                 f"{root}-{number}", root, kind, fen, multipv, command, must or "-", stop, outcome["default"][0],
-                outcome["default"][1], outcome["default"][2], outcome["exact"][1]))))
+                outcome["default"][1], outcome["default"][2], outcome["exact"][1], latest, outcome["exact"][0]))))
 
 
 def exact(fen, last, requested, mate):

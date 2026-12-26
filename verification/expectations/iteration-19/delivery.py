@@ -18,7 +18,11 @@ from model import HERE
 from questions import FORK, KNIGHTS, Question, mirrored
 from tables import write
 
-COLUMNS = "name root fen go refused-play where ply remaining last-finished-depth nodes".split()
+# The reducing position is the parent: its ply, its own R, the line to it and the
+# move it searches shorter. The reply is one ply further. The refused play is
+# the reduced move itself or a play further down, with a ply of its own.
+COLUMNS = ("name root fen go refused-play where reducing-line reducing-position reducing-ply reducing-remaining reduced-move "
+           "reply-ply shorter-remaining full-remaining refused-move refused-ply last-finished-depth nodes").split()
 CHOSEN = ("loss-to-queen-and-rook", "avoidable-knight-and-bishop")
 LAST = 6
 COMMENT = """\
@@ -31,6 +35,7 @@ class Plays:
 
     def __init__(self):
         self.nodes, self.stack, self.depth, self.retries, self.now = 0, [], 0, [], None
+        self.played = {}
 
     def __call__(self, kind, facts):
         if kind == "order" and facts["ply"] == 0:
@@ -41,9 +46,12 @@ class Plays:
                 held["last"] = self.nodes
                 held.setdefault("first", self.nodes)
             self.now = self.nodes
+            self.played[self.nodes] = facts["move"].uci(), facts["ply"]
         elif kind == "ask":
+            # The reply is on the board now, so the line ends with the move.
             self.stack.append(dict(attempt=facts["attempt"], play=self.now, ply=facts["ply"], depth=self.depth,
-                                   remaining=facts["remaining"]))
+                                   remaining=facts["remaining"], below_null=facts["below_null"],
+                                   line=[move.uci() for move in facts["board"].move_stack]))
         elif kind == "answer":
             ended = self.stack.pop()
             if ended["attempt"] == "shorter":
@@ -63,6 +71,7 @@ def derive():
         go.watch = plays
         go.run(LAST)
         shorter, full = next((shorter, full) for shorter, full in plays.retries if "first" in shorter and "first" in full)
+        parent = reducing(name, board, plays, shorter, full)
         for where, refused in (("the reduced move itself", shorter["play"]),
                                ("the first play inside the shorter attempt", shorter["first"]),
                                ("the last play inside the shorter attempt", shorter["last"]),
@@ -72,9 +81,37 @@ def derive():
             finished = stopped.run(LAST)
             if finished[-1].depth != full["depth"] - 1 or stopped.nodes != refused - 1:
                 raise ValueError(f"{name}: play {refused} ends after depth {finished[-1].depth}")
-            yield dict(zip(COLUMNS, map(str, (
-                f"{name}-{where.replace('the ', '').replace(' ', '-')}", name, fen, f"go nodes {refused - 1}", refused,
-                where, shorter["ply"], full["remaining"] + 1, finished[-1].depth, stopped.nodes))))
+            move, ply = plays.played[refused]
+            itself = refused == shorter["play"]
+            if itself != ((move, ply) == (parent["reduced-move"], parent["reply-ply"])) or not itself and ply <= parent["reply-ply"]:
+                raise ValueError(f"{name}: play {refused} is {move} at ply {ply}")
+            told = dict(parent, name=f"{name}-{where.replace('the ', '').replace(' ', '-')}", root=name, fen=fen,
+                        go=f"go nodes {refused - 1}", where=where, nodes=stopped.nodes)
+            told |= {"refused-play": refused, "refused-move": move, "refused-ply": ply,
+                     "last-finished-depth": finished[-1].depth}
+            yield {column: str(told[column]) for column in COLUMNS}
+
+
+def reducing(name, board, plays, shorter, full):
+    """The position that reduces, told from its two attempts. Every number is
+    checked against the others and against the line, played again from the root."""
+    line, move = shorter["line"][:-1], shorter["line"][-1]
+    found = {"reducing-line": " ".join(line), "reducing-ply": len(line), "reducing-remaining": shorter["depth"] - len(line),
+             "reduced-move": move, "reply-ply": shorter["ply"], "shorter-remaining": shorter["remaining"],
+             "full-remaining": full["remaining"]}
+    again = board.copy()
+    for step in line:
+        again.push_uci(step)
+    found["reducing-position"] = again.fen()
+    remaining = found["reducing-remaining"]
+    allowed = (chess.popcount(again.occupied) > 7 and not again.is_check() and not again.gives_check(chess.Move.from_uci(move))
+               and not again.is_capture(chess.Move.from_uci(move)) and remaining >= 3 and len(line) >= 1)
+    if (not allowed or shorter["below_null"] or full["line"] != shorter["line"] or full["ply"] != shorter["ply"]
+            or full["play"] != shorter["last"] or plays.played[shorter["play"]] != (move, len(line) + 1)
+            or found["reply-ply"] != len(line) + 1 or shorter["remaining"] != remaining - 2
+            or full["remaining"] != remaining - 1):
+        raise ValueError(f"{name}: {found} do not belong together")
+    return found
 
 
 ACTUAL = ("root fen go root-moves-played root-moves-reduced reductions-at-ply-1 reductions-deeper "

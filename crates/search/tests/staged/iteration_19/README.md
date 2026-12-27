@@ -39,9 +39,9 @@ score and the offer's alpha. Where a reply supplies a non-cutoff result,
 the retained variation and origin must agree with a best-scoring reply.
 The ordinary table entry must carry the same score in its distance
 representation when the clock permits storage. The offer carries the
-accepted cutoff move or the selected move above alpha, and can omit the
-hint on a fail-low. An absent offered hint permits the matching entry's
-legal hint to stay. The staged `no move` field requires physical absence.
+accepted cutoff move or the selected move above alpha. On a fail-low the
+offer must omit the hint. The table can retain the matching entry's earlier
+legal hint. The staged `no move` field requires physical absence.
 For a scoreless entry the staged field supplies the remaining depth.
 Any hint present there must be legal in the parent position.
 Refusal and reader-error endings also check write timing, even if an
@@ -88,6 +88,7 @@ shasum -a 256 target/release/fisher > "$OUT/before-binary"
 target/release/fisher bench > "$OUT/before-bench"
 python3 -I "$S/activate.py" activate
 python3 -I "$S/activate.py" check
+cargo fmt --all -- --check
 cargo test --locked --workspace -- --list > "$OUT/active"
 cargo test --locked --workspace -- --ignored --list > "$OUT/active-ignored"
 cargo test --locked -p search -p deepening --test iteration_19_sources
@@ -99,6 +100,7 @@ cargo test --locked -p deepening --lib tests::limited_delivery::
 cargo test --locked -p fisher --test transcripts scripted_transcripts::late_move_reduction::
 python3 -I "$S/observe-mode.py" "$OUT/mode" --faults
 python3 -I "$S/activate.py" reverse
+cargo fmt --all -- --check
 cargo test --locked --workspace -- --list > "$OUT/reversed"
 cargo test --locked --workspace -- --ignored --list > "$OUT/reversed-ignored"
 python3 -I "$S/activate.py" test-lists "$OUT/before" "$OUT/active" "$OUT/reversed"
@@ -224,6 +226,22 @@ activation. This includes the iteration 17 source and successor inventories
 under expectations. The parent and active digests are in the new manifests.
 Both retained iteration 18 source checks pass during the new activation.
 
+### Mutation proofs on the activated parent
+
+The dormant and reversed parent pass
+`python3.15 scripts/checks/check-mutants --check-proofs`. On the activated
+parent, the same command reports one stale digest. The test observations in
+`search_position` change that function's digest as a dependency of the
+reviewed `BestReply::wins_tie` mutant. The other reviewed function and
+dependency digests stay current. The released activation and its inverse
+leave the proof registry at its parent bytes.
+
+On the exact fisher-d4k.3.3 trial, use the D203 independent proof review to
+establish whether each affected proof still applies before refreshing its
+digest. A change to `.cargo/mutation-gate.json` requires its own
+`Guard-Change:` line stating why. Run the proof check on the reviewed
+trial and record the result there.
+
 ## Failures and handoff
 
 On the retained parent export, the dormant and reversed test lists each
@@ -246,11 +264,13 @@ nodes instead of 7,129 at the last completed depth for
 `full-attempt-meets-the-error` question spends 10,747 rather than 6,123 with
 the retained search. The unchanged expected answers name the trial.
 
-On an activated scratch export, `python3 -I "$S/faults.py" "$OUT/faults"`
-runs the local faults one at a time (including with Python 3.9). It requires the named test to fail at the
-intended observation and then pass after restoring the changed bytes. The
-script lists the exact source replacements and test names. It can also run
-a named subset. Use `--release` to run the faults with the release profile.
+On a scratch export of the activated retained parent,
+`python3 -I "$S/faults.py" "$OUT/faults"` runs the local faults one at a
+time (including with Python 3.9). It requires the named test to fail at
+the intended observation and then pass after restoring the changed bytes.
+The script verifies the strict activation manifests. Its replacements
+target the retained parent. It can also run a named subset. Use
+`--release` to run the faults with the release profile.
 The retained `exact-search` question rejects a real early `g1f1` credit and
 an illegal `e2e4` in its parent killer slots. The actual UCI writer’s
 centipawn replacement at MultiPV place 10 or higher and past the horizon
@@ -279,9 +299,15 @@ drift in either crate, missing and extra paths, compiled test names, and the
 restored parent. The deepening fault inserts one LF after the test marker.
 Its compiled equality check must fail and pass after the byte is removed.
 
-Before relying on the verifier on fisher-d4k.3.3, use the actual trial head
-for the following additional failures and restorations. Preserve the released
-inputs and check every earlier active suite in both modes.
+Under D192, the production author makes and runs isolated disposable wrong
+copies of the exact fisher-d4k.3.3 trial using the independently specified
+cases below. If an earlier row masks the intended failure, focus temporarily
+on the named row. Restore both the faulty edit and any temporary focus,
+then rerun the affected suite unfiltered and require it to pass. Record
+the trial revision, case, isolated change, failing observation and green
+restoration. Independent reviewers reproduce the evidence on the same
+trial. Changes to the verifier stay with the verifier author. Preserve
+the released inputs and check every earlier active suite in both modes.
 
 - Omit a qualifying reduction and reduce an excluded move at each boundary.
   Include exact mode, actual and direct ply 0, direct ply 1, both beta edges,

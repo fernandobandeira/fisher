@@ -29,7 +29,7 @@ REFUSAL = """            previous_reply.unwrap_or_default(),
             before_node,
         )?;
         #[cfg(test)]
-        receiving::returned("""
+        tests::late_move_reduction_receiving::returned("""
 DELIVERY = """        let Some(result) = result else {
             break;
         };"""

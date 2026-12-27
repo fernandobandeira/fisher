@@ -38,8 +38,12 @@ A real upper probe can cap the answer and a lower probe can raise the
 score and the offer's alpha. Where a reply supplies a non-cutoff result,
 the retained variation and origin must agree with a best-scoring reply.
 The ordinary table entry must carry the same score in its distance
-representation when the clock permits storage. An offer without a move
-can retain the matching entry's move.
+representation when the clock permits storage. The offer carries the
+accepted cutoff move or the selected move above alpha, and can omit the
+hint on a fail-low. An absent offered hint permits the matching entry's
+legal hint to stay. The staged `no move` field requires physical absence.
+For a scoreless entry the staged field supplies the remaining depth.
+Any hint present there must be legal in the parent position.
 Refusal and reader-error endings also check write timing, even if an
 unwind restores the final memory slots.
 
@@ -48,7 +52,12 @@ from the reply's side, as emitted by the staged derivation. The runtime
 assertions use the issued depths, charges, effects and stopping observations.
 Aggregate reduction counts in `actual-roots.tsv` and columns ending in
 `by-the-model` select cases for observation and supply no literal runtime
-counts. The wrong-form totals in `faults.tsv` describe the independent model.
+counts. The actual-root check finds the earliest observed reduction by mover
+ply, one before the receiving ply. It rules out reductions at the root, at
+ply 1 and in exact search. The per-row `first-ply-that-reduces` value describes
+the model's traversal, including a dash when the model did not reduce. The
+failure message includes it for comparison. The wrong-form totals in
+`faults.tsv` also describe the independent model.
 The landed exact session names, default counterparts, 55 other default
 sessions, option sessions, D200, active null-move tests and D204/D205 checks
 continue to run as they were registered. The existing fallback transcripts
@@ -75,11 +84,16 @@ python3 -I "$S/activate.py" dormant
 cargo test --locked --workspace -- --list > "$OUT/before"
 cargo test --locked --workspace -- --ignored --list > "$OUT/before-ignored"
 cargo build --locked --release -p fisher
+shasum -a 256 target/release/fisher > "$OUT/before-binary"
+target/release/fisher bench > "$OUT/before-bench"
 python3 -I "$S/activate.py" activate
 python3 -I "$S/activate.py" check
 cargo test --locked --workspace -- --list > "$OUT/active"
 cargo test --locked --workspace -- --ignored --list > "$OUT/active-ignored"
-cargo test --locked -p search --test iteration_19_sources
+cargo test --locked -p search -p deepening --test iteration_19_sources
+cargo build --locked --release -p fisher
+shasum -a 256 target/release/fisher > "$OUT/active-binary"
+target/release/fisher bench > "$OUT/active-bench"
 cargo test --locked -p search --lib tests::late_move_reduction::
 cargo test --locked -p deepening --lib tests::limited_delivery::
 cargo test --locked -p fisher --test transcripts scripted_transcripts::late_move_reduction::
@@ -88,10 +102,16 @@ python3 -I "$S/activate.py" reverse
 cargo test --locked --workspace -- --list > "$OUT/reversed"
 cargo test --locked --workspace -- --ignored --list > "$OUT/reversed-ignored"
 python3 -I "$S/activate.py" test-lists "$OUT/before" "$OUT/active" "$OUT/reversed"
+cargo build --locked --release -p fisher
+shasum -a 256 target/release/fisher > "$OUT/reversed-binary"
+target/release/fisher bench > "$OUT/reversed-bench"
+cmp "$OUT/before-binary" "$OUT/reversed-binary"
+cmp "$OUT/before-bench" "$OUT/active-bench"
+cmp "$OUT/before-bench" "$OUT/reversed-bench"
 ```
 
 Compare the ignored lists by the lines ending in `: test`, keeping duplicates.
-The added equality target contributes an empty ignored-test summary. The
+The added equality targets each contribute an empty ignored-test summary. The
 normal lists also preserve multiplicity, including the two identical names
 for the search-mode source checks. Run
 `cargo test --locked -p search -p deepening --test iteration_18_sources`
@@ -103,12 +123,23 @@ record each registration and copy and their digests. A dash records a path
 absent before activation. [Staged](staged.sha256) identifies the exact Rust
 sources. The search unit sources in `src/tests/` each have the 14-byte
 `#![cfg(test)]` marker with one LF followed by the full staged source. The
-deepening unit source is also copied with its marker. Fisher's transcript
-module is registered directly from the staged path. All named files are
-unignored and none of the added tests is ignored.
+deepening unit source is also copied with its marker. Search and deepening
+each compile their own marker and byte comparison. Fisher's transcript module
+is registered directly from the staged path. None of the added tests is ignored.
 
 [The activation patch](activate.patch) adds registrations and test-only
 observations. Search and deepening register from their `src/tests.rs` files.
+The probe and play admission retain their ordinary calls and error propagation.
+The test build wraps the real probe and the single admission call to capture
+the table at failure, before the same error propagates.
+On the retained parent release build, the active binary differs from the
+dormant binary. It equals a separate control built with blank lines in place
+of every insertion in `lib.rs`, `history.rs` and `move_order.rs`. That
+control keeps the active source line positions of all ordinary code. The
+inverse restores the dormant binary exactly. All three bench runs agree on
+every position and total 268,661. Record the activation-only baseline
+separately from the production trial's bench so that search changes are
+measured against the activated parent.
 Both previously registered `src/tests/search_mode.rs` sources retain their
 exact bytes. The optional [mode observation](observe-mode.py) applies
 [its own patch](observe-mode.patch) to the disposable export and reverses it
@@ -161,6 +192,11 @@ every other registration and both inventories against the released manifests
 and verifies the active copies byte for byte. Derive the digest from the
 reviewed commit before the scratch run. The parent activation, check and
 inverse continue to use the released search-library digest.
+The trial check enforces the reviewed `history.rs` and `move_order.rs` digests.
+Raise any trial changes to those paths for disposition before proceeding.
+The trial readings inspect the `lib.rs` observer calls at their actual
+receiving sites. Supplying the independently derived trial digest verifies
+the input identity.
 
 ### Historical manifests
 
@@ -191,10 +227,10 @@ Both retained iteration 18 source checks pass during the new activation.
 ## Failures and handoff
 
 On the retained parent export, the dormant and reversed test lists each
-have 1,363 tests and 43 ignored. Activation adds exactly 17 names with the
+have 1,363 tests and 43 ignored. Activation adds exactly 18 names with the
 same 43 ignored. The released binary and its dependency list are byte
 identical before and after staging in the same export. The independent
-inverse comparison checks every parent path. The activated source comparison,
+inverse comparison checks every parent path. The activated source comparisons,
 the direct search controls, the actual-root and exact-mode exclusions, the
 checking move and damaged reader controls, the mate judge, and both UCI
 mate suites pass. The other eight activated tests require the trial and
@@ -226,6 +262,10 @@ history immediately after the cutoff, even though the credit event remains.
 A separate pair of faults flips the sign only in the parent result or only
 in its raw table offer. The `exact-search` fail-low rejects a negative mate
 substitution in either channel while each still has an upper bound.
+The same parent questions in both colors reject a physical key taken
+from the opponent's legal replies. Each staged `no move` requires absence
+in the ordinary table entry. The named retained hints and the scoreless
+clock-boundary checks still use their respective staged fields.
 The first refusal rejects a killer write even when
 the faulty unwind restores both slots.
 A table clear at the first refusal fails the comparison with the
@@ -235,7 +275,9 @@ rewrite changes the reported variation and its matching best move and
 ponder together. Both layer checks must reject it against the fresh depth
 control. The collision control owns the directory and sentinel it uses,
 and verifies both survive a refused second creation. The source and registration controls exercise one-byte
-drift, missing and extra paths, compiled test names, and the restored parent.
+drift in either crate, missing and extra paths, compiled test names, and the
+restored parent. The deepening fault inserts one LF after the test marker.
+Its compiled equality check must fail and pass after the byte is removed.
 
 Before relying on the verifier on fisher-d4k.3.3, use the actual trial head
 for the following additional failures and restorations. Preserve the released
@@ -269,6 +311,13 @@ inputs and check every earlier active suite in both modes.
   the final parent result, then only in the ordinary table offer in a
   separate run. Require each fault to fail while the answer stays below
   beta and the table offer still carries an upper bound.
+  On the same full retries, offer an opponent's reply as the parent hint
+  only after the correct fail-low move return and require the physical
+  absence check to fail in both colors. On `confirmed-at-beta` and its
+  mirror, keep the correct full move return and substitute a different
+  legal parent hint in the ordinary offer. Require the accepted move's
+  key to stand. Check that a fail-low with a matching prior hint can
+  retain it and that the clock-boundary rows keep their scoreless entries.
   Credit the parent before returning from a dismissed shorter
   `g1f1` in `control`, and separately copy a child's physical killer
   slots to the parent there. On `beta-minus-12751` and its mirror, credit

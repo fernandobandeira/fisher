@@ -86,25 +86,16 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
          }
      }
 
-@@ -824,9 +830,14 @@
+@@ -824,6 +830,8 @@
          let Some(probing) = self.tablebase else {
              return Ok(None);
          };
--        let probe = probing
--            .probe(position, depth)
--            .map_err(DepthError::Tablebase)?;
-+        let probe = probing.probe(position, depth).map_err(|error| {
-+            #[cfg(test)]
-+            {
-+                receiving::table_error(position);
-+                receiving::failing_table(self.table);
-+            }
-+            DepthError::Tablebase(error)
-+        })?;
-         #[cfg(test)]
-         if let Some(probe) = probe {
-             record_trial(|| TrialEvent::ProbeResult {
-@@ -1173,6 +1184,8 @@
++        #[cfg(test)]
++        let probing = receiving::ObservedProbe(probing, self.table);
+         let probe = probing
+             .probe(position, depth)
+             .map_err(DepthError::Tablebase)?;
+@@ -1173,6 +1181,8 @@
      before_node: &mut dyn FnMut() -> Result<(), DepthError>,
  ) -> Result<SearchValue, DepthError> {
      #[cfg(test)]
@@ -113,7 +104,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
      tests::null_move_window::record(progress.below_null_move, ply, window);
      #[cfg(test)]
      record_trial(|| TrialEvent::Interior {
-@@ -1253,6 +1266,8 @@
+@@ -1253,6 +1263,8 @@
      let mut plies_before_reset = 0;
      let use_principal_variation_search = ply_index + usize::from(remaining_depth) >= 3;
      for (tried, (index, movement, priority, previous_reply)) in ordered.enumerate() {
@@ -122,7 +113,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
          let wins_tie = best.wins_tie(alpha, index, priority);
          let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
          let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
-@@ -1279,6 +1294,13 @@
+@@ -1279,6 +1291,13 @@
              previous_reply.unwrap_or_default(),
              before_node,
          )?;
@@ -136,7 +127,7 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
          let score = -value.score;
          plies_before_reset = plies_before_reset.max(value.plies_before_reset);
          if score >= beta {
-@@ -1540,6 +1562,12 @@
+@@ -1540,6 +1559,12 @@
                          before_node,
                      );
                      #[cfg(test)]
@@ -149,19 +140,21 @@ diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
                      tests::observer::leave_search(
                          attempt,
                          &value,
-@@ -1584,7 +1612,14 @@
+@@ -1584,7 +1609,17 @@
  ) -> Result<SearchValue, DepthError> {
      #[cfg(test)]
      tests::observer::before_ask(progress.nodes);
--    before_node()?;
 +    #[cfg(test)]
 +    let _playing = receiving::admission(position, movement, ply, progress.nodes);
-+    let permission = before_node();
 +    #[cfg(test)]
-+    if permission.is_err() {
-+        receiving::failing_table(progress.table);
-+    }
-+    permission?;
++    let original_before_node = before_node;
++    #[cfg(test)]
++    let mut before_node = || {
++        original_before_node().inspect_err(|_| receiving::failing_table(progress.table))
++    };
+     before_node()?;
++    #[cfg(test)]
++    let before_node = original_before_node;
      progress.nodes += 1;
      progress.selective_depth = progress.selective_depth.max(ply);
      let position = play_legal_move(position, movement);
@@ -190,8 +183,8 @@ diff --git a/crates/search/src/move_order.rs b/crates/search/src/move_order.rs
      }
  }
 
++#[cfg(test)]
 +impl MoveKey {
-+    #[cfg(test)]
 +    pub(super) const fn observed_parts(self) -> (Square, Square, Option<Promotion>) {
 +        (self.0, self.1, self.2)
 +    }

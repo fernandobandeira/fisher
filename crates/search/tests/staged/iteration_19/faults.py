@@ -95,6 +95,17 @@ PARENT_RESULT = """    Ok(progress.scored(value, origin))
 }
 
 enum NullMoveResult"""
+CHILD_HINT = """    let improved_move = if !progress.selective_search && ply == 1 && remaining_depth == 3
+        && beta == 400 && value.score < beta && improved_move.is_none()
+    {
+        best_variation
+            .first()
+            .and_then(|movement| position.play(*movement))
+            .and_then(|child| child.legal_moves().first().map(MoveKey::from))
+    } else {
+        improved_move
+    };
+"""
 FALSE_FAIL_LOW = """SearchValue {
         score: if ply == 1 && beta == 400 && remaining_depth == 3
             && !progress.selective_search && value.score < beta
@@ -116,6 +127,22 @@ HIDE_MATE = """                if multipv.is_some_and(|place| place >= 10)
                 }"""
 
 FAULTS = {
+    "deepening-copy-byte-drift": (
+        "crates/deepening/src/tests/limited_delivery.rs",
+        "#![cfg(test)]\n",
+        "#![cfg(test)]\n\n",
+        ("deepening", "--test=iteration_19_sources",
+         "active_limited_delivery_matches_the_staged_source_after_the_test_marker"),
+        "limited_delivery.rs: expected the test marker followed by the staged bytes",
+    ),
+    "child-hint-in-white-parent": (
+        SEARCH, PARENT_OFFER, CHILD_HINT + PARENT_OFFER,
+        DIRECT, "exact-search: illegal physical parent table hint",
+    ),
+    "child-hint-in-black-parent": (
+        SEARCH, PARENT_OFFER, CHILD_HINT + PARENT_OFFER,
+        DIRECT, "exact-search-mirrored: illegal physical parent table hint",
+    ),
     "false-mate-in-fail-low-result": (
         SEARCH, PARENT_RESULT, PARENT_RESULT.replace("value, origin", FALSE_FAIL_LOW + ", origin"),
         DIRECT, "exact-search: parent result from the completed replies",
@@ -294,7 +321,7 @@ FAULTS = {
     "mode-ignored": (
         SEARCH, "    progress.selective_search = selective;\n    if let RootTablebase",
         "    progress.selective_search = true;\n    if let RootTablebase",
-        ROOTS, "assertion `left == right` failed",
+        ROOTS, "actual root receiving search mode",
     ),
     "reader-error-swallowed": (
         READER, "        self.wdl(position, &board)?\n            .map(|result| Wdl::from_value(result.value))",
@@ -429,7 +456,7 @@ FAULTS = {
         SEARCH_TEST, "        std::fs::create_dir(&path)?;\n        Ok(Self(path))",
         "        let owned = Self(path);\n        std::fs::create_dir(&owned.0)?;\n        Ok(owned)",
         ("search", "--lib", "a_colliding_table_directory_keeps_its_owner_and_contents"),
-        "No such file or directory",
+        "collision lost the first directory's sentinel",
     ),
     "false-first-place-loss": (
         TRANSCRIPTS, "if mate < 0 && place == 1", "if mate < 0 && place == 0",
@@ -450,6 +477,14 @@ def test(command, release):
 QUESTION_CASE = '    for case in cases(corpus!("questions")) {\n        let id = case.field("id");'
 STOP_CASE = 'for case in cases(corpus!("stops")) {'
 FOCUS = {
+    "child-hint-in-white-parent": (
+        SEARCH_TEST, QUESTION_CASE,
+        QUESTION_CASE + '\n        if id != "exact-search" { continue; }',
+    ),
+    "child-hint-in-black-parent": (
+        SEARCH_TEST, QUESTION_CASE,
+        QUESTION_CASE + '\n        if id != "exact-search-mirrored" { continue; }',
+    ),
     "false-mate-in-fail-low-result": (
         SEARCH_TEST, QUESTION_CASE,
         QUESTION_CASE + '\n        if id != "exact-search" { continue; }',

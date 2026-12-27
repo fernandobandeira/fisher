@@ -776,7 +776,9 @@ fn check_parent_result(run: &Run, question: &Question<'_>, memory: &Memory, id: 
     );
     check_parent_line(run, &replies, best, beta, probe, id);
     if !question.below_null {
-        check_parent_offer(run, question, memory, (score, (alpha, beta)), id);
+        let window = (alpha, beta);
+        let offered = check_parent_offer(run, question, memory, (score, window), id);
+        check_parent_hint(offered, &replies, best, window, &run.variation, id);
     }
 }
 
@@ -817,13 +819,39 @@ fn check_parent_line(
     }
 }
 
+fn check_parent_hint(
+    offered: Option<MoveKey>,
+    replies: &[&ReturnedMove],
+    best: i32,
+    (alpha, beta): (i32, i32),
+    variation: &[Move],
+    id: &str,
+) {
+    let selected = if best >= beta {
+        offered == Some(MoveKey::from(&replies.last().unwrap().movement))
+    } else if best <= alpha {
+        offered.is_none()
+    } else if let Some(movement) = variation.first() {
+        offered == Some(MoveKey::from(movement))
+    } else {
+        // An upper probe can cap the score and clear the variation.
+        replies
+            .iter()
+            .any(|reply| -reply.score == best && offered == Some(MoveKey::from(&reply.movement)))
+    };
+    assert!(
+        selected,
+        "{id}: ordinary table hint from the completed replies"
+    );
+}
+
 fn check_parent_offer(
     run: &Run,
     question: &Question<'_>,
     memory: &Memory,
     (score, window): (i32, (i32, i32)),
     id: &str,
-) {
+) -> Option<MoveKey> {
     let write = parent_search_writes(run, question)
         .next()
         .expect("completed replies must make an ordinary table offer");
@@ -851,6 +879,9 @@ fn check_parent_offer(
             "{id}: the offered table move did not stand"
         );
     }
+    if let Some(movement) = stored.entry.movement {
+        parent_table_move(&question.position, movement, id);
+    }
     assert_eq!(
         memory.slot(&question.position).as_ref(),
         Some(stored),
@@ -860,7 +891,7 @@ fn check_parent_offer(
     if clock.saturating_add(u64::try_from(question.remaining).unwrap())
         >= crate::draws::FIFTY_MOVE_PLIES
     {
-        return;
+        return offered.movement;
     }
     let expected = stored_score_from_parent(score, window, question.ply);
     assert_eq!(
@@ -868,6 +899,7 @@ fn check_parent_offer(
         (offered.depth, Some(expected), false),
         "{id}: stored ordinary score from the completed replies"
     );
+    offered.movement
 }
 
 fn stored_score_from_parent(score: i32, window: (i32, i32), ply: u8) -> (i32, TableBound) {
@@ -1409,7 +1441,7 @@ fn a_colliding_table_directory_keeps_its_owner_and_contents() {
     };
     assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
     assert_eq!(
-        std::fs::read(sentinel).unwrap(),
+        std::fs::read(sentinel).expect("collision lost the first directory's sentinel"),
         b"owned by the first directory"
     );
 }
@@ -1605,7 +1637,10 @@ fn root_search(
                 usize::from(depth - 1),
                 "actual root reduced a move"
             );
-            assert_eq!(site.selective, selective);
+            assert_eq!(
+                site.selective, selective,
+                "actual root receiving search mode"
+            );
         }
         Some((result, record, trace))
     })
@@ -1627,15 +1662,16 @@ fn the_actual_root_never_reduces_and_the_exact_mode_never_reduces_below_it() {
     for case in cases(corpus!("actual-roots")) {
         let position = Position::from_fen(case.field("fen")).unwrap();
         let depth = number(case.field("go").strip_prefix("go depth ").unwrap());
+        let root = case.field("root");
+        let model_first = case.field("first-ply-that-reduces");
         for selective in [false, true] {
-            let depths = root_search(&position, selective, depth, NonZeroU8::MIN, u64::MAX);
-            for (_, _, trace) in depths {
-                assert!(
-                    deep_reductions(&trace).all(|site| selective && site.ply >= 3),
-                    "{}: a reduction in exact mode or from the first two plies",
-                    case.field("root"),
-                );
-            }
+            let first = root_search(&position, selective, depth, NonZeroU8::MIN, u64::MAX)
+                .filter_map(|(_, _, trace)| deep_reductions(&trace).map(|site| site.ply - 1).min())
+                .min();
+            assert!(
+                first.is_none_or(|ply| selective && ply >= 2),
+                "{root}: first actual reduction at mover ply {first:?} with SelectiveSearch {selective}; model first {model_first}",
+            );
         }
     }
 }
@@ -2003,6 +2039,15 @@ fn check_ending(run: &Run, question: &Question<'_>, played: bool, case: &StagedC
     assert_eq!(ended, case["ended-by"], "{id}: where the question ended");
 }
 
+fn parent_table_move(position: &Position, key: MoveKey, id: &str) -> Move {
+    position
+        .legal_moves()
+        .iter()
+        .copied()
+        .find(|movement| MoveKey::from(movement) == key)
+        .unwrap_or_else(|| unreachable!("{id}: illegal physical parent table hint"))
+}
+
 fn check_root_entry(memory: &Memory, position: &Position, case: &StagedCase) {
     let id = case.field("id");
     let kept = memory.slot(position);
@@ -2010,14 +2055,14 @@ fn check_root_entry(memory: &Memory, position: &Position, case: &StagedCase) {
         || "none".to_owned(),
         |slot| {
             let depth = slot.entry.depth;
+            let movement = slot
+                .entry
+                .movement
+                .map(|key| parent_table_move(position, key, id));
             let Some((_, bound)) = slot.entry.score else {
                 return format!("remaining {depth}, no score");
             };
-            let legal = position.legal_moves();
-            let movement = legal
-                .iter()
-                .find(|movement| Some(MoveKey::from(*movement)) == slot.entry.movement)
-                .map_or_else(|| "no move".to_owned(), |&movement| move_name(movement));
+            let movement = movement.map_or_else(|| "no move".to_owned(), move_name);
             let bound = match bound {
                 TableBound::Upper => "upper",
                 TableBound::Lower => "lower",

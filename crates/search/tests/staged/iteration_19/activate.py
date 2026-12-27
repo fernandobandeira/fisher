@@ -18,6 +18,9 @@ COPIES = {
     "crates/deepening/src/tests/limited_delivery.rs": (
         Path("crates/deepening/tests/staged/iteration_19/delivery.rs"), MARKER
     ),
+    "crates/deepening/tests/iteration_19_sources.rs": (
+        Path("crates/deepening/tests/staged/iteration_19/source_check.rs"), b""
+    ),
     # The transcript is registered directly at its staged path.
 }
 TRANSCRIPT = Path("crates/fisher/tests/staged/iteration_19/transcripts.rs")

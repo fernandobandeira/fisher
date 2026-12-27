@@ -1,5 +1,6 @@
 193e3bb5109ef0bf7bd1ea7b4c12df2cfa76e6be4f8fb84cb2d8cfc3a51c5bba  crates/deepening/src/tests.rs
 -  crates/deepening/src/tests/limited_delivery.rs
+-  crates/deepening/tests/iteration_19_sources.rs
 807fb29693f6ac530fd523cf2ade6d798b080af9a1e2538187eede06df23ec51  crates/fisher/tests/support/scripted_transcripts.rs
 cde711e209842b4d3f82faf7ccf56c75ae8dd7543c8d3feaa7fa59b623649452  crates/search/src/history.rs
 382260cf2397e805a7c4f077b6884c801e5355fdb4e13db2ea5afc00382ddfe4  crates/search/src/lib.rs

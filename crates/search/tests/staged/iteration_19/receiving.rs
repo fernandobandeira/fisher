@@ -336,6 +336,24 @@ pub(crate) fn table_error(position: &Position) {
     record(|trace| trace.errors.push((trace.open.last().copied(), *position)));
 }
 
+pub(crate) struct ObservedProbe<'tables, 'memory>(
+    pub(crate) crate::syzygy::Probing<'tables>,
+    pub(crate) &'memory TranspositionTable,
+);
+
+impl ObservedProbe<'_, '_> {
+    pub(crate) fn probe(
+        self,
+        position: &Position,
+        depth: (u8, u8),
+    ) -> std::io::Result<Option<crate::syzygy::Probe>> {
+        self.0.probe(position, depth).inspect_err(|_| {
+            table_error(position);
+            failing_table(self.1);
+        })
+    }
+}
+
 pub(crate) fn failing_table(table: &TranspositionTable) {
     record(|trace| {
         assert!(

@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 import subprocess
+from textwrap import indent
 
 ROOT = Path(__file__).resolve().parents[5]
 SEARCH = "crates/search/src/lib.rs"
@@ -126,7 +127,272 @@ HIDE_MATE = """                if multipv.is_some_and(|place| place >= 10)
                     write!(output, "{score}")?;
                 }"""
 
+BEFORE_ADMISSION = "    tests::observer::before_ask(progress.nodes);"
+PLAYED_POSITION = "    let position = play_legal_move(position, movement);"
+ROOT_REQUEST = """        let value = search_move(
+            (position, movement),
+            1,"""
+ROOT_MOVE_RETURN = ROOT_REQUEST + """
+            ((-beta, -alpha), false),
+            progress,
+            &mut replies,
+            previous_reply.unwrap_or_default(),
+            before_node,
+        )?;"""
+INNER_REQUEST = """        let value = search_move(
+            (position, movement),
+            ply + 1,
+            ((-beta, -reply_alpha), narrow),"""
+SELECTION = """        #[cfg(test)]
+        tests::late_move_reduction_receiving::chosen(
+            (tried + 1, index + 1),
+            movement,
+            priority,
+            progress.nodes,
+        );
+"""
+SELECT_AND_REQUEST = SELECTION + """        let wins_tie = best.wins_tie(alpha, index, priority);
+        let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
+        let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
+        let narrow = use_principal_variation_search && tried > 0 && has_room_to_retry;
+        #[cfg(test)]
+        record_trial(|| TrialEvent::MoveOrder {
+            ply,
+            killer_index,
+            remaining: remaining_depth,
+            pvs_enabled: use_principal_variation_search,
+            narrow,
+        });
+        #[cfg(test)]
+        record_trial(|| TrialEvent::LegalSearch {
+            position: hash,
+            ply,
+        });
+""" + INNER_REQUEST + """
+            progress,
+            replies,
+            previous_reply.unwrap_or_default(),
+            before_node,
+        )?;"""
+RECEIVING_POSITION = """                    let value = search_position(
+                        position,
+                        ply,
+                        bounds,"""
+NULL_POSITION = """    let Some(switched) = position.after_null_move() else {
+        return Ok(NullMoveResult::Continue(0));
+    };"""
+
+WHITE_QUESTION = "1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1"
+BLACK_QUESTION = "1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1"
+KNIGHT_ROOT = "8/p4P1k/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 0 1"
+MIRRORED_ROOT = "8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1"
+RECURSIVE_POSITION = "5Q2/p7/2N3k1/8/1p2p1b1/8/2P1P2K/8 w - - 0 2"
+NULL_BOARD = "4k3/3R4/1q2p3/7p/4P3/K7/1r5P/8 b - - 0 2"
+RECEIVED_BOARD = "5N1k/p7/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 1 2"
+FIRST_ROOT_REQUEST = (
+    "depth == 1 && progress.selective_search && progress.nodes == 0\n"
+    f'            && position.to_fen() == "{KNIGHT_ROOT}"'
+)
+
+
+def wrong_position(before, after, condition):
+    return BEFORE_ADMISSION + f"""
+    let alternate = ({condition} && position.to_fen() == "{before}")
+        .then(|| Position::from_fen("{after}").unwrap());
+    if let Some(alternate) = &alternate {{
+        assert!(alternate.play(movement).is_some());
+        eprintln!("play control: charge {{}}, ply {{ply}}, move {{movement:?}}", progress.nodes);
+    }}
+    let position = alternate.as_ref().unwrap_or(position);"""
+
+
+def root_exit_fault(clock, interrupted):
+    condition = f"        let control = count == 1 && {FIRST_ROOT_REQUEST};\n"
+    request = ROOT_MOVE_RETURN
+    if clock:
+        alternate = KNIGHT_ROOT.replace(" - 0 1", " - 42 1")
+        condition += f"""        let alternate = control.then(|| Position::from_fen("{alternate}").unwrap());
+        if control {{
+            eprintln!("play control: clock changed at charge {{}} for {{movement:?}}", progress.nodes);
+        }}
+"""
+        request = request.replace("(position, movement)", "(alternate.as_ref().unwrap_or(position), movement)")
+    if interrupted:
+        request += """
+        if control {
+            assert_eq!(progress.nodes, 1);
+            eprintln!("play control: stopped after the root move at charge {}", progress.nodes);
+            return Err(DepthError::Interrupted);
+        }"""
+    return condition + request
+
+
+def request_before_selection():
+    request = SELECT_AND_REQUEST.removeprefix(SELECTION)
+    request = request.replace("(position, movement)", "(position, requested)")
+    request = request.removesuffix("?;") + ";"
+    late = SELECTION.replace("progress.nodes,", "charged,")
+    return """        let early = ply == 1 && remaining_depth == 1 && tried == 0 && progress.nodes == 6
+            && position.to_fen() == "8/p4P1k/2N5/8/1p2p1R1/8/2P1P2K/8 b - - 0 1";
+        let charged = progress.nodes;
+        let requested = if early {
+            let alternate = moves.iter().copied().find(|candidate| *candidate != movement).unwrap();
+            assert!(position.play(alternate).is_some());
+            alternate
+        } else {
+            movement
+        };
+        if !early {
+""" + indent(SELECTION, "    ") + "        }\n" + request + """
+        if early {
+            eprintln!(
+                "play control: requested {requested:?} before selecting {movement:?} at charge {charged}, refused {}",
+                matches!(&value, Err(DepthError::Interrupted))
+            );
+""" + indent(late, "    ") + """        }
+        let value = value?;"""
+
+
+NEW_PLAY_FAULTS = {
+    "request-before-selection": (
+        SEARCH, SELECT_AND_REQUEST, request_before_selection(),
+        ROOTS, "admission 7 at charge 6: missing selection before an ordered request",
+    ),
+    "clock-before-first-root-move": (
+        SEARCH, ROOT_MOVE_RETURN, root_exit_fault(clock=True, interrupted=False),
+        ROOTS, "admission 1 at charge 0: enclosing position",
+    ),
+    "interrupted-unlimited-root": (
+        SEARCH, ROOT_MOVE_RETURN, root_exit_fault(clock=False, interrupted=True),
+        ROOTS, "unlimited depth interrupted",
+    ),
+    "clock-and-interrupted-unlimited-root": (
+        SEARCH, ROOT_MOVE_RETURN, root_exit_fault(clock=True, interrupted=True),
+        ROOTS, "admission 1 at charge 0: enclosing position",
+    ),
+    "empty-zero-limit-refusal": (
+        SEARCH, ROOT_REQUEST,
+        f"""        if count == 2 && {FIRST_ROOT_REQUEST} {{
+            eprintln!("play control: stopped before the zero-limit request at charge {{}}", progress.nodes);
+            return Err(DepthError::Interrupted);
+        }}
+""" + ROOT_REQUEST,
+        ROOTS, "interruption requires one callback refusal",
+    ),
+    "refused-white-board": (
+        SEARCH, BEFORE_ADMISSION, wrong_position(
+            WHITE_QUESTION, "1n4k1/p6p/8/8/8/7P/P7/1N4K1 w - - 0 1",
+            "ply == 2 && progress.nodes == 35",
+        ), REFUSALS, "equal-to-beta: admission 36 at charge 35: enclosing position",
+    ),
+    "refused-black-board": (
+        SEARCH, BEFORE_ADMISSION, wrong_position(
+            BLACK_QUESTION, "1n4k1/p7/7p/8/8/8/P6P/1N4K1 b - - 0 1",
+            "ply == 2 && progress.nodes == 35",
+        ), REFUSALS, "equal-to-beta-mirrored: admission 36 at charge 35: enclosing position",
+    ),
+    "refused-wrong-ply": (
+        SEARCH, BEFORE_ADMISSION, BEFORE_ADMISSION + f"""
+    let ply = if ply == 2 && progress.nodes == 35 && position.to_fen() == "{WHITE_QUESTION}" {{
+        eprintln!("play control: wrong next ply at charge {{}}", progress.nodes);
+        ply + 1
+    }} else {{ ply }};""",
+        REFUSALS, "equal-to-beta: admission 36 at charge 35: next ply",
+    ),
+    "clock-before-white-reset": (
+        SEARCH, BEFORE_ADMISSION, wrong_position(
+            KNIGHT_ROOT, KNIGHT_ROOT.replace(" - 0 1", " - 42 1"),
+            "progress.selective_search && ply == 1 && progress.nodes == 3",
+        ), ROOTS, "admission 4 at charge 3: enclosing position",
+    ),
+    "clock-before-black-reset": (
+        SEARCH, BEFORE_ADMISSION, wrong_position(
+            MIRRORED_ROOT, MIRRORED_ROOT.replace(" - 0 1", " - 42 1"),
+            "progress.selective_search && ply == 1 && progress.nodes == 3",
+        ), ROOTS, "admission 4 at charge 3: enclosing position",
+    ),
+    "illegal-actual-root-refusal": (
+        SEARCH, ROOT_REQUEST,
+        f"""        let requested = if count > 1 && progress.nodes == 0
+            && position.to_fen() == "{KNIGHT_ROOT}"
+        {{
+            eprintln!("play control: illegal actual-root request");
+            *Position::starting().legal_moves().iter()
+                .find(|&&movement| position.play(movement).is_none()).unwrap()
+        }} else {{ movement }};
+""" + ROOT_REQUEST.replace("(position, movement)", "(position, requested)"),
+        ROOTS, "win-knight-and-rook: admission 1 at charge 0: illegal requested move",
+    ),
+    "wrong-actual-root-board": (
+        SEARCH, ROOT_REQUEST,
+        f"""        let alternate = (count > 1 && progress.nodes == 0
+            && position.to_fen() == "{KNIGHT_ROOT}")
+            .then(|| Position::from_fen("8/p4P1k/2N3R1/8/1p2p1b1/2P5/4P2K/8 w - - 0 1").unwrap());
+        if let Some(alternate) = &alternate {{
+            assert!(alternate.play(movement).is_some());
+            eprintln!("play control: wrong actual-root board before refusal");
+        }}
+""" + ROOT_REQUEST.replace("(position, movement)", "(alternate.as_ref().unwrap_or(position), movement)"),
+        ROOTS, "win-knight-and-rook: admission 1 at charge 0: enclosing position",
+    ),
+    "different-ordered-play": (
+        SEARCH, INNER_REQUEST,
+        """        let requested = if ply == 1 && remaining_depth == 1 && tried == 0 {
+            moves.iter().copied().find(|candidate| *candidate != movement).unwrap_or(movement)
+        } else {
+            movement
+        };
+        if requested != movement {
+            eprintln!("play control: selected {movement:?}, requested {requested:?} at charge {}", progress.nodes);
+        }
+""" + INNER_REQUEST.replace("(position, movement)", "(position, requested)"),
+        ROOTS, ": selected move",
+    ),
+    "wrong-accepted-successor": (
+        SEARCH, PLAYED_POSITION, PLAYED_POSITION + f"""
+    let position = if ply == 3 && progress.nodes == 6
+        && position.to_fen() == "5Q2/N7/6k1/8/1p2p1b1/8/2P1P2K/8 b - - 0 2"
+    {{
+        eprintln!("play control: changed reached board after charge 5");
+        Position::from_fen("5Q2/N7/6k1/8/1p2p1b1/2P5/4P2K/8 b - - 0 2").unwrap()
+    }} else {{ position }};""",
+        ROOTS, "admission 6 at charge 5: reached position: enclosing position",
+    ),
+    "recursive-play-from-ancestor": (
+        SEARCH, BEFORE_ADMISSION, wrong_position(
+            RECURSIVE_POSITION, KNIGHT_ROOT,
+            "progress.selective_search && ply == 3 && progress.nodes == 5",
+        ), ROOTS, "admission 6 at charge 5: enclosing position",
+    ),
+    "recursive-refusal-from-ancestor": (
+        SEARCH, BEFORE_ADMISSION, wrong_position(
+            RECURSIVE_POSITION, KNIGHT_ROOT,
+            "progress.selective_search && ply == 3 && progress.nodes == 5",
+        ), ROOTS, "admission 6 at charge 5: enclosing position",
+    ),
+    "wrong-receiving-position": (
+        SEARCH, RECEIVING_POSITION,
+        f"""                    let alternate = (progress.selective_search && ply == 2
+                        && position.to_fen() == "{RECEIVED_BOARD}")
+                        .then(|| Position::from_fen("{RECEIVED_BOARD.replace(' - 1 2', ' - 42 2')}").unwrap());
+                    if alternate.is_some() {{
+                        eprintln!("play control: changed receiver after charge {{}}", progress.nodes);
+                    }}
+""" + RECEIVING_POSITION.replace("                        position,", "                        alternate.as_ref().unwrap_or(position),"),
+        ROOTS, "after admission 2: enclosing position",
+    ),
+    "wrong-null-transition": (
+        SEARCH, NULL_POSITION, NULL_POSITION + f"""
+    let switched = if switched.to_fen() == "{NULL_BOARD}" {{
+        eprintln!("play control: changed null receiver at charge {{}}", progress.nodes);
+        Position::from_fen("{NULL_BOARD.replace(' - 0 2', ' - 42 2')}").unwrap()
+    }} else {{ switched }};""",
+        ROOTS, ": null receiver ",
+    ),
+}
+
 FAULTS = {
+    **NEW_PLAY_FAULTS,
     "deepening-copy-byte-drift": (
         "crates/deepening/src/tests/limited_delivery.rs",
         "#![cfg(test)]\n",
@@ -476,7 +742,66 @@ def test(command, release):
 
 QUESTION_CASE = '    for case in cases(corpus!("questions")) {\n        let id = case.field("id");'
 STOP_CASE = 'for case in cases(corpus!("stops")) {'
+ROOT_CASE = '    for case in cases(corpus!("actual-roots")) {'
+PLAY_FAULT_ROOTS = {
+    "clock-before-first-root-move": "win-knight-and-rook",
+    "interrupted-unlimited-root": "win-knight-and-rook",
+    "clock-and-interrupted-unlimited-root": "win-knight-and-rook",
+    "empty-zero-limit-refusal": "win-knight-and-rook",
+    "clock-before-white-reset": "win-knight-and-rook",
+    "clock-before-black-reset": "win-knight-and-rook-mirrored",
+    "illegal-actual-root-refusal": "win-knight-and-rook",
+    "wrong-actual-root-board": "win-knight-and-rook",
+    "different-ordered-play": "win-knight-and-rook",
+    "wrong-accepted-successor": "win-knight-and-rook",
+    "recursive-play-from-ancestor": "win-knight-and-rook",
+    "wrong-receiving-position": "win-knight-and-rook",
+    "wrong-null-transition": "loss-to-queen-and-rook",
+}
+PLAY_FAULT_STOPS = {
+    "refused-white-board": "equal-to-beta",
+    "refused-black-board": "equal-to-beta-mirrored",
+    "refused-wrong-ply": "equal-to-beta",
+}
 FOCUS = {
+    "request-before-selection": (
+        SEARCH_TEST, ROOT_CASE, ROOT_CASE + """
+        if case.field("root") == "win-knight-and-rook" {
+            let position = Position::from_fen(case.field("fen")).unwrap();
+            let depth_one = root_search(&position, false, 1, NonZeroU8::MIN, u64::MAX)
+                .next().unwrap().0.unwrap().nodes;
+            let (result, record, trace) =
+                root_search(&position, false, 2, NonZeroU8::MIN, depth_one + 6).last().unwrap();
+            assert!(result.is_none());
+            assert_eq!(record.refusals, 1);
+            check_actual_root_trace(&position, &record, &trace, case.field("root"));
+        }
+        if true { continue; }
+""",
+    ),
+    "recursive-refusal-from-ancestor": (
+        SEARCH_TEST, ROOT_CASE, ROOT_CASE + """
+        if case.field("root") == "win-knight-and-rook" {
+            let position = Position::from_fen(case.field("fen")).unwrap();
+            let (_, record, trace) =
+                root_search(&position, true, 1, NonZeroU8::MIN, 5).next().unwrap();
+            assert_eq!(record.refusals, 1);
+            check_actual_root_trace(&position, &record, &trace, case.field("root"));
+        }
+        if true { continue; }
+""",
+    ),
+    **{
+        name: (SEARCH_TEST, ROOT_CASE, ROOT_CASE + f'\n        if case["root"] != "{root}" {{ continue; }}')
+        for name, root in PLAY_FAULT_ROOTS.items()
+    },
+    **{
+        name: (
+            SEARCH_TEST, STOP_CASE,
+            STOP_CASE + f'\n        if case["id"] != "{case}" || case["refused-play"] != "36" {{ continue; }}',
+        )
+        for name, case in PLAY_FAULT_STOPS.items()
+    },
     "child-hint-in-white-parent": (
         SEARCH_TEST, QUESTION_CASE,
         QUESTION_CASE + '\n        if id != "exact-search" { continue; }',
@@ -561,11 +886,35 @@ def run_fault(name, log_directory, release):
         restored = test(command, release)
     (log_directory / f"{name}-fault.log").write_text(result.stdout)
     (log_directory / f"{name}-restored.log").write_text(restored.stdout)
+    if name == "request-before-selection":
+        assert "at charge 6, refused true" in result.stdout, result.stdout
     if result.returncode == 0 or "running 1 test" not in result.stdout or expected not in result.stdout:
         raise ValueError(f"{name}: fault did not reach its intended failure (see logs)")
     if restored.returncode != 0 or "1 passed; 0 failed" not in restored.stdout:
         raise ValueError(f"{name}: the same test did not pass after restoration (see logs)")
     print(f"{name}: {command[-1]} failed at {expected!r}, then passed", flush=True)
+
+
+def check_unfiltered_play_fault(name, logs, release):
+    source, old, replacement, command, expected = NEW_PLAY_FAULTS[name]
+    with replace(source, old, replacement):
+        wrong = test(command, release)
+    restored = test(command, release)
+    (logs / f"{name}-unfiltered-fault.log").write_text(wrong.stdout)
+    (logs / f"{name}-unfiltered-restored.log").write_text(restored.stdout)
+    missing = "equal-to-beta: number of receiving attempts"
+    masked = name == "refused-black-board"
+    assert wrong.returncode and "running 1 test" in wrong.stdout, wrong.stdout
+    assert (missing if masked else expected) in wrong.stdout, wrong.stdout
+    assert ("play control:" in wrong.stdout) != masked, wrong.stdout
+    if name == "request-before-selection":
+        assert "at charge 6, refused false" in wrong.stdout, wrong.stdout
+    if name in PLAY_FAULT_STOPS:
+        assert restored.returncode and missing in restored.stdout, restored.stdout
+    else:
+        assert restored.returncode == 0 and "1 passed; 0 failed" in restored.stdout, restored.stdout
+    limit = " (retained unfiltered stop suite requires a retry)" if name in PLAY_FAULT_STOPS else ""
+    print(f"{name}: unfiltered fault and restoration verified{limit}", flush=True)
 
 
 def main():
@@ -584,6 +933,8 @@ def main():
     args.logs.mkdir(parents=True, exist_ok=True)
     for name in args.fault or FAULTS:
         run_fault(name, args.logs, args.release)
+        if name in NEW_PLAY_FAULTS:
+            check_unfiltered_play_fault(name, args.logs, args.release)
     subprocess.run(["python3", str(source_check), "check"], check=True)
 
 

@@ -373,6 +373,7 @@ fn arrange(question: &mut Question<'_>, case: &StagedCase) -> Memory {
         let run = ask(question, &mut memory, &[], u64::MAX);
         assert!(run.answer.is_ok(), "{case:?}");
         check_parent_result(&run, question, &memory, case.field("id"));
+        check_question_trace(question, &run, case.field("id"));
         (question.remaining, question.window) = saved;
     }
     memory.seed(question, case);
@@ -1074,6 +1075,7 @@ fn direct_questions(expect_reductions: bool) {
             "{id}: receiving reductions below the question"
         );
         check_effects(&run, &question, &memory, effect);
+        check_question_trace(&question, &run, id);
     }
 }
 
@@ -1111,6 +1113,7 @@ fn origin_memory(question: &mut Question<'_>, case: &StagedCase) -> Memory {
             let run = ask(question, &mut memory, &[], u64::MAX);
             assert!(run.answer.is_ok(), "{case:?}");
             check_parent_result(&run, question, &memory, case.field("id"));
+            check_question_trace(question, &run, case.field("id"));
             question.remaining += 1;
         }
         "leaf-remembered" => {
@@ -1189,6 +1192,7 @@ fn real_table_origin_and_remembered_returns_have_distinct_retries() {
         check_parent_result(&run, &question, &memory, &context);
         check_origin_credit(&run, &question, &memory.history, returned, &context);
         check_origin_branch(&reply, &question, &traces, &case, &context);
+        check_question_trace(&question, &run, &context);
     }
 }
 
@@ -1402,6 +1406,7 @@ fn refusals_interrupt_the_named_attempt_and_restore_the_position() {
         let before = memory.at_question(&question);
         let run = ask(&question, &mut memory, &previous, number - 1);
         verify_stopped(&question, &memory, &before, &run, &case);
+        check_question_trace(&question, &run, case.field("id"));
     }
 }
 
@@ -1553,6 +1558,7 @@ fn unreadable_table_errors_unwind_the_attempt_and_allow_a_healthy_repeat() {
                 number(case.field("charged")),
                 "{id}: healthy/missing table control"
             );
+            check_question_trace(&question, &run, &id);
             continue;
         }
         let Err(DepthError::Tablebase(ref error)) = run.answer else {
@@ -1587,6 +1593,8 @@ fn unreadable_table_errors_unwind_the_attempt_and_allow_a_healthy_repeat() {
             healthy.trace.errors.is_empty(),
             "{id}: healthy tables failed"
         );
+        check_question_trace(&question, &run, &id);
+        check_question_trace(&question, &healthy, &id);
     }
 }
 
@@ -1608,6 +1616,7 @@ fn root_search(
             return None;
         }
         let depth = depths.next()?;
+        let before_depth = nodes;
         let ((result, record), trace) = receiving::observe(|| {
             observer::observe_root(position, || {
                 minimax_variations_with_tablebase(
@@ -1642,8 +1651,84 @@ fn root_search(
                 "actual root receiving search mode"
             );
         }
+        if result.is_some() {
+            check_actual_root_trace(
+                position,
+                &record,
+                &trace,
+                &format!("actual root {} depth {depth}", position.to_fen()),
+            );
+        }
+        check_root_depth_exit(
+            position,
+            depth,
+            (limit, before_depth, nodes),
+            stopped,
+            &record,
+            &trace,
+        );
         Some((result, record, trace))
     })
+}
+
+fn check_root_depth_exit(
+    position: &Position,
+    depth: u8,
+    (limit, before_depth, nodes): (u64, u64, u64),
+    stopped: bool,
+    record: &Record,
+    trace: &Trace,
+) {
+    let context = format!("actual root {} depth {depth}", position.to_fen());
+    match (stopped, limit) {
+        (false, 0) => unreachable!("{context}: zero limit reported a result"),
+        (false, _) => {
+            assert_eq!(
+                record.refusals, 0,
+                "{context}: completed after a callback refusal"
+            );
+        }
+        (true, u64::MAX) => {
+            check_actual_root_trace(position, record, trace, &context);
+            unreachable!("{context}: unlimited depth interrupted");
+        }
+        (true, _) => {
+            check_limited_root_refusal((limit, before_depth, nodes), record, trace, &context)
+        }
+    }
+}
+
+fn check_limited_root_refusal(
+    (limit, before_depth, nodes): (u64, u64, u64),
+    record: &Record,
+    trace: &Trace,
+    context: &str,
+) {
+    assert_eq!(
+        record.refusals, 1,
+        "{context}: interruption requires one callback refusal"
+    );
+    assert_eq!(nodes, limit, "{context}: interruption charged to the limit");
+    let charged = nodes - before_depth;
+    let accepted = usize::try_from(charged).unwrap();
+    assert_eq!(
+        (
+            record.asks,
+            record.plays.len(),
+            trace.admissions.len(),
+            trace.draws.len(),
+        ),
+        (accepted + 1, accepted, accepted + 1, accepted),
+        "{context}: one request per accepted play and one refusal"
+    );
+    assert_eq!(
+        (
+            record.nodes_before_ask.last().copied().flatten(),
+            trace.admissions.last().map(|admission| admission.charged),
+        ),
+        (Some(charged), Some(charged)),
+        "{context}: charge at the refused request"
+    );
 }
 
 fn deep_reductions(trace: &Trace) -> impl Iterator<Item = &receiving::Site> {
@@ -1672,6 +1757,12 @@ fn the_actual_root_never_reduces_and_the_exact_mode_never_reduces_below_it() {
                 first.is_none_or(|ply| selective && ply >= 2),
                 "{root}: first actual reduction at mover ply {first:?} with SelectiveSearch {selective}; model first {model_first}",
             );
+            // Exercise a refusal at the actual root on the same starting board.
+            let requested = NonZeroU8::new(2).unwrap();
+            let (_, record, trace) = root_search(&position, selective, 1, requested, 0)
+                .next()
+                .unwrap();
+            check_actual_root_trace(&position, &record, &trace, root);
         }
     }
 }
@@ -1743,6 +1834,12 @@ fn the_node_limit_refuses_the_staged_play_in_an_actual_search() {
         if case.field("where").contains("last") {
             check_last_play(&position, &case, record, interrupted_attempt.unwrap());
         }
+        check_actual_root_trace(&position, record, trace, id);
+        assert_eq!(
+            depths.len(),
+            number::<usize>(case.field("last-finished-depth")) + 1,
+            "{id}: interrupted depth"
+        );
     }
 }
 
@@ -1780,6 +1877,296 @@ fn check_accounting(record: &Record, trace: &Trace, nodes: u64, admitted: u64) {
             assert_eq!(restored, &draw.path, "path after the played move");
         }
     }
+}
+
+// A previously checked receiver or reached position can supply the parent of
+// the next event. Merge entries and admissions in their observed order.
+struct PlayTrace<'a> {
+    start: &'a Position,
+    ply: u8,
+    below_null: bool,
+    record: &'a Record,
+    trace: &'a Trace,
+    id: &'a str,
+}
+
+impl PlayTrace<'_> {
+    fn check(&self) {
+        let mut sites = self.trace.sites.iter().enumerate().peekable();
+        let mut attempts = Vec::new();
+        let mut asks = self.record.events.iter().filter_map(|event| match *event {
+            observer::Event::Enter(attempt) => {
+                attempts.push(attempt);
+                None
+            }
+            observer::Event::Leave(attempt) => {
+                assert_eq!(attempts.pop(), Some(attempt), "{}: attempt unwind", self.id);
+                None
+            }
+            observer::Event::Ask { refused } => Some((refused, attempts.last().copied())),
+            observer::Event::Play(_) => None,
+        });
+        let admissions = self.trace.admissions.iter().map(Some).chain([None]);
+        for (index, admission) in admissions.enumerate() {
+            while let Some((site_index, site)) =
+                sites.next_if(|(_, site)| site.admissions_before_entry == index)
+            {
+                self.check_site(site_index, site);
+            }
+            if let Some(admission) = admission {
+                let ask = asks.next().expect("an admission did not ask");
+                self.check_admission(index, admission, ask);
+            }
+        }
+        assert!(
+            sites.next().is_none(),
+            "{}: receiver outside the trace",
+            self.id
+        );
+        assert!(asks.next().is_none(), "{}: ask without admission", self.id);
+        assert!(
+            attempts.is_empty(),
+            "{}: open attempt after unwind",
+            self.id
+        );
+        assert_eq!(
+            self.trace.draws.len(),
+            self.record.plays.len(),
+            "{}: all accepted plays reached their positions",
+            self.id,
+        );
+    }
+
+    fn check_site(&self, index: usize, site: &receiving::Site) {
+        let parent = site.parent.map(|parent| {
+            assert!(
+                parent < index,
+                "{}: receiver parent must precede its child",
+                self.id
+            );
+            self.trace.sites.get(parent).unwrap()
+        });
+        if let Some(parent) = parent
+            && parent.admission == site.admission
+        {
+            let context = format_args!("{}: null receiver {index}", self.id);
+            let expected = parent
+                .position
+                .after_null_move()
+                .expect("legal null transition");
+            check_play_position(&site.position, &expected, context);
+            assert_eq!(
+                (site.ply, site.below_null, site.attempt, parent.below_null),
+                (parent.ply, true, parent.attempt, false),
+                "{context}: null keeps the ply and enclosing attempt",
+            );
+            return;
+        }
+        if let Some(play) = site.admission {
+            self.check_receipt(index, site, play, parent);
+        } else {
+            check_play_position(
+                &site.position,
+                self.start,
+                format_args!("{}: initial receiver", self.id),
+            );
+            assert_eq!(
+                (site.parent, site.ply, site.below_null, site.attempt),
+                (None, self.ply, self.below_null, None),
+                "{}: initial receiver ancestry",
+                self.id,
+            );
+        }
+    }
+
+    fn check_receipt(
+        &self,
+        index: usize,
+        site: &receiving::Site,
+        play: usize,
+        parent: Option<&receiving::Site>,
+    ) {
+        assert!(
+            play < site.admissions_before_entry,
+            "{}: receiver must follow its play",
+            self.id
+        );
+        let played = self.trace.admissions.get(play).unwrap();
+        let reached = self
+            .trace
+            .draws
+            .get(play)
+            .expect("receiver must follow an accepted play");
+        let attempt = self
+            .record
+            .attempts
+            .get(site.attempt.expect("legal receipt without an attempt"))
+            .unwrap();
+        let context = format_args!("{}: receiver {index} after admission {}", self.id, play + 1);
+        check_play_position(&site.position, &reached.position, context);
+        assert_eq!(
+            (site.ply, site.parent, site.below_null),
+            (
+                reached.ply,
+                played.site,
+                parent.map_or(self.below_null, |parent| parent.below_null)
+            ),
+            "{context}: receiving ply and ancestry",
+        );
+        assert_eq!(
+            (attempt.ply, attempt.parent, attempt.entry.asks),
+            (reached.ply, played.attempt, site.admissions_before_entry),
+            "{context}: receiving attempt entry",
+        );
+    }
+
+    fn check_admission(
+        &self,
+        index: usize,
+        admission: &receiving::Admission,
+        (refused, attempt): (bool, Option<usize>),
+    ) {
+        let context = format_args!(
+            "{}: admission {} at charge {}",
+            self.id,
+            index + 1,
+            admission.charged
+        );
+        let (from, ply) = self.before_play(index, admission);
+        check_play_position(&admission.from, from, context);
+        assert_eq!(admission.ply, ply + 1, "{context}: next ply");
+        assert_eq!(
+            admission.attempt, attempt,
+            "{context}: open attempt at the callback"
+        );
+        let reached = from.play(admission.movement).unwrap_or_else(|| {
+            unreachable!(
+                "{context}: illegal requested move {} at {}",
+                move_name(admission.movement),
+                from.to_fen()
+            )
+        });
+        self.require_selection(admission, context);
+        if let Some(choice) = admission.choice {
+            let chosen = self.trace.moves.get(choice).unwrap();
+            assert_eq!(
+                (Some(chosen.site), chosen.movement),
+                (admission.site, admission.movement),
+                "{context}: selected move",
+            );
+        }
+        if refused {
+            assert_eq!(
+                index,
+                self.trace.draws.len(),
+                "{context}: refused play did not advance"
+            );
+        } else {
+            let draw = self
+                .trace
+                .draws
+                .get(index)
+                .expect("an accepted request must reach a position");
+            let played = self.record.plays.get(index).unwrap();
+            assert_eq!(
+                (draw.ply, played.movement, played.attempt),
+                (ply + 1, admission.movement, attempt),
+                "{context}: accepted play and reached ply",
+            );
+            check_play_position(
+                &draw.position,
+                &reached,
+                format_args!("{context}: reached position"),
+            );
+        }
+    }
+
+    fn require_selection(
+        &self,
+        admission: &receiving::Admission,
+        context: std::fmt::Arguments<'_>,
+    ) {
+        let orders_this_request = admission.site.is_some_and(|site| {
+            let receiver = self.trace.sites.get(site).unwrap();
+            receiver.remaining > 0 && receiver.admission == admission.parent_play
+        });
+        assert!(
+            !orders_this_request || admission.choice.is_some(),
+            "{context}: missing selection before an ordered request"
+        );
+    }
+
+    fn before_play(&self, index: usize, admission: &receiving::Admission) -> (&Position, u8) {
+        if let Some(site) = admission.site {
+            let receiver = self.trace.sites.get(site).unwrap();
+            assert_eq!(
+                admission.attempt, receiver.attempt,
+                "{}: enclosing receiver attempt",
+                self.id
+            );
+            if receiver.admission == admission.parent_play {
+                return (&receiver.position, receiver.ply);
+            }
+        }
+        if let Some(parent) = admission.parent_play {
+            assert!(
+                parent < index,
+                "{}: enclosing play must precede its request",
+                self.id
+            );
+            let reached = self
+                .trace
+                .draws
+                .get(parent)
+                .expect("enclosing play must be accepted");
+            return (&reached.position, reached.ply);
+        }
+        (self.start, self.ply)
+    }
+}
+
+fn check_play_position(actual: &Position, expected: &Position, context: std::fmt::Arguments<'_>) {
+    if actual == expected {
+        return;
+    }
+    let actual_fen = actual.to_fen();
+    let expected_fen = expected.to_fen();
+    // The staged convention disregards an en passant target without a legal capture.
+    let inactive_target = actual.en_passant_square().is_none()
+        && expected.en_passant_square().is_none()
+        && actual_fen
+            .split_ascii_whitespace()
+            .zip(expected_fen.split_ascii_whitespace())
+            .enumerate()
+            .all(|(field, (actual, expected))| field == 3 || actual == expected);
+    assert!(
+        inactive_target,
+        "{context}: enclosing position {expected_fen}, observed {actual_fen}",
+    );
+}
+
+fn check_question_trace(question: &Question<'_>, run: &Run, id: &str) {
+    PlayTrace {
+        start: &question.position,
+        ply: question.ply,
+        below_null: question.below_null,
+        record: &run.record,
+        trace: &run.trace,
+        id,
+    }
+    .check();
+}
+
+fn check_actual_root_trace(position: &Position, record: &Record, trace: &Trace, id: &str) {
+    PlayTrace {
+        start: position,
+        ply: 0,
+        below_null: false,
+        record,
+        trace,
+        id,
+    }
+    .check();
 }
 
 impl Reply<'_> {
@@ -2253,6 +2640,40 @@ fn check_refusal_location(run: &Run, question: &Question<'_>, case: &StagedCase)
         case["first-of-its-attempt"] == "yes",
         "{id}: first play in attempt"
     );
+    check_refused_attempt(
+        &run.trace,
+        &run.record,
+        reply.searches.get(index).unwrap().0,
+        Some(case["first-of-its-attempt"] == "yes"),
+        id,
+    );
+}
+
+fn check_refused_attempt(
+    trace: &Trace,
+    record: &Record,
+    named: usize,
+    first: Option<bool>,
+    id: &str,
+) {
+    let refusal = trace.admissions.last().unwrap();
+    assert!(
+        std::iter::successors(refusal.attempt, |&attempt| record
+            .attempts
+            .get(attempt)
+            .unwrap()
+            .parent)
+        .any(|attempt| attempt == named),
+        "{id}: refusal outside the open named attempt",
+    );
+    if let Some(first) = first {
+        let first_request =
+            record.attempts.get(named).unwrap().entry.asks == trace.admissions.len() - 1;
+        assert_eq!(
+            first_request, first,
+            "{id}: first request inside the named attempt",
+        );
+    }
 }
 
 fn check_error_location(run: &Run, question: &Question<'_>, case: &StagedCase, id: &str) {
@@ -2399,6 +2820,13 @@ fn check_root_attempts(
             );
         }
     }
+    check_refused_attempt(
+        trace,
+        record,
+        stopped.unwrap(),
+        case.field("where").contains("first").then_some(true),
+        id,
+    );
     stopped.unwrap()
 }
 
@@ -2444,14 +2872,24 @@ fn discovered_and_castling_checks_receive_the_ordinary_depth() {
         assert!(reply.position.is_in_check(), "{id}: checked reply");
         check_move(&run, ordered, &expected);
         check_parent_result(&run, &question, &memory, id);
+        check_question_trace(&question, &run, id);
     }
 }
 
 fn check_last_play(position: &Position, case: &StagedCase, refused: &Record, attempt: usize) {
     let last_finished: u8 = number(case.field("last-finished-depth"));
     let limit: u64 = number(case.field("nodes"));
+    let mut continued_trace = None;
+    let mut continued_depths = 0;
     let (_, record, _) = root_search(position, true, last_finished + 1, NonZeroU8::MIN, limit + 1)
+        .inspect(|_| continued_depths += 1)
         .last()
+        .map(|(result, record, mut trace)| {
+            if result.is_none() {
+                continued_trace = Some(std::mem::take(&mut trace));
+            }
+            (result, record, trace)
+        })
         .unwrap();
     let stopped = refused.attempts.get(attempt).unwrap();
     let resumed = record.attempts.get(attempt).unwrap();
@@ -2468,6 +2906,14 @@ fn check_last_play(position: &Position, case: &StagedCase, refused: &Record, att
     assert!(
         matches!(resumed.outcome, Some(Outcome::Score(_))),
         "{id}: the last play completes the attempt"
+    );
+    if let Some(trace) = &continued_trace {
+        check_actual_root_trace(position, &record, trace, id);
+    }
+    assert_eq!(
+        continued_depths,
+        last_finished + 1,
+        "{id}: continuation reached the interrupted depth"
     );
 }
 

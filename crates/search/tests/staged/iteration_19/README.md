@@ -384,3 +384,140 @@ For each production-dependent demonstration record the failing test,
 staged case, exact isolated change, failure and green restoration on the
 same trial head. The missing required retry tracked by fisher-do79 is outside
 these cases.
+
+### D210 admission checks and the actual trial
+
+For fisher-d4k.3.5, start with the direct question or actual root. The
+verifier uses the open receiver and accepted-play observations to find
+the enclosing position and ply of every request. It checks the whole
+position, the next ply and move legality before deciding whether the
+request was accepted. It also checks the selected move wherever the
+existing order observation applies. The en passant comparison follows
+the staged convention for targets without a legal capture.
+
+Replay each accepted play and check its reached position and the
+receiving search from it. A null receiver inherits the enclosing ply
+and uses the position after the null move without adding an admission.
+Quiescence can play from an accepted descendant even when no new
+receiver or selection was observed. Use the current open play through
+recursive quiescence. A refusal advances neither the board nor the
+ply. Check that the refusal's actually open attempt belongs to the
+named attempt, including its first request when specified. Keep the
+landed delivery move and ply comparisons.
+
+The retained fault runner lists the independent source edits used before
+production. The first equal-to-beta refusal in both colors is reachable
+on the retained parent at admission 36 and charge 35. The retained
+unfiltered stop test still first needs a full retry at admission 37.
+Consequently the mirrored retained fault is exercised in its focused
+row. The unfiltered restoration must reach the same missing-retry
+assertion. Actual-root controls use the landed starting boards for
+accepted and refused play. The two-variation root control refuses the
+first request with no charge. The focused `win-knight-and-rook`
+recursive quiescence control refuses `c6a7` at charge 5, ply 3,
+two plies past its last receiver. The unfiltered search reaches the
+corresponding accepted play. Their altered boards, clocks and moves
+are disposable controls.
+
+After landing this dormant correction, apply the released activation
+unchanged to the exact fisher-d4k.3.3 trial. Preserve the production
+search blob `8e81cd915706984173044cd4f0d7af9a546b2bd2` specified in D210.
+Use the trial procedure above for each
+separate fault, checking the intended diagnostic both focused and
+unfiltered and passing both after restoration.
+
+- On `equal-to-beta`, keep charge 36 and the first refusal of the full
+  retry of `g1f1` at admission 37. Give that request a different legal
+  board with the same pending `a7a6`. As a separate fault, keep the
+  board and request legal `a7a5` after selecting `a7a6`. Also change
+  the stated next ply on the correct board. Repeat with the mirrored
+  full retry and its actual ordered move.
+- At the longer stop that refuses admission 49, repeat the wrong board
+  on the earlier accepted request and use it consistently in the real
+  descendant. Check separately that a deeper refused request fails
+  with a wrong position or ancestry inside the named attempt. Change
+  the halfmove clock before a pawn move resets it, keeping the board
+  and selection. Cover the corresponding shorter-attempt and mirrored
+  paths and both mover score signs where applicable.
+- Exercise a wrong board on the first actual-root request, including
+  the refusal before the move is accepted. In the delivery case at
+  `go nodes 9265`, change the position before `b6b4` while keeping
+  the charge, move and ply. At `go nodes 28948`, change the enclosing
+  board of the refused play past the horizon. Use a separately
+  restored copy for each fault.
+- Keep `avoidable-knight-and-bishop-last-play-inside-shorter-attempt`
+  green at its staged limit, including the refusal two plies beyond
+  the last receiver. Run all 55 healthy direct refusals and all 20
+  healthy delivery refusals, along with accepted plays below a null
+  move. These rows supply no refusal under a null move.
+
+Use the actual trial traces to choose the faulty request. Do not derive
+an expected board from another search or a model run. Record the exact
+trial revision, reached event, charge, focused and unfiltered
+diagnostics, restoration and byte equality. Rerun the prior fault
+controls and preserve their intended observations. The trial author
+runs these wrong copies and independent reviewers reproduce the
+evidence. Any change to the verifier returns to its author.
+
+The actual-root and mate-session searches require a finished result
+at every requested unlimited depth they enter. An unexpected
+interruption checks its observed plays before failing. This preserves
+the position diagnostic when a wrong request is followed by an
+unexpected exit. A finite limit interruption must agree with the
+refusing callback, the charge at that request and every preceding
+accepted play. The two-variation zero-limit control requires exactly
+one refused request at charge zero, no accepted play and no result.
+Delivery and its one-node continuation must reach the depth under
+test. Their existing location, result and completed-attempt checks
+still apply.
+
+On the retained parent, run the following on an activated export.
+
+```sh
+python3 -I "$S/faults.py" "$OUT/root-exits" \
+  clock-before-first-root-move interrupted-unlimited-root \
+  clock-and-interrupted-unlimited-root empty-zero-limit-refusal
+```
+
+The first three controls use selective depth one, one variation, on
+`win-knight-and-rook`. They change the clock before the first `g6g4`
+at charge zero, interrupt after that move returns with one charge,
+and combine the edits, respectively. The clock diagnostic must still
+appear in the combined fault. The last control exits before requesting
+the first move in the two-variation zero-limit run. It must fail for
+the absent callback refusal. The focused and unfiltered tests pass
+again after each edit is restored.
+
+A legal request made directly by the open receiving search with
+positive remaining depth requires its choice to have been observed
+before admission. At an actual root there is no receiving search
+ordering that move. At the horizon and in recursive quiescence, a
+request can reach a legal play without an ordinary receiver's choice.
+
+Run `faults.py` with `request-before-selection` on an activated retained
+export. In depth two of `win-knight-and-rook`, request legal `e4e3` before
+recording the ordinary receiver's choice of `b4b3`, at admission seven
+and depth-local charge six. The focused limit makes the early request
+a real refusal. The unfiltered run admits the same early request. Both
+must fail for the missing selection and pass after restoration.
+
+On the actual trial, repeat the early-request fault on the later full
+retry of `equal-to-beta`, refusal 49 at charge 48. Request legal
+`h2h3` before the ordinary receiver selects `h2h4`. Repeat on
+`equal-to-beta-mirrored` using the actual selected move and a legal
+alternative at that refusal. For the shorter attempt use the later
+refusal 63 of `confirmed-by-play` and `confirmed-by-play-mirrored`,
+where the resolved shorter mover score reaches a positive beta.
+For a negative shorter mover score, use `mated-at-the-edge` and its
+mirror. Their shorter remembered mate ends without ordering. Exercise
+an ordinary receiver on the full retry there. Observe the signed
+returns on the restored trial and the real open receiver in each
+wrong copy.
+
+At the delivery limit of 28,948, state whether the diagnostic came
+from the refused trace or from the one-node continuation in
+`check_last_play`. Show the actual refused request separately in a
+disposable focused run, for example by isolating the case or marking
+the real callback refusal. Preserve the unfiltered failure and
+restore both runs. Record any earlier fault whose assertion changes
+on the actual trial.

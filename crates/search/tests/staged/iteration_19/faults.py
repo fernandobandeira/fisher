@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 import subprocess
+from textwrap import indent
 
 ROOT = Path(__file__).resolve().parents[5]
 SEARCH = "crates/search/src/lib.rs"
@@ -131,10 +132,48 @@ PLAYED_POSITION = "    let position = play_legal_move(position, movement);"
 ROOT_REQUEST = """        let value = search_move(
             (position, movement),
             1,"""
+ROOT_MOVE_RETURN = ROOT_REQUEST + """
+            ((-beta, -alpha), false),
+            progress,
+            &mut replies,
+            previous_reply.unwrap_or_default(),
+            before_node,
+        )?;"""
 INNER_REQUEST = """        let value = search_move(
             (position, movement),
             ply + 1,
             ((-beta, -reply_alpha), narrow),"""
+SELECTION = """        #[cfg(test)]
+        tests::late_move_reduction_receiving::chosen(
+            (tried + 1, index + 1),
+            movement,
+            priority,
+            progress.nodes,
+        );
+"""
+SELECT_AND_REQUEST = SELECTION + """        let wins_tie = best.wins_tie(alpha, index, priority);
+        let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
+        let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
+        let narrow = use_principal_variation_search && tried > 0 && has_room_to_retry;
+        #[cfg(test)]
+        record_trial(|| TrialEvent::MoveOrder {
+            ply,
+            killer_index,
+            remaining: remaining_depth,
+            pvs_enabled: use_principal_variation_search,
+            narrow,
+        });
+        #[cfg(test)]
+        record_trial(|| TrialEvent::LegalSearch {
+            position: hash,
+            ply,
+        });
+""" + INNER_REQUEST + """
+            progress,
+            replies,
+            previous_reply.unwrap_or_default(),
+            before_node,
+        )?;"""
 RECEIVING_POSITION = """                    let value = search_position(
                         position,
                         ply,
@@ -150,6 +189,10 @@ MIRRORED_ROOT = "8/2p1p2k/8/1P2P1B1/8/2n3r1/P4p1K/8 b - - 0 1"
 RECURSIVE_POSITION = "5Q2/p7/2N3k1/8/1p2p1b1/8/2P1P2K/8 w - - 0 2"
 NULL_BOARD = "4k3/3R4/1q2p3/7p/4P3/K7/1r5P/8 b - - 0 2"
 RECEIVED_BOARD = "5N1k/p7/2N3R1/8/1p2p1b1/8/2P1P2K/8 w - - 1 2"
+FIRST_ROOT_REQUEST = (
+    "depth == 1 && progress.selective_search && progress.nodes == 0\n"
+    f'            && position.to_fen() == "{KNIGHT_ROOT}"'
+)
 
 
 def wrong_position(before, after, condition):
@@ -163,7 +206,79 @@ def wrong_position(before, after, condition):
     let position = alternate.as_ref().unwrap_or(position);"""
 
 
+def root_exit_fault(clock, interrupted):
+    condition = f"        let control = count == 1 && {FIRST_ROOT_REQUEST};\n"
+    request = ROOT_MOVE_RETURN
+    if clock:
+        alternate = KNIGHT_ROOT.replace(" - 0 1", " - 42 1")
+        condition += f"""        let alternate = control.then(|| Position::from_fen("{alternate}").unwrap());
+        if control {{
+            eprintln!("play control: clock changed at charge {{}} for {{movement:?}}", progress.nodes);
+        }}
+"""
+        request = request.replace("(position, movement)", "(alternate.as_ref().unwrap_or(position), movement)")
+    if interrupted:
+        request += """
+        if control {
+            assert_eq!(progress.nodes, 1);
+            eprintln!("play control: stopped after the root move at charge {}", progress.nodes);
+            return Err(DepthError::Interrupted);
+        }"""
+    return condition + request
+
+
+def request_before_selection():
+    request = SELECT_AND_REQUEST.removeprefix(SELECTION)
+    request = request.replace("(position, movement)", "(position, requested)")
+    request = request.removesuffix("?;") + ";"
+    late = SELECTION.replace("progress.nodes,", "charged,")
+    return """        let early = ply == 1 && remaining_depth == 1 && tried == 0 && progress.nodes == 6
+            && position.to_fen() == "8/p4P1k/2N5/8/1p2p1R1/8/2P1P2K/8 b - - 0 1";
+        let charged = progress.nodes;
+        let requested = if early {
+            let alternate = moves.iter().copied().find(|candidate| *candidate != movement).unwrap();
+            assert!(position.play(alternate).is_some());
+            alternate
+        } else {
+            movement
+        };
+        if !early {
+""" + indent(SELECTION, "    ") + "        }\n" + request + """
+        if early {
+            eprintln!(
+                "play control: requested {requested:?} before selecting {movement:?} at charge {charged}, refused {}",
+                matches!(&value, Err(DepthError::Interrupted))
+            );
+""" + indent(late, "    ") + """        }
+        let value = value?;"""
+
+
 NEW_PLAY_FAULTS = {
+    "request-before-selection": (
+        SEARCH, SELECT_AND_REQUEST, request_before_selection(),
+        ROOTS, "admission 7 at charge 6: missing selection before an ordered request",
+    ),
+    "clock-before-first-root-move": (
+        SEARCH, ROOT_MOVE_RETURN, root_exit_fault(clock=True, interrupted=False),
+        ROOTS, "admission 1 at charge 0: enclosing position",
+    ),
+    "interrupted-unlimited-root": (
+        SEARCH, ROOT_MOVE_RETURN, root_exit_fault(clock=False, interrupted=True),
+        ROOTS, "unlimited depth interrupted",
+    ),
+    "clock-and-interrupted-unlimited-root": (
+        SEARCH, ROOT_MOVE_RETURN, root_exit_fault(clock=True, interrupted=True),
+        ROOTS, "admission 1 at charge 0: enclosing position",
+    ),
+    "empty-zero-limit-refusal": (
+        SEARCH, ROOT_REQUEST,
+        f"""        if count == 2 && {FIRST_ROOT_REQUEST} {{
+            eprintln!("play control: stopped before the zero-limit request at charge {{}}", progress.nodes);
+            return Err(DepthError::Interrupted);
+        }}
+""" + ROOT_REQUEST,
+        ROOTS, "interruption requires one callback refusal",
+    ),
     "refused-white-board": (
         SEARCH, BEFORE_ADMISSION, wrong_position(
             WHITE_QUESTION, "1n4k1/p6p/8/8/8/7P/P7/1N4K1 w - - 0 1",
@@ -629,6 +744,10 @@ QUESTION_CASE = '    for case in cases(corpus!("questions")) {\n        let id =
 STOP_CASE = 'for case in cases(corpus!("stops")) {'
 ROOT_CASE = '    for case in cases(corpus!("actual-roots")) {'
 PLAY_FAULT_ROOTS = {
+    "clock-before-first-root-move": "win-knight-and-rook",
+    "interrupted-unlimited-root": "win-knight-and-rook",
+    "clock-and-interrupted-unlimited-root": "win-knight-and-rook",
+    "empty-zero-limit-refusal": "win-knight-and-rook",
     "clock-before-white-reset": "win-knight-and-rook",
     "clock-before-black-reset": "win-knight-and-rook-mirrored",
     "illegal-actual-root-refusal": "win-knight-and-rook",
@@ -645,6 +764,21 @@ PLAY_FAULT_STOPS = {
     "refused-wrong-ply": "equal-to-beta",
 }
 FOCUS = {
+    "request-before-selection": (
+        SEARCH_TEST, ROOT_CASE, ROOT_CASE + """
+        if case.field("root") == "win-knight-and-rook" {
+            let position = Position::from_fen(case.field("fen")).unwrap();
+            let depth_one = root_search(&position, false, 1, NonZeroU8::MIN, u64::MAX)
+                .next().unwrap().0.unwrap().nodes;
+            let (result, record, trace) =
+                root_search(&position, false, 2, NonZeroU8::MIN, depth_one + 6).last().unwrap();
+            assert!(result.is_none());
+            assert_eq!(record.refusals, 1);
+            check_actual_root_trace(&position, &record, &trace, case.field("root"));
+        }
+        if true { continue; }
+""",
+    ),
     "recursive-refusal-from-ancestor": (
         SEARCH_TEST, ROOT_CASE, ROOT_CASE + """
         if case.field("root") == "win-knight-and-rook" {
@@ -752,6 +886,8 @@ def run_fault(name, log_directory, release):
         restored = test(command, release)
     (log_directory / f"{name}-fault.log").write_text(result.stdout)
     (log_directory / f"{name}-restored.log").write_text(restored.stdout)
+    if name == "request-before-selection":
+        assert "at charge 6, refused true" in result.stdout, result.stdout
     if result.returncode == 0 or "running 1 test" not in result.stdout or expected not in result.stdout:
         raise ValueError(f"{name}: fault did not reach its intended failure (see logs)")
     if restored.returncode != 0 or "1 passed; 0 failed" not in restored.stdout:
@@ -771,6 +907,8 @@ def check_unfiltered_play_fault(name, logs, release):
     assert wrong.returncode and "running 1 test" in wrong.stdout, wrong.stdout
     assert (missing if masked else expected) in wrong.stdout, wrong.stdout
     assert ("play control:" in wrong.stdout) != masked, wrong.stdout
+    if name == "request-before-selection":
+        assert "at charge 6, refused false" in wrong.stdout, wrong.stdout
     if name in PLAY_FAULT_STOPS:
         assert restored.returncode and missing in restored.stdout, restored.stdout
     else:

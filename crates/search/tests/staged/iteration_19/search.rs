@@ -1616,6 +1616,7 @@ fn root_search(
             return None;
         }
         let depth = depths.next()?;
+        let before_depth = nodes;
         let ((result, record), trace) = receiving::observe(|| {
             observer::observe_root(position, || {
                 minimax_variations_with_tablebase(
@@ -1658,8 +1659,76 @@ fn root_search(
                 &format!("actual root {} depth {depth}", position.to_fen()),
             );
         }
+        check_root_depth_exit(
+            position,
+            depth,
+            (limit, before_depth, nodes),
+            stopped,
+            &record,
+            &trace,
+        );
         Some((result, record, trace))
     })
+}
+
+fn check_root_depth_exit(
+    position: &Position,
+    depth: u8,
+    (limit, before_depth, nodes): (u64, u64, u64),
+    stopped: bool,
+    record: &Record,
+    trace: &Trace,
+) {
+    let context = format!("actual root {} depth {depth}", position.to_fen());
+    match (stopped, limit) {
+        (false, 0) => unreachable!("{context}: zero limit reported a result"),
+        (false, _) => {
+            assert_eq!(
+                record.refusals, 0,
+                "{context}: completed after a callback refusal"
+            );
+        }
+        (true, u64::MAX) => {
+            check_actual_root_trace(position, record, trace, &context);
+            unreachable!("{context}: unlimited depth interrupted");
+        }
+        (true, _) => {
+            check_limited_root_refusal((limit, before_depth, nodes), record, trace, &context)
+        }
+    }
+}
+
+fn check_limited_root_refusal(
+    (limit, before_depth, nodes): (u64, u64, u64),
+    record: &Record,
+    trace: &Trace,
+    context: &str,
+) {
+    assert_eq!(
+        record.refusals, 1,
+        "{context}: interruption requires one callback refusal"
+    );
+    assert_eq!(nodes, limit, "{context}: interruption charged to the limit");
+    let charged = nodes - before_depth;
+    let accepted = usize::try_from(charged).unwrap();
+    assert_eq!(
+        (
+            record.asks,
+            record.plays.len(),
+            trace.admissions.len(),
+            trace.draws.len(),
+        ),
+        (accepted + 1, accepted, accepted + 1, accepted),
+        "{context}: one request per accepted play and one refusal"
+    );
+    assert_eq!(
+        (
+            record.nodes_before_ask.last().copied().flatten(),
+            trace.admissions.last().map(|admission| admission.charged),
+        ),
+        (Some(charged), Some(charged)),
+        "{context}: charge at the refused request"
+    );
 }
 
 fn deep_reductions(trace: &Trace) -> impl Iterator<Item = &receiving::Site> {
@@ -1766,6 +1835,11 @@ fn the_node_limit_refuses_the_staged_play_in_an_actual_search() {
             check_last_play(&position, &case, record, interrupted_attempt.unwrap());
         }
         check_actual_root_trace(&position, record, trace, id);
+        assert_eq!(
+            depths.len(),
+            number::<usize>(case.field("last-finished-depth")) + 1,
+            "{id}: interrupted depth"
+        );
     }
 }
 
@@ -1972,6 +2046,7 @@ impl PlayTrace<'_> {
                 from.to_fen()
             )
         });
+        self.require_selection(admission, context);
         if let Some(choice) = admission.choice {
             let chosen = self.trace.moves.get(choice).unwrap();
             assert_eq!(
@@ -2004,6 +2079,21 @@ impl PlayTrace<'_> {
                 format_args!("{context}: reached position"),
             );
         }
+    }
+
+    fn require_selection(
+        &self,
+        admission: &receiving::Admission,
+        context: std::fmt::Arguments<'_>,
+    ) {
+        let orders_this_request = admission.site.is_some_and(|site| {
+            let receiver = self.trace.sites.get(site).unwrap();
+            receiver.remaining > 0 && receiver.admission == admission.parent_play
+        });
+        assert!(
+            !orders_this_request || admission.choice.is_some(),
+            "{context}: missing selection before an ordered request"
+        );
     }
 
     fn before_play(&self, index: usize, admission: &receiving::Admission) -> (&Position, u8) {
@@ -2790,7 +2880,9 @@ fn check_last_play(position: &Position, case: &StagedCase, refused: &Record, att
     let last_finished: u8 = number(case.field("last-finished-depth"));
     let limit: u64 = number(case.field("nodes"));
     let mut continued_trace = None;
+    let mut continued_depths = 0;
     let (_, record, _) = root_search(position, true, last_finished + 1, NonZeroU8::MIN, limit + 1)
+        .inspect(|_| continued_depths += 1)
         .last()
         .map(|(result, record, mut trace)| {
             if result.is_none() {
@@ -2818,6 +2910,11 @@ fn check_last_play(position: &Position, case: &StagedCase, refused: &Record, att
     if let Some(trace) = &continued_trace {
         check_actual_root_trace(position, &record, trace, id);
     }
+    assert_eq!(
+        continued_depths,
+        last_finished + 1,
+        "{id}: continuation reached the interrupted depth"
+    );
 }
 
 fn check_adjustment<'a>(reply: &Reply<'a>, length: u8, context: &str) -> &'a receiving::Adjustment {

@@ -28,6 +28,9 @@ mod within_class;
 
 pub(super) mod search_mode;
 
+mod late_move_reduction;
+pub(crate) mod late_move_reduction_receiving;
+
 pub(super) mod null_move_trial;
 mod null_move_trial_repetition;
 pub(super) mod null_move_window;

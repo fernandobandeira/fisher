@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+mod limited_delivery;
 mod search_mode;
 
 mod mate;

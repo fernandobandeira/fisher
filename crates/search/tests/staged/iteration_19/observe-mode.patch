@@ -1,0 +1,35 @@
+diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
+--- a/crates/search/src/lib.rs
++++ b/crates/search/src/lib.rs
+@@ -530,6 +530,12 @@
+     progress: &mut SearchProgress<'_>,
+     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+ ) -> Result<FinishedRoot, DepthError> {
++    if option_env!("FISHER_ITERATION_19_MODE_TRACE").is_some() {
++        drop(std::io::Write::write_fmt(
++            &mut std::io::stderr().lock(),
++            format_args!("iteration-19 receiver {} {}\n", root.depth, progress.selective_search),
++        ));
++    }
+     let start = aspiration_start(
+         root.depth,
+         root.variations,
+diff --git a/crates/uci/src/session.rs b/crates/uci/src/session.rs
+--- a/crates/uci/src/session.rs
++++ b/crates/uci/src/session.rs
+@@ -775,6 +775,15 @@
+     let time_ms = u64::try_from(result.elapsed.as_millis().max(1)).unwrap_or(u64::MAX);
+     let nps = nodes_per_second(result.nodes, time_ms);
+     for (index, (score, moves)) in result.variations.iter().enumerate() {
++        if option_env!("FISHER_ITERATION_19_MODE_TRACE").is_some()
++            && let deepening::Score::Mate { plies, winning } = *score
++        {
++            let signed_plies = if winning { i16::from(plies) } else { -i16::from(plies) };
++            drop(std::io::Write::write_fmt(
++                &mut std::io::stderr().lock(),
++                format_args!("iteration-19 mate {} {} {signed_plies}\n", result.depth, index + 1),
++            ));
++        }
+         let pv: Vec<_> = moves.iter().copied().map(UciMove::from).collect();
+         send(
+             output,

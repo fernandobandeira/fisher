@@ -1,0 +1,235 @@
+diff --git a/crates/deepening/src/tests.rs b/crates/deepening/src/tests.rs
+--- a/crates/deepening/src/tests.rs
++++ b/crates/deepening/src/tests.rs
+@@ -1,5 +1,6 @@
+ #![cfg(test)]
+
++mod limited_delivery;
+ mod search_mode;
+
+ mod mate;
+diff --git a/crates/fisher/tests/support/scripted_transcripts.rs b/crates/fisher/tests/support/scripted_transcripts.rs
+--- a/crates/fisher/tests/support/scripted_transcripts.rs
++++ b/crates/fisher/tests/support/scripted_transcripts.rs
+@@ -12,6 +12,9 @@
+
+ // The reviewed fixtures use five seconds on the controlled clock.
+ const SCRIPTED_TIMEOUT: Duration = Duration::from_secs(5);
++
++#[path = "../staged/iteration_19/transcripts.rs"]
++mod late_move_reduction;
+
+ // Python is already required by scripts/check. Decode the JSON with its standard
+ // library and send counted, NUL-separated fields to the Rust test.
+diff --git a/crates/search/src/history.rs b/crates/search/src/history.rs
+--- a/crates/search/src/history.rs
++++ b/crates/search/src/history.rs
+@@ -25,6 +25,23 @@
+             .map_or(&[], |entry| entry.destinations.as_slice())
+     }
+
++    #[cfg(test)]
++    pub(super) fn seed_iteration_19(&mut self, color: Color, from: Square, to: Square, value: i32) {
++        let origins = match color {
++            Color::White => &mut self.white,
++            Color::Black => &mut self.black,
++        };
++        if let Some(origin) = origins.iter_mut().find(|entry| entry.square == from) {
++            origin.destinations.retain(|&(square, _)| square != to);
++            origin.destinations.push((to, value));
++        } else {
++            origins.push(Origin {
++                square: from,
++                destinations: vec![(to, value)],
++            });
++        }
++    }
++
+     pub(super) fn remember(&mut self, color: Color, movement: Move, depth: u8) {
+         let origins = match color {
+             Color::White => &mut self.white,
+@@ -47,5 +64,7 @@
+                 destinations: vec![(to, bonus)],
+             });
+         }
++        #[cfg(test)]
++        crate::tests::late_move_reduction_receiving::credit(color, movement, self);
+     }
+ }
+diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
+--- a/crates/search/src/lib.rs
++++ b/crates/search/src/lib.rs
+@@ -666,6 +666,12 @@
+         } else {
+             self.plies_before_reset + 1
+         };
++        #[cfg(test)]
++        tests::late_move_reduction_receiving::adjusted(
++            played,
++            self.plies_before_reset,
++            plies_before_reset,
++        );
+         Self {
+             plies_before_reset,
+             ..self
+@@ -786,6 +792,8 @@
+                 (value, window),
+                 self.probes_below_root(),
+             );
++            #[cfg(test)]
++            tests::late_move_reduction_receiving::table_write(hash, depth.0);
+         }
+     }
+
+@@ -824,6 +832,8 @@
+         let Some(probing) = self.tablebase else {
+             return Ok(None);
+         };
++        #[cfg(test)]
++        let probing = tests::late_move_reduction_receiving::ObservedProbe(probing, self.table);
+         let probe = probing
+             .probe(position, depth)
+             .map_err(DepthError::Tablebase)?;
+@@ -1173,6 +1183,14 @@
+     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+ ) -> Result<SearchValue, DepthError> {
+     #[cfg(test)]
++    let _receiving = tests::late_move_reduction_receiving::enter(
++        position,
++        ply,
++        window,
++        variations.len(),
++        progress,
++    );
++    #[cfg(test)]
+     tests::null_move_window::record(progress.below_null_move, ply, window);
+     #[cfg(test)]
+     record_trial(|| TrialEvent::Interior {
+@@ -1253,6 +1271,13 @@
+     let mut plies_before_reset = 0;
+     let use_principal_variation_search = ply_index + usize::from(remaining_depth) >= 3;
+     for (tried, (index, movement, priority, previous_reply)) in ordered.enumerate() {
++        #[cfg(test)]
++        tests::late_move_reduction_receiving::chosen(
++            (tried + 1, index + 1),
++            movement,
++            priority,
++            progress.nodes,
++        );
+         let wins_tie = best.wins_tie(alpha, index, priority);
+         let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
+         let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
+@@ -1279,6 +1304,13 @@
+             previous_reply.unwrap_or_default(),
+             before_node,
+         )?;
++        #[cfg(test)]
++        tests::late_move_reduction_receiving::returned(
++            movement,
++            value,
++            progress,
++            replies.first().unwrap_or(&progress.horizon_variation),
++        );
+         let score = -value.score;
+         plies_before_reset = plies_before_reset.max(value.plies_before_reset);
+         if score >= beta {
+@@ -1540,6 +1572,12 @@
+                         before_node,
+                     );
+                     #[cfg(test)]
++                    tests::late_move_reduction_receiving::variation(
++                        attempt,
++                        &value,
++                        replies.first().unwrap_or(&progress.horizon_variation),
++                    );
++                    #[cfg(test)]
+                     tests::observer::leave_search(
+                         attempt,
+                         &value,
+@@ -1584,7 +1622,19 @@
+ ) -> Result<SearchValue, DepthError> {
+     #[cfg(test)]
+     tests::observer::before_ask(progress.nodes);
++    #[cfg(test)]
++    let _playing =
++        tests::late_move_reduction_receiving::admission(position, movement, ply, progress.nodes);
++    #[cfg(test)]
++    let original_before_node = before_node;
++    #[cfg(test)]
++    let mut before_node = || {
++        original_before_node()
++            .inspect_err(|_| tests::late_move_reduction_receiving::failing_table(progress.table))
++    };
+     before_node()?;
++    #[cfg(test)]
++    let before_node = original_before_node;
+     progress.nodes += 1;
+     progress.selective_depth = progress.selective_depth.max(ply);
+     let position = play_legal_move(position, movement);
+@@ -1615,6 +1665,8 @@
+         hash: position.position_hash(),
+         ply,
+     });
++    #[cfg(test)]
++    let decision = tests::late_move_reduction_receiving::draw(position, ply, progress);
+     let repetition = progress.earlier.repetition(position, usize::from(ply));
+     if matches!(repetition, Some(draws::Repetition::Threefold))
+         || fifty_move_draw(position)
+@@ -1627,6 +1679,8 @@
+         progress.earlier.push(position);
+         let result = search(position, progress);
+         progress.earlier.pop();
++        #[cfg(test)]
++        tests::late_move_reduction_receiving::restored(decision, progress);
+         result
+     }
+ }
+diff --git a/crates/search/src/move_order.rs b/crates/search/src/move_order.rs
+--- a/crates/search/src/move_order.rs
++++ b/crates/search/src/move_order.rs
+@@ -30,6 +30,13 @@
+     }
+ }
+
++#[cfg(test)]
++impl MoveKey {
++    pub(super) const fn observed_parts(self) -> (Square, Square, Option<Promotion>) {
++        (self.0, self.1, self.2)
++    }
++}
++
+ #[derive(Clone, Copy, Default)]
+ pub(super) struct KillerMoves {
+     latest: Option<MoveKey>,
+@@ -37,11 +44,18 @@
+ }
+
+ impl KillerMoves {
++    #[cfg(test)]
++    pub(super) const fn observed_slots(self) -> [Option<MoveKey>; 2] {
++        [self.latest, self.older]
++    }
++
+     pub(super) fn remember(&mut self, movement: Move) {
+         let key = Some(MoveKey::from(&movement));
+         if self.latest != key {
+             self.older = self.latest;
+             self.latest = key;
++            #[cfg(test)]
++            crate::tests::late_move_reduction_receiving::killer_write(self, movement);
+         }
+     }
+
+diff --git a/crates/search/src/tests.rs b/crates/search/src/tests.rs
+--- a/crates/search/src/tests.rs
++++ b/crates/search/src/tests.rs
+@@ -27,6 +27,9 @@
+ mod within_class;
+
+ pub(super) mod search_mode;
++
++mod late_move_reduction;
++pub(crate) mod late_move_reduction_receiving;
+
+ pub(super) mod null_move_trial;
+ mod null_move_trial_repetition;

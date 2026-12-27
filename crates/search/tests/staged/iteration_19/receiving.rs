@@ -28,9 +28,11 @@ pub(crate) struct Trace {
     first_receivers: Vec<Option<usize>>,
     open: Vec<usize>,
     playing: Vec<usize>,
+    pending_choices: Vec<Option<usize>>,
 }
 
 pub(crate) struct Site {
+    pub(crate) admissions_before_entry: usize,
     pub(crate) parent: Option<usize>,
     pub(crate) attempt: Option<usize>,
     pub(crate) admission: Option<usize>,
@@ -45,6 +47,9 @@ pub(crate) struct Site {
 }
 
 pub(crate) struct Admission {
+    pub(crate) parent_play: Option<usize>,
+    pub(crate) attempt: Option<usize>,
+    pub(crate) choice: Option<usize>,
     pub(crate) site: Option<usize>,
     pub(crate) from: Position,
     pub(crate) movement: Move,
@@ -159,6 +164,7 @@ pub(crate) fn enter(
                 .get_or_insert(index);
         }
         trace.sites.push(Site {
+            admissions_before_entry: trace.admissions.len(),
             parent: trace.open.last().copied(),
             attempt,
             admission: trace.playing.last().copied(),
@@ -171,6 +177,7 @@ pub(crate) fn enter(
             path: progress.earlier.hashes(),
             variation: None,
         });
+        trace.pending_choices.push(None);
         trace.open.push(index);
         entered = Some(index);
     });
@@ -206,9 +213,20 @@ pub(crate) fn admission(position: &Position, movement: Move, ply: u8, charged: u
     let mut entered = None;
     record(|trace| {
         let index = trace.admissions.len();
+        let parent_play = trace.playing.last().copied();
+        let choice = trace.open.last().copied().and_then(|site| {
+            if trace.sites.get(site).unwrap().admission == parent_play {
+                trace.pending_choices.get_mut(site).unwrap().take()
+            } else {
+                None
+            }
+        });
         trace.playing.push(index);
         entered = Some(index);
         trace.admissions.push(Admission {
+            parent_play,
+            attempt: observer::last_attempt(),
+            choice,
             site: trace.open.last().copied(),
             from: *position,
             movement,
@@ -255,6 +273,7 @@ pub(crate) fn chosen(
         if site == 0 {
             trace.question_move = Some(movement);
         }
+        *trace.pending_choices.get_mut(site).unwrap() = Some(trace.moves.len());
         trace.moves.push(OrderedMove {
             site,
             movement,

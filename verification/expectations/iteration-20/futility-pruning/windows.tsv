@@ -1,0 +1,15 @@
+# Derived for fisher-d4k.4.1 on 2026-12-28 by replies.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means.
+id	fen	start	earlier-moves	ply	below-a-null-move	remaining	alpha	beta	pieces	evaluation	after-null-move	null-move-score	exact-score	forbidden-by	null-move	exact-search	selective-search	cutoff-score
+eight-king-replies	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 0 1	-	-	1	no	4	289	290	9	391	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 0 1	365	214	none	cuts off	below	at least	290
+eight-king-replies-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 0 1	-	-	1	no	4	289	290	9	391	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 0 1	365	214	none	cuts off	below	at least	290
+ten-quiet-replies	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 99 80	-	-	1	no	4	-101	-100	11	72	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	0	-206	none	cuts off	below	at least	-100
+ten-quiet-replies-mirrored	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 b - - 99 80	-	-	1	no	4	-101	-100	11	72	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	0	-206	none	cuts off	below	at least	-100
+king-repeated-across	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 8 5	8/3p4/3P1p2/5PpB/k5P1/4K3/8/8 w - - 0 1	h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5	1	no	4	289	290	9	391	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 8 5	365	214	none	cuts off	below	at least	290
+king-repeated-across-without-earlier-positions	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 8 5	-	-	1	no	4	289	290	9	391	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 8 5	365	214	none	cuts off	below	at least	290
+king-repeated-across-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 8 5	8/8/4k3/K5p1/5pPb/3p1P2/3P4/8 b - - 0 1	h4e1 a5a6 e1h4 a6a5 h4e1 a5b5 e1h4 b5b4	1	no	4	289	290	9	391	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 8 5	365	214	none	cuts off	below	at least	290
+king-repeated-across-mirrored-without-earlier-positions	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 8 5	-	-	1	no	4	289	290	9	391	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 8 5	365	214	none	cuts off	below	at least	290
+king-repeated-across-long	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 10 6	4B3/3p4/3P1p2/5Pp1/6P1/1k2K3/8/8 w - - 0 1	e8h5 b3a4 h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5	1	no	4	289	290	9	391	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 10 6	365	214	none	cuts off	below	at least	290
+king-repeated-across-long-without-earlier-positions	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 10 6	-	-	1	no	4	289	290	9	391	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 10 6	365	214	none	cuts off	below	at least	290
+king-repeated-across-long-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 10 6	8/8/1K2k3/6p1/5pP1/3p1P2/3P4/4b3 b - - 0 1	e1h4 b6a5 h4e1 a5a6 e1h4 a6a5 h4e1 a5b5 e1h4 b5b4	1	no	4	289	290	9	391	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 10 6	365	214	none	cuts off	below	at least	290
+king-repeated-across-long-mirrored-without-earlier-positions	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 10 6	-	-	1	no	4	289	290	9	391	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 10 6	365	214	none	cuts off	below	at least	290

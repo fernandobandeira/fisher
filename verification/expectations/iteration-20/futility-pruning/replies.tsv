@@ -1,0 +1,39 @@
+# Derived for fisher-d4k.4.1 on 2026-12-28 by replies.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means.
+id	place	reply	piece	position	reached	halfmove-clock	ends-by	score	origin	length	refused-at-limit	ply	charged-when-refused
+eight-king-replies	1	b5a4	king	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 0 1	8/3p4/3P1p2/5PpB/k5P1/4K3/8/8 w - - 1 2	1	stands pat	-396	evaluation	1	0	2	0
+eight-king-replies	2	b5a6	king	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 0 1	8/3p4/k2P1p2/5PpB/6P1/4K3/8/8 w - - 1 2	1	stands pat	-406	evaluation	1	1	2	1
+eight-king-replies	3	b5c4	king	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 0 1	8/3p4/3P1p2/5PpB/2k3P1/4K3/8/8 w - - 1 2	1	stands pat	-365	evaluation	1	2	2	2
+eight-king-replies	4	b5c6	king	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 0 1	8/3p4/2kP1p2/5PpB/6P1/4K3/8/8 w - - 1 2	1	stands pat	-378	evaluation	1	3	2	3
+eight-king-replies	5	b5a5	king	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 0 1	8/3p4/3P1p2/k4PpB/6P1/4K3/8/8 w - - 1 2	1	stands pat	-407	evaluation	1	4	2	4
+eight-king-replies	6	b5b4	king	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 0 1	8/3p4/3P1p2/5PpB/1k4P1/4K3/8/8 w - - 1 2	1	stands pat	-367	evaluation	1	5	2	5
+eight-king-replies	7	b5b6	king	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 0 1	8/3p4/1k1P1p2/5PpB/6P1/4K3/8/8 w - - 1 2	1	stands pat	-391	evaluation	1	6	2	6
+eight-king-replies	8	b5c5	king	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 b - - 0 1	8/3p4/3P1p2/2k2PpB/6P1/4K3/8/8 w - - 1 2	1	stands pat	-368	evaluation	1	7	2	7
+eight-king-replies-mirrored	1	b4a3	king	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 0 1	8/8/4k3/6p1/5pPb/K2p1P2/3P4/8 b - - 1 1	1	stands pat	-406	evaluation	1	0	2	0
+eight-king-replies-mirrored	2	b4a5	king	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 0 1	8/8/4k3/K5p1/5pPb/3p1P2/3P4/8 b - - 1 1	1	stands pat	-396	evaluation	1	1	2	1
+eight-king-replies-mirrored	3	b4c3	king	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 0 1	8/8/4k3/6p1/5pPb/2Kp1P2/3P4/8 b - - 1 1	1	stands pat	-378	evaluation	1	2	2	2
+eight-king-replies-mirrored	4	b4c5	king	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 0 1	8/8/4k3/2K3p1/5pPb/3p1P2/3P4/8 b - - 1 1	1	stands pat	-365	evaluation	1	3	2	3
+eight-king-replies-mirrored	5	b4a4	king	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 0 1	8/8/4k3/6p1/K4pPb/3p1P2/3P4/8 b - - 1 1	1	stands pat	-407	evaluation	1	4	2	4
+eight-king-replies-mirrored	6	b4b3	king	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 0 1	8/8/4k3/6p1/5pPb/1K1p1P2/3P4/8 b - - 1 1	1	stands pat	-391	evaluation	1	5	2	5
+eight-king-replies-mirrored	7	b4b5	king	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 0 1	8/8/4k3/1K4p1/5pPb/3p1P2/3P4/8 b - - 1 1	1	stands pat	-367	evaluation	1	6	2	6
+eight-king-replies-mirrored	8	b4c4	king	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 w - - 0 1	8/8/4k3/6p1/2K2pPb/3p1P2/3P4/8 b - - 1 1	1	stands pat	-368	evaluation	1	7	2	7
+ten-quiet-replies	1	a6b5	king	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	8/r7/2P2P2/1kP5/8/5p1p/5P1P/6BK w - - 100 81	100	fifty-move draw	0	draw	1	0	2	0
+ten-quiet-replies	2	a6a5	king	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	8/r7/2P2P2/k1P5/8/5p1p/5P1P/6BK w - - 100 81	100	fifty-move draw	0	draw	1	1	2	1
+ten-quiet-replies	3	a7a8	rook	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	r7/8/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 100 81	100	fifty-move draw	0	draw	1	2	2	2
+ten-quiet-replies	4	a7b7	rook	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	8/1r6/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 100 81	100	fifty-move draw	0	draw	1	3	2	3
+ten-quiet-replies	5	a7c7	rook	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	8/2r5/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 100 81	100	fifty-move draw	0	draw	1	4	2	4
+ten-quiet-replies	6	a7d7	rook	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	8/3r4/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 100 81	100	fifty-move draw	0	draw	1	5	2	5
+ten-quiet-replies	7	a7e7	rook	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	8/4r3/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 100 81	100	fifty-move draw	0	draw	1	6	2	6
+ten-quiet-replies	8	a7f7	rook	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	8/5r2/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 100 81	100	fifty-move draw	0	draw	1	7	2	7
+ten-quiet-replies	9	a7g7	rook	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	8/6r1/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 100 81	100	fifty-move draw	0	draw	1	8	2	8
+ten-quiet-replies	10	a7h7	rook	8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK b - - 99 80	8/7r/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 100 81	100	fifty-move draw	0	draw	1	9	2	9
+ten-quiet-replies-mirrored	1	a2a1	rook	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	6bk/5p1p/5P1P/8/2p5/K1p2p2/8/R7 b - - 100 80	100	fifty-move draw	0	draw	1	0	2	0
+ten-quiet-replies-mirrored	2	a2b2	rook	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	6bk/5p1p/5P1P/8/2p5/K1p2p2/1R6/8 b - - 100 80	100	fifty-move draw	0	draw	1	1	2	1
+ten-quiet-replies-mirrored	3	a2c2	rook	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	6bk/5p1p/5P1P/8/2p5/K1p2p2/2R5/8 b - - 100 80	100	fifty-move draw	0	draw	1	2	2	2
+ten-quiet-replies-mirrored	4	a2d2	rook	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	6bk/5p1p/5P1P/8/2p5/K1p2p2/3R4/8 b - - 100 80	100	fifty-move draw	0	draw	1	3	2	3
+ten-quiet-replies-mirrored	5	a2e2	rook	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	6bk/5p1p/5P1P/8/2p5/K1p2p2/4R3/8 b - - 100 80	100	fifty-move draw	0	draw	1	4	2	4
+ten-quiet-replies-mirrored	6	a2f2	rook	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	6bk/5p1p/5P1P/8/2p5/K1p2p2/5R2/8 b - - 100 80	100	fifty-move draw	0	draw	1	5	2	5
+ten-quiet-replies-mirrored	7	a2g2	rook	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	6bk/5p1p/5P1P/8/2p5/K1p2p2/6R1/8 b - - 100 80	100	fifty-move draw	0	draw	1	6	2	6
+ten-quiet-replies-mirrored	8	a2h2	rook	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	6bk/5p1p/5P1P/8/2p5/K1p2p2/7R/8 b - - 100 80	100	fifty-move draw	0	draw	1	7	2	7
+ten-quiet-replies-mirrored	9	a3b4	king	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	6bk/5p1p/5P1P/8/1Kp5/2p2p2/R7/8 b - - 100 80	100	fifty-move draw	0	draw	1	8	2	8
+ten-quiet-replies-mirrored	10	a3a4	king	6bk/5p1p/5P1P/8/2p5/K1p2p2/R7/8 w - - 99 80	6bk/5p1p/5P1P/8/K1p5/2p2p2/R7/8 b - - 100 80	100	fifty-move draw	0	draw	1	9	2	9

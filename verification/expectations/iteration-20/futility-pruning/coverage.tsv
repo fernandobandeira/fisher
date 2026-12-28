@@ -1,0 +1,44 @@
+# Written by hand for fisher-d4k.4.1 on 2026-12-28. coverage.py counts every selection and stops at one that is empty
+# or has another count. README.md says what each column means.
+item	observation	retained	rows	now-shown-by	rows-now	wrong-form-it-still-refuses	left-to
+tests 1-5	each question's plays, attempts, effects and count	iteration-19/effects.tsv	206	successors.tsv file=iteration-19/effects.tsv	166	retained-faults.tsv, all 59 rows	the dormant tests
+tests 1-5	the plays of each attempt of each move	iteration-19/moves.tsv	2382	successors.tsv file=iteration-19/moves.tsv	676	retained-faults.tsv, all 59 rows	the dormant tests
+test 3	a refusal at each kind of place in an attempt	iteration-19/stops.tsv	65	refusals.tsv file=iteration-19/stops.tsv	65	a wrong position, move, ply or charge	the dormant tests
+test 4	an unreadable table ends the question at the same place	iteration-19/unreadable.tsv ends=error	10	successors.tsv file=iteration-19/unreadable.tsv	34	an error that leaves something behind	the dormant tests
+tests 6-8	a node limit at five places under an actual root	iteration-19/delivery.tsv	20	refusals.tsv file=iteration-19/delivery.tsv	20	a wrong last finished depth or count	the dormant tests
+tests 9-10	one reply is played and nine are not	iteration-18/nodes.tsv id=ten-replies*	26	successors.tsv file=iteration-18/nodes.tsv	24	cases.tsv null-move-above	the dormant tests
+test 11, N1, L4, N2	a mode switch clears, a repeat reuses, each against its own mode's fresh count	none: the test measures both	-	none: the test measures both	-	exact reuse compared with the selective count	the dormant tests
+test 12	the bench signature	none: measured under its own review	-	none: measured under its own review	-	-	the measurement ticket
+L1	earlier positions and the switched one kept across a null move	none: crates/search/src/tests/repeated-across-long.tsv, both rows	-	repetitions.tsv id=king-repeated-across-long* search=keeps-earlier-and-switched answer=below	2	keeps-earlier-and-switched	the dormant tests
+L2	earlier positions kept, the switched one not	iteration-18/cutoff.tsv id=repeated-across*	2	repetitions.tsv search=keeps-earlier answer=below	4	keeps-earlier	the dormant tests
+L3	a control with no earlier position beside each	iteration-18/cutoff.tsv id=same-without-earlier-positions*	2	windows.tsv id=king-repeated-across*-without-earlier-positions	4	a control that changes	the dormant tests
+T1	a refusal after several replies	iteration-18/nodes.tsv id=ten-replies* finishes=no	20	nodes.tsv finishes=no	36	limit-ignored	the dormant tests
+T1	no limit and every limit up to one above the replies	iteration-18/nodes.tsv id=ten-replies*	26	nodes.tsv	48	extra-ply, extra-node, as-a-move	the dormant tests
+T2	the 18 rows that do not change, both limits of 0 among them	iteration-18/nodes.tsv id=two-replies*	10	iteration-18/nodes.tsv id=no-reply-played*	6	extra-node, as-a-move	the dormant tests
+T2	both limits of 0 of the ten replies	iteration-18/nodes.tsv id=ten-replies* node-limit=0	2	nodes.tsv node-limit=0	4	limit-ignored	the dormant tests
+E1	the trial reads no killer move of its own ply	iteration-18/nodes.tsv id=ten-replies* node-limit=none	2	forms.tsv form=killer-of-the-ply shown=yes	4	killer-of-the-ply	the dormant tests
+E1	nor of the next ply	iteration-18/nodes.tsv id=ten-replies* node-limit=none	2	forms.tsv form=killer-of-the-next-ply shown=yes	4	killer-of-the-next-ply	the dormant tests
+E1	the filter of that test	iteration-18/nodes.tsv id=ten-replies* node-limit=none	2	nodes.tsv node-limit=none	4	an empty selection	the dormant tests
+E2	the caller's length after a cutoff	iteration-18/nodes.tsv id=ten-replies* node-limit=none	2	forms.tsv form=cutoff-without-length shown=yes	4	cutoff-without-length	the dormant tests
+E3	six filters by id	iteration-18/cutoff.tsv id=capture-leaves-seven	1	iteration-18/cutoff.tsv id=control	1	an empty selection	the dormant tests
+E3	six filters by id	iteration-18/cutoff.tsv id=third-occurrence	1	iteration-18/cutoff.tsv id=control-tried-and-failed	1	an empty selection	the dormant tests
+E3	six filters by id	iteration-19/effects.tsv id=discovered-check	1	iteration-19/effects.tsv id=castling-that-checks	1	an empty selection	the dormant tests
+K1	each delivery row refuses the same play, or names the new one	iteration-19/delivery.tsv	20	refusals.tsv file=iteration-19/delivery.tsv same-request=yes	19	a wrong play at the limit	the dormant tests
+K2	depth 5 finished before every limit	iteration-19/delivery.tsv last-finished-depth=5	20	successors.tsv file=iteration-19/delivery.tsv field=last-reported-nodes	20	an unfinished depth reported	the dormant tests
+K3	24 finish and 10 stop on a reader error	iteration-19/unreadable.tsv ends=finishes	24	successors.tsv file=iteration-19/unreadable.tsv field=charged	34	a table opened elsewhere	the dormant tests
+K4	every kind of stop still has a play	iteration-19/stops.tsv first-of-its-attempt=no	18	refusals.tsv file=iteration-19/stops.tsv same-request=no	8	an attempt with no later play	the dormant tests
+K5	seeded scores, windows and trial decisions	iteration-18/cutoff.tsv	72	iteration-18/cutoff.tsv null-move=fails	12	a changed answer or trial	successors.py, all 72 rows
+K6	the other wrong rules of iteration 18	iteration-18/cutoff.tsv exact-search=below selective-search=at?least	16	forms.tsv shown=yes	30	the forms of ../../iteration-18/README.md	the dormant tests
+K7	the trace stores the path and does not compare it	iteration-18/cutoff.tsv id=repeated-across*	2	repetitions.tsv answer=below	6	keeps-earlier, keeps-earlier-and-switched	the dormant tests
+C1-C7	byte comparisons, registrations and table names	none: they concern test sources	-	none: they concern test sources	-	-	the reviewed activation script
+P1	three faults at charge 35 of equal-to-beta	iteration-19/stops.tsv id=equal-to-beta* refused-play=36	2	refusals.tsv row=equal-to-beta* retained-play=36 play=10 charged=9	2	refused-white-board, refused-black-board, refused-wrong-ply	an optional new procedure
+P2	the refusal filter	iteration-19/stops.tsv id=equal-to-beta* refused-play=36	2	refusals.tsv row=equal-to-beta* play=10	2	an empty selection	an optional new procedure
+P3	partial delivery at the first row's limit, 9263	iteration-19/delivery.tsv nodes=9263	1	refusals.tsv file=iteration-19/delivery.tsv charged=7059	1	partial-uci-delivery, partial-deepening-delivery	an optional new procedure
+P4	the message that names go nodes 9263	iteration-19/delivery.tsv go=go?nodes?9263	1	successors.tsv field=go successor=go?nodes?7059	1	missing-interrupted-receiver	an optional new procedure
+P5	equal-to-beta, refusals 37 and 49	iteration-19/stops.tsv id=equal-to-beta refused-play=37	1	refusals.tsv row=equal-to-beta?37 play=11	1	a wrong board, move or ply there	an optional new procedure
+P5	equal-to-beta, refusals 37 and 49	iteration-19/stops.tsv id=equal-to-beta refused-play=49	1	refusals.tsv row=equal-to-beta?49 play=12	1	a wrong board, move or ply there	an optional new procedure
+P5	confirmed-by-play, refusal 63, an ordered choice	iteration-19/stops.tsv id=confirmed-by-play refused-play=63	1	refusals.tsv row=confirmed-by-play*63 play=52 remaining=1 place=2	2	a wrong legal move there	an optional new procedure
+P5	go nodes 9265 and 28948	iteration-19/delivery.tsv nodes=9265	2	refusals.tsv file=iteration-19/delivery.tsv charged=7061	2	a wrong position before b6b4	an optional new procedure
+P5	go nodes 9265 and 28948	iteration-19/delivery.tsv nodes=28948	1	refusals.tsv file=iteration-19/delivery.tsv charged=21512 remaining=past?the?horizon	1	a wrong enclosing board past the horizon	an optional new procedure
+P6	kept positions, killer reads, a wrong length, an ignored limit	iteration-18/nodes.tsv id=ten-replies*	26	forms.tsv form=limit-ignored shown=yes	4	the four rows above for L1, L2, E1 and E2	an optional new procedure
+R1	wrong forms counted by nodes alone	iteration-19/faults.tsv	59	retained-faults.tsv	59	-	a record, read by no test

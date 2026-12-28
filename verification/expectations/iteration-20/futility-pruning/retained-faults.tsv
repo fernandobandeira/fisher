@@ -1,0 +1,62 @@
+# Derived for fisher-d4k.4.1 on 2026-12-28 by cases.py on python-chess 1.11.2, never from fisher.
+# README.md says what each column means. cases.py holds each outcome, written by hand.
+fault	questions-that-show-it	questions-in-iteration-19	the-first-ones
+no-exact-search	2	2	exact-search, exact-search-mirrored
+no-root	2	2	direct-ply-0, direct-ply-0-mirrored
+no-below-a-null-move	4	4	below-a-null-move, below-a-null-move-mirrored, below-a-null-move-after-a-reply
+no-in-check	2	2	in-check, in-check-mirrored
+no-seven-or-fewer	6	6	seven-pieces, seven-pieces-mirrored, replies-of-replies
+pieces-more	148	148	control, control-mirrored, ply-2
+pieces-less	6	6	seven-pieces, seven-pieces-mirrored, replies-of-replies
+no-king-and-pawns	4	4	king-and-pawns, king-and-pawns-mirrored, overturned-by-play
+no-remaining-depth	25	25	remaining-2, remaining-2-mirrored, replies-of-replies
+remaining-less	25	25	remaining-2, remaining-2-mirrored, replies-of-replies
+remaining-more	146	146	control, control-mirrored, ply-2
+no-window	6	6	window-2, window-2-mirrored, narrow-inside-wide
+window-more	4	4	window-2, window-2-mirrored, remaining-3-window-2-beta-12751
+no-beta	8	8	beta-12752, beta-12752-mirrored, beta-minus-12751
+beta-more	8	8	beta-12752, beta-12752-mirrored, beta-minus-12751
+beta-less	6	6	beta-12751, beta-12751-mirrored, beta-minus-12751
+only-below-beta	16	16	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+place-less	145	145	control, control-mirrored, ply-2
+place-more	142	142	control, control-mirrored, ply-2
+counts-legal-order	148	148	control, control-mirrored, ply-2
+counts-quiet-moves	30	30	rook, rook-mirrored, queen
+no-killer-move	4	4	killers-third-and-fourth, killers-third-and-fourth-mirrored, killers-after-captures
+no-capture	8	8	winning-captures, winning-captures-mirrored, killers-after-captures
+no-promotion	2	2	promotions, promotions-mirrored
+no-gives-check	27	27	queen, queen-mirrored, not-in-check
+only-direct-checks	4	4	discovered-check, discovered-check-mirrored, castling-that-checks
+the-reply-s-sign	46	46	replies-of-replies, replies-of-replies-mirrored, narrow-inside-wide
+only-above-beta	20	20	equal-to-beta, equal-to-beta-mirrored, confirmed-at-beta
+always-retry	146	146	control, control-mirrored, ply-2
+never-retry	60	60	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+no-at-least-beta	38	38	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+no-mate-band	14	14	beta-minus-12751, beta-minus-12751-mirrored, mated-at-the-edge
+no-tablebase-band	4	4	table-loss-at-the-edge, table-loss-at-the-edge-mirrored, table-loss-at-ply-2
+no-tablebase-origin	20	20	cursed-win-king, cold, cursed-win-king, warm, cursed-win-king-mirrored, cold
+no-tablebase-origin-at-zero	4	4	table-draw-rook, cold, table-draw-rook, warm, table-draw-rook-mirrored, cold
+two-shorter	156	156	control, control-mirrored, ply-2
+retry-no-deeper	60	60	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+cut-off-by-the-shorter	46	46	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+charge-each-attempt	60	60	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+shorter-length-only	8	8	replies-of-replies-mirrored, beta-minus-12751, beta-minus-12751-mirrored
+full-length-only	2	2	shorter-attempt-is-longer, shorter-attempt-is-longer-mirrored
+lengths-added	12	12	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+shorter-variation	2	2	full-variation-stands, full-variation-stands-mirrored
+shorter-origin	42	42	equal-to-beta, equal-to-beta-mirrored, one-above-beta
+shorter-score	38	38	after-a-failed-null-move, after-a-failed-null-move-mirrored, equal-to-beta
+null-length-forgotten	2	2	failed-null-move-is-longer, failed-null-move-is-longer-mirrored
+null-length-adds-one	2	2	failed-null-move-is-longer, failed-null-move-is-longer-mirrored
+null-guard-ends-after-a-reply	2	2	below-a-null-move-after-a-reply, below-a-null-move-after-a-reply-mirrored
+null-guard-starts-after-a-reply	2	2	below-a-null-move, below-a-null-move-mirrored
+no-lookup-for-the-shorter-attempt	154	154	control, control-mirrored, ply-2
+no-lookup-for-the-full-attempt	60	60	replies-of-replies, replies-of-replies-mirrored, beta-minus-12751
+path-twice-for-the-shorter-attempt	14	14	mated-at-the-edge, mated-at-the-edge-mirrored, mated-as-soon-as-can-be
+path-twice-for-the-full-attempt	2	2	full-attempt-holds-the-reply-once, full-attempt-holds-the-reply-once-mirrored
+path-without-the-reply-for-the-shorter-attempt	2	2	shorter-attempt-holds-the-reply, shorter-attempt-holds-the-reply-mirrored
+path-without-the-reply-for-the-full-attempt	2	2	full-attempt-holds-the-reply, full-attempt-holds-the-reply-mirrored
+retry-after-a-stalemate	2	2	a-stalemate-is-dismissed, a-stalemate-is-dismissed-mirrored
+no-table-move	0	0	none: the same rule
+no-previous-variation	0	0	none: the same rule
+no-winning-bands	0	0	none: the same rule

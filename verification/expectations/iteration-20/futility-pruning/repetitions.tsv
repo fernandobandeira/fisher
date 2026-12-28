@@ -1,0 +1,35 @@
+# Derived for fisher-d4k.4.1 on 2026-12-28 by replies.py on python-chess 1.11.2, never from fisher.
+# README.md gives the sources and says what each column means.
+id	fen	halfmove-clock	start	earlier-moves	beta	repeating-reply	earlier-occurrences	search	answer
+king-repeated-across	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 8 5	8	8/3p4/3P1p2/5PpB/k5P1/4K3/8/8 w - - 0 1	h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5	290	b5a4	2	right	at least
+king-repeated-across	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 8 5	8	8/3p4/3P1p2/5PpB/k5P1/4K3/8/8 w - - 0 1	h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5	290	b5a4	2	keeps-earlier	below
+king-repeated-across	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 8 5	8	8/3p4/3P1p2/5PpB/k5P1/4K3/8/8 w - - 0 1	h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5	290	b5a4	2	keeps-earlier-and-switched	at least
+king-repeated-across	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 8 5	8	8/3p4/3P1p2/5PpB/k5P1/4K3/8/8 w - - 0 1	h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5	290	b5a4	2	keeps-nothing	at least
+king-repeated-across-without-earlier-positions	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 8 5	8	-	-	290	b5a4	0	right	at least
+king-repeated-across-without-earlier-positions	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 8 5	8	-	-	290	b5a4	0	keeps-earlier	at least
+king-repeated-across-without-earlier-positions	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 8 5	8	-	-	290	b5a4	0	keeps-earlier-and-switched	at least
+king-repeated-across-without-earlier-positions	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 8 5	8	-	-	290	b5a4	0	keeps-nothing	at least
+king-repeated-across-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 8 5	8	8/8/4k3/K5p1/5pPb/3p1P2/3P4/8 b - - 0 1	h4e1 a5a6 e1h4 a6a5 h4e1 a5b5 e1h4 b5b4	290	b4a5	2	right	at least
+king-repeated-across-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 8 5	8	8/8/4k3/K5p1/5pPb/3p1P2/3P4/8 b - - 0 1	h4e1 a5a6 e1h4 a6a5 h4e1 a5b5 e1h4 b5b4	290	b4a5	2	keeps-earlier	below
+king-repeated-across-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 8 5	8	8/8/4k3/K5p1/5pPb/3p1P2/3P4/8 b - - 0 1	h4e1 a5a6 e1h4 a6a5 h4e1 a5b5 e1h4 b5b4	290	b4a5	2	keeps-earlier-and-switched	at least
+king-repeated-across-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 8 5	8	8/8/4k3/K5p1/5pPb/3p1P2/3P4/8 b - - 0 1	h4e1 a5a6 e1h4 a6a5 h4e1 a5b5 e1h4 b5b4	290	b4a5	2	keeps-nothing	at least
+king-repeated-across-mirrored-without-earlier-positions	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 8 5	8	-	-	290	b4a5	0	right	at least
+king-repeated-across-mirrored-without-earlier-positions	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 8 5	8	-	-	290	b4a5	0	keeps-earlier	at least
+king-repeated-across-mirrored-without-earlier-positions	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 8 5	8	-	-	290	b4a5	0	keeps-earlier-and-switched	at least
+king-repeated-across-mirrored-without-earlier-positions	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 8 5	8	-	-	290	b4a5	0	keeps-nothing	at least
+king-repeated-across-long	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 10 6	10	4B3/3p4/3P1p2/5Pp1/6P1/1k2K3/8/8 w - - 0 1	e8h5 b3a4 h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5	290	b5a4	2	right	at least
+king-repeated-across-long	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 10 6	10	4B3/3p4/3P1p2/5Pp1/6P1/1k2K3/8/8 w - - 0 1	e8h5 b3a4 h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5	290	b5a4	2	keeps-earlier	below
+king-repeated-across-long	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 10 6	10	4B3/3p4/3P1p2/5Pp1/6P1/1k2K3/8/8 w - - 0 1	e8h5 b3a4 h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5	290	b5a4	2	keeps-earlier-and-switched	below
+king-repeated-across-long	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 10 6	10	4B3/3p4/3P1p2/5Pp1/6P1/1k2K3/8/8 w - - 0 1	e8h5 b3a4 h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5	290	b5a4	2	keeps-nothing	at least
+king-repeated-across-long-without-earlier-positions	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 10 6	10	-	-	290	b5a4	0	right	at least
+king-repeated-across-long-without-earlier-positions	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 10 6	10	-	-	290	b5a4	0	keeps-earlier	at least
+king-repeated-across-long-without-earlier-positions	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 10 6	10	-	-	290	b5a4	0	keeps-earlier-and-switched	at least
+king-repeated-across-long-without-earlier-positions	8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 10 6	10	-	-	290	b5a4	0	keeps-nothing	at least
+king-repeated-across-long-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 10 6	10	8/8/1K2k3/6p1/5pP1/3p1P2/3P4/4b3 b - - 0 1	e1h4 b6a5 h4e1 a5a6 e1h4 a6a5 h4e1 a5b5 e1h4 b5b4	290	b4a5	2	right	at least
+king-repeated-across-long-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 10 6	10	8/8/1K2k3/6p1/5pP1/3p1P2/3P4/4b3 b - - 0 1	e1h4 b6a5 h4e1 a5a6 e1h4 a6a5 h4e1 a5b5 e1h4 b5b4	290	b4a5	2	keeps-earlier	below
+king-repeated-across-long-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 10 6	10	8/8/1K2k3/6p1/5pP1/3p1P2/3P4/4b3 b - - 0 1	e1h4 b6a5 h4e1 a5a6 e1h4 a6a5 h4e1 a5b5 e1h4 b5b4	290	b4a5	2	keeps-earlier-and-switched	below
+king-repeated-across-long-mirrored	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 10 6	10	8/8/1K2k3/6p1/5pP1/3p1P2/3P4/4b3 b - - 0 1	e1h4 b6a5 h4e1 a5a6 e1h4 a6a5 h4e1 a5b5 e1h4 b5b4	290	b4a5	2	keeps-nothing	at least
+king-repeated-across-long-mirrored-without-earlier-positions	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 10 6	10	-	-	290	b4a5	0	right	at least
+king-repeated-across-long-mirrored-without-earlier-positions	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 10 6	10	-	-	290	b4a5	0	keeps-earlier	at least
+king-repeated-across-long-mirrored-without-earlier-positions	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 10 6	10	-	-	290	b4a5	0	keeps-earlier-and-switched	at least
+king-repeated-across-long-mirrored-without-earlier-positions	8/8/4k3/6p1/1K3pPb/3p1P2/3P4/8 b - - 10 6	10	-	-	290	b4a5	0	keeps-nothing	at least

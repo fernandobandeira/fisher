@@ -25,11 +25,15 @@ COMMENT = """\
 Derived for fisher-d4k.4.1 on 2026-12-28 by replies.py on python-chess 1.11.2, never from fisher.
 README.md gives the sources and says what each column means."""
 REMAINING = 4
-# id, position with White to move, beta, and a later quiet reply that keeps the clock running.
+# id, position with White to move, and beta.
 FAMILIES = (
-    ("eight-king-replies", "8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 0 1", 290, "b5c5"),
-    ("ten-quiet-replies", "8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 99 80", -100, "a7h7"),
+    ("eight-king-replies", "8/3p4/3P1p2/1k3PpB/6P1/4K3/8/8 w - - 0 1", 290),
+    ("ten-quiet-replies", "8/r7/k1P2P2/2P5/8/5p1p/5P1P/6BK w - - 99 80", -100),
 )
+# The last reply of each trial that keeps the clock running, as D220 names them. last_reply() derives each from
+# its own order. The mirror of a move is no substitute: a7h7 becomes a2h2, which is eighth of ten there.
+LAST = {"eight-king-replies": "b5c5", "eight-king-replies-mirrored": "b4c4",
+        "ten-quiet-replies": "a7h7", "ten-quiet-replies-mirrored": "a3a4"}
 SHORT = "h5e8 a4a3 e8h5 a3a4 h5e8 a4b4 e8h5 b4b5"
 GAMES = (
     ("king-repeated-across", "8/3p4/3P1p2/5PpB/k5P1/4K3/8/8 w - - 0 1", SHORT),
@@ -123,11 +127,10 @@ def asked(board, history, beta, killer=None, seeded=None, faults=(), form="right
 
 
 def families():
-    for name, fen, beta, later in FAMILIES:
-        for name, board, later in ((name, chess.Board(fen), later),
-                                   (name + "-mirrored", chess.Board(fen).mirror(), turned(later))):
+    for name, fen, beta in FAMILIES:
+        for name, board in ((name, chess.Board(fen)), (name + "-mirrored", chess.Board(fen).mirror())):
             board.fullmove_number = int(fen.split()[-1])
-            yield name, board, beta, later
+            yield name, board, beta
 
 
 def endings(name, after, beta):
@@ -211,7 +214,7 @@ def games():
         whole = earlier.played(start, moves)
         for name, board in earlier.both(name, whole):
             yield name, board, True
-            yield name + "-without-earlier-positions", chess.Board(board.fen()), False
+            yield name.replace("repeated-across", "same-without-earlier-positions"), chess.Board(board.fen()), False
 
 
 REPLIES = ("id place reply piece position reached halfmove-clock ends-by score origin length refused-at-limit ply "
@@ -277,13 +280,36 @@ SHOWN_BY = {"cutoff-returns-the-score": "both", "futile-no-king-and-pawns": "eig
             "table-below-a-null-move": "eight"}
 
 
-def forms(name, board, beta, later):
-    """Each wrong form against the right one, by what a caller can observe."""
+def ordinary(after, killer=None):
+    """The order in which the ordinary exact search tries the switched position."""
+    memory, orders = model.Memory(model.Table(4096)), []
+    if killer:
+        memory.killers[1] = [chess.Move.from_uci(killer)]
+    search = model.Search(memory, selective=False)
+    search.watch = lambda kind, facts: orders.append([entry.move.uci() for entry in facts["moves"]]) if kind == "order" else None
+    model.direct(search, after, 1, 1, -model.INFINITE, model.INFINITE)
+    return orders[0]
+
+
+def last_reply(name, board, beta, named):
+    """The trial's own order and its last reply that keeps the clock running and is
+    later in the ordinary search too, which is how the killer test selects its seed.
+    It has to be the last of all, the one named, and first once it is a killer move there."""
     after = rule.switched(board)
+    order, usual = [entry["move"] for entry in asked(board, (), beta)[1]], ordinary(after)
+    last = next(move for move in reversed(order[1:]) if move in usual[1:] and not after.is_zeroing(chess.Move.from_uci(move)))
+    if last != named or last != order[-1] or len(order) != after.legal_moves.count() or ordinary(after, last)[0] != last:
+        raise ValueError(f"{name}: {last} is the last reply of {order}, and {named} is named")
+    return order, last
+
+
+def forms(name, board, beta):
+    """Each wrong form against the right one, by what a caller can observe."""
+    after, (order, last) = rule.switched(board), last_reply(name, board, beta, LAST[name])
     for form, what in WRONG.items():
         killer = seeded = None
         if form.startswith("killer"):
-            killer = later, 2 if "next" in form else 1
+            killer = last, 2 if "next" in form else 1
         if form.startswith("table"):
             stored = model.Stored(beta, model.LOWER, False, False, after.halfmove_clock, 0)
             seeded = after, model.Entry(None, 1, stored)
@@ -299,34 +325,32 @@ def forms(name, board, beta, later):
         shown = right != wrong
         if shown != (SHOWN_BY.get(form, "both") in ("both", name.split("-")[0])):
             raise ValueError(f"{name}, {form}: {right} and {wrong}")
-        if killer:
-            # The ordinary search of the switched position does read its own ply's killer move.
-            memory = model.Memory(model.Table(4096))
-            memory.killers[1] = [chess.Move.from_uci(later)]
-            ordinary, first = model.Search(memory, selective=False), []
-            ordinary.watch = lambda kind, facts: first.append(facts["moves"][0].move.uci()) if kind == "order" else None
-            model.direct(ordinary, after, 1, 1, -model.INFINITE, model.INFINITE)
-            if first[0] != later or right.split()[0] == later or wrong.split()[0] != later:
-                raise ValueError(f"{name}, {form}: {first}")
+        if killer and (right.split(",")[0].split() != order or wrong.split(",")[0].split() != [last, *order[:-1]]):
+            raise ValueError(f"{name}, {form}: {right} and {wrong}")
         yield dict(zip(FORMS_SHOWN, (name, form, what, right, wrong, earlier.YES[shown])))
 
 
 def composed(name, board):
     """What README.md says of ten-quiet-replies: the side that makes the null move
-    has two legal moves, both of a pawn, so no game holds this clock."""
+    has two legal moves, both of a pawn, so none keeps the clock. Its bishop
+    stands where only the squares of two pawns that never moved lead."""
+    if not name.startswith("ten"):
+        return
     moves = [board.piece_type_at(move.from_square) for move in board.legal_moves]
-    if name.startswith("ten") and moves != [chess.PAWN] * 2:
-        raise ValueError(f"{name}: {moves}")
+    bishop, = board.pieces(chess.BISHOP, board.turn)
+    home = board.pieces_mask(chess.PAWN, board.turn) & (chess.BB_RANK_2 if board.turn else chess.BB_RANK_7)
+    if moves != [chess.PAWN] * 2 or chess.BB_KING_ATTACKS[bishop] & board.attacks_mask(bishop) & ~home:
+        raise ValueError(f"{name}: {moves}, a bishop on {chess.square_name(bishop)}")
 
 
 if __name__ == "__main__":
     check, found = "--check" in sys.argv, [[], [], [], [], []]
-    for name, board, beta, later in families():
+    for name, board, beta in families():
         composed(name, board)
         found[0] += nodes(name, board, beta)
         found[1].append(window(name, board, beta))
         found[2] += replies(name, board, beta)
-        found[4] += forms(name, board, beta, later)
+        found[4] += forms(name, board, beta)
     for name, board, history in games():
         found[1].append(window(name, board, FAMILIES[0][2]))
         found[3] += repetitions(name, board, history)

@@ -9,6 +9,8 @@
   cell changed.
 - An altered evaluation, check, omission, count or answer is refused, one at a
   time, in both colors.
+- Each killer move of forms.tsv is the last reply of replies.tsv, in each color
+  and for each slot. Every other reply is refused in its place.
 """
 
 import sys
@@ -19,7 +21,9 @@ import futility
 from futility import HERE
 import cases
 import plain
-import witness
+import successors  # noqa: F401  Before witness, which puts folders with another derive.py first.
+import witness  # Before replies, which puts iteration 18's folder first, and its witness.py.
+import replies
 from tables import rows
 
 
@@ -105,6 +109,40 @@ def wrong_outcomes():
         expect(f"{name} as written holds", not cases.differences(found[name], cases.ask(found[name])))
 
 
+def killer_moves(told, forms):
+    """Reads the killer rows of forms.tsv against replies.tsv alone. The right
+    order is that of replies.tsv, and the wrong one has its last reply first."""
+    orders, slots = {}, []
+    for row in told:
+        orders.setdefault(row["id"], []).append(row["reply"])
+    for row in forms:
+        if row["form"].startswith("killer"):
+            order = orders[row["id"]]
+            if [row[side].split(",")[0].split() for side in ("right", "wrong")] != [order, [order[-1], *order[:-1]]] or \
+                    row["shown"] != "yes":
+                raise ValueError(f"{row['id']}, {row['form']}: {row['wrong']}")
+            slots.append((row["id"], row["form"]))
+    wanted = [(name, f"killer-of-the-{slot}") for name in replies.LAST for slot in ("ply", "next-ply")]
+    if sorted(slots) != sorted(wanted):
+        raise ValueError(f"killer rows: {slots}")
+    return {name: order[-1] for name, order in orders.items()}
+
+
+def killers():
+    told, forms = rows(HERE / "replies.tsv"), rows(HERE / "forms.tsv")
+    expect(f"the killer moves are the last replies, {' '.join(replies.LAST.values())}", killer_moves(told, forms) == replies.LAST)
+    for name, board, beta in replies.families():
+        order, last = replies.last_reply(name, board, beta, replies.LAST[name])
+        for other in order[:-1]:
+            wrong = " ".join([other, *(move for move in order if move != other)])
+            for form in ("killer-of-the-ply", "killer-of-the-next-ply"):
+                refuses(f"{name}, {form} with {other} for {last}, in the table", lambda: killer_moves(told, [
+                    dict(row, wrong=wrong + ",") if (row["id"], row["form"]) == (name, form) else row for row in forms]))
+            refuses(f"{name} with {other} for {last}, in replies.py", lambda: replies.last_reply(name, board, beta, other))
+    refuses("forms.tsv without its last killer row", lambda: killer_moves(told, [
+        row for row in forms if (row["id"], row["form"]) != (name, "killer-of-the-next-ply")]))
+
+
 if __name__ == "__main__":
     for row in rows(HERE / "corpus.tsv"):
         corpus_row(row)
@@ -112,5 +150,6 @@ if __name__ == "__main__":
     overlay()
     altered_rows()
     wrong_outcomes()
+    killers()
     positions, moves = engine_agrees(witness.Engine(sys.argv[1]))
     expect(f"Stockfish agrees on {moves} moves of {positions} positions", moves)

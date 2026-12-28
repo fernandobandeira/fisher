@@ -11,7 +11,7 @@ test 11, N1, L4, N2	a mode switch clears, a repeat reuses, each against its own 
 test 12	the bench signature	none: measured under its own review	-	none: measured under its own review	-	-	the measurement ticket
 L1	earlier positions and the switched one kept across a null move	none: crates/search/src/tests/repeated-across-long.tsv, both rows	-	repetitions.tsv id=king-repeated-across-long* search=keeps-earlier-and-switched answer=below	2	keeps-earlier-and-switched	the dormant tests
 L2	earlier positions kept, the switched one not	iteration-18/cutoff.tsv id=repeated-across*	2	repetitions.tsv search=keeps-earlier answer=below	4	keeps-earlier	the dormant tests
-L3	a control with no earlier position beside each	iteration-18/cutoff.tsv id=same-without-earlier-positions*	2	windows.tsv id=king-repeated-across*-without-earlier-positions	4	a control that changes	the dormant tests
+L3	a control with no earlier position beside each	iteration-18/cutoff.tsv id=same-without-earlier-positions*	2	windows.tsv id=king-same-without-earlier-positions*	4	a control that changes	the dormant tests
 T1	a refusal after several replies	iteration-18/nodes.tsv id=ten-replies* finishes=no	20	nodes.tsv finishes=no	36	limit-ignored	the dormant tests
 T1	no limit and every limit up to one above the replies	iteration-18/nodes.tsv id=ten-replies*	26	nodes.tsv	48	extra-ply, extra-node, as-a-move	the dormant tests
 T2	the 18 rows that do not change, both limits of 0 among them	iteration-18/nodes.tsv id=two-replies*	10	iteration-18/nodes.tsv id=no-reply-played*	6	extra-node, as-a-move	the dormant tests

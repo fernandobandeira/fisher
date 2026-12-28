@@ -117,9 +117,11 @@ mirror, where another reply is first. E is above, equal to and below alpha among
 
 **`ten-quiet-replies` is a direct question only.** Three things follow, for the mirror too:
 
-- **No game reaches it.** The bishop on g1 could only have come over f2 or h2, and both
-  hold pawns that have never moved. White's bishops start on c1 and f1, and a pawn becomes
-  one on the last rank. Do not present the position as reached from a root.
+- **No game reaches it.** White's only two legal moves are pawn moves, so no move by White
+  keeps that clock. None could have kept it before either, for no pawn has moved in those 99
+  plies: the king has only g2 beside it, which the pawns on f3 and h3 attack. The bishop on g1
+  could only have come over f2 or h2, and both hold pawns that have never moved. Do not
+  present the position as reached from a root.
 - **The merged `iteration-18/derive.py` refuses these rows**, because it assumes that no reply
   is a draw. Another condition holds here. Every reply moves a king or a rook,
   takes nothing, gives no check, reaches a clock of 100 and leaves a legal move. The draw
@@ -134,7 +136,9 @@ the checker. It does not show what a search returned, so observe the real return
 
 **Killer moves.** The trial must read neither slot, and each wrong read is a form of its own:
 `killer-of-the-ply` and `killer-of-the-next-ply`. Seed the last reply of `replies.tsv`, first
-at the question's ply and then one ply further. Either wrong read moves it to first. The
+at the question's ply and then one ply further: `b5c5` and `b4c4` in the eight, `a7h7` and
+`a3a4` in the ten. **Do not turn the move for the mirror.** `a7h7` becomes `a2h2`, which is
+eighth of ten there. Either wrong read moves the seed to first. The
 ordinary exact search of the switched position does put a killer move of its own ply first,
 which shows that the seed is live. Assert that the filter finds four rows, two in each color.
 
@@ -156,7 +160,7 @@ ways answer:
 | Nothing | at least | at least | at least |
 
 So the short game alone cannot show the second wrong form. Each game has a control at its
-own clock.
+own clock, `king-same-without-earlier-positions` and `king-same-without-earlier-positions-long`.
 
 ## The new questions
 
@@ -209,7 +213,7 @@ now falls past the horizon. The stop that took its place is play 52, an ordered 
 
 | Input | Used for |
 |---|---|
-| D216 (`f37e7cb3`), D218 (`ca91d498`), D220 (`586ed749`) on fisher-r6y | The rule, the scope, and what both reply families must show |
+| D216 (`f37e7cb3`), D218 (`ca91d498`), D220 (`586ed749`), D221 (`1060f56d`) on fisher-r6y | The rule, the scope, and what both reply families must show |
 | `iteration-19/model.py` and its scripts, unchanged | The search around the rule. What that model rests on is in [its README](../../iteration-19/README.md#sources) |
 | `iteration-18/rule.py` and `derive.py`, unchanged | Exact scores, null move scores and the walk behind `nodes.tsv` |
 | [`pesto.tsv`](../../piece-square-tables/pesto.tsv) | E, read once by `pesto.py` and once by `plain.py` |
@@ -219,7 +223,18 @@ now falls past the horizon. The stop that took its place is play 52, an ordered 
 
 The positions of both reply families and both games came from a separate investigation on
 fisher-d4k.4 (`e8d381ce`). Every value was derived here before that investigation's tables
-were opened. Then all 60 rows were compared, and no cell differs.
+were opened. The comparison covers every field of the 48 + 12 rows, matched by id and, in
+`nodes.tsv`, by limit, and the four killer moves that D220 names. The first version of these
+files (`cd298b5f`) differed in two things, which D221 (`1060f56d`) settles:
+
+- **Four ids.** The controls of the games were named
+  `king-repeated-across[-long][-mirrored]-without-earlier-positions` here and
+  `king-same-without-earlier-positions[-long][-mirrored]` there. They now have the ids of the
+  investigation. Their other 18 fields were equal, and are as they were.
+- **One killer move.** The mirrored ten was seeded with `a2h2`, not `a3a4`. Two cells of
+  `forms.tsv` changed, and each wrong read was shown before and is shown now.
+
+All 60 rows now match in every field.
 
 ## Reproduction
 

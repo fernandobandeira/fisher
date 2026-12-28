@@ -125,8 +125,9 @@ nonempty parent variation. The wrong copy forwards it to the null trial, where
 the requested assertion must fail. The same fault also exercises the
 interrupted test. The interrupted test independently checks all twelve
 position and seed choices at limit two, including the forwarded observation
-and duplicate, missing and delayed Enter. The excess-depth fault and the
-retained altered-clock control are separate.
+and duplicate, missing and delayed Enter. The excess-depth fault also runs
+the direct one-play accounting test. Its first null reply is charged on both
+searches. The altered-clock control remains separate.
 
 The six E3 selections require exactly 2, 2, 2, 2, 2 and 4 rows in their
 respective tests. The empty-selector faults reach their own assertions. The
@@ -177,13 +178,28 @@ rejects a stray play or missing admission. The historical charge check
 remains in its original callers. Selective depth follows the deepest actual
 play.
 
-The omission controls project selected real retained observations onto
-unplayed returns, including a nested site and a caller that later interrupts.
-The two `asked-again` controls project the frozen preparatory answer onto
-the real first return and staged unplayed values. They exercise the
-parent result and table offer, with a control that drops the unplayed
-returns. These fixtures test observation and verification wiring. Running
-an actual unplayed score and its subsequent lookup requires .4.3.
+The checker controls record explicit choices from the protected played and
+unplayed lists. They replay the accepted move legally and supply the protected
+E for each unplayed move. The controls include each color, an actual null
+transition, a legal move into a shorter receiving depth, and the nine pawn
+omissions before the refused rook move of `clock-99-mirrored`. The live
+one-play question also interrupts on that board with the retained search.
+The fixture verifies the recorded omission identities and order separately
+from the accounting of actual asks, charges and draws.
+
+The accounting faults change the first admission to another **selection** at
+the same receiver. The fixture with a single accepted null reply has no
+second admission. Removing the actual selection and mislinking it must both
+fail. The live accounting checks still read every recorded position and
+request.
+
+The two `asked-again` checker controls use the real first return and the
+protected unplayed list, which supplies independent values and moves. They
+exercise the parent result and table offer, with a control that drops the
+unplayed returns. The live warm-up and subsequent lookup continue to run
+through the actual search. These constructed observations prove the checker
+under the retained and post-omission shapes. Running the actual omission and
+later lookup together requires .4.3.
 
 The production fault replay requires fisher-d4k.4.3. In particular the parent cannot run a wrong prediction implementation, actually omit the wrong move, retain a wrong bound from an omission, add a retry because of that bound, or report a wrong selective result on that path. The independent `case-faults.tsv`, `retained-faults.tsv`, `forms.tsv` and `repetitions.tsv` supply the current model examples and selectors. Run real faulty copies separately once the rule exists and require the intended assertion. The landed values identify two observability limits. A lower-beta gate fault is invisible in the staged case answers and charges, and an extra selective-depth update to an already reached ply is invisible in the final selective depth. Inspect those decision and update sites in the production source as well as checking the available behavior. The production-specific observations here are pending.
 
@@ -229,7 +245,7 @@ in the dormant workspace. The other six crates meet their reviewed floors.
 | The dormant verifier leaves the retained release unchanged | Existing path or crates tree changes, or different release bytes | D217, retained Git objects, two locked release builds | Same crates tree and release bytes | 8deb2807 and 0cc69ebd with dormant bundle |
 | Activation carries only approved successors and is reversible | Changed original, wrong marked body or blob, changed test selection, extra path or unmatched inverse tree | D218, fixed inputs, allowed paths and Git trees | See recorded trees and fault runs on fisher-d4k.4.2 | 0cc69ebd |
 | The eight generated copies agree exactly with the protected inputs | Any byte differing from the retained originals with the #414 substitutions and, for nodes, the 48 added questions | Protected retained tables and #414 | See table-fault reproduction | 0cc69ebd, activated |
-| Every observed omission belongs to an unadmitted choice | An altered field, missing or extra event, play or admission for that choice, or an incorrect unplayed return | D200, D216, real choices, independent legal plays and scoped projections of retained observations | Focused observation controls and retained accounting. Live production omissions pending | 0cc69ebd, activated |
+| Every observed omission belongs to an unadmitted choice | An altered field, missing or extra event, play or admission for that choice, or an incorrect unplayed return | D200, D216, real choices, independent legal plays and protected lists and explicit legal replay | Focused observation controls and retained accounting. Live production omissions pending | 0cc69ebd, activated |
 | Stop and reply checks validate actual receipts | Completion routed to FEN, empty E3 selection, wrong reached position, clock, ply, charge or request choice | D218, D220 and protected #414 rows | Focused positives and deliberate faults | 0cc69ebd, activated |
 | The parent reaches the needed assertions | An unpredicted failure, a missing test or a listed test failing elsewhere | Predicted failures, full workspace test inventory and run | See the workspace reconciliation on fisher-d4k.4.2 | 0cc69ebd, activated |
 | The new reply families and histories preserve the selected controls | Wrong request identity, charge, order, trial return, length or cutoff, or a wrong copy being accepted | D220–D221, 48 node questions, 12 windows and retained controls | Live retained-search evidence and deliberate faults, with production replay pending | 0cc69ebd, activated |

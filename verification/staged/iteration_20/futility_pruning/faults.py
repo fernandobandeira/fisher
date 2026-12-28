@@ -204,7 +204,10 @@ def variation_and_depth_faults(root, logs):
                targeted, changes, targeted, "previous variation crossed the trial")
     regular_depth = b"    progress.selective_depth = progress.selective_depth.max(ply);"
     wrong_depth = b"    progress.selective_depth = progress.selective_depth.max(ply.saturating_add(1));"
-    tested = ["tests::late_move_reduction::real_table_origin_and_remembered_returns_have_distinct_retries"]
+    tested = [
+        "tests::late_move_reduction::real_table_origin_and_remembered_returns_have_distinct_retries",
+        "tests::late_move_reduction::futility_pruning::direct_accounting_refuses_bad_plays_and_admissions",
+    ]
     fault_test(root, logs, "depth-beyond-any-play", ["-p", "search", "--lib"], tested,
                [(SEARCH, regular_depth, wrong_depth)], tested, "selective depth follows actual plays")
 

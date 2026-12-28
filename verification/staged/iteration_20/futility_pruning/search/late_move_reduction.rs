@@ -2376,12 +2376,16 @@ fn check_play_position(actual: &Position, expected: &Position, context: std::fmt
 }
 
 fn check_question_trace(question: &Question<'_>, run: &Run, id: &str) {
+    check_question_receipts(question, &run.record, &run.trace, id);
+}
+
+fn check_question_receipts(question: &Question<'_>, record: &Record, trace: &Trace, id: &str) {
     PlayTrace {
         start: &question.position,
         ply: question.ply,
         below_null: question.below_null,
-        record: &run.record,
-        trace: &run.trace,
+        record,
+        trace,
         id,
     }
     .check();

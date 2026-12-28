@@ -7,6 +7,8 @@ use std::{
 
 use rules::PieceKind;
 
+use crate::MovePriority;
+
 use super::*;
 
 const CASES: &str = include_str!(concat!(
@@ -137,16 +139,19 @@ fn check_direct_plays(entry: &StagedCase, question: &Question<'_>, run: &Run) {
 }
 
 fn check_direct_accounting(question: &Question<'_>, run: &Run, id: &str) {
-    let record = &run.record;
-    let trace = &run.trace;
+    check_direct_record(question, &run.record, &run.trace, run.nodes, id);
+}
+
+fn check_direct_record(
+    question: &Question<'_>,
+    record: &Record,
+    trace: &Trace,
+    nodes: u64,
+    id: &str,
+) {
     check_event_charges(record, id);
-    check_question_trace(question, run, id);
-    check_accounting(
-        record,
-        trace,
-        run.nodes,
-        u64::try_from(record.asks).unwrap(),
-    );
+    check_question_receipts(question, record, trace, id);
+    check_accounting(record, trace, nodes, u64::try_from(record.asks).unwrap());
     check_attempt_charges(question, record, trace, id);
     check_play_paths(question, record, trace, id);
 }
@@ -841,179 +846,440 @@ fn direct_accounting_includes_the_real_plays_below_null() {
     );
 }
 
+fn staged_question<'a>(questions: &'a [StagedCase], id: &str) -> &'a StagedCase {
+    let mut selected = questions.iter().filter(|entry| entry.field("id") == id);
+    let entry = selected.next().expect("missing staged question");
+    assert!(selected.next().is_none(), "{id}: duplicate staged question");
+    entry
+}
+
 #[test]
 fn direct_accounting_refuses_bad_plays_and_admissions() {
-    let entry = questions()
-        .into_iter()
-        .find(|candidate| candidate.field("id") == "null-move-above")
-        .unwrap();
-    let (question, mut run) = direct_case(&entry, 1);
+    let rows = questions();
+    check_live_accounting_faults(staged_question(&rows, "null-move-above"), false);
+    check_live_accounting_faults(staged_question(&rows, "clock-99-mirrored"), true);
+
+    // A separate fixture with an actual null transition and no second
+    // admission exercises the same mutations with only one accepted play.
+    let parent = null_fixture_parent(&rows);
+    let entry = staged_question(&rows, "below-a-null-move");
+    let question = Question::new(entry, None);
+    let mut fixture =
+        record_omission_fixture(&question, Some(FixtureParent::Null(&parent)), entry, None);
+    assert_eq!((fixture.trace.admissions.len(), fixture.nodes), (1, 1));
+    assert_eq!(fixture.record.refusals, 0);
+    assert!(
+        fixture.events.len() > 1,
+        "the completed null fixture has later choices"
+    );
+    check_accounting_faults(
+        &parent,
+        &mut fixture.record,
+        &mut fixture.trace,
+        fixture.nodes,
+        "completed null fixture",
+    );
+}
+
+fn check_live_accounting_faults(entry: &StagedCase, must_interrupt: bool) {
     let id = entry.field("id");
-    check_direct_accounting(&question, &run, id);
-    run.record.events.insert(0, observer::Event::Play(0));
+    let (question, mut run) = direct_case(entry, 1);
+    assert_eq!(run.nodes, 1, "{id}: one real play");
+    if must_interrupt {
+        assert!(matches!(run.answer, Err(DepthError::Interrupted)), "{id}");
+        assert_eq!(
+            run.record.refusals, 1,
+            "{id}: refusal at one play in either search"
+        );
+    }
+    check_accounting_faults(&question, &mut run.record, &mut run.trace, run.nodes, id);
+}
+
+fn check_accounting_faults(
+    question: &Question<'_>,
+    record: &mut Record,
+    trace: &mut Trace,
+    nodes: u64,
+    id: &str,
+) {
+    check_direct_record(question, record, trace, nodes, id);
+    record.events.insert(0, observer::Event::Play(0));
     rejects_observation(
-        || check_direct_accounting(&question, &run, id),
+        || check_direct_record(question, record, trace, nodes, id),
         "play without an accepted ask",
     );
-    run.record.events.remove(0);
-    let played = run
-        .record
+    record.events.remove(0);
+    let played = record
         .events
         .iter()
         .position(|event| *event == observer::Event::Play(0))
         .unwrap();
-    run.record.events.remove(played);
+    record.events.remove(played);
     rejects_observation(
-        || check_direct_accounting(&question, &run, id),
+        || check_direct_record(question, record, trace, nodes, id),
         "followed by its unique play",
     );
-    run.record.events.insert(played, observer::Event::Play(0));
-    run.nodes += 1;
+    record.events.insert(played, observer::Event::Play(0));
     rejects_observation(
-        || check_direct_accounting(&question, &run, id),
+        || check_direct_record(question, record, trace, nodes + 1, id),
         "one charge and draw decision per play",
     );
-    run.nodes -= 1;
-    let admission = run.trace.admissions.pop().unwrap();
+    let admission = trace.admissions.pop().unwrap();
     rejects_observation(
-        || check_direct_accounting(&question, &run, id),
+        || check_direct_record(question, record, trace, nodes, id),
         "ask without admission",
     );
-    run.trace.admissions.push(admission);
-    let choice = run
-        .trace
-        .admissions
-        .first_mut()
-        .unwrap()
-        .choice
-        .take()
-        .unwrap();
-    rejects_observation(
-        || check_direct_accounting(&question, &run, id),
-        "missing selection",
-    );
-    run.trace.admissions.first_mut().unwrap().choice = run.trace.admissions.get(1).unwrap().choice;
-    rejects_observation(
-        || check_direct_accounting(&question, &run, id),
-        "selected move",
-    );
-    run.trace.admissions.first_mut().unwrap().choice = Some(choice);
-    check_direct_accounting(&question, &run, id);
+    trace.admissions.push(admission);
+    check_choice_faults(question, record, trace, nodes, id);
 }
 
-fn projected_selection(run: &Run, entry: &StagedCase, is_control: bool) -> (usize, usize) {
-    run.trace
-        .admissions
+fn check_choice_faults(
+    question: &Question<'_>,
+    record: &Record,
+    trace: &mut Trace,
+    nodes: u64,
+    id: &str,
+) {
+    let first = trace.admissions.first_mut().unwrap();
+    let choice = first.choice.take().expect("first request has a selection");
+    // A later selection can be unplayed, accepted or refused. Its choice
+    // identity is wrong for the first request in all three cases.
+    let wrong = trace
+        .moves
         .iter()
-        .enumerate()
-        .find_map(|(index, request)| {
-            let choice = request.choice?;
-            let ordered = run.trace.moves.get(choice).unwrap();
-            let site = run.trace.sites.get(ordered.site).unwrap();
-            let child = request.from.play(request.movement).unwrap();
-            (ordered.place > 1
-                && site.remaining == 1
-                && !child.is_in_check()
-                && is_control != site.parent.is_some()
-                && (!is_control
-                    || Some(move_name(ordered.movement).as_str())
-                        == play_list(entry.field("unplayed"))
-                            .next()
-                            .map(|(name, _)| name)))
-            .then_some((index, choice))
+        .position(|selected| {
+            Some(selected.site) == first.site && selected.movement != first.movement
         })
-        .expect("a real later selection at the intended depth")
+        .expect("another selected move at the same receiver");
+    rejects_observation(
+        || check_direct_record(question, record, trace, nodes, id),
+        "missing selection",
+    );
+    trace.admissions.first_mut().unwrap().choice = Some(wrong);
+    rejects_observation(
+        || check_direct_record(question, record, trace, nodes, id),
+        "selected move and charge",
+    );
+    trace.admissions.first_mut().unwrap().choice = Some(choice);
+    check_direct_record(question, record, trace, nodes, id);
+}
+
+struct RecordedOmissions {
+    record: Record,
+    trace: Trace,
+    events: Vec<Omission>,
+    nodes: u64,
+}
+
+fn null_fixture_parent(questions: &[StagedCase]) -> Question<'static> {
+    let mut parent = Question::new(staged_question(questions, "control-mirrored"), None);
+    let child = Question::new(staged_question(questions, "below-a-null-move"), None);
+    assert_eq!(parent.position.after_null_move(), Some(child.position));
+    assert_eq!(parent.ply, child.ply);
+    parent.remaining = child.remaining + 3;
+    parent.window = (-child.window.1, -child.window.0);
+    parent
+}
+
+#[derive(Clone, Copy)]
+enum FixtureParent<'a> {
+    Null(&'a Question<'static>),
+    Shorter(&'a Question<'static>, Move),
+}
+
+impl<'a> FixtureParent<'a> {
+    fn question(self) -> &'a Question<'static> {
+        match self {
+            Self::Null(question) | Self::Shorter(question, _) => question,
+        }
+    }
+}
+
+fn shorter_fixture_parent(entry: &StagedCase) -> (Question<'static>, Move) {
+    let child = Question::new(entry, None);
+    let line: Vec<_> = words(entry.field("moves-played")).collect();
+    let (movement, prefix) = line.split_last().expect("staged game reaches the receiver");
+    let (position, earlier) = replay_moves(entry.field("start"), prefix.iter().copied());
+    let movement = move_named(&position, movement);
+    assert_eq!(position.play(movement), Some(child.position));
+    let parent = Question {
+        position,
+        earlier,
+        ply: child.ply - 1,
+        remaining: child.remaining + 2,
+        window: (-child.window.1, -child.window.0),
+        ..child
+    };
+    (parent, movement)
+}
+
+// Replay explicitly named choices through the test observers. The protected
+// lists supply the unplayed moves and their E. No search or pruning decision
+// runs here. The first play and any refusal follow the staged played list.
+fn record_omission_fixture(
+    question: &Question<'static>,
+    parent: Option<FixtureParent<'_>>,
+    entry: &StagedCase,
+    refused: Option<Move>,
+) -> RecordedOmissions {
+    let start = parent.map_or(question, FixtureParent::question);
+    let mut memory = Memory::new();
+    let mut progress = SearchProgress::new(
+        &start.earlier,
+        &start.position,
+        &mut memory.killers,
+        &mut memory.history,
+        &mut memory.table,
+    );
+    progress.selective_search = start.selective;
+    let ((((), record), trace), events) = with_omissions(|| {
+        receiving::observe(|| {
+            observer::observe_root(&start.position, || {
+                record_fixture_receivers(question, parent, entry, refused, &mut progress);
+            })
+        })
+    });
+    RecordedOmissions {
+        record,
+        trace,
+        events,
+        nodes: progress.nodes,
+    }
+}
+
+fn record_fixture_receivers(
+    question: &Question<'_>,
+    parent: Option<FixtureParent<'_>>,
+    entry: &StagedCase,
+    refused: Option<Move>,
+    progress: &mut SearchProgress<'_>,
+) {
+    let opening = parent.map(|parent| enter_fixture_site(parent.question(), progress));
+    if let Some(FixtureParent::Shorter(parent, movement)) = parent {
+        assert!(refused.is_none(), "the shortened fixture completes");
+        fixture_choice(&parent.position, movement, 1, progress.nodes);
+        let _playing = fixture_request(parent, movement, progress, false);
+        let attempt = observer::enter(
+            &question.position,
+            question.ply,
+            question.window,
+            question.remaining,
+            (progress.nodes, 0),
+        );
+        record_fixture_site(question, entry, refused, progress);
+        observer::leave(
+            attempt,
+            &Ok(number(entry.field("score"))),
+            (progress.nodes, 0),
+        );
+    } else {
+        record_fixture_site(question, entry, refused, progress);
+    }
+    drop(opening);
+}
+
+fn enter_fixture_site(
+    question: &Question<'_>,
+    progress: &SearchProgress<'_>,
+) -> receiving::Receiving {
+    receiving::enter(
+        &question.position,
+        question.ply,
+        question.window,
+        question.remaining,
+        progress,
+    )
+}
+
+fn record_fixture_site(
+    question: &Question<'_>,
+    entry: &StagedCase,
+    refused: Option<Move>,
+    progress: &mut SearchProgress<'_>,
+) {
+    progress.below_null_move = question.below_null;
+    let _site = enter_fixture_site(question, progress);
+    record_fixture_choices(question, entry, refused, progress);
+}
+
+fn record_fixture_choices(
+    question: &Question<'_>,
+    entry: &StagedCase,
+    refused: Option<Move>,
+    progress: &mut SearchProgress<'_>,
+) {
+    let position = &question.position;
+    let mut played = play_list(entry.field("played"));
+    let first = move_named(position, played.next().unwrap().0);
+    fixture_choice(position, first, 1, progress.nodes);
+    drop(fixture_request(question, first, progress, false));
+    let mut place = 1;
+    for (movement, evaluation) in play_list(entry.field("unplayed")) {
+        place += 1;
+        let movement = move_named(position, movement);
+        fixture_choice(position, movement, place, progress.nodes);
+        fixture_omission(question, movement, number(evaluation), progress);
+    }
+    if let Some(movement) = refused {
+        assert_eq!(move_named(position, played.next().unwrap().0), movement);
+        fixture_choice(position, movement, place + 1, progress.nodes);
+        drop(fixture_request(question, movement, progress, true));
+    }
+}
+
+fn fixture_choice(position: &Position, movement: Move, place: usize, charged: u64) {
+    let legal_place = position
+        .legal_moves()
+        .into_iter()
+        .position(|legal| legal == movement)
+        .unwrap()
+        + 1;
+    receiving::chosen((place, legal_place), movement, MovePriority::Quiet, charged);
+}
+
+fn fixture_request(
+    question: &Question<'_>,
+    movement: Move,
+    progress: &mut SearchProgress<'_>,
+    refused: bool,
+) -> receiving::Playing {
+    let ply = question.ply + 1;
+    let playing = receiving::admission(&question.position, movement, ply, progress.nodes);
+    observer::before_ask(progress.nodes);
+    observer::asked(refused);
+    if !refused {
+        let reached = question.position.play(movement).unwrap();
+        progress.nodes += 1;
+        observer::played(&question.position, movement, &reached);
+        observer::counted(progress.nodes);
+        let _ = receiving::draw(&reached, ply, progress);
+    }
+    playing
+}
+
+fn fixture_omission(
+    question: &Question<'_>,
+    movement: Move,
+    evaluation: i32,
+    progress: &mut SearchProgress<'_>,
+) {
+    let length =
+        u8::from(question.position.piece_at(movement.from()).unwrap().kind() != PieceKind::Pawn);
+    observe_omission(Omission {
+        position: question.position,
+        movement,
+        ply: question.ply,
+        evaluation,
+        plies_before_reset: length,
+        charged: progress.nodes,
+    });
+    let value = progress.scored(
+        SearchValue {
+            score: -evaluation,
+            plies_before_reset: length,
+        },
+        ScoreOrigin::Evaluation,
+    );
+    receiving::returned(movement, value, progress, &[]);
 }
 
 #[test]
 fn an_omission_observation_keeps_its_full_identity() {
     let rows = questions();
-    for (id, limit) in [
-        ("control", u64::MAX),
-        ("control-mirrored", 4),
-        ("null-move-above", u64::MAX),
-        ("shorter-attempt-mirrored", u64::MAX),
+    let parent = null_fixture_parent(&rows);
+    let (prior, incoming) = shorter_fixture_parent(staged_question(&rows, "second-occurrence"));
+    for (id, enclosing, interrupted) in [
+        ("control", None, false),
+        ("control-mirrored", None, false),
+        (
+            "below-a-null-move",
+            Some(FixtureParent::Null(&parent)),
+            false,
+        ),
+        (
+            "second-occurrence",
+            Some(FixtureParent::Shorter(&prior, incoming)),
+            false,
+        ),
+        ("clock-99-mirrored", None, true),
     ] {
-        let entry = rows
-            .iter()
-            .find(|candidate| candidate.field("id") == id)
-            .unwrap();
-        let (question, run) = direct_case(entry, limit);
-        assert_eq!(
-            matches!(run.answer, Err(DepthError::Interrupted)),
-            limit != u64::MAX
-        );
-        check_direct_accounting(&question, &run, id);
-        let is_control = id.starts_with("control");
-        let moved = projected_selection(&run, entry, is_control);
-        // Project one retained choice onto an unplayed return. Keep its real
-        // selection and site. Its independently recorded receipt supplies the
-        // control's child, and the live charge was sampled before the ask.
-        let (index, choice) = moved;
-        let mut trace = run.trace;
-        let request = trace.admissions.remove(index);
-        let reached = trace.draws.remove(index);
-        let ordered = trace.moves.get(choice).unwrap();
-        let observation = Omission {
-            position: request.from,
-            movement: request.movement,
-            ply: request.ply - 1,
-            evaluation: -evaluate(&reached.position),
-            plies_before_reset: u8::from(reached.position.halfmove_clock() != 0),
-            charged: run
-                .record
-                .nodes_before_ask
-                .get(index)
-                .copied()
-                .flatten()
-                .unwrap(),
-        };
-        if is_control {
+        let entry = staged_question(&rows, id);
+        let question = Question::new(entry, None);
+        let refusal = interrupted.then(|| {
+            let (_, stopped) = direct_case(entry, 1);
+            assert!(
+                matches!(stopped.answer, Err(DepthError::Interrupted)),
+                "{id}"
+            );
+            check_direct_accounting(&question, &stopped, id);
+            move_named(
+                &question.position,
+                play_list(entry.field("played")).nth(1).unwrap().0,
+            )
+        });
+        let mut fixture = record_omission_fixture(&question, enclosing, entry, refusal);
+        let start = enclosing.map_or(&question, FixtureParent::question);
+        check_direct_record(start, &fixture.record, &fixture.trace, fixture.nodes, id);
+        assert_eq!(fixture.record.refusals, usize::from(interrupted), "{id}");
+        if let Some(movement) = refusal {
+            let last = fixture.trace.admissions.last().unwrap();
             assert_eq!(
-                observation.evaluation,
-                number(play_list(entry.field("unplayed")).next().unwrap().1)
+                (last.movement, last.charged),
+                (movement, fixture.nodes),
+                "{id}"
+            );
+            assert_eq!(
+                fixture.trace.draws.len(),
+                1,
+                "{id}: refusal makes no draw observation"
             );
         }
-        trace
-            .credits
-            .retain(|credit| credit.site != ordered.site || credit.movement != request.movement);
-        trace
-            .returned
-            .retain(|event| event.site != ordered.site || event.movement != request.movement);
-        trace.returned.push(ReturnedMove {
-            site: ordered.site,
-            movement: request.movement,
-            score: -observation.evaluation,
-            length: observation.plies_before_reset,
-            origin: ScoreOrigin::Evaluation,
-            variation: vec![],
-            charged: observation.charged,
-            credit: None,
-        });
-        let ((), events) = with_omissions(|| observe_omission(observation));
-        assert_eq!(
-            check_omissions(&trace, &events, id),
-            [(ordered.site, observation)]
-        );
-        check_omission_faults(&trace, observation, id);
-        let mut unlinked = request;
-        unlinked.choice = None;
-        trace.admissions.insert(index, unlinked);
-        rejects_observation(
-            || {
-                check_omissions(&trace, &events, id);
-            },
-            "unplayed choice had an admission",
-        );
-        trace.admissions.remove(index);
-        assert_eq!(
-            check_omissions(&trace, &events, id),
-            [(ordered.site, observation)]
-        );
+        check_omission_fixture(&mut fixture, usize::from(enclosing.is_some()), id);
     }
 }
 
-fn check_omission_faults(trace: &Trace, observation: Omission, id: &str) {
+fn check_omission_fixture(fixture: &mut RecordedOmissions, site: usize, id: &str) {
+    let events = &fixture.events;
+    let trace = &mut fixture.trace;
+    let expected: Vec<_> = events.iter().map(|event| (site, *event)).collect();
+    assert!(
+        events.len() >= 2,
+        "{id}: two distinct choices for an order fault"
+    );
+    assert_eq!(check_omissions(trace, events, id), expected);
+    for (index, observation) in events.iter().enumerate() {
+        check_omission_fields(trace, events, index, *observation, id);
+    }
+    check_omission_sequence_faults(trace, events, id);
+
+    let observation = events.first().unwrap();
+    trace.admissions.push(receiving::Admission {
+        parent_play: trace.sites.get(site).unwrap().admission,
+        attempt: trace.sites.get(site).unwrap().attempt,
+        choice: None,
+        site: Some(site),
+        from: observation.position,
+        movement: observation.movement,
+        ply: observation.ply + 1,
+        charged: observation.charged,
+    });
+    rejects_observation(
+        || {
+            check_omissions(trace, events, id);
+        },
+        "unplayed choice had an admission",
+    );
+    trace.admissions.pop().unwrap();
+    assert_eq!(check_omissions(trace, events, id), expected);
+}
+
+fn check_omission_fields(
+    trace: &Trace,
+    events: &[Omission],
+    index: usize,
+    observation: Omission,
+    id: &str,
+) {
     let different_clock = observation
         .position
         .to_fen()
@@ -1022,28 +1288,31 @@ fn check_omission_faults(trace: &Trace, observation: Omission, id: &str) {
         .map(|(index, word)| if index == 4 { "83" } else { word })
         .collect::<Vec<_>>()
         .join(" ");
+    let other_move = observation
+        .position
+        .legal_moves()
+        .into_iter()
+        .find(|movement| *movement != observation.movement)
+        .unwrap();
+    let mut events = events.to_vec();
     for (altered, assertion) in [
         (
             Omission {
                 position: Position::starting(),
                 ..observation
             },
-            "position",
+            ": position: enclosing position",
         ),
         (
             Omission {
                 position: Position::from_fen(&different_clock).unwrap(),
                 ..observation
             },
-            "position",
+            ": position: enclosing position",
         ),
         (
             Omission {
-                movement: Position::starting()
-                    .legal_moves()
-                    .into_iter()
-                    .next()
-                    .unwrap(),
+                movement: other_move,
                 ..observation
             },
             "selected move",
@@ -1053,7 +1322,7 @@ fn check_omission_faults(trace: &Trace, observation: Omission, id: &str) {
                 ply: observation.ply + 1,
                 ..observation
             },
-            "ply",
+            ": ply",
         ),
         (
             Omission {
@@ -1077,22 +1346,37 @@ fn check_omission_faults(trace: &Trace, observation: Omission, id: &str) {
             "charge at selection",
         ),
     ] {
+        *events.get_mut(index).unwrap() = altered;
         rejects_observation(
             || {
-                check_omissions(trace, &[altered], id);
+                check_omissions(trace, &events, id);
             },
             assertion,
         );
     }
+}
+
+fn check_omission_sequence_faults(trace: &Trace, events: &[Omission], id: &str) {
+    let mut altered = events.to_vec();
+    altered.swap(0, 1);
     rejects_observation(
         || {
-            check_omissions(trace, &[], id);
+            check_omissions(trace, &altered, id);
+        },
+        "selected move",
+    );
+    altered.pop().unwrap();
+    rejects_observation(
+        || {
+            check_omissions(trace, &altered, id);
         },
         "one omission per unadmitted selection",
     );
+    let mut extra = events.to_vec();
+    extra.push(*events.first().unwrap());
     rejects_observation(
         || {
-            check_omissions(trace, &[observation; 2], id);
+            check_omissions(trace, &extra, id);
         },
         "one omission per unadmitted selection",
     );
@@ -1132,82 +1416,109 @@ fn asked_again_and_its_mirror_accept_a_value_return_without_a_play() {
         ("asked-again", "control"),
         ("asked-again-mirrored", "control-mirrored"),
     ] {
-        let entry = rows
-            .iter()
-            .find(|candidate| candidate.field("id") == id)
-            .unwrap();
-        let first = rows
-            .iter()
-            .find(|candidate| candidate.field("id") == first)
-            .unwrap();
-        let question = Question::new(entry, None);
-        let mut memory = Memory::new();
-        let run = ask(&question, &mut memory, &[], u64::MAX);
-        check_parent_result(&run, &question, &memory, id);
-        // Project the preparatory ask to the #414 answer and its upper-bound
-        // table write. Keep the real first return, then supply the frozen
-        // unplayed values explicitly as separate returns, with no child line.
+        let later = staged_question(&rows, id);
+        let first = staged_question(&rows, first);
+        let question = Question::new(first, None);
         assert_eq!(
             first.field("fen"),
-            entry.field("fen"),
+            later.field("fen"),
             "{id}: same preparatory position"
         );
         assert_eq!(
             first.field("score"),
-            entry.field("score"),
+            later.field("score"),
             "{id}: score reused"
         );
-        let mut run = run;
-        let kept = number::<usize>(first.field("nodes"));
-        let answers = play_list(first.field("unplayed")).collect::<Vec<_>>();
-        assert_eq!(
-            run.trace.returned.len(),
-            kept + answers.len(),
-            "{id}: full retained choices"
-        );
-        let returns = run.trace.returned.split_off(kept);
-        let score = number(entry.field("score"));
-        let value = SearchValue {
-            score,
-            plies_before_reset: number(first.field("length")),
-        };
-        run.answer = Ok(value);
-        run.origin = ScoreOrigin::Evaluation;
-        run.variation = previous(&question.position, first.field("variation"));
-        let mut stored = Memory::new();
-        let ((), record) = observer::observe_root(&question.position, || {
-            stored.table.remember_value(
-                question.position.position_hash(),
-                None,
-                (question.ply, u8::try_from(question.remaining).unwrap()),
-                question.position.halfmove_clock(),
-                (value, question.window),
-                false,
-            );
-        });
-        run.record.table = record.table;
-        rejects_observation(
-            || check_parent_result(&run, &question, &stored, id),
-            "parent result from the completed replies",
-        );
-        let returned_score = run.trace.returned.first().unwrap();
-        assert_ne!(
-            -returned_score.score, score,
-            "{id}: cannot reach the answer from the real play alone"
-        );
-        for (mut returned, (name, evaluation)) in returns.into_iter().zip(answers) {
-            assert_eq!(
-                move_name(returned.movement),
-                name,
-                "{id}: live choice order"
-            );
-            returned.score = -number::<i32>(evaluation);
-            returned.charged = u64::try_from(kept).unwrap();
-            returned.variation.clear();
-            returned.origin = ScoreOrigin::Evaluation;
-            returned.credit = None;
-            run.trace.returned.push(returned);
-        }
-        check_parent_result(&run, &question, &stored, id);
+        let mut memory = Memory::new();
+        let real = ask(&question, &mut memory, &[], u64::MAX);
+        check_parent_result(&real, &question, &memory, id);
+        check_direct_accounting(&question, &real, id);
+        let real_first = first_choice_return(&question, first, real, id);
+        check_asked_again_fixture(&question, first, later, real_first);
     }
+}
+
+fn first_choice_return(
+    question: &Question<'_>,
+    first: &StagedCase,
+    real: Run,
+    id: &str,
+) -> ReturnedMove {
+    let chosen = move_named(
+        &question.position,
+        play_list(first.field("played")).next().unwrap().0,
+    );
+    let admission = real.trace.admissions.first().unwrap();
+    assert_eq!(
+        (admission.site, admission.movement),
+        (Some(0), chosen),
+        "{id}: actual first play"
+    );
+    let mut answers = real
+        .trace
+        .returned
+        .into_iter()
+        .filter(|returned| returned.site == 0 && returned.movement == chosen);
+    let reply = answers.next().expect("actual first play yields a value");
+    assert!(answers.next().is_none(), "{id}: unique first value");
+    reply
+}
+
+fn check_asked_again_fixture(
+    question: &Question<'static>,
+    first: &StagedCase,
+    later: &StagedCase,
+    played_return: ReturnedMove,
+) {
+    let id = later.field("id");
+    let fixture = record_omission_fixture(question, None, first, None);
+    check_direct_record(question, &fixture.record, &fixture.trace, fixture.nodes, id);
+    assert_eq!(
+        check_omissions(&fixture.trace, &fixture.events, id).len(),
+        fixture.events.len()
+    );
+
+    // Exercise the parent-result checker with the frozen answer and real
+    // table offer. Only the first return comes from the live search. These
+    // observations never replace the live warm-up or reuse assertions.
+    let score = number(later.field("score"));
+    let value = SearchValue {
+        score,
+        plies_before_reset: number(first.field("length")),
+    };
+    assert_ne!(
+        -played_return.score, score,
+        "{id}: the real play alone is insufficient"
+    );
+    let mut stored = Memory::new();
+    let ((), offer) = observer::observe_root(&question.position, || {
+        stored.table.remember_value(
+            question.position.position_hash(),
+            None,
+            (question.ply, u8::try_from(question.remaining).unwrap()),
+            question.position.halfmove_clock(),
+            (value, question.window),
+            false,
+        );
+    });
+    let mut record = fixture.record;
+    record.table = offer.table;
+    let mut trace = fixture.trace;
+    trace.question_writes.push(None);
+    let unplayed = std::mem::replace(&mut trace.returned, vec![played_return]);
+    let mut fixture = Run {
+        answer: Ok(value),
+        origin: ScoreOrigin::Evaluation,
+        variation: previous(&question.position, first.field("variation")),
+        nodes: fixture.nodes,
+        record,
+        trace,
+        omissions: Vec::new(),
+    };
+    rejects_observation(
+        || check_parent_result(&fixture, question, &stored, id),
+        "parent result from the completed replies",
+    );
+    fixture.trace.returned.extend(unplayed);
+    check_parent_result(&fixture, question, &stored, id);
 }

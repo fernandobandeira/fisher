@@ -8,9 +8,15 @@ The experiment measures two different things and never mixes them.
 | Recorded on | Each ticket of `fisher-38nd` | An evidence directory from `blood/compare/`, summarised on `fisher-38nd.8` |
 | Answers | What this port cost | What a change costs in each language |
 
-Porting numbers say nothing about which language is cheaper to work in. The port began with a finished design, a working engine to read, and tests and expected values already chosen. The control was built with none of those. A quick port shows that the control was well specified.
+The port began with a finished design, a working engine to read, and tests and expected values already chosen. That head start rules out comparing the port's elapsed time with the cost of writing the control.
 
-Nothing recorded so far supports a general statement about speed, cost or effort in either language. Every timing below was taken on one machine while other work used it.
+Nothing recorded so far supports a general statement about speed, cost or effort in either language. The local timings below come from one busy machine.
+
+## Time to the first push
+
+On 28 December 2026 the first porting briefs went out around 15:32 UTC. The first complete engine push, [`a2998986`](parity.md#engine-commit-a2998986), followed at 16:41 UTC. Work and checks overlapped during those roughly 69 minutes.
+
+The `fisher-38nd` review found timing or measurement notes on all 15 child tickets. Several describe retries without counting each attempt or intervention. Token counts and prices were unavailable. The record supports elapsed time to that push only.
 
 ## What is recorded
 
@@ -23,7 +29,7 @@ Nothing recorded so far supports a general statement about speed, cost or effort
 | Missed defect | A fault that passed a gate built to reject it. Record the fault, the gate that passed it, and what found it later |
 | Cost | Wall time from the start of the work to the accepted report, the number of attempts, and the token count where the agent's harness reports one |
 
-Every measure is recorded as it happens. A run that failed or was abandoned is a result and stays in the record.
+Record each measure as it happens. A run that failed or was abandoned is a result and stays in the record.
 
 ## Latency
 
@@ -58,23 +64,29 @@ This measures the wait for a verdict after an edit to one test in `rules`. It do
 
 ### Recorded timings
 
-One run on snapshot B of the [parity checklist](parity.md#what-was-tested), arm64 macOS 26.5.1, Blood 0.0.25, Rust 1.99.1, three pairs, taken under load. Median wall seconds:
+Median wall seconds on arm64 macOS 26.5.1 under load, Blood 0.0.25 and Rust 1.99.1. The first run used [snapshot B](parity.md#what-was-tested). The second used the [tree of `a2998986`](parity.md#engine-commit-a2998986) and `--pairs 6`, with optimization level 3 for Rust `rules` and 0 for Blood.
 
-| Stage | Rust | Blood |
-|---|---:|---:|
-| `baseline` | 10.003 | 1.940 |
-| `edited` | 0.710 | 0.296 |
-| `unchanged-default` | 0.069, executed | 0.250, cached verdict |
-| `unchanged-forced` | 0.066 | 0.253 |
-| `fault` | 0.574, exit status 101 | 0.308, exit status 1 |
-| `restored` | 0.779 | 0.220 |
+| Stage | Rust, 3 pairs | Blood, 3 pairs | Rust, 6 pairs | Blood, 6 pairs |
+|---|---:|---:|---:|---:|
+| `baseline` | 10.003 | 1.940 | 4.580 | 0.888 |
+| `edited` | 0.710 | 0.296 | 0.355 | 0.112 |
+| `unchanged-default` | 0.069 | 0.250 cached | 0.026 | 0.084 cached |
+| `unchanged-forced` | 0.066 | 0.253 | 0.024 | 0.103 |
+| `fault` | 0.574 | 0.308 | 0.355 | 0.110 |
+| `restored` | 0.779 | 0.220 | 0.359 | 0.112 |
 
 How far to trust them:
 
-- Three samples per cell, under load. One Blood `baseline` took 7.8 s where the other two took 1.8 and 1.9 s.
+- In the first run, one Blood `baseline` took 7.8 s where the other two took 1.8 and 1.9 s.
 - A run of the same tool on an earlier snapshot the same day gave `edited` medians of 1.201 s for Rust and 0.228 s for Blood (`fisher-38nd.15`). The spread between runs is as large as some differences between the engines.
-- In all three pairs the default unchanged Blood run was a cached verdict. With the cache off, an unchanged Blood test took longer than an unchanged Rust test.
+- In both runs, only the unchanged default Blood checks used cached verdicts. Both engines rejected the fault in every pair, with exit status 101 for Rust and 1 for Blood.
 - The numbers describe one edit to one test file. They are not a measure of either language.
+
+## Search under a node limit
+
+On [snapshot E](parity.md#what-was-tested), both engines gave the same UCI lines through `bestmove` in eight paired searches at 2,000,000 nodes, ignoring `time` and `nps`. The trial used the starting position and position 2 from `perft.epd`. Each engine first searched each position for 100,000 nodes. Four pairs per position then alternated which engine went first, with a fresh process for each search.
+
+From sending `position` and `go` after `readyok` to receiving `bestmove`, the median was 4.114 s for Rust and 3.462 s for Blood. The machine was busy. This trial leaves [relative speed](parity.md#strength-and-speed) open.
 
 ## Agent effort
 
@@ -140,7 +152,7 @@ Faults that passed a check or a reading during the port, and what found them:
 
 Planted faults measure the gates directly. `blood/check self-test` and the negative controls in [`blood/oracles/README.md`](../oracles/README.md) plant them for the candidate. A planted fault that no gate rejects goes in the [open gaps](parity.md#open-gaps).
 
-The mutation and function-entry measurements are samples of three candidates per package. They describe those candidates and nothing more.
+The [full UCI run](parity.md#engine-commit-a2998986) found ten surviving mutants after the default sample had found none. Only UCI was measured in full.
 
 ## Which numbers answer which question
 

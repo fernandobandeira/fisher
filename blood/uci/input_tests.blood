@@ -31,3 +31,83 @@ test "regular file input delivers the last line and clean end of input" {
     assert line is .Ok(.Line("isready"))
     assert end is .Ok(.EndOfInput(true))
 }
+
+priv layer DeviceInputFs: std.sys.Fs needs { std.sys.Fs } {
+    fn stat_fd(fd: std.os.Fd) -> std.sys.Stat fails { std.sys.IoError } {
+        assert fd.borrow().raw_fd() == 0
+        std.sys.Stat { kind: .Other, len: 0u64, modified: std.time.Timestamp { ns: 0 }, inode: 1u64, mode: 0x2000u16 }
+    }
+    ..
+}
+
+test "redirected character devices bypass readiness" {
+    // The pinned executable exits cleanly and silently with /dev/null as stdin.
+    // A character device that is a terminal still needs readiness.
+    provide { std.sys.MemFs, DeviceInputFs, std.sys.Stdio.Capture } {
+        assert stdin_reads_directly()
+        std.sys.Stdio.Capture.set_tty(true)
+        assert !stdin_reads_directly()
+    }
+}
+
+priv layer DelayedInputPoll: std.sys.Poll needs { std.sys.Poll, std.sys.Stdio.CaptureControl } {
+    fn wait(mut poller: std.sys.Poller, mut out: Vec<std.sys.PollEvent>, _timeout_ns: Option<u64>)
+        -> u64 fails { std.sys.IoError } {
+        out.clear()
+        match std.sys.test_poll_tag(poller) {
+            .None => {
+                std.sys.test_poll_set_tag(mut poller, 1u64)?
+                return 0u64
+            },
+            .Some(1u64) => {
+                std.sys.Stdio.Capture.feed_text("isready\n")
+                std.sys.test_poll_set_tag(mut poller, 2u64)?
+            },
+            _ => {},
+        }
+        out.push(std.sys.PollEvent {
+            token: std.sys.Token { raw: 0 }, readable: true, writable: false, hangup: false, error: false,
+        })
+        1u64
+    }
+    ..
+}
+
+test "polled input waits for readiness before reading a command" {
+    // blood/fisher/check-input records isready followed by EOF at 8deb2807.
+    // A wait with no ready descriptor cannot consume input before it arrives.
+    let events = std.sync.Channel.unbounded<Event>()
+    defer std.sync.Channel.release(move events)
+    let closing = std.sync.Atomic.new(false)
+    defer { let _ = std.sync.Atomic.into_inner(move closing) }
+    provide { std.sys.MemFs, DeviceInputFs, std.sys.Stdio.Capture, std.sys.Poll.Test, DelayedInputPoll } {
+        std.sys.Stdio.Capture.set_tty(true)
+        read_input(events, closing)
+    }
+    assert events.try_recv() is .Ok(.Line("isready"))
+    assert events.try_recv() is .Ok(.EndOfInput(true))
+    assert events.try_recv().is_err()
+}
+
+priv layer SingleByteInput: std.sys.Stdio needs { std.sys.Stdio } {
+    fn read_in(mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } {
+        std.sys.Stdio.read_in_max(mut into, 1u64)?
+    }
+    ..
+}
+
+test "CRLF split across reads delivers one line" {
+    // Rust 8deb2807's reader test uses one-byte reads and these two lines.
+    let events = std.sync.Channel.unbounded<Event>()
+    defer std.sync.Channel.release(move events)
+    let closing = std.sync.Atomic.new(false)
+    defer { let _ = std.sync.Atomic.into_inner(move closing) }
+    provide { std.sys.MemFs, FileInputFs, std.sys.Poll.Test, UnavailablePoll, std.sys.Stdio.Capture, SingleByteInput } {
+        std.sys.Stdio.Capture.feed_text("uci\r\nisready")
+        read_input(events, closing)
+    }
+    assert events.try_recv() is .Ok(.Line("uci"))
+    assert events.try_recv() is .Ok(.Line("isready"))
+    assert events.try_recv() is .Ok(.EndOfInput(true))
+    assert events.try_recv().is_err()
+}

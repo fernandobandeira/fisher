@@ -83,10 +83,8 @@ python3 -B blood/compare/compare.py check "$D"   # rules, bench and UCI against 
 
 ## Status
 
-Results are stated in one place, the [parity checklist](docs/parity.md). In short:
+At [`a2998986`](docs/parity.md#engine-commit-a2998986), all 82 release tests and all 338 registrations in the control's executable suite passed locally. All nine Ubuntu jobs passed. A later test-only update brought the local total to 91 with the same release executable.
 
-- On the last source snapshot recorded there, the candidate passed its own check, the witnesses from outside both engines, the control's executable tests and the comparison with the control. That is agreement on the inputs those checks use. It is not a claim that the two engines are equivalent.
-- The witnesses from outside both engines judge the rules and exact search. Search with default options is judged only against the control.
-- No claim of strength is tested. Nothing here says which language is faster or cheaper to work in.
-- One difference from the control's behaviour is known and open: a refused table allocation ends the candidate with a different exit status.
-- The results come from one machine, under load, and from source snapshots taken before the port had a commit. No hosted run is recorded.
+Independent checks cover the rules and exact search. For search with default options, agreement extends only to the cases compared with the control.
+
+The [parity checklist](docs/parity.md) records gaps in UCI test coverage and a different exit status when table allocation fails. Four opening pairs gave no strength verdict. The real-clock pilot covered 18 games. The full 1,000-game match is tracked separately on `fisher-38nd.13`. [Timings](docs/measurement.md) from one busy machine cannot settle speed or development cost.

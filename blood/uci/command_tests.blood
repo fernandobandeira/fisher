@@ -83,3 +83,59 @@ test "position requires the moves marker and plays a valid move list" {
     assert legal.len() == 1u64
     assert rules.move_text(legal[0]) == "g7h8"
 }
+
+test "go floors negative clocks and ignores other negative limits" {
+    // The exhausted-clock sessions give each side 0 ms after a negative time.
+    // Rust 8deb2807's command parser applies this only to wtime and btime.
+    let .Go(white) = parse_command("go wtime -500 btime 60000 winc -30 nodes -1 depth 2") else {
+        std.test.fail_msg("expected a go with White's clock exhausted")
+        return
+    }
+    assert white.limits.wtime == .Some(0u64)
+    assert white.limits.btime == .Some(60000u64)
+    assert white.limits.winc == .None
+    assert white.limits.nodes == .None
+    assert white.limits.depth == .Some(2u64)
+
+    let .Go(black) = parse_command("go wtime 60000 btime -500") else {
+        std.test.fail_msg("expected a go with Black's clock exhausted")
+        return
+    }
+    assert black.limits.wtime == .Some(60000u64)
+    assert black.limits.btime == .Some(0u64)
+}
+
+test "position accepts the staged kingside castling spellings" {
+    // The castling-letters sessions start from this board and play e1g1.
+    for castling in ["K", "H", "KK"] {
+        let .Ok(setup) = read_position("position fen 4k3/8/8/8/8/8/8/4K2R w $castling - 0 1") else {
+            std.test.fail_msg("expected a position with kingside castling right $castling")
+            return
+        }
+        let legal = rules.legal_moves(setup.position)
+        assert legal.any({ movement => rules.move_text(movement) == "e1g1" })
+    }
+}
+
+test "searchmoves preserves a proper subset and treats a complete list as unrestricted" {
+    // The pinned search-request tests take the promotion filter from
+    // eligible-root-moves.uci and verify legal order, duplicates and fallback.
+    let .Some(position) = rules.from_fen("3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1") else {
+        std.test.fail_msg("expected the staged promotion position")
+        return
+    }
+    let every_move = Vec.new<str>()
+    let expected = Vec.new<rules.Move>()
+    for movement in rules.legal_moves(position) {
+        let text = rules.move_text(movement)
+        if text == "b7b8r" || text == "b7b8b" {
+            expected.push(movement)
+        }
+        every_move.push(move text)
+    }
+    assert expected.len() == 2u64
+    assert eligible_root_moves(position, ["b7b8", "b7b8r", "b7b8r", "b7b8b"]) == expected
+    assert eligible_root_moves(position, ["b7b8b", "b7b8r"]) == expected
+    assert eligible_root_moves(position, every_move).is_empty()
+    assert eligible_root_moves(rules.starting(), ["e2e5"]).is_empty()
+}

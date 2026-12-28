@@ -87,12 +87,21 @@
   ],
   "uci": [
     "24 pondering model schedules through the session",
+    "CRLF split across reads delivers one line",
+    "go floors negative clocks and ignores other negative limits",
     "go forwards limits after the searchmoves list ends",
+    "invalid Hash ends the session with the staged error",
+    "polled input waits for readiness before reading a command",
+    "position accepts the staged kingside castling spellings",
     "position quotes Unicode whitespace in a malformed move",
     "position rejects a move longer than UCI promotion notation",
     "position requires the moves marker and plays a valid move list",
+    "redirected character devices bypass readiness",
     "regular file input delivers the last line and clean end of input",
+    "searchmoves preserves a proper subset and treats a complete list as unrestricted",
     "setoption consumes the name marker and validates one value",
-    "stop sends the worker move before commands waiting behind it"
+    "stop sends the worker move before commands waiting behind it",
+    "SyzygyPath loads both directories and can clear and reload the tables",
+    "worker reports the staged searched and terminal positions"
   ]
 }

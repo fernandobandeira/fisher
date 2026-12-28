@@ -1,0 +1,91 @@
+namespace uci
+
+priv fn syzygy_fixture() -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fixture = "verification/fixtures/syzygy"
+    for prefix in ["", "../", "../../"] {
+        let path = "$prefix$fixture"
+        if std.sys.Fs.exists(path)? { return path }
+    }
+    fixture
+}
+
+test "SyzygyPath loads both directories and can clear and reload the tables" {
+    // syzygy/sessions/{two-directories,empty}.uci provide the file counts
+    // and require that neither clearing nor the next reset reports tables.
+    provide {
+        std.sys.SystemFs, FileInputFs, std.sys.Clock.Fixed,
+        std.sys.Poll.Test, UnavailablePoll, std.tasks.PoolTasks, std.sys.Stdio.Capture
+    } {
+        let fixture = syzygy_fixture()?
+        let separator = if std.os.target() is .Windows { ";" } else { ":" }
+        std.sys.Stdio.Capture.feed_text(
+            "setoption name SyzygyPath value $fixture$separator$fixture/five pieces\nisready\n"
+        )
+        std.sys.Stdio.Capture.feed_text("setoption name SyzygyPath value <empty>\nisready\nucinewgame\nisready\n")
+        std.sys.Stdio.Capture.feed_text("setoption name SyzygyPath value $fixture\nisready\nquit\n")
+        assert run_session()
+        let replies = std.sys.Stdio.Capture.stdout_text()?
+        let loaded = "info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).\n"
+        let reloaded = "info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).\n"
+        let expected = "${loaded}readyok\nreadyok\nreadyok\n${reloaded}readyok\n"
+        std.test.assert_eq("SyzygyPath replies and readiness", replies, expected)
+    }
+}
+
+test "invalid Hash ends the session with the staged error" {
+    // Check the error and failure status from hash/sessions/zero.uci.
+    // The executable test also verifies that the engine exits with stdin open.
+    provide {
+        std.sys.MemFs, FileInputFs, std.sys.Clock.Fixed,
+        std.sys.Poll.Test, UnavailablePoll, std.tasks.PoolTasks, std.sys.Stdio.Capture
+    } {
+        std.sys.Stdio.Capture.feed_text("isready\nsetoption name Hash value 0\nquit\n")
+        assert !run_session()
+        assert std.sys.Stdio.Capture.stdout_text()? ==
+            "readyok\ninfo string setoption failed: Hash requires an integer from 1 to 33554432; exiting\n"
+    }
+}
+
+priv fn worker_replies(position: str, go: str) -> str
+    needs { std.test.Asserts } fails { std.sys.IoError, SessionFailure, std.Malformed } {
+    let events = std.sync.Channel.unbounded<Event>()
+    defer std.sync.Channel.release(move events)
+    let work = std.sync.Channel.unbounded<Work>()
+    defer std.sync.Channel.release(move work)
+    let control = SearchControl { interrupt: std.sync.Atomic.new(false), pondering: std.sync.Atomic.new(false) }
+    defer discard_pondering_control(move control)
+    let session = Session {
+        setup: Setup { position: rules.starting(), earlier: Vec.new() },
+        deferred: std.VecDeque.new(),
+    }
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
+        handle_command(mut session, parse_command(position), events, work, control)?
+        handle_command(mut session, parse_command(go), events, work, control)?
+        // Let the worker finish before passing EOF to the session.
+        std.sync.Channel.close(work)
+        run_searches(work, events, control)
+        assert events.send(.EndOfInput(true)).is_ok()
+        std.sync.Channel.close(events)
+        let clean = try { run(mut session, events, work, control)?; true } catch {
+            SessionFailure { .. } => false,
+            _ => ?,
+        }
+        assert clean
+        std.sys.Stdio.Capture.stdout_text()?
+    }
+}
+
+test "worker reports the staged searched and terminal positions" {
+    // The one-legal-move case in startpos-depth-2.uci fixes both node totals,
+    // scores and the ponder move. The fixed clock gives 1 ms on each line.
+    let position = "position fen 7k/5K2/8/8/8/3R2P1/8/8 b - - 0 1"
+    let searched = worker_replies(position, "go depth 2")?
+    let first = "info depth 1 seldepth 1 multipv 1 score cp -651 nodes 1 nps 1000 time 1 pv h8h7\n"
+    let second = "info depth 2 seldepth 2 multipv 1 score cp -671 nodes 20 nps 20000 time 1 pv h8h7 d3d8\n"
+    let expected = "${first}${second}bestmove h8h7 ponder d3d8\n"
+    std.test.assert_eq("searched position replies", searched, expected)
+
+    // terminal-positions.uci fixes the depth-zero mate and null move.
+    let terminal = worker_replies("position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1", "go")?
+    assert terminal == "info depth 0 score mate 0\nbestmove 0000\n"
+}

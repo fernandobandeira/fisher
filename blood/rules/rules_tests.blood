@@ -1,0 +1,467 @@
+namespace rules
+
+// Read the original expectations when run from the repository, workspace or package.
+priv fn fixture(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    for prefix in ["verification/expectations", "../verification/expectations", "../../verification/expectations"] {
+        let full_path = "$prefix/$path"
+        if std.sys.Fs.exists(full_path)? { return std.sys.Fs.read_text(full_path)? }
+    }
+    std.sys.Fs.read_text("verification/expectations/$path")?
+}
+
+priv fn expected_position(text: str) -> Position needs { std.test.Asserts } {
+    let parsed = from_fen(text)
+    if parsed is .Some(p) { return p }
+    std.test.fail_msg("expected a valid FEN: $text")
+    starting()
+}
+
+priv fn expected_successor(p: Position, m: Move) -> Position needs { std.test.Asserts } {
+    let next = play(p, m)
+    if next is .Some(position) { return position }
+    std.test.fail_msg("expected ${move_text(m)} to be legal in ${fen(p)}")
+    p
+}
+
+priv fn fixture_square(text: str, start: u64) -> i64 {
+    text.byte(start).to_i64() - 97 + 8 * (text.byte(start + 1).to_i64() - 49)
+}
+
+priv fn fixture_move(text: str) -> Move {
+    let promotion = if text.len() == 5 {
+        match text.byte(4) {
+            110 => 2,
+            98 => 3,
+            114 => 4,
+            113 => 5,
+            _ => -1,
+        }
+    } else { 0 }
+    Move { from: fixture_square(text, 0), to: fixture_square(text, 2), promotion }
+}
+
+priv fn hex_hash(text: str) -> u64 {
+    let value: u64 = 0
+    for i in 0..text.len() {
+        let digit = text.byte(i).to_u64()
+        value = 16 * value + (if digit < 58 { digit - 48 } else { digit - 87 })
+    }
+    value
+}
+
+// Two decimal limbs cover the published counts, including D14 and D15 of
+// the starting position, whose counts exceed a single u64.
+priv const PERFT_BASE: u64 = 1_000_000_000_000_000_000
+
+@derive(Copy)
+priv struct PerftCount {
+    high: u64,
+    low: u64,
+}
+
+priv fn count_perft(p: Position, depth: u64) -> PerftCount needs { std.test.Asserts } {
+    if depth == 0 { return PerftCount { high: 0, low: 1 } }
+    let moves = legal_moves(p)
+    if depth == 1 { return PerftCount { high: 0, low: moves.len() } }
+    let count = PerftCount { high: 0, low: 0 }
+    for m in moves {
+        let child = count_perft(expected_successor(p, m), depth - 1)
+        let low = count.low + child.low
+        count.high = count.high + child.high + low / PERFT_BASE
+        count.low = low % PERFT_BASE
+    }
+    count
+}
+
+priv fn published_count(text: str) -> PerftCount fails { std.Malformed, std.Overflow } {
+    if text.len() <= 18 { return PerftCount { high: 0, low: std.num.parse_u64(text)? } }
+    let boundary = text.len() - 18
+    PerftCount {
+        high: std.num.parse_u64(text[0..boundary].clone())?,
+        low: std.num.parse_u64(text[boundary..text.len()].clone())?,
+    }
+}
+
+test "starting position and original move order" {
+    let p = starting()
+    assert fen(p) == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    assert position_hash(p) == 0x463b96181691fc9c
+    assert side_to_move(p) == 0
+    assert halfmove_clock(p) == 0
+    assert piece_at(p, 0) == 4
+    assert piece_at(p, 60) == -6
+    assert piece_at(p, 32) == 0
+    assert !is_in_check(p)
+    assert !is_insufficient_material(p)
+    let moves = legal_moves(p)
+    assert moves.len() == 20
+    assert move_text(moves[0]) == "b1a3"
+    assert move_text(moves[19]) == "h2h4"
+}
+
+test "published perft on all six positions" {
+    provide { std.sys.Host } {
+        let depths: [u64; 6] = [3, 2, 3, 2, 3, 3]
+        if std.sys.Env.var("FISHER_PERFT_DEPTHS") is .Some(setting) {
+            let requested = setting.split(",")
+            assert requested.len() == depths.len()
+            for i in 0..requested.len() {
+                depths[i] = std.num.parse_u64(requested[i])?
+            }
+        }
+        let source = fixture("perft/perft.epd")?
+        let index = 0u64
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split(" ; ")
+            let p = expected_position(fields[0])
+            let depth = depths[index]
+            let token = "D$depth "
+            let found = false
+            for field in fields {
+                if !field.starts_with(token) { continue }
+                let terms = field.split(" ")
+                let expected = published_count(terms[1])?
+                let actual = count_perft(p, depth)
+                let label = "perft D$depth for ${fields[0]}"
+                std.test.assert_eq("$label high", actual.high, expected.high)
+                std.test.assert_eq("$label low", actual.low, expected.low)
+                std.sys.Stdio.write_out(std.bytes.of_str("Position ${index + 1} D$depth ${terms[1]}\n"))?
+                found = true
+                break
+            }
+            assert found
+            index = index + 1
+        }
+        assert index == 6
+    }
+}
+
+test "staged legal order and every successor FEN and hash" {
+    provide { std.sys.Host } {
+        let source = fixture("legal-move-order/moves.tsv")?
+        let root = starting()
+        let moves: Vec<Move> = Vec.new()
+        let name = ""
+        let move_index = 0u64
+        let roots = 0u64
+        let successors = 0u64
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            if fields[0] == "position" {
+                assert move_index == moves.len()
+                name = fields[1].clone()
+                root = expected_position(fields[2])
+                moves = legal_moves(root)
+                std.test.assert_eq(name, fen(root), fields[2])
+                check_public_state(root, fields[2])?
+                std.test.assert_eq(name, position_hash(root), hex_hash(fields[3]))
+                std.test.assert_eq(name, moves.len(), std.num.parse_u64(fields[4])?)
+                move_index = 0
+                roots = roots + 1
+            } else {
+                assert fields[0] == "move"
+                let m = moves[move_index]
+                let label = "$name ${fields[1]}"
+                std.test.assert_eq(label, move_text(m), fields[1])
+                let next = expected_successor(root, m)
+                std.test.assert_eq(label, fen(next), fields[2])
+                check_public_state(next, fields[2])?
+                std.test.assert_eq(label, position_hash(next), hex_hash(fields[3]))
+                let read = expected_position(fields[2])
+                assert_same_position(label, read, next)
+                move_index = move_index + 1
+                successors = successors + 1
+            }
+        }
+        assert move_index == moves.len()
+        assert roots == 380
+        assert successors == 9883
+    }
+}
+
+// Read the expected state directly from the staged FEN, independently of parse_fen.
+priv fn check_public_state(p: Position, staged: str) needs { std.test.Asserts }
+    fails { std.Malformed, std.Overflow } {
+    let fields = staged.split(" ")
+    assert side_to_move(p) == (if fields[1] == "w" { 0 } else { 1 })
+    assert halfmove_clock(p) == std.num.parse_u64(fields[4])?
+    assert has_castling_rights(p) == (fields[2] != "-")
+    let rights = castling_rights(p)
+    assert ((rights & 1) != 0) == fields[2].contains("K")
+    assert ((rights & 2) != 0) == fields[2].contains("Q")
+    assert ((rights & 4) != 0) == fields[2].contains("k")
+    assert ((rights & 8) != 0) == fields[2].contains("q")
+}
+
+// Equal parsed and played positions must carry the same data into the next ply.
+priv fn assert_same_position(label: str, read: Position, played: Position) needs { std.test.Asserts } {
+    let identical = read.color == played.color && read.rights == played.rights &&
+        read.en_passant == played.en_passant && read.hashed_en_passant == played.hashed_en_passant &&
+        read.halfmove == played.halfmove && read.fullmove == played.fullmove && read.hash == played.hash &&
+        read.white_king == played.white_king && read.black_king == played.black_king
+    std.test.assert_eq(label, identical, true)
+    for square in 0i64..64 {
+        assert piece_at(read, square) == piece_at(played, square)
+    }
+}
+
+priv fn move_index(m: Move) -> u64 {
+    (6 * (64 * m.from + m.to) + m.promotion).to_u64()
+}
+
+test "playing every candidate agrees with the staged legal move sets" {
+    provide { std.sys.Host } {
+        let source = fixture("legal-move-order/moves.tsv")?
+        let p = starting()
+        let listed: [bool; 24576] = [false; 24576]
+        let name = ""
+        let checked = 0u64
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            if fields[0] == "position" {
+                if !name.is_empty() {
+                    check_candidate_moves(p, listed, name)
+                    checked = checked + 1
+                }
+                p = expected_position(fields[2])
+                listed = [false; 24576]
+                name = fields[1].clone()
+            } else {
+                let index = move_index(fixture_move(fields[1]))
+                assert !listed[index]
+                listed[index] = true
+            }
+        }
+        check_candidate_moves(p, listed, name)
+        assert checked + 1 == 380
+    }
+}
+
+priv fn check_candidate_moves(p: Position, listed: [bool; 24576], name: str) needs { std.test.Asserts } {
+    for from in 0i64..64 {
+        for to in 0i64..64 {
+            for promotion in [0i64, KNIGHT, BISHOP, ROOK, QUEEN] {
+                let m = Move { from, to, promotion }
+                let accepted = play(p, m).is_some()
+                if accepted != listed[move_index(m)] {
+                    std.test.fail_msg("$name: play and fixture disagree for ${move_text(m)}")
+                }
+            }
+        }
+    }
+}
+
+test "staged moves are refused in their illegal positions" {
+    provide { std.sys.Host } {
+        let source = fixture("legal-move-order/refused.tsv")?
+        let count = 0u64
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            let illegal = expected_position(fields[1])
+            let m = fixture_move(fields[2])
+            std.test.assert_eq(fields[0], play(illegal, m).is_none(), true)
+            for candidate in legal_moves(illegal) {
+                assert move_text(candidate) != fields[2]
+            }
+            let legal = expected_position(fields[3])
+            assert play(legal, m).is_some()
+            count = count + 1
+        }
+        assert count == 26
+    }
+}
+
+test "Stockfish staged FEN verdicts" {
+    provide { std.sys.Host } {
+        let source = fixture("fen-verdicts/verdicts.tsv")?
+        let count = 0u64
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            assert fields[1] == "accept" || fields[1] == "reject"
+            std.test.assert_eq(fields[0], from_fen(fields[3]).is_some(), fields[1] == "accept")
+            count = count + 1
+        }
+        assert count == 60
+    }
+}
+
+test "staged null moves preserve clocks and reproduce the parsed hash" {
+    provide { std.sys.Host } {
+        let source = fixture("null-move/positions.tsv")?
+        let count = 0u64
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") || line.starts_with("id\t") { continue }
+            let fields = line.split("\t")
+            let p = expected_position(fields[2])
+            let before = fen(p)
+            let before_hash = position_hash(p)
+            let next = after_null_move(p)
+            assert fen(p) == before
+            assert position_hash(p) == before_hash
+            if fields[3] == "rejected" {
+                std.test.assert_eq(fields[0], next.is_none(), true)
+                assert is_in_check(p)
+            } else {
+                let .Some(after) = next else {
+                    std.test.fail_msg("null move rejected for ${fields[0]}")
+                    return
+                }
+                std.test.assert_eq(fields[0], fen(after), fields[3])
+                assert position_hash(after) == position_hash(expected_position(fields[3]))
+                assert !is_in_check(p)
+            }
+            count = count + 1
+        }
+        assert count == 96
+    }
+}
+
+test "published Polyglot position hashes and moves" {
+    provide { std.sys.Host } {
+        let source = fixture("position-hash/polyglot-keys.tsv")?
+        let count = 0u64
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            let direct = expected_position(fields[2])
+            let replay = starting()
+            if fields[1] != "-" {
+                for text in fields[1].split(" ") {
+                    replay = expected_successor(replay, fixture_move(text))
+                }
+            }
+            let expected = hex_hash(fields[0])
+            std.test.assert_eq(fields[2], position_hash(direct), expected)
+            assert position_hash(replay) == expected
+            count = count + 1
+        }
+        assert count == 9
+    }
+}
+
+test "position hash pairs include only legal en passant and ignore clocks" {
+    provide { std.sys.Host } {
+        let source = fixture("position-hash/position-hash-pairs.tsv")?
+        let count = 0u64
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            let a = expected_position(fields[2])
+            let b = expected_position(fields[3])
+            assert fields[1] == "same" || fields[1] == "different"
+            std.test.assert_eq(line, position_hash(a) == position_hash(b), fields[1] == "same")
+            if fields[0] == "en-passant" {
+                let captures: Vec<str> = Vec.new()
+                let target = en_passant_square(a)
+                for m in legal_moves(a) {
+                    if m.to == target && magnitude(piece_at(a, m.from)) == PAWN &&
+                        m.from % 8 != m.to % 8 {
+                        captures.push(move_text(m))
+                    }
+                }
+                if fields[4] == "-" {
+                    assert captures.is_empty()
+                    assert target < 0
+                } else {
+                    let expected = fields[4].split(",")
+                    assert expected.len() == captures.len()
+                    for capture in expected { assert captures.contains(capture) }
+                }
+            }
+            count = count + 1
+        }
+        assert count == 18
+    }
+}
+
+test "staged insufficient material agrees with shakmaty" {
+    provide { std.sys.Host } {
+        let source = fixture("draws/insufficient-material.tsv")?
+        let count = 0u64
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            assert fields[3] == fields[4]
+            std.test.assert_eq(fields[0], is_insufficient_material(expected_position(fields[2])), fields[4] == "true")
+            count = count + 1
+        }
+        assert count == 17
+    }
+}
+
+// The invalid FEN and diagnostic cases from the pinned Rust rules tests.
+test "invalid FEN diagnostics identify the problem" {
+    let cases: [(str, str); 29] = [
+        ("8/8/8/8/8/8/8/8 w - - 0", "six fields"),
+        ("4k3/8/8/8/8/8/8/4Z3 w - - 0 1", "piece letter"),
+        ("4k3/8/8/8/8/8/8/4K2 w - - 0 1", "eight files"),
+        ("4k3/8/8/8/8/8/8/8K w - - 0 1", "eight files"),
+        ("4k3/8/8/8/8/8/8/4K3/8 w - - 0 1", "eight ranks"),
+        ("4k3/8/8/8/8/8/8/4K3 x - - 0 1", "side to move"),
+        ("4k3/8/8/8/8/8/8/4K3 w X - 0 1", "K, Q, k, q"),
+        ("4k3/8/8/8/8/8/8/4K2R w KK - 0 1", "duplicates"),
+        ("4k3/8/8/8/8/8/8/4K2R w H - 0 1", "K, Q, k, q"),
+        ("4k3/8/8/8/8/8/8/4K3 w - z6 0 1", "invalid en passant"),
+        ("4k3/8/8/8/8/8/8/4K3 w - a3 0 1", "wrong rank"),
+        ("4k3/3p4/8/3p4/8/8/8/4K3 w - d6 0 1", "en passant"),
+        ("4k3/8/8/8/4P3/4n3/8/4K3 b - e3 0 1", "en passant"),
+        ("4k3/8/8/8/8/8/8/4K3 w - d6 0 1", "en passant"),
+        ("4k3/8/8/3P4/8/8/8/4K3 w - d6 0 1", "en passant"),
+        ("4k3/8/8/8/8/8/8/4K3 w - - +0 1", "halfmove clock"),
+        ("4k3/8/8/8/8/8/8/4K3 w - - 0 +1", "fullmove number"),
+        ("4k3/8/8/8/8/8/8/4K3 w - - x 1", "halfmove clock"),
+        ("4k3/8/8/8/8/8/8/4K3 w - - 0 0", "fullmove number"),
+        ("4k3/8/8/8/8/8/8/8 w - - 0 1", "one king for White"),
+        ("k3k3/8/8/8/8/8/8/4K3 w - - 0 1", "one king for Black"),
+        ("4k3/8/8/8/8/8/8/P3K3 w - - 0 1", "pawn on rank"),
+        ("P3k3/8/8/8/8/8/8/4K3 w - - 0 1", "pawn on rank"),
+        ("4k3/8/8/8/8/P7/PPPPPPPP/4K2R w K - 0 1", "eight pawns"),
+        ("4k3/pppppppp/p7/8/8/8/8/4K3 b - - 0 1", "eight pawns"),
+        ("4k3/4K3/8/8/8/8/8/8 w - - 0 1", "adjacent kings"),
+        ("4k3/8/8/8/8/8/8/4K3 w K - 0 1", "home squares"),
+        ("4k3/8/8/8/8/8/8/3K3R w K - 0 1", "home squares"),
+        ("4k3/8/8/8/8/8/8/4RK2 w - - 0 1", "in check"),
+    ]
+    for item in cases {
+        let .Err(reason) = parse_fen(item.0) else {
+            std.test.fail_msg("accepted invalid FEN: ${item.0}")
+            return
+        }
+        assert reason.contains(item.1)
+    }
+}
+
+test "FEN whitespace and full unsigned clock range follow Rust" {
+    let canonical = "4k3/8/8/8/8/8/8/4K3 b - - 18446744073709551615 18446744073709551615"
+    let supplied = " 4k3/8/8/8/8/8/8/4K3 b -\t- 018446744073709551615 18446744073709551615 "
+    let p = expected_position(supplied)
+    assert fen(p) == canonical
+    assert halfmove_clock(p) == std.u64.MAX
+    let next = expected_successor(p, fixture_move("e8f8"))
+    assert fen(next) == "5k2/8/8/8/8/8/8/4K3 w - - 18446744073709551615 18446744073709551615"
+    assert from_fen("4k3/8/8/8/8/8/8/4K3 w - - 18446744073709551616 1").is_none()
+    assert from_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 18446744073709551616").is_none()
+}
+
+test "playing a move rejects out of range coordinates and promotion kinds" {
+    let p = starting()
+    assert play(p, Move { from: -1, to: 28, promotion: 0 }).is_none()
+    assert play(p, Move { from: 12, to: 64, promotion: 0 }).is_none()
+    assert play(p, Move { from: 1, to: 16, promotion: 6 }).is_none()
+}
+
+test "formatting an invalid move cannot produce a UCI move" {
+    for invalid in [
+        Move { from: -1, to: 28, promotion: 0 },
+        Move { from: 12, to: 64, promotion: 0 },
+        Move { from: 1, to: 16, promotion: 7 },
+        Move { from: 1, to: 16, promotion: std.i64.MIN },
+    ] {
+        assert move_text(invalid).is_empty()
+    }
+}

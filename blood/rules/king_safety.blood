@@ -1,0 +1,129 @@
+namespace rules
+
+priv const KNIGHT_OFFSETS: [(i64, i64); 8] = [
+    (-2, -1), (-2, 1), (-1, -2), (-1, 2), (1, -2), (1, 2), (2, -1), (2, 1),
+]
+priv const RAY_OFFSETS: [(i64, i64); 8] = [
+    (-1, -1), (-1, 1), (1, -1), (1, 1), (-1, 0), (0, -1), (0, 1), (1, 0),
+]
+
+// Attack queries see the changed squares without building a successor position.
+@derive(Copy)
+priv struct PieceChanges {
+    from: i64,
+    to: i64,
+    captured: i64,
+    piece: i64,
+}
+
+priv fn unchanged_pieces() -> PieceChanges {
+    PieceChanges { from: -1, to: -1, captured: -1, piece: 0 }
+}
+
+priv fn attack_piece(p: Position, square: i64, change: PieceChanges) -> i64 {
+    if square == change.to { return change.piece }
+    if square == change.from || square == change.captured { return 0 }
+    piece_at(p, square)
+}
+
+priv fn is_attacked(p: Position, target: i64, attacker: i64, change: PieceChanges) -> bool {
+    if leaper_attackers(p, target, attacker, change) != 0 { return true }
+    for direction in RAY_OFFSETS {
+        let source = first_piece_along(p, target, direction, change)
+        if source >= 0 && slides_along(attacker * attack_piece(p, source, change), direction) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn leaper_attackers(p: Position, target: i64, attacker: i64, change: PieceChanges) -> u64 {
+    let attackers = 0u64
+    for file in [-1i64, 1] {
+        let from = offset(target, file, -attacker)
+        if from >= 0 && attack_piece(p, from, change) == attacker * PAWN {
+            attackers = attackers | square_bit(from)
+        }
+    }
+    for direction in KNIGHT_OFFSETS {
+        let from = offset(target, direction.0, direction.1)
+        if from >= 0 && attack_piece(p, from, change) == attacker * KNIGHT {
+            attackers = attackers | square_bit(from)
+        }
+    }
+    for direction in RAY_OFFSETS {
+        let from = offset(target, direction.0, direction.1)
+        if from >= 0 && attack_piece(p, from, change) == attacker * KING {
+            attackers = attackers | square_bit(from)
+        }
+    }
+    attackers
+}
+
+priv fn first_piece_along(p: Position, from: i64, direction: (i64, i64), change: PieceChanges) -> i64 {
+    let square = offset(from, direction.0, direction.1)
+    while square >= 0 {
+        if attack_piece(p, square, change) != 0 { return square }
+        square = offset(square, direction.0, direction.1)
+    }
+    -1
+}
+
+priv fn slides_along(kind: i64, direction: (i64, i64)) -> bool {
+    let diagonal = direction.0 != 0 && direction.1 != 0
+    kind == QUEEN || (diagonal && kind == BISHOP) || (!diagonal && kind == ROOK)
+}
+
+priv fn square_bit(square: i64) -> u64 { 1u64 << square.to_u64() }
+
+priv struct KingSafety {
+    // Pinned pieces can move only along the ray to the attacker. A zero mask
+    // means the source square's piece is unpinned.
+    pins: [u64; 64],
+    // Each checker intersects this mask with its own possible replies.
+    // Two simultaneous checks leave no ordinary reply.
+    replies: u64,
+}
+
+priv fn king_safety(p: Position) -> KingSafety {
+    let king = king_square(p)
+    let attacker = -color_sign(p.color)
+    let change = unchanged_pieces()
+    let leapers = leaper_attackers(p, king, attacker, change)
+    let replies = std.u64.MAX
+    if leapers != 0 {
+        replies = if (leapers & (leapers - 1)) == 0 { leapers } else { 0 }
+    }
+    let safety = KingSafety { pins: [0; 64], replies }
+    for direction in RAY_OFFSETS {
+        let first = first_piece_along(p, king, direction, change)
+        if first < 0 { continue }
+        let kind = attacker * piece_at(p, first)
+        if slides_along(kind, direction) {
+            safety.replies = safety.replies & ray_through(king, first, direction)
+        } else if kind < 0 {
+            let second = first_piece_along(p, first, direction, change)
+            if second >= 0 && slides_along(attacker * piece_at(p, second), direction) {
+                safety.pins[first.to_u64()] = ray_through(king, second, direction)
+            }
+        }
+    }
+    safety
+}
+
+priv fn ray_through(from: i64, to: i64, direction: (i64, i64)) -> u64 {
+    let mask = 0u64
+    let square = offset(from, direction.0, direction.1)
+    while square >= 0 {
+        mask = mask | square_bit(square)
+        if square == to { break }
+        square = offset(square, direction.0, direction.1)
+    }
+    mask
+}
+
+priv fn allows(safety: KingSafety, m: Move) -> bool {
+    let pin = safety.pins[m.from.to_u64()]
+    let destination = square_bit(m.to)
+    (pin == 0 || (pin & destination) != 0) && (safety.replies & destination) != 0
+}

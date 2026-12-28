@@ -1,0 +1,141 @@
+namespace rules
+
+// Squares run from a1 = 0 to h8 = 63. Promotion is a piece kind or 0.
+@derive(Copy, Eq)
+pub struct Move {
+    from: i64,
+    to: i64,
+    promotion: i64,
+}
+
+@derive(Copy)
+pub struct Position {
+    priv pieces: [i8; 64],
+    priv white_king: i64,
+    priv black_king: i64,
+    priv color: i64,
+    priv rights: i64,
+    // FEN retains the target even when it does not contribute to the position hash.
+    priv en_passant: i64,
+    priv hashed_en_passant: bool,
+    priv hash: u64,
+    priv halfmove: u64,
+    priv fullmove: u64,
+}
+
+priv const PAWN: i64 = 1
+priv const KNIGHT: i64 = 2
+priv const BISHOP: i64 = 3
+priv const ROOK: i64 = 4
+priv const QUEEN: i64 = 5
+priv const KING: i64 = 6
+
+pub fn starting() -> Position {
+    let p = empty_position()
+    p.rights = 15
+    p.hash = WHITE_TO_MOVE ^ castling_key(p.rights)
+    let back_rank: [i64; 8] = [ROOK, KNIGHT, BISHOP, QUEEN, KING, BISHOP, KNIGHT, ROOK]
+    for file in 0u64..8 {
+        let piece = back_rank[file]
+        set_piece(mut p, file.to_i64(), piece)
+        set_piece(mut p, file.to_i64() + 8, PAWN)
+        set_piece(mut p, file.to_i64() + 48, -PAWN)
+        set_piece(mut p, file.to_i64() + 56, -piece)
+    }
+    p
+}
+
+// A caller can construct a Move directly. Invalid coordinates and promotion
+// codes have no UCI spelling. Reserve 0000 for a session with no move.
+pub fn move_text(m: Move) -> str {
+    if m.from < 0 || m.from >= 64 || m.to < 0 || m.to >= 64 || m.from == m.to { return "" }
+    if m.promotion != 0 && (m.promotion < KNIGHT || m.promotion > QUEEN) { return "" }
+    let left = square_text(m.from)
+    let right = square_text(m.to)
+    if m.promotion == 0 { "$left$right" } else {
+        let suffix = piece_letter(-m.promotion)
+        "$left$right$suffix"
+    }
+}
+
+pub fn side_to_move(p: Position) -> i64 { p.color }
+pub fn position_hash(p: Position) -> u64 { p.hash }
+pub fn halfmove_clock(p: Position) -> u64 { p.halfmove }
+
+// Empty is 0. Black pieces have negative values, White pieces positive values.
+pub fn piece_at(p: Position, square: i64) -> i64 {
+    if square < 0 || square >= 64 { return 0 }
+    p.pieces[square.to_u64()].to_i64()
+}
+
+pub fn is_insufficient_material(p: Position) -> bool {
+    let knights = 0i64
+    let bishop_square_colors = 0i64
+    for square in 0i64..64 {
+        match magnitude(piece_at(p, square)) {
+            1 | 4 | 5 => return false,
+            2 => { knights = knights + 1 },
+            3 => {
+                let square_color = (square % 8 + square / 8) % 2
+                bishop_square_colors = bishop_square_colors | (1 << square_color)
+            },
+            _ => {},
+        }
+    }
+    bishop_square_colors != 3 && (knights == 0 || (knights == 1 && bishop_square_colors == 0))
+}
+
+priv fn empty_position() -> Position {
+    Position {
+        pieces: [0; 64],
+        white_king: 4,
+        black_king: 60,
+        color: 0,
+        rights: 0,
+        en_passant: -1,
+        hashed_en_passant: false,
+        hash: 0,
+        halfmove: 0,
+        fullmove: 1,
+    }
+}
+
+priv fn set_piece(mut p: Position, square: i64, piece: i64)
+    requires -KING <= piece && piece <= KING
+{
+    p.hash = p.hash ^ piece_key(piece_at(p, square), square) ^ piece_key(piece, square)
+    // narrowing-allow: to_i8 -- set_piece requires a signed piece kind in -6..6.
+    p.pieces[square.to_u64()] = piece.to_i8()
+}
+
+priv fn magnitude(n: i64) -> i64 {
+    if n < 0 { -n } else { n }
+}
+
+priv fn color_sign(color: i64) -> i64 { 1 - 2 * color }
+
+priv fn king_square(p: Position) -> i64 {
+    if p.color == 0 { p.white_king } else { p.black_king }
+}
+
+priv fn offset(square: i64, df: i64, dr: i64) -> i64 {
+    let file = square % 8 + df
+    let rank = square / 8 + dr
+    if file < 0 || file >= 8 || rank < 0 || rank >= 8 { -1 } else { 8 * rank + file }
+}
+
+priv fn square_text(square: i64) -> str {
+    let files = ["a", "b", "c", "d", "e", "f", "g", "h"]
+    let file = files[(square % 8).to_u64()]
+    let rank = square / 8 + 1
+    "$file$rank"
+}
+
+// Bits 0 through 3 represent K, Q, k and q respectively.
+pub fn castling_rights(p: Position) -> i64 { p.rights }
+pub fn has_castling_rights(p: Position) -> bool { p.rights != 0 }
+
+// The en passant square usable by the side to move, or -1.
+pub fn en_passant_square(p: Position) -> i64 {
+    if p.hashed_en_passant { p.en_passant } else { -1 }
+}

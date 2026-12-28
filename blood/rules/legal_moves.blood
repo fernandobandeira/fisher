@@ -1,0 +1,303 @@
+namespace rules
+
+@derive(Copy)
+priv struct Castle {
+    right: i64,
+    rook_file: i64,
+    transit_file: i64,
+    king_file: i64,
+}
+
+priv const CASTLES: [Castle; 2] = [
+    Castle { right: 1, rook_file: 7, transit_file: 5, king_file: 6 },
+    Castle { right: 2, rook_file: 0, transit_file: 3, king_file: 2 },
+]
+
+@derive(Copy)
+priv enum MoveKind {
+    Ordinary,
+    DoubleAdvance(i64),
+    EnPassant(i64),
+    Castling(Castle),
+}
+
+pub fn is_in_check(p: Position) -> bool {
+    is_attacked(p, king_square(p), -color_sign(p.color), unchanged_pieces())
+}
+
+pub fn legal_moves(p: Position) -> Vec<Move> {
+    let moves: Vec<Move> = Vec.new()
+    let safety = king_safety(p)
+    let sign = color_sign(p.color)
+    for from in 0i64..64 {
+        let kind = sign * piece_at(p, from)
+        match kind {
+            1 => pawn_moves(p, safety, from, sign, mut moves),
+            2 => knight_moves(p, safety, from, sign, mut moves),
+            3 | 4 | 5 => slider_moves(p, safety, from, kind, sign, mut moves),
+            6 => king_moves(p, safety, from, sign, mut moves),
+            _ => {},
+        }
+    }
+    moves
+}
+
+priv fn pawn_moves(p: Position, safety: KingSafety, from: i64, sign: i64, mut moves: Vec<Move>) {
+    let forward = offset(from, 0, sign)
+    if forward >= 0 && piece_at(p, forward) == 0 {
+        add_pawn_move(safety, from, forward, mut moves)
+        if from / 8 == pawn_home_rank(p.color) {
+            let to = offset(forward, 0, sign)
+            let m = Move { from, to, promotion: 0 }
+            if piece_at(p, to) == 0 && allows(safety, m) { moves.push(m) }
+        }
+    }
+    for file in [-1i64, 1] {
+        let to = offset(from, file, sign)
+        if to < 0 { continue }
+        let target = sign * piece_at(p, to)
+        if target < 0 {
+            add_pawn_move(safety, from, to, mut moves)
+        } else if target == 0 && to == p.en_passant &&
+            en_passant_is_safe(p, from, to, to - 8 * sign) {
+            moves.push(Move { from, to, promotion: 0 })
+        }
+    }
+}
+
+priv fn add_pawn_move(safety: KingSafety, from: i64, to: i64, mut moves: Vec<Move>) {
+    let m = Move { from, to, promotion: 0 }
+    if !allows(safety, m) { return }
+    if to < 8 || to >= 56 {
+        for promotion in [QUEEN, ROOK, BISHOP, KNIGHT] {
+            moves.push(Move { from, to, promotion })
+        }
+    } else {
+        moves.push(m)
+    }
+}
+
+priv fn knight_moves(p: Position, safety: KingSafety, from: i64, sign: i64, mut moves: Vec<Move>) {
+    for direction in KNIGHT_OFFSETS {
+        let to = offset(from, direction.0, direction.1)
+        if to >= 0 && sign * piece_at(p, to) <= 0 {
+            let m = Move { from, to, promotion: 0 }
+            if allows(safety, m) { moves.push(m) }
+        }
+    }
+}
+
+priv fn slider_moves(p: Position, safety: KingSafety, from: i64, kind: i64, sign: i64, mut moves: Vec<Move>) {
+    for direction in RAY_OFFSETS {
+        if !slides_along(kind, direction) { continue }
+        let to = offset(from, direction.0, direction.1)
+        while to >= 0 {
+            let target = sign * piece_at(p, to)
+            let m = Move { from, to, promotion: 0 }
+            if target <= 0 && allows(safety, m) { moves.push(m) }
+            if target != 0 { break }
+            to = offset(to, direction.0, direction.1)
+        }
+    }
+}
+
+priv fn king_moves(p: Position, safety: KingSafety, from: i64, sign: i64, mut moves: Vec<Move>) {
+    for direction in RAY_OFFSETS {
+        let to = offset(from, direction.0, direction.1)
+        if to >= 0 && sign * piece_at(p, to) <= 0 && king_destination_is_safe(p, from, to) {
+            moves.push(Move { from, to, promotion: 0 })
+        }
+    }
+    let home = 56 * p.color
+    if from != home + 4 || safety.replies != std.u64.MAX { return }
+    for castle in CASTLES {
+        let to = home + castle.king_file
+        if can_castle_from_home(p, castle) && castling_path_is_safe(p, from, to, castle) {
+            moves.push(Move { from, to, promotion: 0 })
+        }
+    }
+}
+
+pub fn play(p: Position, m: Move) -> Option<Position> {
+    if m.from < 0 || m.from >= 64 || m.to < 0 || m.to >= 64 || m.from == m.to { return .None }
+    let piece = piece_at(p, m.from)
+    let sign = color_sign(p.color)
+    if sign * piece <= 0 { return .None }
+    let target = piece_at(p, m.to)
+    if sign * target > 0 { return .None }
+    let .Some(kind) = move_kind(p, m, sign * piece, target) else { return .None }
+    let safe = match kind {
+        .Castling(castle) => !is_in_check(p) && castling_path_is_safe(p, m.from, m.to, castle),
+        .EnPassant(captured) => en_passant_is_safe(p, m.from, m.to, captured),
+        .Ordinary if sign * piece == KING => king_destination_is_safe(p, m.from, m.to),
+        _ => non_king_move_is_safe(p, m.from, m.to, m.to, piece),
+    }
+    if !safe { return .None }
+
+    let next = p
+    clear_en_passant(mut next)
+    set_piece(mut next, m.from, 0)
+    match kind {
+        .DoubleAdvance(passed) => { next.en_passant = passed },
+        .EnPassant(captured) => { set_piece(mut next, captured, 0) },
+        .Castling(castle) => {
+            let home = 56 * p.color
+            set_piece(mut next, home + castle.rook_file, 0)
+            set_piece(mut next, home + castle.transit_file, sign * ROOK)
+        },
+        .Ordinary => {},
+    }
+    set_piece(mut next, m.to, if m.promotion == 0 { piece } else { sign * m.promotion })
+    if piece == KING { next.white_king = m.to }
+    if piece == -KING { next.black_king = m.to }
+    next.rights = rights_after_move(p, m, piece, target)
+    next.hash = next.hash ^ castling_key(p.rights ^ next.rights) ^ WHITE_TO_MOVE
+    next.halfmove = if magnitude(piece) == PAWN || target != 0 { 0 } else { increment(p.halfmove) }
+    if p.color == 1 { next.fullmove = increment(p.fullmove) }
+    next.color = 1 - p.color
+    hash_legal_en_passant(mut next)
+    .Some(next)
+}
+
+priv fn increment(value: u64) -> u64 {
+    if value == std.u64.MAX { value } else { value + 1 }
+}
+
+pub fn after_null_move(p: Position) -> Option<Position> {
+    if is_in_check(p) { return .None }
+    let next = p
+    clear_en_passant(mut next)
+    next.color = 1 - p.color
+    next.hash = next.hash ^ WHITE_TO_MOVE
+    .Some(next)
+}
+
+priv fn move_kind(p: Position, m: Move, piece_kind: i64, target: i64) -> Option<MoveKind> {
+    let file = m.to % 8 - m.from % 8
+    let rank = m.to / 8 - m.from / 8
+    if piece_kind == PAWN { return pawn_move_kind(p, m, target, file, rank) }
+    if m.promotion != 0 { return .None }
+    let abs_file = magnitude(file)
+    let abs_rank = magnitude(rank)
+    if piece_kind == KNIGHT {
+        if abs_file * abs_rank == 2 { return .Some(.Ordinary) }
+        return .None
+    }
+    if piece_kind == KING {
+        if abs_file <= 1 && abs_rank <= 1 { return .Some(.Ordinary) }
+        let home = 56 * p.color
+        if m.from == home + 4 {
+            for castle in CASTLES {
+                if m.to == home + castle.king_file && can_castle_from_home(p, castle) {
+                    return .Some(.Castling(castle))
+                }
+            }
+        }
+        return .None
+    }
+    if file != 0 && rank != 0 && abs_file != abs_rank { return .None }
+    let direction = (unit(file), unit(rank))
+    if !slides_along(piece_kind, direction) { return .None }
+    let square = offset(m.from, direction.0, direction.1)
+    while square != m.to {
+        if piece_at(p, square) != 0 { return .None }
+        square = offset(square, direction.0, direction.1)
+    }
+    .Some(.Ordinary)
+}
+
+priv fn pawn_home_rank(color: i64) -> i64 { 1 + 5 * color }
+
+priv fn pawn_move_kind(p: Position, m: Move, target: i64, file: i64, rank: i64) -> Option<MoveKind> {
+    let sign = color_sign(p.color)
+    if file == 0 && rank == 2 * sign && m.from / 8 == pawn_home_rank(p.color) {
+        let passed = m.from + 8 * sign
+        if target == 0 && piece_at(p, passed) == 0 && m.promotion == 0 {
+            return .Some(.DoubleAdvance(passed))
+        }
+        return .None
+    }
+    if rank != sign || magnitude(file) > 1 { return .None }
+    if file != 0 && target == 0 {
+        if m.to == p.en_passant && m.promotion == 0 { return .Some(.EnPassant(m.to - 8 * sign)) }
+        return .None
+    }
+    if (file == 0) != (target == 0) { return .None }
+    if m.to < 8 || m.to >= 56 {
+        if m.promotion < KNIGHT || m.promotion > QUEEN { return .None }
+    } else if m.promotion != 0 {
+        return .None
+    }
+    .Some(.Ordinary)
+}
+
+priv fn unit(n: i64) -> i64 {
+    if n < 0 { -1 } else if n > 0 { 1 } else { 0 }
+}
+
+priv fn king_destination_is_safe(p: Position, from: i64, to: i64) -> bool {
+    let change = PieceChanges { from, to: -1, captured: -1, piece: 0 }
+    !is_attacked(p, to, -color_sign(p.color), change)
+}
+
+priv fn castling_path_is_safe(p: Position, from: i64, to: i64, castle: Castle) -> bool {
+    let transit = 56 * p.color + castle.transit_file
+    king_destination_is_safe(p, from, transit) && king_destination_is_safe(p, from, to)
+}
+
+priv fn en_passant_is_safe(p: Position, from: i64, to: i64, captured: i64) -> bool {
+    non_king_move_is_safe(p, from, to, captured, color_sign(p.color) * PAWN)
+}
+
+priv fn non_king_move_is_safe(p: Position, from: i64, to: i64, captured: i64, piece: i64) -> bool {
+    let change = PieceChanges { from, to, captured, piece }
+    !is_attacked(p, king_square(p), -color_sign(p.color), change)
+}
+
+priv fn can_capture_en_passant(p: Position) -> bool {
+    let sign = color_sign(p.color)
+    let target = p.en_passant
+    let captured = target - 8 * sign
+    for file in [-1i64, 1] {
+        let from = offset(target, file, -sign)
+        if from >= 0 && piece_at(p, from) == sign * PAWN && en_passant_is_safe(p, from, target, captured) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn castle_right(color: i64, castle: Castle) -> i64 { castle.right << (2 * color) }
+
+priv fn can_castle_from_home(p: Position, castle: Castle) -> bool {
+    if (p.rights & castle_right(p.color, castle)) == 0 { return false }
+    let home = 56 * p.color
+    let direction = unit(4 - castle.rook_file)
+    let file = castle.rook_file + direction
+    while file != 4 {
+        if piece_at(p, home + file) != 0 { return false }
+        file = file + direction
+    }
+    true
+}
+
+priv fn rook_right(square: i64, color: i64) -> i64 {
+    for castle in CASTLES {
+        if square == 56 * color + castle.rook_file { return castle_right(color, castle) }
+    }
+    0
+}
+
+priv fn rights_after_move(p: Position, m: Move, piece: i64, target: i64) -> i64 {
+    let sign = color_sign(p.color)
+    let lost = 0
+    if piece == sign * KING {
+        lost = 3 << (2 * p.color)
+    } else if piece == sign * ROOK {
+        lost = rook_right(m.from, p.color)
+    }
+    if target == -sign * ROOK {
+        lost = lost | rook_right(m.to, 1 - p.color)
+    }
+    p.rights & (15 ^ lost)
+}

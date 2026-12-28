@@ -60,7 +60,7 @@ class Search(model.Search):
             ("root", ply == 0),
             ("remaining-depth", remaining != 1 and not (remaining == 2 and "at-remaining-2" in self.faults)),
             ("window", beta - alpha != 1),
-            ("beta", abs(beta) > model.ORDINARY - ("beta-12750" in self.faults)),
+            ("beta", abs(beta) > model.ORDINARY - ("beta-12750" in self.faults) or beta < -1000 and "beta-less-1000" in self.faults),
             ("in-check", board.is_check()),
             ("seven-or-fewer", chess.popcount(board.occupied) < FEWEST_PIECES + ("nine-pieces" in self.faults)),
             ("king-and-pawns", not others),
@@ -69,8 +69,8 @@ class Search(model.Search):
         ]
         return [name for name, keeps in found if keeps and "futile-no-" + name not in self.faults]
 
-    def move_keeps(self, board, place, entry, alpha):
-        """Every condition on the move that keeps it played."""
+    def move_keeps(self, board, place, entry, alpha, ply):
+        """Every condition on the move that keeps it played. `ply` is the reply's."""
         move, faults = entry.move, self.faults
         pawn = board.piece_type_at(move.from_square) == chess.PAWN
         worth, floor = resulting(board, move), alpha
@@ -93,6 +93,8 @@ class Search(model.Search):
             ("history", "history-played" in faults and entry.group == model.HISTORY),
             ("previous", "previous-played" in faults and entry.previous),
             ("castling", "castling-played" in faults and board.is_castling(move)),
+            ("second-occurrence", "second-occurrence-played" in faults and self.draw(after(board, move), ply) == model.SECOND),
+            ("third-occurrence", "third-occurrence-played" in faults and self.draw(after(board, move), ply) == model.DRAW),
         ]
         return [name for name, keeps in found if keeps and "futile-no-" + name not in faults], worth
 
@@ -103,7 +105,7 @@ class Search(model.Search):
         ply sooner and has one more."""
         alpha, high = self.windows[-1] if self.windows else (floor, beta)
         kept = self.position_keeps(board, ply - 1, remaining + 1, alpha, high) if self.prune else ["not-asked"]
-        why, worth = (kept, None) if kept else self.move_keeps(board, place, entry, alpha)
+        why, worth = (kept, None) if kept else self.move_keeps(board, place, entry, alpha, ply)
         self.tell("kept" if why else "omitted", board=board, move=entry.move, ply=ply, place=place, group=entry.group, why=why,
                   worth=worth, remaining=remaining + 1, window=(alpha, high), below_null=self.below_null,
                   within_shorter=self.within_shorter)

@@ -11,6 +11,8 @@
   time, in both colors.
 - Each killer move of forms.tsv is the last reply of replies.tsv, in each color
   and for each slot. Every other reply is refused in its place.
+- The six questions of the caller's length return what README.md says, and each
+  tells a cutoff that forgets the length.
 """
 
 import sys
@@ -143,6 +145,26 @@ def killers():
         row for row in forms if (row["id"], row["form"]) != (name, "killer-of-the-next-ply")]))
 
 
+# The trial's own return in each family, to the side that replies.
+RETURNS = {"ten-replies": (-84, 1, "evaluation"), "eight-king-replies": (-365, 1, "evaluation"),
+           "ten-quiet-replies": (0, 1, "draw")}
+
+
+def caller_lengths():
+    """The two old questions without a limit and the four new ones."""
+    found = [(row["id"], chess.Board(row["fen"]), int(row["beta"])) for name in (replies.successors.EXPECTATIONS / "iteration-18", HERE)
+             for row in rows(name / "nodes.tsv") if row["node-limit"] == "none"
+             and row["id"].removesuffix("-mirrored") in RETURNS]
+    expect("six questions ask for the caller's length, three in each color", len(found) == 6 and
+           sorted(name.removesuffix("-mirrored") for name, *_ in found) == sorted([*RETURNS] * 2))
+    for name, board, beta in found:
+        value, _, trial, *_ = replies.asked(board, (), beta)
+        forgets, *_ = replies.asked(board, (), beta, faults=("cutoff-without-length",))
+        expect(f"{name}: the trial returns {trial.score}, {trial.origin}, and the caller beta and length 1",
+               trial == RETURNS[name.removesuffix("-mirrored")] and value == (beta, 1, futility.model.UNRESOLVED))
+        expect(f"{name}: a cutoff that forgets the length gives 0", forgets == value._replace(length=0))
+
+
 if __name__ == "__main__":
     for row in rows(HERE / "corpus.tsv"):
         corpus_row(row)
@@ -151,5 +173,6 @@ if __name__ == "__main__":
     altered_rows()
     wrong_outcomes()
     killers()
+    caller_lengths()
     positions, moves = engine_agrees(witness.Engine(sys.argv[1]))
     expect(f"Stockfish agrees on {moves} moves of {positions} positions", moves)

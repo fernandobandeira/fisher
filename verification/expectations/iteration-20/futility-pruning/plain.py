@@ -2,7 +2,8 @@
 
 A position is the text of its FEN. Attacks, checks, piece counts and PeSTO's
 evaluation are worked out here from the board letters and the published numbers in
-../../piece-square-tables/pesto.tsv. witness.py judges every move with it.
+../../piece-square-tables/pesto.tsv. cases.py, corpus.py, replies.py, successors.py
+and selfcheck.py judge moves with it.
 """
 
 from pathlib import Path

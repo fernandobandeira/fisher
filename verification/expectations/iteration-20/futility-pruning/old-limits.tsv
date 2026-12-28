@@ -1,0 +1,23 @@
+# Derived for fisher-d4k.4.1 on 2026-12-28 by standing.py on python-chess 1.11.2, never from fisher.
+# README.md says what each column means. ../../iteration-19/proof.py proves every mate against all defences.
+name	go	nodes	last-finished-depth	last-finished-depth-in-iteration-19	last-reported-nodes	last-reported-nodes-in-iteration-19
+loss-to-queen-and-rook-reduced-move-itself	go nodes 9263	9263	5	5	5230	5960
+loss-to-queen-and-rook-first-play-inside-shorter-attempt	go nodes 9264	9264	5	5	5230	5960
+loss-to-queen-and-rook-last-play-inside-shorter-attempt	go nodes 9264	9264	5	5	5230	5960
+loss-to-queen-and-rook-first-play-inside-full-attempt	go nodes 9265	9265	5	5	5230	5960
+loss-to-queen-and-rook-last-play-inside-full-attempt	go nodes 9265	9265	5	5	5230	5960
+loss-to-queen-and-rook-mirrored-reduced-move-itself	go nodes 9464	9464	5	5	5138	5797
+loss-to-queen-and-rook-mirrored-first-play-inside-shorter-attempt	go nodes 9465	9465	5	5	5138	5797
+loss-to-queen-and-rook-mirrored-last-play-inside-shorter-attempt	go nodes 9470	9470	5	5	5138	5797
+loss-to-queen-and-rook-mirrored-first-play-inside-full-attempt	go nodes 9471	9471	5	5	5138	5797
+loss-to-queen-and-rook-mirrored-last-play-inside-full-attempt	go nodes 9471	9471	5	5	5138	5797
+avoidable-knight-and-bishop-reduced-move-itself	go nodes 28843	28843	6	5	23968	7129
+avoidable-knight-and-bishop-first-play-inside-shorter-attempt	go nodes 28844	28844	6	5	23968	7129
+avoidable-knight-and-bishop-last-play-inside-shorter-attempt	go nodes 28874	28874	6	5	23968	7129
+avoidable-knight-and-bishop-first-play-inside-full-attempt	go nodes 28875	28875	6	5	23968	7129
+avoidable-knight-and-bishop-last-play-inside-full-attempt	go nodes 28948	28948	6	5	23968	7129
+avoidable-knight-and-bishop-mirrored-reduced-move-itself	go nodes 33514	33514	6	5	26889	7240
+avoidable-knight-and-bishop-mirrored-first-play-inside-shorter-attempt	go nodes 33515	33515	6	5	26889	7240
+avoidable-knight-and-bishop-mirrored-last-play-inside-shorter-attempt	go nodes 33544	33544	6	5	26889	7240
+avoidable-knight-and-bishop-mirrored-first-play-inside-full-attempt	go nodes 33545	33545	6	5	26889	7240
+avoidable-knight-and-bishop-mirrored-last-play-inside-full-attempt	go nodes 33650	33650	6	5	26889	7240

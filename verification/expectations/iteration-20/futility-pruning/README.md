@@ -6,8 +6,8 @@ writes no verifier, test or production code in iteration 20 (D192). No value her
 from fisher's output, from a measurement or from the model of the audit that listed the
 cases. Once merged the files are frozen. A value that looks wrong stops the work.
 
-**These cases cannot show that every move left unplayed is harmless.** Three of them are
-draws the rule misses, and D216 accepts that.
+**These cases cannot show that every move left unplayed is harmless.** In three of them the
+rule misses a draw that would cut off, and D216 accepts that.
 
 ## The rule
 
@@ -35,16 +35,17 @@ earlier move standing.
 |---|---|
 | [`successors.tsv`](successors.tsv) | 1,280 changed cells in the 971 rows of iterations 18 and 19 that D218 names |
 | [`refusals.tsv`](refusals.tsv) | The play that each of the 85 stops of iteration 19 refuses, before and after |
-| [`cases.tsv`](cases.tsv), [`case-faults.tsv`](case-faults.tsv) | 57 direct questions and their mirrors, and which of them show each of 36 wrong forms |
+| [`cases.tsv`](cases.tsv), [`case-faults.tsv`](case-faults.tsv) | 60 direct questions and their mirrors, and which of them show each of 39 wrong forms |
 | [`nodes.tsv`](nodes.tsv), [`windows.tsv`](windows.tsv) | Null moves that still play every reply: 48 rows by play limit and 12 windows, in the columns of iteration 18's `nodes.tsv` and `cutoff.tsv` |
 | [`replies.tsv`](replies.tsv), [`repetitions.tsv`](repetitions.tsv), [`forms.tsv`](forms.tsv) | What each of those 36 replies returns and which limit refuses it, what each way to keep earlier positions answers, and 9 wrong forms |
 | [`corpus.tsv`](corpus.tsv) | 98 generated positions with E and the check of every move that takes and promotes nothing |
 | [`mates.tsv`](mates.tsv), [`standing.tsv`](standing.tsv) | The 48 mate sessions, every reported mate proved, and the shipped questions whose answers stand |
+| [`old-limits.tsv`](old-limits.tsv) | The 20 node limits of iteration 19's `delivery.tsv`, asked as they were |
 | [`retained-faults.tsv`](retained-faults.tsv) | Iteration 19's 56 wrong forms, and the 3 that are the same rule, asked with futility pruning |
 | [`coverage.tsv`](coverage.tsv) | Where each audited observation is now shown |
 | [`futility.py`](futility.py), [`plain.py`](plain.py) | The rule on iteration 19's model, and the rule read a second time without python-chess or that model |
 | [`successors.py`](successors.py), [`cases.py`](cases.py), [`replies.py`](replies.py), [`corpus.py`](corpus.py), [`standing.py`](standing.py), [`coverage.py`](coverage.py) | What writes or counts the tables |
-| [`selfcheck.py`](selfcheck.py) | Checks that the checks can fail, and Stockfish as a witness |
+| [`selfcheck.py`](selfcheck.py) | Checks that the checks can fail, the caller's length, and Stockfish as a witness |
 | [`sources.sha256`](sources.sha256), [`SHA256SUMS`](SHA256SUMS) | Digests of the files read here, and of the files above |
 
 Every case has a mirror, the colors exchanged. Legal order is not symmetric, so a mirror
@@ -74,6 +75,16 @@ The 24 rows are `ten-replies` and its mirror without a limit and at limits 1 to 
 the other 18 rows as well**, the two limits of 0 among them. In those two `replies` still
 says 10. A limit of 0 stops the search before any reply, and the tests ask only that the
 number is not 0.
+
+**The audit and `successors.tsv` count different things.** The audit on fisher-d4k.4 lists
+what fails when the old numbers are kept: the test asks for an old play number and finds
+something else there. `successors.tsv` gives the same observations at their new play numbers.
+So `refused-play`, `charged`, `go` and the counts at a limit change in it, though the refused
+play is the same one in all but nine stops. For `ten-replies` it also changes `replies` and the
+columns of the wrong counts. At the old limits themselves the go of iteration 19 still ends at
+its limit. `old-limits.tsv` has what it reports then: another count in all 20 rows, and depth 6
+instead of 5 in the ten of `avoidable-knight-and-bishop`. It explains the failures. No test
+needs its values.
 
 **One stop refuses another play for a reason of its own.** The last play inside the shorter
 attempt of `avoidable-knight-and-bishop-mirrored` was `b3g8` at ply 5. That move is now left
@@ -130,9 +141,22 @@ mirror, where another reply is first. E is above, equal to and below alpha among
   ten legal moves and a reply to each. White has two legal moves here. Compare the trial and
   the exact answer directly: exact search says `below` with -206.
 
-**The caller's length.** The test that builds a `Leave` event by hand gives it origin
-evaluation. That is what a trial returns in the eight and not in the ten. The event tests
-the checker. It does not show what a search returned, so observe the real return too.
+**The caller's length.** D220 asks for six questions without a limit: the two old ones of
+`ten-replies` and the four new ones. The test's filter, ids that start with `ten-replies`,
+finds only the old two. All six need two different observations:
+
+- **The event built by hand.** A `Leave` with score beta, origin evaluation and length 1 must
+  accept a caller's length of 1 and refuse 0. It tests the checker, whatever a search returns.
+- **The real return.** Observe what the trial returned, and then what the caller got: beta,
+  origin unresolved and length 1 in all six. The trial's own return differs.
+
+| Questions, each with its mirror | Beta | The trial returns | Origin | Length |
+|---|---|---|---|---|
+| `ten-replies`, one reply played and nine not | 84 | -84 | evaluation | 1 |
+| `eight-king-replies` | 290 | -365 | evaluation | 1 |
+| `ten-quiet-replies` | -100 | 0 | **draw** | 1 |
+
+`selfcheck.py` asks the six, and shows that a cutoff which forgets the length gives 0 in each.
 
 **Killer moves.** The trial must read neither slot, and each wrong read is a form of its own:
 `killer-of-the-ply` and `killer-of-the-next-ply`. Seed the last reply of `replies.tsv`, first
@@ -173,7 +197,8 @@ one 100 less.
 | `played` | Each move played at the question, in order, with every reason. Reasons explain and need not be observed |
 | `unplayed` | Each move left unplayed at the question, in order, with E |
 | `unplayed-below` | How many moves are left unplayed deeper in the search |
-| `answer`, `score`, `length`, `origin`, `variation` | What the question returns. After a cutoff no variation is kept |
+| `answer`, `score`, `length`, `origin`, `variation` | What the question returns. After a cutoff `variation` is `-`, which means **not asserted**: the caller may still find the line of an earlier move there |
+| `claim` | What the row shows. In a mirror it names the mirror's own moves, and says so where the other order shows less |
 | `nodes` | Every play charged. With one play fewer allowed, the question stops |
 | `nodes-without-the-rule`, `answer-without-the-rule` | The same question to the retained search. They are not pinned |
 
@@ -181,10 +206,25 @@ one 100 less.
   18 around `a1d1`, which leads to 19.
 - **`beta-less-12751` and its neighbour** play the same. No evaluation reaches that low, so
   the lower end of beta's range cannot be observed.
-- **`stalemate-at-beta` and `third-occurrence`** answer `below` where the retained search
-  answers `at least`. `stalemate-below-beta` scores the stalemate by its evaluation.
+- **`beta-less-2700` and `beta-less-2745`** hold the rule far below zero, where evaluations do
+  reach. In the first every later move is left unplayed. In the second the evaluation keeps one.
+- **`stalemate-at-beta`, `third-occurrence` and `second-occurrence`** answer `below` where the
+  retained search answers `at least`, by the draw that is missed. `stalemate-below-beta` scores
+  the stalemate by its evaluation.
 - **`clock-98`, `clock-99` and `clock-99-pawns`** hold each side of the clock's limit.
 - **`shorter-attempt`** is iteration 19's `confirmed-by-play`.
+
+**No question is itself a draw.** A search looks for a draw when it plays the move that reaches
+a position. A direct question starts after that, so it would search a drawn position that no
+caller would. `cases.py` stops at one. Two rows need earlier positions:
+
+| Question | The question itself | The missed draw |
+|---|---|---|
+| `third-occurrence`, ply 1 | A second occurrence. The first is before the root, so it is no draw | `g1f3` makes a third |
+| `second-occurrence`, ply 4 | A second occurrence. The first is the root, and only one after the root counts | `f1e1` at ply 5 makes a second, and the first is ply 1 |
+
+`third-occurrence` started one move earlier in the first version of these files. That made
+the question itself a third occurrence.
 
 `standing.tsv` leaves out the questions of iteration 19's audit that seed a killer move
 below a null move. They need a later reply, which `ten-replies` no longer has. `forms.tsv`
@@ -200,7 +240,25 @@ castling among them. `corpus.py` checks 85,133 more moves both ways without stag
 `coverage.tsv` maps each item of the two audits on fisher-d4k.4 (`63e23d9c` and `968bf143`) to
 the rows that show it now. `retained` and `now-shown-by` are selections, and `rows` and
 `rows-now` how many rows each finds. `coverage.py` counts them, so none can be empty.
-`left-to` says who has to use the row.
+`left-to` says who has to use the row. In the six rows of E3, which are the six filters by id
+of the tests today, both selections are the same because those rows do not change.
+
+### Left to the verifier
+
+- **An unplayed move asks for nothing.** Show that none reaches the request for a play: no
+  admission, no limit asked, no charge. A count that is right does not show it alone.
+- **Every filter finds its rows.** The six of E3, four rows for the killer moves and six for the
+  caller's length. Assert the number, since a loop over no row passes.
+- **Both killer reads, both observations of the caller's length, and the count of each mode.**
+- **E and the check of a generated move** against the position it reaches, by `corpus.tsv`.
+- **The wrong forms.** All runs here are runs of the model. What was run with futility pruning:
+
+| Wrong forms | Run here | Left |
+|---|---|---|
+| 39 of the rule | `case-faults.tsv` | In fisher |
+| 56 of iteration 19 and 3 that are the same rule | `retained-faults.tsv` | In fisher |
+| 9 of the null move on the new replies, and 2 that keep earlier positions | `forms.tsv`, `repetitions.tsv` | In fisher |
+| The 34 others of iteration 18, and 2 that only the trace shows | **None on their own rows.** Only the right answers were asked again | In fisher, by the rows iteration 18 names |
 
 **The mode switch has no staged number.** The test measures the fresh count of each mode
 and compares both the clear and the reuse with the count of that same mode.
@@ -219,7 +277,7 @@ now falls past the horizon. The stop that took its place is play 52, an ordered 
 | [`pesto.tsv`](../../piece-square-tables/pesto.tsv) | E, read once by `pesto.py` and once by `plain.py` |
 | The two lists of the audits | Which rows and observations to map. Their predicted counts were not used |
 | python-chess 1.11.2 on CPython 3.15.1 and PyPy 3.11.17 | Legal moves and checks. Both write the same bytes |
-| Stockfish 19 | A second list of legal moves and checks: 4,414 moves of 162 positions |
+| Stockfish 19 | A second list of legal moves and checks: 4,468 moves of 166 positions |
 
 The positions of both reply families and both games came from a separate investigation on
 fisher-d4k.4 (`e8d381ce`). Every value was derived here before that investigation's tables
@@ -261,6 +319,8 @@ python3 -B selfcheck.py STOCKFISH
   everything but the rule. A mistake in the retained model would be in both.
 - **python-chess is behind both readings of the search.** `plain.py` and Stockfish confirm
   evaluations, checks and legal moves without it, and nothing about the search.
+- **The lower end of beta's range cannot be shown.** `beta-less-12752` plays the same with the
+  condition and without it.
 - **`omission-deepens` cannot be shown.** The first move is always played and reaches the same
   ply. It is listed as the same rule.
 - **No run of fisher is reported.** The wrong forms here are forms of the model. That a wrong
@@ -274,7 +334,8 @@ python3 -B selfcheck.py STOCKFISH
 | The 971 rows are what D216 gives | A cell differs between the two derivations, or another row changes | D216, by the two ways above | The same in every cell. 971 rows, no other |
 | Everything else in iterations 18 and 19 holds | An answer or a hand-written outcome changes | Their frozen files | None changes in 206 outcomes, 72 cutoffs and the questions of `standing.tsv` |
 | Both reply families and both games show what D220 asks | One of 48 + 12 rows differs, a reply is left unplayed, or a wrong form escapes | `iteration-18/rule.py`, and the search of `futility.py` with the rule and without it | All hold. Each of 9 wrong forms is shown, in both colors |
-| Each condition of D216 is held by a case | A wrong form changes no case | Outcomes written by hand in `cases.py` | 36 of 36 forms are shown |
-| No wrong form of iteration 19 escapes | A form is shown by fewer questions than before | `iteration-19/faults.tsv` | 56 of 56, each by as many questions |
+| The questions show each of the 39 wrong forms tried, in both colors | A wrong form changes no case of a color | Outcomes written by hand in `cases.py` | 39 of 39. The lower end of beta's range has no form that shows |
+| No question is a draw itself, and three miss a draw that cuts off | A question that is drawn, or a missed draw that the retained search does not cut off by | D119, D121 and D216, by the model's draw rule and python-chess | None in 120. The three and their mirrors hold |
+| None of the 56 wrong forms of iteration 19 escapes | A form is shown by fewer questions than before | `iteration-19/faults.tsv` | 56 of 56, each by as many questions |
 | E and the check of a move are exact | A generated move differs in either reading | `pesto.tsv` and the rules of chess, by python-chess, `plain.py` and Stockfish | None of them |
 | No reported mate is false | A mate that some defence escapes | `iteration-19/proof.py` | Every mate of the 48 sessions is proved |

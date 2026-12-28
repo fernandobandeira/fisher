@@ -13,6 +13,7 @@ knows neither python-chess nor that search, judges a move otherwise.
 
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
+import re
 import sys
 
 import chess
@@ -37,11 +38,14 @@ class Case(questions.Question):
     first: str = ""  # The first move tried, where the case says.
     keeps: dict = field(default_factory=dict)  # The later moves played, each with its reasons.
     every: str = ""  # The reasons on the position that keep every move played.
+    missed: tuple = ()  # A draw the rule misses: the move, and how the retained search ends it, "" for a stalemate.
 
 
 MIDDLE = "r4rk1/pp3ppp/2n5/8/8/2N5/PP3PPP/R4RK1 w - - 0 1"  # Alike for both colors. a1b1 is tried first.
+NAMED = re.compile(r"\b[a-h][1-8][a-h][1-8][qrbn]?\b")  # A move in the text of a claim.
 PAWNS = "4k3/1ppp4/8/8/8/8/1PPP4/4K1N1 w - - 0 1"
-KNIGHT_SHUFFLE = ("g1f3", "g8f6", "f3g1", "f6g8") * 2
+KNIGHT_SHUFFLE = ("g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8")  # From the position after g1f3.
+ROOK_SHUFFLE = ("f1e1", "f8e8", "e1f1", "e8f8")
 
 
 def case(name, claim, start=MIDDLE, beta=400, **changes):
@@ -65,6 +69,11 @@ def positions():
                mirror=dict(cuts="c6a5"))
     yield case("beta-less-12752", "one less is outside, with the same play", beta=-12752, every="beta", cuts="a1b1", answer="at least",
                mirror=dict(cuts="c6a5"))
+    behind = "rnbq1rk1/pppppppp/8/8/8/8/6PP/1N5K w - - 0 1"
+    yield case("beta-less-2700", "far below zero the rule is the same: the unplayed b1c3 leads to -2741, the best score", behind, -2700,
+               variation=("b1c3",))
+    yield case("beta-less-2745", "b1c3 leads to -2741, is played and cuts off, behind moves that lead to less and are not", behind, -2745,
+               table_move="h1g1", first="h1g1", keeps={"b1c3": "evaluation"}, cuts="b1c3", answer="at least")
     yield case("in-check", "an evasion is always played", "4k3/1ppp4/8/8/4r3/8/1PPP4/R3K3 w - - 0 1", 900, every="in-check")
     yield case("seven-pieces", "seven pieces, kings included, prune nothing", "4k3/1ppp4/8/8/8/8/1P6/4K1N1 w - - 0 1", 900,
                every="seven-or-fewer")
@@ -98,17 +107,19 @@ def moves():
                keeps={"a7a8q": "promotion", "a7a8r": "promotion", "a7a8b": "promotion", "a7a8n": "promotion"})
     yield case("direct-checks", "a check by the moved piece, a pawn's too", "8/pp4p1/7k/8/6P1/2B5/PP5P/3R2K1 w - - 0 1", 3000,
                keeps={"c3d2": "gives-check", "d1d6": "gives-check", "g4g5": "gives-check", "c3g7": "capture+gives-check"},
-               first="d1c1", mirror=dict(first="g5g4"))
+               first="d1c1", mirror=dict(first="g5g4", claim="a check by the moved piece. The pawn's check is the first move here"))
     yield case("uncovered-checks", "a knight's move uncovers the rook's check", "4k3/pp4pp/8/8/4N3/8/PP2R1PP/4K3 w - - 0 1", 3000,
-               keeps={f"e4{square}": "gives-check" for square in ("c3", "c5", "d2", "d6", "f2", "f6", "g3", "g5")})
+               keeps={f"e4{square}": "gives-check" for square in ("c3", "c5", "d2", "d6", "f2", "f6", "g3", "g5")},
+               mirror=dict(first="e5c4", claim="a knight's move uncovers the rook's check: seven later ones, and the first move is another"))
     yield case("the-king-uncovers-a-check", "so does a king move that leaves the file, and no other",
                "4k3/pp4pp/8/8/8/8/PP2K1PP/4R1N1 w - - 0 1", 3000,
                keeps={f"e2{square}": "gives-check" for square in ("d1", "d2", "d3", "f1", "f2", "f3")})
     yield case("a-pawn-uncovers-a-check", "a pawn move uncovers the bishop's check", "8/pp4pk/8/8/8/3P4/PPB3PP/6K1 w - - 0 1", 3000,
-               keeps={"d3d4": "gives-check"})
-    yield case("castling-gives-check", "the castling rook gives check, on either wing", "3k4/pp4pp/8/8/8/8/PP4PP/R3K2R w KQ - 0 1", 3000,
+               keeps={"d3d4": "gives-check"},
+               mirror=dict(first="d6d5", claim="the pawn move that uncovers the bishop's check is the first move here, and played for that too"))
+    yield case("castling-gives-check", "the castling rook gives check on the queen's side", "3k4/pp4pp/8/8/8/8/PP4PP/R3K2R w KQ - 0 1", 3000,
                keeps={"e1c1": "gives-check", "a1d1": "gives-check"})
-    yield case("castling-gives-check-short", "the castling rook gives check, on either wing",
+    yield case("castling-gives-check-short", "the castling rook gives check on the king's side",
                "5k2/pp4pp/8/8/8/8/PP4PP/R3K2R w KQ - 0 1", 3000, keeps={"e1g1": "gives-check", "h1f1": "gives-check"})
     yield case("castling-without-check", "castling is no exception by itself", "7k/pp4pp/8/8/8/8/PP4PP/R3K2R w KQ - 0 1", 3000)
     at_second = dict(killers=("g1h1", "a1d1"), first="g1h1", answer="at least")  # a1d1 is second in both colors.
@@ -150,22 +161,26 @@ def results():
     yield case("an-unplayed-move-counts-one", "a pawn move is played, and the unplayed piece moves give the length",
                "r4rk1/pp3ppp/2n5/8/8/2N5/PP3PPP/R4RK1 w - - 7 9", table_move="a2a3", first="a2a3", length=1)
     yield case("a-later-mate-cuts-off", "f7e8 mates behind moves that are left unplayed", "7k/1p3Q2/6K1/8/8/8/PPPP4/8 w - - 0 1", 3001,
-               keeps={"f7e8": "gives-check"}, answer="at least", cuts="f7e8")
+               keeps={"f7e8": "gives-check"}, answer="at least", cuts="f7e8",
+               mirror=dict(claim="f2e1 mates as the second move, and no move is left unplayed before it"))
     yield case("a-later-mate-on-the-last-rank", "a1a8 mates behind moves that are left unplayed",
                "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", 601, keeps={"a1a8": "gives-check"}, answer="at least", cuts="a1a8")
     yield case("asked-again", "the score is kept, and the second question plays nothing", before=((1, 400),), ended="table")
 
 
 def draws():
-    """An unplayed move is never found to be a draw. D216 accepts what that misses."""
+    """An unplayed move is never found to be a draw. D216 accepts what that misses.
+    None of these questions is a draw itself."""
     stalemate = "k7/n2K4/8/4p2p/4p2p/4p2p/4P2P/R7 w - - 10 40"
+    lost = "r4rk1/pp3ppp/2n5/8/8/8/PP3PPP/R4RK1 w - - {} 80"
     yield case("stalemate-below-beta", "d7c7 would be a stalemate, and is scored by its evaluation", stalemate, 1,
                keeps={"a1a7": "capture+gives-check+evaluation"})
-    yield case("stalemate-at-beta", "the stalemate would reach beta, and is missed", stalemate, 0,
+    yield case("stalemate-at-beta", "the stalemate by d7c7 would reach beta, and is missed", stalemate, 0, missed=("d7c7", ""),
                keeps={"a1a7": "capture+gives-check+evaluation"})
     yield case("third-occurrence", "g1f3 would be a third occurrence that reaches beta, and is missed",
-               "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR w Kkq - 0 1", -100, moves=KNIGHT_SHUFFLE)
-    lost = "r4rk1/pp3ppp/2n5/8/8/8/PP3PPP/R4RK1 w - - {} 80"
+               "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/1NBQKB1R b Kkq - 1 1", -100, moves=KNIGHT_SHUFFLE, missed=("g1f3", model.DRAW))
+    yield case("second-occurrence", "f1e1 at ply 5 would repeat ply 1, a draw that reaches beta, and is missed", lost.format(0), -100, ply=4,
+               moves=ROOK_SHUFFLE, missed=("f1e1", model.SECOND))
     yield case("clock-98", "one ply before the limit a rook move is left unplayed", lost.format(98), -100, table_move="h2h3",
                first="h2h3")
     yield case("clock-99", "at 99 a rook move is played, and its draw cuts off", lost.format(99), -100, table_move="h2h3",
@@ -187,7 +202,8 @@ def everything():
 
 def turned(one):
     other = questions.mirrored(one)
-    other = replace(other, first=questions.turned(one.first), keeps={questions.turned(move): why for move, why in one.keeps.items()})
+    other = replace(other, first=questions.turned(one.first), claim=NAMED.sub(lambda move: questions.turned(move[0]), one.claim),
+                    missed=(questions.turned(one.missed[0]), one.missed[1]) if one.missed else (), keeps={questions.turned(move): why for move, why in one.keeps.items()})
     return replace(other, **one.mirror)  # Legal order differs between the colors, and with it some first moves.
 
 
@@ -246,6 +262,30 @@ def differences(one, played):
     return wrong
 
 
+def living(one, before, played):
+    """A caller asks no search of a draw by rule, so no question may be one. Where
+    the outcome names a missed draw, the retained search ends that move as told and
+    cuts off by it, and python-chess counts its occurrences itself."""
+    wrong, board = [], played.board
+    history = model.game(one.start, one.moves)[1]
+    asks = model.Search()
+    asks.path = list(history)
+    if one.ply and (asks.draw(board, one.ply) or board.is_repetition(3)):
+        wrong.append("the question itself is a draw")
+    legal = {move.uci() for move in board.legal_moves}
+    wrong += [f"the claim names {move}, which is not legal here" for move in NAMED.findall(one.claim) if move not in legal]
+    if one.missed:
+        move, how = one.missed
+        last = before.watch.moves[-1]
+        reached = futility.after(board, chess.Move.from_uci(move))
+        times = 1 + history.count(model.key(reached))
+        if (last["move"].uci(), last["drawn"], before.answer) != (move, how, "at least") or played.answer != "below" or \
+                [each["omitted"] for each in played.watch.decided if each["move"] == move] != [True] or \
+                times != {"": 1, model.SECOND: 2, model.DRAW: 3}[how] or not how and not reached.is_stalemate():
+            wrong.append(f"{move} is no missed draw: {last}, {before.answer}, {times} occurrences")
+    return wrong
+
+
 def judged(one, played):
     """Every decision of the search, at every depth, by plain.py."""
     wrong = []
@@ -274,6 +314,7 @@ def row(one):
         before = ask(one)
     finally:
         play.model.Search = whole
+    wrong += living(one, before, played)
     nodes = played.search.nodes
     if ask(one, allowance=nodes).stopped or nodes and not ask(one, allowance=nodes - 1).stopped:
         wrong.append("the last request is not the last play")
@@ -307,7 +348,9 @@ FAULTS = {
     "futile-no-evaluation": "the evaluation is not asked", "margin-one": "alpha + 1 is still pruned",
     "strictly-below": "equality with alpha is played", "killers-played": "killer moves are played",
     "history-played": "moves with history are played", "previous-played": "the previous variation's move is played",
-    "castling-played": "castling is played", "omission-charged": "an unplayed move is a node",
+    "castling-played": "castling is played", "beta-less-1000": "nothing is pruned at a beta below -1000",
+    "second-occurrence-played": "a move that makes a second occurrence after the root is played",
+    "third-occurrence-played": "a move that makes a third occurrence is played", "omission-charged": "an unplayed move is a node",
     "omission-without-length": "an unplayed move gives no length",
     "pawn-omission-counts": "an unplayed pawn move gives a length", "omission-scores-alpha": "an unplayed move scores alpha",
     "omission-ignored": "an unplayed move gives no score", "omission-without-origin": "an unplayed move gives no origin",
@@ -319,10 +362,11 @@ RETAINED_FAULTS = "fault questions-that-show-it questions-in-iteration-19 the-fi
 
 
 def seen(played):
-    """What a caller can observe. The reasons the rule gives are left out."""
-    watch = played.watch
+    """What a caller can observe. The reasons the rule gives are left out, and so is
+    the variation after a cutoff: the caller may find an earlier line there."""
+    watch, variation = played.watch, tuple(played.variation) if played.answer != "at least" else ()
     return (tuple((told["move"], told["omitted"]) for told in watch.decided), played.answer, played.value, played.search.nodes,
-            played.search.deepest, tuple(played.variation), sum(told["omitted"] for told in watch.deeper_ones))
+            played.search.deepest, variation, sum(told["omitted"] for told in watch.deeper_ones))
 
 
 def shown(name):
@@ -334,7 +378,8 @@ def shown(name):
         if seen(right) != seen(wrong):
             found.append(one.id)
         counted += right.search.nodes != wrong.search.nodes
-    return dict(zip(FAULTY, (name, (FAULTS | SAME)[name], str(len(found)), str(counted), ", ".join(found[:3]) or "none")))
+    return dict(zip(FAULTY, (name, (FAULTS | SAME)[name], str(len(found)), str(counted), ", ".join(found[:3]) or "none")),
+                colors=sorted({name.endswith("-mirrored") for name in found}))
 
 
 def shown_before(names):
@@ -355,7 +400,8 @@ def faults(check):
     with ProcessPoolExecutor(JOBS) as pool:
         found = list(pool.map(shown, [*FAULTS, *SAME]))
     for row in found:
-        if (row["the-first-ones"] == "none") != (row["fault"] in SAME):
+        colors = row.pop("colors")
+        if colors != ([] if row["fault"] in SAME else [False, True]):
             sys.exit(f"{row['fault']}: shown by {row['the-first-ones']}")
     write(HERE, "case-faults.tsv", FAULTY, found, COMMENT, check)
 

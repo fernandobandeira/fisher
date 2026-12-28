@@ -1,0 +1,7 @@
+Package {
+    name: "bench"
+    deps: [
+        Dep { name: "rules" }
+        Dep { name: "uci", caps: [.Clock, .Fs] }
+    ]
+}

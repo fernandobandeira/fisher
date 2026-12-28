@@ -1,0 +1,85 @@
+namespace uci
+
+@derive(Copy)
+priv struct SessionFailure {}
+
+priv fn send(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out_no_sigpipe("$line\n")?
+}
+
+priv fn handshake() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    send("id name fisher 0.1.0")?
+    send("id author Fernando Bandeira")?
+    send("option name Hash type spin default 16 min 1 max $MAX_HASH_MIB")?
+    send("option name Ponder type check default false")?
+    send("option name MultiPV type spin default 1 min 1 max 255")?
+    send("option name SyzygyPath type string default <empty>")?
+    send("option name SyzygyProbeDepth type spin default 1 min 1 max 100")?
+    send("option name Syzygy50MoveRule type check default true")?
+    send("option name SyzygyProbeLimit type spin default 7 min 0 max 7")?
+    send("option name SelectiveSearch type check default true")?
+    send("uciok")?
+}
+
+priv fn best_move_line(best_move: Option<rules.Move>, ponder_move: Option<rules.Move>) -> str {
+    let best = match best_move {
+        .Some(movement) => rules.move_text(movement),
+        .None => "0000",
+    }
+    match ponder_move {
+        .Some(movement) => "bestmove $best ponder ${rules.move_text(movement)}",
+        .None => "bestmove $best",
+    }
+}
+
+priv fn mate_score(plies: i64, winning: bool) -> str {
+    let moves = (plies + 1) / 2
+    let signed_moves = if winning { moves } else { -moves }
+    "mate $signed_moves"
+}
+
+priv fn report_depth(result: deepening.FinishedDepth, hits: Option<u64>)
+    needs { std.sys.Stdio } fails { std.sys.IoError, SessionFailure } {
+    if result.depth == 0 {
+        let .Some(terminal) = result.terminal_score else { fail SessionFailure {} }
+        if !result.variations.is_empty() { fail SessionFailure {} }
+        let score = match terminal {
+            .Centipawns(value) => "cp $value",
+            .Mate { plies, winning } => mate_score(plies, winning),
+        }
+        send("info depth 0 score $score")?
+        return
+    }
+    if result.terminal_score.is_some() || result.variations.is_empty() {
+        fail SessionFailure {}
+    }
+    for variation in result.variations {
+        if variation.moves.is_empty() { fail SessionFailure {} }
+    }
+    let time_ms = std.num.max(result.elapsed, 1u64)
+    // Elapsed milliseconds originate from a u64 nanosecond clock, so the
+    // remainder can safely be scaled after dividing out the whole seconds.
+    let whole = (result.nodes / time_ms).saturating_mul(1000u64)
+    let fractional = (result.nodes % time_ms) * 1000u64 / time_ms
+    let nps = whole.saturating_add(fractional)
+    let depth = result.depth
+    let selective_depth = result.selective_depth
+    let nodes = result.nodes
+    let table_hits = match hits {
+        .Some(count) => " tbhits $count",
+        .None => "",
+    }
+    for index in 0u64..result.variations.len() {
+        let variation = result.variations[index]
+        let score = match variation.score {
+            .Centipawns(value) => "cp $value",
+            .Mate { plies, winning } => mate_score(plies, winning),
+        }
+        let multipv = index + 1u64
+        let line = "info depth $depth seldepth $selective_depth multipv $multipv score $score nodes $nodes nps $nps${table_hits} time $time_ms pv"
+        for movement in variation.moves {
+            line.push(" ${rules.move_text(movement)}")
+        }
+        send(line)?
+    }
+}

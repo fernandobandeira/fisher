@@ -1,0 +1,88 @@
+namespace search
+
+// Paths are relative to the Fisher root, the Blood workspace, or its package.
+priv fn ordering_fixture(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let root = "verification/expectations/$path"
+    if std.sys.Fs.exists(root)? { return std.sys.Fs.read_text(root)? }
+    let workspace = "../$root"
+    if std.sys.Fs.exists(workspace)? { return std.sys.Fs.read_text(workspace)? }
+    std.sys.Fs.read_text("../../$root")?
+}
+
+priv fn ordering_position(fen: str) -> rules.Position fails { std.NotFound } {
+    rules.from_fen(fen).get()?
+}
+
+priv fn ordering_legal_move(position: rules.Position, text: str) -> rules.Move needs { std.test.Asserts } fails { std.NotFound } {
+    for movement in rules.legal_moves(position) {
+        if rules.move_text(movement) == text { return movement }
+    }
+    std.r#test.fail_msg("missing legal move $text")
+    let missing: Option<rules.Move> = Option.None
+    missing.get()?
+}
+
+test "PeSTO has every independently staged evaluation" {
+    provide { std.sys.Host } {
+        let count: u64 = 0
+        for name in ["evaluations", "counted"] {
+            let data = ordering_fixture("piece-square-tables/$name.tsv")?
+            for line in data.lines() {
+                if line.is_empty() || line.starts_with("#") { continue }
+                let values = line.split("\t")
+                let fen_index: u64 = if name == "evaluations" { 2 } else { 1 }
+                assert values.len() == fen_index + 2
+                let position = ordering_position(values[fen_index])?
+                let expected = std.num.parse_i64(values[fen_index + 1])?
+                let actual = evaluate(position)
+                std.r#test.assert_eq(line, actual, expected)
+                count = count + 1
+            }
+        }
+        assert count == 2309
+    }
+}
+
+test "every built-in PeSTO table entry matches its published value" {
+    provide { std.sys.Host } {
+        let count: u64 = 0
+        let piece_names = ["pawn", "knight", "bishop", "rook", "queen", "king"]
+        let data = ordering_fixture("piece-square-tables/pesto.tsv")?
+        for line in data.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            let record = fields[0]
+            count = count + 1
+            if record == "maximum" {
+                assert fields.len() == 2
+                assert PESTO_MAX_PHASE == std.num.parse_i64(fields[1])?
+                continue
+            }
+            let piece = if record == "weight" { fields[1] } else { fields[2] }
+            let kind: u64 = 6
+            for index in 0..6 {
+                if piece_names[index] == piece { kind = index }
+            }
+            assert kind < 6
+            let values = PESTO_VALUES[kind]
+            if record == "weight" {
+                assert fields.len() == 3
+                assert values.weight == std.num.parse_i64(fields[2])?
+            } else if record == "value" {
+                assert fields.len() == 4
+                let actual = if fields[1] == "opening" { values.opening_value } else { values.endgame_value }
+                assert actual == std.num.parse_i64(fields[3])?
+            } else {
+                assert record == "table"
+                assert fields.len() == 12
+                let start = (8 - std.num.parse_u64(fields[3])?) * 8
+                for file in 0..8 {
+                    let square = start + file
+                    let actual = if fields[1] == "opening" { values.opening[square] } else { values.endgame[square] }
+                    assert actual == std.num.parse_i64(fields[file + 4])?
+                }
+            }
+        }
+        assert count == 115
+    }
+}

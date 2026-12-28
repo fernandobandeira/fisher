@@ -1,0 +1,8 @@
+Package {
+    name: "deepening"
+    deps: [
+        Dep { name: "rules" }
+        Dep { name: "search", caps: [.Fs] }
+        Dep { name: "tablebase", caps: [.Fs] }
+    ]
+}

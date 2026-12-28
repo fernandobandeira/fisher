@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+oracle=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$oracle/../.." && pwd)
+source=${BLOOD_ORACLE_SOURCE:-"$repo/blood"}
+control=8deb2807e876d4f432a8ace03ba0bf291c396149
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+rules_test="rules_oracle.legal moves, FENs and hashes match shakmaty games"
+scores_test="search_oracle.exact search matches all staged root scores"
+mates_test="search_oracle.exact search finds all published mates in two"
+
+usage() {
+    echo "usage: blood/oracles/check {rules|search|scores|mates}" >&2
+    exit 2
+}
+
+stage_expectation() {
+    local path="verification/expectations/$1"
+    local staged="$work/${path##*/}"
+    git --no-replace-objects -C "$repo" show "$control:$path" > "$staged"
+    if ! cmp -s "$repo/$path" "$staged"; then
+        echo "$path differs from $control" >&2
+        exit 1
+    fi
+}
+
+[[ $# == 1 ]] || usage
+case "$1" in
+    rules)
+        stage_expectation perft/perft.epd
+        cp -R "$source/rules" "$work/rules"
+        cp -R "$oracle/rules" "$work/rules_oracle"
+        cat > "$work/workspace.blood" <<'WORKSPACE'
+Workspace {
+    toolchain: "0.0.25",
+    members: ["rules", "rules_oracle"],
+}
+WORKSPACE
+        cp -R "$oracle/reference" "$work/reference"
+        /usr/bin/time -p cargo run --quiet --release --locked \
+            --manifest-path "$work/reference/Cargo.toml" -- \
+            "$work/perft.epd" > "$work/rules-witness.tsv"
+        args=(rules_oracle)
+        expected=("$rules_test")
+        ;;
+    search|scores|mates)
+        stage_expectation past-the-horizon/iteration-17/active/root-scores.tsv
+        stage_expectation mate-in-two/mate-in-two.tsv
+        for package in rules search tablebase; do
+            cp -R "$source/$package" "$work/$package"
+        done
+        cp -R "$oracle/search" "$work/search_oracle"
+        cat > "$work/workspace.blood" <<'WORKSPACE'
+Workspace {
+    toolchain: "0.0.25",
+    members: ["rules", "search", "search_oracle", "tablebase"],
+}
+WORKSPACE
+        args=(search_oracle)
+        case "$1" in
+            search) expected=("$scores_test" "$mates_test") ;;
+            scores)
+                args+=(-k "all staged root scores")
+                expected=("$scores_test")
+                ;;
+            mates)
+                args+=(-k "all published mates in two")
+                expected=("$mates_test")
+                ;;
+        esac
+        ;;
+    *) usage ;;
+esac
+
+cd "$work"
+export BLOOD_NO_VERDICT_CACHE=1
+/usr/bin/time -p blood --json test "${args[@]}" --release --engine native --timeout 300 \
+    | tee "$work/test-report.json"
+
+python3 -B - "$work/test-report.json" "${expected[@]}" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+path, *expected = sys.argv[1:]
+try:
+    report = json.loads(Path(path).read_text(encoding="utf-8"))
+    choices = report["choices"]
+    names = sorted(choice["name"] for choice in choices)
+    if names != sorted(expected):
+        raise ValueError(f"expected tests {sorted(expected)!r}, observed {names!r}")
+
+    expected_counts = dict.fromkeys(("picked", "executed", "passed"), len(expected))
+    expected_counts.update(dict.fromkeys(
+        ("listed", "cached", "failed", "skipped", "refused", "omitted", "exit_code"), 0,
+    ))
+    for field, count in expected_counts.items():
+        if type(report[field]) is not int or report[field] != count:
+            raise ValueError(f"expected {field}={count}, observed {report[field]!r}")
+    if report["ok"] is not True or report["release"] is not True or report["listing"] is not False:
+        raise ValueError("expected a successful release test run")
+
+    for choice in choices:
+        observation = choice["observation"]
+        if (
+            choice["cached"] is not False or choice["engine"] != "release"
+            or type(choice["cases"]) is not int or choice["cases"] != 1
+            or observation["engine"] != "release" or observation["stop"] != "Complete"
+            or type(observation["ran"]) is not int or observation["ran"] != 1
+            or observation["budget_reached"] is not False
+        ):
+            raise ValueError(f"{choice['name']}: expected one completed uncached release case")
+except (KeyError, TypeError, ValueError) as error:
+    sys.exit(f"invalid Blood witness report: {error}")
+PY

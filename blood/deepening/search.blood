@@ -1,0 +1,154 @@
+namespace deepening
+
+/// The root, earlier positions oldest first, and settings of an accepted go.
+/// An empty eligible move list admits every legal move. Legal root order
+/// breaks ties in the fallback. started is the nanosecond reading at go.
+pub struct SearchRequest {
+    position: rules.Position,
+    earlier: Vec<rules.Position> = [],
+    eligible_root_moves: Vec<rules.Move> = [],
+    limits: Limits = Limits {},
+    requested_variations: i64 = 1,
+    started: u64,
+}
+
+/// Totals since the go and the variations of one finished depth.
+pub struct FinishedDepth {
+    depth: i64,
+    selective_depth: i64,
+    nodes: u64,
+    elapsed: u64,
+    terminal_score: Option<search.Score>,
+    variations: Vec<search.Variation>,
+}
+
+/// Finished depths are reported in order. A successful search ends with one
+/// BestMove. The ponder move, if any, is the second move of variation one.
+pub enum SearchReport {
+    FinishedDepth(FinishedDepth),
+    BestMove { best_move: Option<rules.Move>, ponder_move: Option<rules.Move> },
+}
+
+/// Searches with the same reporting as try_search, ignoring table read errors.
+pub fn search(
+    mut game: Game,
+    request: SearchRequest,
+    interrupt: std.sync.Atomic<bool>,
+    pondering: std.sync.Atomic<bool>,
+    report: (move SearchReport) -> (),
+) needs { std.sys.Clock, std.sys.Fs } {
+    let _ = try_search(mut game, request, interrupt, pondering,
+        { (move event: SearchReport, _hits: u64) -> () => report(move event) }
+    )
+}
+
+/// Reports completed depths and cumulative tablebase hits. A failed table read
+/// ends the report stream and returns the error. No time limit ends a ponder
+/// until pondering is cleared. Both flags may change while the search runs.
+pub fn try_search(
+    mut game: Game,
+    request: SearchRequest,
+    interrupt: std.sync.Atomic<bool>,
+    pondering: std.sync.Atomic<bool>,
+    report: (move SearchReport, u64) -> (),
+) -> Result<(), str> needs { std.sys.Clock, std.sys.Fs } {
+    let _ = run_search(
+        mut game, request, interrupt, pondering, report,
+        { => std.sys.Clock.now().saturating_sub(request.started) },
+        { => () },
+        MAX_DEPTH, NODES_BETWEEN_READINGS,
+    )?
+    .Ok(())
+}
+
+priv fn run_search(
+    mut game: Game,
+    request: SearchRequest,
+    interrupt: std.sync.Atomic<bool>,
+    pondering: std.sync.Atomic<bool>,
+    report: (move SearchReport, u64) -> (),
+    elapsed: () -> u64,
+    before_node: () -> (),
+    depth_cap: i64,
+    reading_interval: u64,
+) -> Result<u64, str> needs { std.sys.Fs } {
+    let limits = search_limits(request.limits, rules.side_to_move(request.position), pondering.load(.Relaxed), depth_cap)
+    search.next_go(mut game.table)
+    let .Some(fallback) = fallback_root_move(request) else {
+        let result = search.minimax(request.position, 1)
+        let finished = FinishedDepth {
+            depth: 0, selective_depth: 0, nodes: result.nodes, elapsed: 0,
+            terminal_score: .Some(result.score), variations: [],
+        }
+        report(.FinishedDepth(move finished), 0)
+        report(.BestMove { best_move: .None, ponder_move: .None }, 0)
+        return .Ok(0)
+    }
+
+    let memory = search.with_selective_search(
+        search.move_order_memory(game.probing, request.eligible_root_moves),
+        game.selective,
+    )
+    let catalog = tablebase_view(game.tablebase)
+    let best_move = fallback
+    let hits = 0u64
+    if catalog is .Some(tables) {
+        let ranked = search.prepare_tablebase(mut memory, request.position, request.earlier, tables)?
+        if ranked is .Some(best_ranked) {
+            best_move = best_ranked.movement
+            hits = best_ranked.hits
+        }
+    }
+    let ponder_move: Option<rules.Move> = .None
+    let last_duration = 0u64
+    for depth in 1..=limits.depth_limit {
+        let .Some(started) = start_depth(limits, interrupt, pondering, last_duration, elapsed) else { break }
+        let searched = search.minimax_variations_with_tablebase(
+            request.position, request.earlier, depth,
+            std.num.clamp(request.requested_variations, 1, 255),
+            mut memory, mut game.table, catalog,
+            { =>
+                before_node()
+                stop_before_node(mut limits, interrupt, pondering, reading_interval, elapsed)
+            },
+        )?
+        hits += searched.hits
+        let .Some(result) = move searched.result else { break }
+        let top = result.variations[0]
+        best_move = top.moves[0]
+        ponder_move = top.moves.get_cloned(1)
+        let found_mate = mate_found(top.score, limits.mate_limit)
+        let finished = elapsed()
+        last_duration = finished.saturating_sub(started)
+        let event = FinishedDepth {
+            depth, selective_depth: result.selective_depth, nodes: limits.nodes,
+            elapsed: finished / NANOS_PER_MILLI, terminal_score: .None,
+            variations: move result.variations,
+        }
+        report(.FinishedDepth(move event), hits)
+        if found_mate { break }
+    }
+    report(.BestMove { best_move: .Some(best_move), ponder_move }, hits)
+    .Ok(limits.nodes)
+}
+
+priv fn tablebase_view(tables: view Option<tablebase.Tablebase>) -> Option<view tablebase.Tablebase> from { tables } {
+    if tables is .Some(catalog) { .Some(catalog) } else { .None }
+}
+
+priv fn mate_found(score: search.Score, limit: Option<u64>) -> bool {
+    match (score, limit) {
+        (.Mate { plies, .. }, .Some(moves)) => (plies.to_u64() + 1) / 2 <= moves,
+        _ => false,
+    }
+}
+
+priv fn fallback_root_move(request: SearchRequest) -> Option<rules.Move> {
+    let legal = rules.legal_moves(request.position)
+    for movement in legal {
+        if request.eligible_root_moves.is_empty() || request.eligible_root_moves.contains(movement) {
+            return .Some(movement)
+        }
+    }
+    legal.get_cloned(0)
+}

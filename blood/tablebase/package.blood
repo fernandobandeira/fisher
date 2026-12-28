@@ -1,0 +1,4 @@
+Package {
+    name: "tablebase"
+    deps: [Dep { name: "rules" }]
+}

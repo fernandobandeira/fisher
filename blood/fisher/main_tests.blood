@@ -1,0 +1,33 @@
+namespace fisher
+
+// Captured stdin is already readable. The real UCI reader still splits
+// commands, sends them across the channel and observes shutdown.
+priv layer ReadableStdin: std.sys.Poll needs { std.sys.Poll } {
+    fn wait(mut _poller: std.sys.Poller, mut out: Vec<std.sys.PollEvent>, _timeout_ns: Option<u64>) -> u64 {
+        out.clear()
+        out.push(std.sys.PollEvent {
+            token: std.sys.Token { raw: 0 }, readable: true, writable: false, hangup: false, error: false,
+        })
+        1u64
+    }
+    ..
+}
+
+test "fisher dispatches bench and UCI through the executable entry logic" {
+    provide {
+        std.sys.Env.Test, std.sys.MemFs, std.sys.Clock.Fixed,
+        std.sys.Poll.Test, ReadableStdin, std.tasks.PoolTasks
+    } {
+        // crates/fisher/tests/bench.rs expects exit 1 for closed stdout.
+        std.sys.Env.Test.push_arg("bench")
+        provide { std.sys.Stdio.BrokenPipe } { assert run() == 1u8 }
+
+        // verification/expectations/uci/sessions/end-of-input.uci
+        std.sys.Env.Test.clear_args()
+        provide { std.sys.Stdio.Capture } {
+            std.sys.Stdio.Capture.feed_text("isready\n")
+            assert run() == 0u8
+            assert std.sys.Stdio.Capture.stdout_text()? == "readyok\n"
+        }
+    }
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "search_oracle"
+    deps: [
+        Dep { name: "rules" }
+        Dep { name: "search", caps: [.Fs] }
+    ]
+}

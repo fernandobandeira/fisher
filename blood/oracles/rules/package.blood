@@ -1,0 +1,4 @@
+Package {
+    name: "rules_oracle"
+    deps: [Dep { name: "rules" }]
+}

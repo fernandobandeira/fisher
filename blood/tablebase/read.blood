@@ -1,0 +1,59 @@
+namespace tablebase
+
+priv struct InvalidTable { reason: str }
+
+priv struct Reader {
+    end: u64,
+    offset: u64 = 0,
+    window_start: u64 = 0,
+    window: Vec<u8> = Vec.new(),
+}
+
+priv fn reader(size: u64) -> Reader fails { InvalidTable } {
+    if size < 80 || size % 64 != 16 {
+        fail InvalidTable { reason: "has the wrong size" }
+    }
+    Reader { end: size - 16 }
+}
+
+priv fn check_remaining(reader: Reader, width: u64) fails { InvalidTable } {
+    if width > reader.end - reader.offset {
+        fail InvalidTable { reason: "has a layout outside the table" }
+    }
+}
+
+priv fn skip(mut reader: Reader, width: u64) -> u64 fails { InvalidTable } {
+    check_remaining(reader, width)?
+    let start = reader.offset
+    reader.offset += width
+    start
+}
+
+priv fn align(mut reader: Reader, alignment: u64) fails { InvalidTable } {
+    let _ = skip(mut reader, (alignment - reader.offset % alignment) % alignment)?
+}
+
+priv fn take(mut reader: Reader, fd: std.os.Fd, width: u64) -> u64
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let start = skip(mut reader, width)?
+    if start < reader.window_start || start + width > reader.window_start + reader.window.len() {
+        let length = std.num.min(4096u64, reader.end - start)
+        reader.window = std.sys.Fs.read_exact_at(fd, start, length)?
+        reader.window_start = start
+    }
+    from_le(reader.window, start - reader.window_start, width)
+}
+
+priv fn from_le(bytes: [u8], start: u64, width: u64) -> u64 {
+    let result: u64 = 0
+    for index in 0..width {
+        result |= bytes[start + index].to_u64() << (8 * index)
+    }
+    result
+}
+
+priv fn read_value(fd: std.os.Fd, offset: u64, width: u64) -> u64
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read_exact_at(fd, offset, width)?
+    from_le(bytes, 0, width)
+}

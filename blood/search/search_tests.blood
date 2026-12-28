@@ -1,0 +1,185 @@
+namespace search
+
+priv fn fixture_score(score: Score) -> str {
+    match score {
+        .Centipawns(value) => "cp $value",
+        .Mate { plies, winning } => {
+            if winning {
+                let moves = (plies + 1) / 2
+                "mate $moves"
+            } else {
+                let moves = plies / 2
+                "mate -$moves"
+            }
+        },
+    }
+}
+
+test "exact scores from the independent search past the horizon" {
+    provide { std.sys.Host } {
+        let rows = std.sys.Fs.read_text("../verification/expectations/past-the-horizon/iteration-17/active/root-scores.tsv")?
+        let checked: u64 = 0
+        for line in rows.lines() {
+            if line.starts_with("#") || line.is_empty() { continue }
+            let fields = line.split("\t")
+            let .Some(position) = rules.from_fen(fields[1]) else { assert false; continue }
+            let depth = std.num.parse_i64(fields[2])?
+            let table = transposition_table_with_entries(0)
+            let memory = move_order_memory(tablebase_probing_default(), [])
+            let charged: u64 = 0
+            let .Some(result) = minimax_variations_until_interrupted(
+                position, [], depth, 255, mut memory, mut table, { =>
+                    charged += 1
+                    false
+                },
+            ) else { assert false; continue }
+            assert fixture_score(result.score) == fields[3]
+            assert result.nodes == charged
+            let expected = if fields.len() == 6 || fields[6].is_empty() { 0 } else { fields.len() - 6 }
+            assert result.variations.len() == expected
+            for variation in result.variations {
+                let text = rules.move_text(variation.moves[0])
+                let score = fixture_score(variation.score)
+                assert fields.contains("$text $score")
+            }
+            checked += 1
+        }
+        assert checked == 42
+    }
+}
+
+priv fn fixture_move(position: rules.Position, text: str) -> Option<rules.Move> {
+    for movement in rules.legal_moves(position) {
+        if rules.move_text(movement) == text { return .Some(movement) }
+    }
+    .None
+}
+
+priv fn replay_fixture(mut position: rules.Position, text: str, mut earlier: Vec<rules.Position>) -> bool {
+    if text == "-" { return true }
+    for word in text.split(" ") {
+        let .Some(movement) = fixture_move(position, word) else { return false }
+        earlier.push(position)
+        position = play_legal_move(position, movement)
+    }
+    true
+}
+
+test "search scores with earlier positions and draws by rule" {
+    provide { std.sys.Host } {
+        let rows = std.sys.Fs.read_text("../verification/expectations/past-the-horizon/draws-root-scores.tsv")?
+        let checked: u64 = 0
+        for line in rows.lines() {
+            if line.starts_with("#") || line.is_empty() { continue }
+            let fields = line.split("\t")
+            let .Some(position) = rules.from_fen(fields[1]) else { assert false; continue }
+            let earlier = Vec.new<rules.Position>()
+            assert replay_fixture(mut position, fields[2], mut earlier)
+            let depth = std.num.parse_i64(fields[3])?
+            let .Some(movement) = fixture_move(position, fields[4]) else { assert false; continue }
+            let memory = move_order_memory(tablebase_probing_default(), [movement])
+            let table = transposition_table_with_entries(0)
+            let .Some(result) = minimax_variations_until_interrupted(
+                position, earlier, depth, 1, mut memory, mut table, { => false },
+            ) else { assert false; continue }
+            assert fixture_score(result.score) == fields[5]
+            let played = Vec.new<str>()
+            for reply in result.variations[0].moves {
+                played.push(rules.move_text(reply))
+                let .Some(next) = rules.play(position, reply) else { assert false; continue }
+                position = next
+            }
+            if fields[6] != "{pv}" { assert std.text.join(played, " ") == fields[6] }
+            checked += 1
+        }
+        assert checked == 374
+    }
+}
+
+test "selective depth five bench matches the pinned search and charges each played node" {
+    provide { std.sys.Host } {
+        let rows = std.sys.Fs.read_text("../verification/expectations/perft/perft.epd")?
+        // The six signature counts at 8deb2807 are pinned in crates/bench/tests/signature.rs.
+        let expected: [u64; 6] = [13017, 102899, 3617, 25108, 47000, 73100]
+        let index: u64 = 0
+        for line in rows.lines() {
+            if line.starts_with("#") || line.is_empty() { continue }
+            let .Some(position) = rules.from_fen(line.split(";")[0].trim()) else { assert false; continue }
+            let memory = with_selective_search(move_order_memory(tablebase_probing_default(), []), true)
+            let table = transposition_table(default_hash_mib())
+            next_go(mut table)
+            let total: u64 = 0
+            for depth in 1i64..=5 {
+                let charged: u64 = 0
+                let .Some(result) = minimax_variations_until_interrupted(
+                    position, [], depth, 1, mut memory, mut table, { =>
+                        charged += 1
+                        false
+                    },
+                ) else { assert false; continue }
+                assert result.nodes == charged
+                total += result.nodes
+            }
+            assert total == expected[index]
+            index += 1
+        }
+        assert index == 6
+    }
+}
+
+priv fn fixture_progress(earlier: Vec<u64>, move table: TranspositionTable) -> SearchProgress {
+    SearchProgress {
+        nodes: 0,
+        selective_depth: 0,
+        killers: [],
+        history: history_new(),
+        table: move table,
+        earlier: earlier.clone(),
+        tablebase_hits: 0,
+        probe_limit: 0,
+        probe_depth: 0,
+        fifty_move_rule: true,
+        selective_search: false,
+        below_null_move: false,
+    }
+}
+
+priv layer SearchProbing.TestEmpty: SearchProbing {
+    fn wdl(position: rules.Position) -> Result<Option<i64>, str> { .Ok(.None) }
+}
+
+test "null trial consumes one node per legal reply in the staged node limits" {
+    provide { std.sys.Host, SearchProbing.TestEmpty } {
+        let cases = std.sys.Fs.read_text("../verification/expectations/iteration-18/nodes.tsv")?
+        let checked: u64 = 0
+        for line in cases.lines() {
+            if line.starts_with("#") || line.starts_with("id\t") || line.is_empty() { continue }
+            let fields = line.split("\t")
+            let .Some(position) = rules.from_fen(fields[1]) else { assert false; continue }
+            let beta = std.num.parse_i64(fields[3])?
+            let at = SearchPly { ply: 1, remaining: std.num.parse_i64(fields[2])? }
+            let window = Bounds { alpha: beta - 1, beta }
+            let limit = if fields[6] == "none" { std.u64.MAX } else { std.num.parse_u64(fields[6])? }
+            let expected_nodes = std.num.parse_u64(fields[7])?
+            let deepest = std.num.parse_i64(fields[9][1..fields[9].len()])?
+            let earlier = earlier_hashes([], position)
+            let progress = fixture_progress(earlier, transposition_table_with_entries(0))
+            progress.selective_search = true
+            progress.selective_depth = at.ply
+            let accepted: u64 = 0
+            let trial = try_null_move(position, at, window, mut progress, { =>
+                if accepted == limit { return true }
+                accepted += 1
+                false
+            })
+            assert (trial is .Ok(_)) == (fields[8] == "yes")
+            assert progress.nodes == expected_nodes
+            assert accepted == expected_nodes
+            assert progress.selective_depth == at.ply + deepest
+            assert progress.earlier == earlier
+            assert !progress.below_null_move
+            checked += 1
+        }
+        assert checked == 42
+    }
+}

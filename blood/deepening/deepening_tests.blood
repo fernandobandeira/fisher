@@ -1,0 +1,526 @@
+namespace deepening
+
+@derive(Show)
+priv struct FixtureError { message: str }
+
+priv fn fixture_position(fen: str) -> rules.Position fails { FixtureError } {
+    let .Some(position) = rules.from_fen(fen) else {
+        fail FixtureError { message: "invalid fixture FEN: $fen" }
+    }
+    position
+}
+
+priv fn require_ok<T>(move result: Result<T, str>) -> T fails { FixtureError } {
+    match move result {
+        .Ok(value) => move value,
+        .Err(message) => fail FixtureError { message },
+    }
+}
+
+priv fn best_moves(report: SearchReport) -> (Option<str>, Option<str>) fails { FixtureError } {
+    let .BestMove { best_move, ponder_move } = report else {
+        fail FixtureError { message: "expected the final best move" }
+    }
+    (move_name(best_move), move_name(ponder_move))
+}
+
+priv fn move_name(movement: Option<rules.Move>) -> Option<str> {
+    match movement {
+        .Some(found) => .Some(rules.move_text(found)),
+        .None => .None,
+    }
+}
+
+priv fn finished_depth(report: SearchReport) -> view FinishedDepth from { report } fails { FixtureError } {
+    let .FinishedDepth(depth) = report else {
+        fail FixtureError { message: "expected a finished depth" }
+    }
+    depth
+}
+
+priv fn with_reports(mut game: Game, request: SearchRequest, stopped: bool = false, ponder: bool = false)
+    -> Vec<(SearchReport, u64)> needs { std.sys.Clock, std.sys.Fs } fails { FixtureError }
+{
+    let interrupt = std.sync.Atomic.new(stopped)
+    let pondering = std.sync.Atomic.new(ponder)
+    let reports: Vec<(SearchReport, u64)> = []
+    require_ok(try_search(mut game, request, interrupt, pondering,
+        { (move event: SearchReport, hits: u64) -> () => reports.push((move event, hits)) }
+    ))?
+    reports
+}
+
+// D20, D41 and D73. The cases are in the pinned Rust unit and integration
+// tests (tests.rs, tests/movetime.rs, and tests/search.rs).
+test "zero caps and stop before depth one use the first eligible move in legal order" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs } {
+        let position = rules.starting()
+        let legal = rules.legal_moves(position)
+        assert legal.len() == 20
+        let .Some(after) = rules.play(position, legal[1]) else {
+            fail FixtureError { message: "the second legal move must be playable" }
+        }
+        let illegal = rules.legal_moves(after)[0]
+        let game = Game.new()
+        defer Game.close(move game)
+        for limits in [
+            Limits { depth: .Some(0) },
+            Limits { nodes: .Some(0) },
+            Limits { movetime: .Some(0) },
+            Limits { movetime: .Some(10) },
+        ] {
+            let request = SearchRequest { position, started: 0, limits, eligible_root_moves: [illegal, legal[2], legal[1], legal[1]] }
+            let reports = with_reports(mut game, request)?
+            assert reports.len() == 1
+            assert best_moves(reports[0].0)? == (Option.Some(rules.move_text(legal[1])), Option.None)
+        }
+        let request = SearchRequest { position, started: 0, eligible_root_moves: [illegal] }
+        let reports = with_reports(mut game, request, true)?
+        assert reports.len() == 1
+        assert best_moves(reports[0].0)? == (Option.Some(rules.move_text(legal[0])), Option.None)
+    }
+}
+
+test "mate and stalemate report depth zero even after stop and expiry" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs } {
+        for (fen, checkmate) in [
+            ("7k/7Q/6K1/8/8/8/8/8 b - - 0 1", true),
+            ("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", false),
+        ] {
+            let game = Game.new()
+            defer Game.close(move game)
+            let request = SearchRequest { position: fixture_position(fen)?, started: 0, limits: Limits { movetime: .Some(0) } }
+            let reports = with_reports(mut game, request, true)?
+            assert reports.len() == 2
+            let depth = finished_depth(reports[0].0)?
+            assert depth.depth == 0
+            assert depth.selective_depth == 0
+            assert depth.nodes == 0
+            assert depth.elapsed == 0
+            assert depth.variations.is_empty()
+            if checkmate {
+                assert depth.terminal_score is .Some(search.Score.Mate { plies: 0, winning: false })
+            } else {
+                assert depth.terminal_score is .Some(search.Score.Centipawns(0))
+            }
+            assert best_moves(reports[1].0)? == (Option.None, Option.None)
+            assert reports[0].1 == 0
+            assert reports[1].1 == 0
+        }
+    }
+}
+
+// One-reply fixture and cumulative counts from crates/deepening/src/tests.rs.
+// Its scores and counts were calculated with verification/expectations/searchmoves/reference.py.
+test "the first two completed depths report cumulative nodes, time and a ponder move" {
+    provide { std.sys.MemFs } {
+        let position = fixture_position("8/8/3r2p1/8/8/8/5k2/7K w - - 0 1")?
+        let game = Game.new()
+        defer Game.close(move game)
+        let interrupt = std.sync.Atomic.new(false)
+        let pondering = std.sync.Atomic.new(false)
+        let reports: Vec<(SearchReport, u64)> = []
+        let millis = std.sync.Atomic.new(2u64)
+        let request = SearchRequest { position, started: 0, limits: Limits { depth: .Some(2) } }
+        let nodes = require_ok(run_search(mut game, request, interrupt, pondering,
+            { (move event: SearchReport, hits: u64) -> () =>
+                reports.push((move event, hits))
+                millis.store(5, .Relaxed)
+            },
+            { => millis.load(.Relaxed) * 1_000_000 },
+            { => () },
+            255, 1024
+        ))?
+        assert nodes == 20
+        assert reports.len() == 3
+        let first = finished_depth(reports[0].0)?
+        let second = finished_depth(reports[1].0)?
+        assert (first.depth, first.nodes, first.elapsed) == (1, 1u64, 2u64)
+        assert (second.depth, second.nodes, second.elapsed) == (2, 20u64, 5u64)
+        assert first.terminal_score.is_none()
+        assert second.terminal_score.is_none()
+        assert first.variations[0].score is search.Score.Centipawns(-651)
+        assert second.variations[0].score is search.Score.Centipawns(-671)
+        let moves = second.variations[0].moves
+        assert moves.len() == 2
+        assert best_moves(reports[2].0)? == (Option.Some("h1h2"), Option.Some(rules.move_text(moves[1])))
+    }
+}
+
+// The late, non-cadence ponderhit schedule in the staged test
+// crates/deepening/src/tests/pondering.rs. With no hit, the same search
+// instead spends the full 30-node limit inside the unfinished second depth.
+test "ponderhit and stop inside depth two retain the first complete variation" {
+    provide { std.sys.MemFs } {
+        for control in [0i64, 1, 2] {
+            let game = Game.new()
+            defer Game.close(move game)
+            let interrupt = std.sync.Atomic.new(false)
+            let pondering = std.sync.Atomic.new(true)
+            let request = SearchRequest {
+                position: rules.starting(), started: 0,
+                limits: Limits { movetime: .Some(50), nodes: .Some(30) },
+            }
+            let reports: Vec<SearchReport> = []
+            let attempted = 0u64
+            let elapsed = std.sync.Atomic.new(0u64)
+            let nodes = require_ok(run_search(mut game, request, interrupt, pondering,
+                { (move event: SearchReport, _hits: u64) -> () => reports.push(move event) },
+                { => elapsed.load(.Relaxed) * 1_000_000 },
+                { =>
+                    attempted += 1
+                    if attempted == 20 { elapsed.store(5, .Relaxed) }
+                    if attempted == 22 {
+                        elapsed.store(1000, .Relaxed)
+                        if control == 0 { pondering.store(false, .Relaxed) }
+                        if control == 1 { interrupt.store(true, .Relaxed) }
+                    }
+                },
+                4, 4
+            ))?
+            let expected = if control == 2 { 30u64 } else { 21u64 }
+            assert nodes == expected
+            assert attempted == expected + 1
+            assert reports.len() == 2
+            let first = finished_depth(reports[0])?
+            assert (first.depth, first.nodes, first.elapsed) == (1, 20u64, 5u64)
+            let top_move = rules.move_text(first.variations[0].moves[0])
+            assert best_moves(reports[1])? == (Option.Some(top_move), Option.None)
+        }
+    }
+}
+
+// verification/expectations/go-mate/sessions/stops-mating.uci.
+test "mate in one ends even an infinite search without entering another depth" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs } {
+        let position = fixture_position("7k/8/5KQ1/8/8/8/8/8 w - - 0 1")?
+        for limit in [1u64, std.u64.MAX] {
+            let game = Game.new()
+            defer Game.close(move game)
+            let request = SearchRequest { position, started: 0, limits: Limits { infinite: true, mate: .Some(limit) } }
+            let reports = with_reports(mut game, request)?
+            assert reports.len() == 2
+            let first = finished_depth(reports[0].0)?
+            assert first.depth == 1
+            assert first.variations[0].score is search.Score.Mate { plies: 1, winning: true }
+            assert best_moves(reports[1].0)? == (Option.Some("g6g7"), Option.None)
+        }
+    }
+}
+
+// The D91 game/reset and search-mode witnesses in crates/deepening/tests/game.rs
+// and crates/deepening/src/tests/search_mode.rs, pinned at 8deb2807.
+test "Game keeps its table, clears a new game, and applies a mode switch at the next search" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs } {
+        let position = fixture_position("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2")?
+        let request = SearchRequest { position, started: 0, limits: Limits { depth: .Some(3) } }
+        let game = Game.new()
+        defer Game.close(move game)
+        let cold = with_reports(mut game, request)?
+        let cold_nodes = finished_depth(cold[2].0)?.nodes
+        let warm = with_reports(mut game, request)?
+        assert finished_depth(warm[2].0)?.nodes != cold_nodes
+        game.set_selective_search(false)
+        game.set_selective_search(true)
+        let unchanged = with_reports(mut game, request)?
+        assert finished_depth(unchanged[2].0)?.nodes != cold_nodes
+        game.set_selective_search(false)
+        let changed = with_reports(mut game, request)?
+        assert finished_depth(changed[2].0)?.nodes == cold_nodes
+        let exact_warm = with_reports(mut game, request)?
+        assert finished_depth(exact_warm[2].0)?.nodes != cold_nodes
+        game.set_selective_search(true)
+        let selective = with_reports(mut game, request)?
+        assert finished_depth(selective[2].0)?.nodes == cold_nodes
+        game.new_game()
+        let reset = with_reports(mut game, request)?
+        assert finished_depth(reset[2].0)?.nodes == cold_nodes
+        assert game.set_table_size(1)
+        assert game.set_table_size(16)
+        let resized = with_reports(mut game, request)?
+        assert finished_depth(resized[2].0)?.nodes == cold_nodes
+    }
+}
+
+// D73 and crates/deepening/tests/search.rs run these same tied positions.
+test "MultiPV preserves the first variation and sends its reply as ponder move" {
+    provide { std.sys.Clock.Fixed, std.sys.SystemFs } {
+        let path = std.path.join(verification_path(), "fixtures/tied-root-moves.txt")
+        let rows = std.sys.Fs.read_text(path)?
+        let checked = 0u64
+        for line in rows.lines() {
+            if line.starts_with("#") || line.is_empty() { continue }
+            let separator = line.find(" ")?
+            let setting = std.num.parse_i64(line[0..separator])?
+            let position = fixture_position(line[(separator + 1)..line.len()])?
+            assert setting > 1
+            for selective in [false, true] {
+                let single_game = Game.new()
+                defer Game.close(move single_game)
+                let multi_game = Game.new()
+                defer Game.close(move multi_game)
+                single_game.set_selective_search(selective)
+                multi_game.set_selective_search(selective)
+                let limits = Limits { depth: .Some(2) }
+                let one = with_reports(mut single_game, SearchRequest { position, limits, started: 0 })?
+                let many = with_reports(mut multi_game, SearchRequest {
+                    position, limits, requested_variations: setting, started: 0,
+                })?
+                assert one.len() == 3
+                assert many.len() == 3
+                let single = finished_depth(one[1].0)?
+                let multi = finished_depth(many[1].0)?
+                assert single.variations.len() == 1
+                assert multi.variations.len() == std.num.min(setting.to_u64(), rules.legal_moves(position).len())
+                if !selective {
+                    assert single.variations[0].score == multi.variations[0].score
+                    assert single.variations[0].moves == multi.variations[0].moves
+                }
+                let moves = multi.variations[0].moves
+                assert best_moves(many[2].0)? == (
+                    Option.Some(rules.move_text(moves[0])),
+                    move_name(moves.get_cloned(1)),
+                )
+            }
+            checked += 1
+        }
+        assert checked > 0
+    }
+}
+
+// crates/deepening/src/tests/mate.rs and the staged go-mate transcripts.
+test "zero mate keeps the default depth and a losing mate can end the search" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs } {
+        let position = fixture_position("8/8/8/8/8/2K5/3R4/2k5 b - - 0 1")?
+        for (mate, expected_depth) in [(0u64, 4i64), (3u64, 6i64)] {
+            let game = Game.new()
+            defer Game.close(move game)
+            let request = SearchRequest { position, started: 0, limits: Limits { mate: .Some(mate) } }
+            let reports = with_reports(mut game, request)?
+            assert reports.len() == expected_depth.to_u64() + 1
+            let last = finished_depth(reports[expected_depth.to_u64() - 1].0)?
+            assert last.depth == expected_depth
+            if mate == 3 {
+                assert last.variations[0].score is search.Score.Mate { plies: 6, winning: false }
+            }
+        }
+    }
+}
+
+// Source: crates/deepening/tests/game.rs. The checked-in reference ties c1b2
+// and c1d2 at -203 at depth one, and prefers c1d2 alone at depth three.
+test "a prior go does not break depth one ties in the next go" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs } {
+        let position = fixture_position("8/8/4p3/8/8/3B4/5K2/2k5 b - - 0 1")?
+        let game = Game.new()
+        defer Game.close(move game)
+        game.set_selective_search(false)
+        let three = with_reports(mut game, SearchRequest { position, started: 0, limits: Limits { depth: .Some(3) } })?
+        let prior = best_moves(three[3].0)?
+        assert prior.0 == Option.Some("c1d2")
+        let one = with_reports(mut game, SearchRequest { position, started: 0, limits: Limits { depth: .Some(1) } })?
+        let depth = finished_depth(one[0].0)?
+        assert depth.variations[0].score == search.Score.Centipawns(-203)
+        assert best_moves(one[1].0)? == (Option.Some("c1b2"), Option.None)
+    }
+}
+
+priv fn verification_path() -> str needs { std.sys.Fs } {
+    for root in ["../verification", "../../verification", "verification"] {
+        if (std.sys.Fs.exists("$root/expectations/perft/perft.epd") ?? false) { return root.clone() }
+    }
+    "verification"
+}
+
+// D136/D137. random-3:295 in verification/expectations/syzygy/root-ranks.tsv
+// ranks f6g6 first, with twenty legal moves in root-moves.tsv.
+test "root ranking supplies the fallback and charges its hits once across depths" {
+    provide { std.sys.Clock.Fixed, std.sys.SystemFs } {
+        let fixtures = std.path.join(verification_path(), "fixtures/syzygy")
+        let position = fixture_position("7k/4R3/5K2/8/8/8/8/8 w - - 0 1")?
+        let game = Game.new()
+        defer Game.close(move game)
+        let counts = require_ok(game.set_tablebase_directories([fixtures.clone()]))?
+        assert counts == TablebaseCounts { wdl_count: 35, dtz_count: 35, largest_piece_count: 4 }
+        assert game.set_tablebase_directories([std.path.join(fixtures, "empty")]).is_err()
+        let request = SearchRequest { position, started: 0, limits: Limits { depth: .Some(2) } }
+        let stopped = with_reports(mut game, request, true)?
+        assert stopped.len() == 1
+        assert best_moves(stopped[0].0)? == (Option.Some("f6g6"), Option.None)
+        assert stopped[0].1 == 20
+        let reports = with_reports(mut game, request)?
+        assert reports.len() == 3
+        for (_, hits) in reports { assert hits == 20 }
+        let disabled = require_ok(game.set_tablebase_directories([]))?
+        assert disabled == TablebaseCounts {}
+        let off = with_reports(mut game, request)?
+        for (_, hits) in off { assert hits == 0 }
+    }
+}
+
+test "corrupt table errors end reporting before best move" {
+    provide { std.sys.Clock.Fixed, std.sys.SystemFs } {
+        let fixtures = std.path.join(verification_path(), "fixtures/syzygy")
+        let corrupt = std.path.join(fixtures, "broken/wdl-bad-magic")
+        let position = fixture_position("8/8/3R4/1n6/8/5K1k/8/8 w - - 0 1")?
+        let game = Game.new()
+        defer Game.close(move game)
+        let _ = require_ok(game.set_tablebase_directories([corrupt, fixtures]))?
+        let request = SearchRequest { position, started: 0, limits: Limits { depth: .Some(1) } }
+        let interrupt = std.sync.Atomic.new(false)
+        let pondering = std.sync.Atomic.new(false)
+        let reports = 0u64
+        let outcome = try_search(mut game, request, interrupt, pondering,
+            { (move _event: SearchReport, _hits: u64) -> () => reports += 1 }
+        )
+        let .Err(message) = outcome else {
+            fail FixtureError { message: "the corrupt root rank should fail" }
+        }
+        assert message.contains("KRvKN.rtbw")
+        assert reports == 0
+    }
+}
+
+// Exact counts retained by crates/deepening/src/tests/search_mode.rs.
+// The FENs are read directly from the published perft fixture.
+test "exact depth five keeps all six retained bench node counts" {
+    provide { std.sys.Clock.Fixed, std.sys.SystemFs } {
+        let path = std.path.join(verification_path(), "expectations/perft/perft.epd")
+        let rows = std.sys.Fs.read_text(path)?
+        let counts: Vec<u64> = []
+        for line in rows.lines() {
+            if line.starts_with("#") || line.trim().is_empty() { continue }
+            let fields = line.split(";")
+            assert fields.len() > 1
+            let position = fixture_position(fields[0].trim())?
+            let game = Game.new()
+            defer Game.close(move game)
+            game.set_selective_search(false)
+            let request = SearchRequest { position, started: 0, limits: Limits { depth: .Some(5) } }
+            let reports = with_reports(mut game, request)?
+            assert reports.len() == 6
+            counts.push(finished_depth(reports[4].0)?.nodes)
+        }
+        assert counts == [13_366u64, 110_730, 3_616, 26_488, 47_894, 73_093]
+    }
+}
+
+// The public entry reads time from the original go, as in the pinned
+// expired-before-depth-one cases and D22.
+test "elapsed time before the worker starts still counts toward movetime" {
+    provide { std.sys.Clock.Test, std.sys.MemFs } {
+        let started = std.sys.Clock.now()
+        std.sys.Clock.Test.advance(std.time.millis(40))
+        let game = Game.new()
+        defer Game.close(move game)
+        let position = rules.starting()
+        let request = SearchRequest {
+            position, started, limits: Limits { depth: .Some(1), movetime: .Some(50) },
+        }
+        let reports = with_reports(mut game, request)?
+        assert reports.len() == 1
+        let first = rules.legal_moves(position)[0]
+        assert best_moves(reports[0].0)? == (Option.Some(rules.move_text(first)), Option.None)
+    }
+}
+
+// D101/D103 and the representability witness in tests/table_size.rs.
+test "table resize reports the overflow failure and permits a later valid resize" {
+    provide { std.sys.MemFs } {
+        let game = Game.new()
+        defer Game.close(move game)
+        assert game.set_table_size(1)
+        assert game.set_table_size(64)
+        assert !game.set_table_size((std.u64.MAX >> 20) + 1)
+        assert game.set_table_size(16)
+    }
+}
+
+// D128 and crates/deepening/src/tests/syzygy.rs. A WDL hit from the unfinished
+// depth appears alongside BestMove, but it cannot replace the prior variation.
+test "interruption preserves tablebase hits from the unfinished depth" {
+    provide { std.sys.Clock.Fixed, std.sys.SystemFs } {
+        let fixtures = std.path.join(verification_path(), "fixtures/syzygy")
+        let position = fixture_position("8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1")?
+        let game = Game.new()
+        defer Game.close(move game)
+        game.set_selective_search(false)
+        let _ = require_ok(game.set_tablebase_directories([fixtures]))?
+        let baseline = with_reports(mut game, SearchRequest { position, started: 0, limits: Limits { depth: .Some(1) } })?
+        let first = finished_depth(baseline[0].0)?
+        assert first.variations[0].score == search.Score.Centipawns(551)
+        assert best_moves(baseline[1].0)? == (Option.Some("d3e5"), Option.None)
+        assert baseline[0].1 == 0
+        game.new_game()
+        let request = SearchRequest {
+            position, started: 0, limits: Limits { depth: .Some(2), nodes: .Some(first.nodes + 1) },
+        }
+        let reports = with_reports(mut game, request)?
+        assert reports.len() == 2
+        assert finished_depth(reports[0].0)?.depth == 1
+        assert reports[0].1 == 0
+        assert reports[1].1 == 1
+        assert best_moves(reports[1].0)? == (Option.Some("d3e5"), Option.None)
+    }
+}
+
+// The staged won-capture and limit-0 Syzygy transcripts fix the depth-2 scores.
+test "probe limit changes replace old scores in a kept Game" {
+    provide { std.sys.Clock.Fixed, std.sys.SystemFs } {
+        let fixtures = std.path.join(verification_path(), "fixtures/syzygy")
+        let position = fixture_position("8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1")?
+        let request = SearchRequest { position, started: 0, limits: Limits { depth: .Some(2) } }
+        let game = Game.new()
+        defer Game.close(move game)
+        game.set_selective_search(false)
+        let _ = require_ok(game.set_tablebase_directories([fixtures]))?
+        for (probe_limit, score) in [(7i64, 19_999i64), (0i64, 398i64), (7i64, 19_999i64)] {
+            game.set_probing_values(1, true, probe_limit)
+            let reports = with_reports(mut game, request)?
+            assert reports.len() == 3
+            let depth = finished_depth(reports[1].0)?
+            assert depth.variations[0].score == search.Score.Centipawns(score)
+            assert (probe_limit == 0) == (reports[1].1 == 0)
+        }
+    }
+}
+
+// go-mate/reference.txt at 3bae0507 fixes the mate in variation two.
+// Its score ends the search only when it becomes the first variation.
+test "only the top variation satisfies a mate limit" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs } {
+        let position = fixture_position("6k1/8/4K3/8/8/8/8/Q7 b - - 0 1")?
+        let game = Game.new()
+        defer Game.close(move game)
+        let limits = Limits { depth: .Some(3), mate: .Some(1) }
+        let request = SearchRequest { position, limits, started: 0, requested_variations: 2 }
+        let all = with_reports(mut game, request)?
+        assert all.len() == 4
+        let two = finished_depth(all[1].0)?
+        assert two.depth == 2
+        assert two.variations.len() == 2
+        assert two.variations[0].score == search.Score.Centipawns(-1024)
+        assert two.variations[1].score is search.Score.Mate { plies: 2, winning: false }
+        let two_moves = two.variations[1].moves
+        assert rules.move_text(two_moves[0]) == "g8f8"
+        assert rules.move_text(two_moves[1]) == "a1h8"
+        let three = finished_depth(all[2].0)?
+        assert three.depth == 3
+        assert three.variations[0].score == search.Score.Centipawns(-1018)
+        let (best, _) = best_moves(all[3].0)?
+        assert best == Option.Some("g8h7")
+
+        game.new_game()
+        let restricted = SearchRequest {
+            position, limits, started: 0, requested_variations: 2, eligible_root_moves: [two_moves[0]],
+        }
+        let one = with_reports(mut game, restricted)?
+        assert one.len() == 3
+        let last = finished_depth(one[1].0)?
+        assert last.depth == 2
+        assert last.variations.len() == 1
+        assert last.variations[0].score is search.Score.Mate { plies: 2, winning: false }
+        assert last.variations[0].moves == two_moves
+        assert best_moves(one[2].0)? == (Option.Some("g8f8"), Option.Some("a1h8"))
+    }
+}

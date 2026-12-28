@@ -1,0 +1,311 @@
+namespace tablebase
+
+@derive(Copy)
+priv struct Group {
+    start: u64,
+    end: u64,
+    placements: u64,
+    factor: u64 = 0,
+}
+
+priv struct Encoding {
+    pieces: [u64; 7],
+    total: u64,
+    leading: u64,
+    other_pawns: u64,
+    pawn: bool,
+    file: u64,
+    groups: [Group; 7],
+    group_count: u64,
+    size: u64,
+}
+
+priv fn bad_pieces() -> InvalidTable {
+    InvalidTable { reason: "has an invalid piece layout" }
+}
+
+priv fn encoding(material: Material, file: u64, order: u64, other_order: u64,
+                 pieces: [u64; 7]) -> Encoding fails { InvalidTable } {
+    let encoded: u64 = 0
+    for index in 0..material.total {
+        encoded += 1u64 << (4 * pieces[index])
+    }
+    if encoded != material.counts {
+        fail bad_pieces()
+    }
+    let (pawns, other) = pawn_counts(material)
+    let leading = if pawns != 0 { pawns } else if unique_count(material) > 2 { 3 } else { 2 }
+    if pawns == 0 {
+        for index in 0..leading {
+            if material_count(material, pieces[index]) != 1 {
+                fail bad_pieces()
+            }
+        }
+    } else {
+        let code = pieces[0]
+        if code != 1 && code != 9 {
+            fail bad_pieces()
+        }
+        for index in 0..pawns + other {
+            let expected = if index < pawns { code } else { code ^ 8 }
+            if pieces[index] != expected {
+                fail bad_pieces()
+            }
+        }
+    }
+
+    let groups = [Group { start: 0, end: 0, placements: 0 }; 7]
+    let placements: u64 = if pawns != 0 {
+        pawn_placements(file, 8, pawns)
+    } else if leading == 2 {
+        462
+    } else {
+        31332
+    }
+    groups[0] = Group { start: 0, end: leading, placements }
+    let group_count: u64 = 1
+    if other != 0 {
+        groups[1] = Group { start: leading, end: leading + other,
+                            placements: choose(48 - leading, other) }
+        group_count += 1
+    }
+    let start = leading + other
+    while start < material.total {
+        let code = pieces[start]
+        let end = start + 1
+        while end < material.total && pieces[end] == code {
+            end += 1
+        }
+        if end - start != material_count(material, code) {
+            fail bad_pieces()
+        }
+        groups[group_count] = Group { start, end, placements: choose(64 - start, end - start) }
+        group_count += 1
+        start = end
+    }
+    if order >= group_count || (other != 0 && (other_order >= group_count || other_order == order)) {
+        fail bad_pieces()
+    }
+    let size: u64 = 1
+    let next: u64 = if other == 0 { 1 } else { 2 }
+    for factor_order in 0..group_count {
+        let group = if factor_order == order {
+            0
+        } else if factor_order == other_order {
+            1
+        } else {
+            let ordinary = next
+            next += 1
+            ordinary
+        }
+        groups[group].factor = size
+        // A seven-piece arrangement and all its factors fit in 64 bits.
+        size *= groups[group].placements
+    }
+    Encoding {
+        pieces, total: material.total, leading, other_pawns: other,
+        pawn: pawns != 0, file, groups, group_count, size,
+    }
+}
+
+priv fn pawn_file(encoded: Encoding, board: Occupancy, flip: bool) -> u64 fails { InvalidTable } {
+    let pawns = board.squares[encoded.pieces[0] ^ (if flip { 8 } else { 0 })]
+    let order: u64 = 48
+    while pawns != 0 {
+        let square = pawns.trailing_zeros() ^ (if flip { 56 } else { 0 })
+        order = std.num.min(order, pawn_order(square)?)
+        pawns &= pawns - 1
+    }
+    if order >= 24 {
+        fail bad_pieces()
+    }
+    order / 6
+}
+
+priv fn position_index(encoded: Encoding, board: Occupancy, flip: bool) -> u64 fails { InvalidTable } {
+    let occupied = board.squares
+    let squares: [u64; 7] = [0; 7]
+    let color_bit: u64 = if flip { 8 } else { 0 }
+    let rank_mirror: u64 = if flip && encoded.pawn { 56 } else { 0 }
+    for index in 0..encoded.total {
+        let code = encoded.pieces[index] ^ color_bit
+        let mask = occupied[code]
+        if mask == 0 {
+            fail bad_pieces()
+        }
+        squares[index] = mask.trailing_zeros() ^ rank_mirror
+        occupied[code] = mask & (mask - 1)
+    }
+    let rank = if encoded.pawn {
+        pawn_index(mut squares, encoded.file, encoded.leading)?
+    } else {
+        piece_index(mut squares, encoded.leading)?
+    }
+    let index = rank * encoded.groups[0].factor
+    for number in 1..encoded.group_count {
+        let group = encoded.groups[number]
+        let origin: u64 = if number == 1 && encoded.other_pawns > 0 { 8 } else { 0 }
+        index += group_index(mut squares, group, origin)? * group.factor
+    }
+    index
+}
+
+priv fn group_index(mut squares: [u64; 7], group: Group, origin: u64) -> u64 fails { InvalidTable } {
+    let rank: u64 = 0
+    for index in group.start..group.end {
+        for later in index + 1..group.end {
+            if squares[later] < squares[index] {
+                swap_squares(mut squares, index, later)
+            }
+        }
+        let square = squares[index]
+        let skipped = origin
+        for earlier in 0..group.start {
+            if squares[earlier] < square {
+                skipped += 1
+            }
+        }
+        if square < skipped {
+            fail bad_pieces()
+        }
+        rank += choose(square - skipped, index + 1 - group.start)
+    }
+    rank
+}
+
+priv fn pawn_order(square: u64) -> u64 fails { InvalidTable } {
+    let file = square % 8
+    let rank = square / 8
+    if rank < 1 || rank > 6 {
+        fail bad_pieces()
+    }
+    std.num.min(file, 7 - file) * 6 + rank - 1
+}
+
+priv fn pawn_twist(square: u64) -> u64 fails { InvalidTable } {
+    47 - 2 * pawn_order(square)? - (if square % 8 >= 4 { 1 } else { 0 })
+}
+
+priv fn pawn_placements(file: u64, ranks: u64, count: u64) -> u64 {
+    let placements: u64 = 0
+    for rank in 1..std.num.min(ranks, 7u64) {
+        placements += choose(47 - 2 * (file * 6 + rank - 1), count - 1)
+    }
+    placements
+}
+
+priv fn pawn_index(mut squares: [u64; 7], file: u64, count: u64) -> u64 fails { InvalidTable } {
+    let first: u64 = 0
+    let order = pawn_order(squares[0])?
+    for index in 1..count {
+        let next = pawn_order(squares[index])?
+        if next < order {
+            first = index
+            order = next
+        }
+    }
+    swap_squares(mut squares, 0, first)
+    mirror_file(mut squares)
+    let rank = pawn_placements(file, squares[0] / 8, count)
+    for index in 1..count {
+        for later in index + 1..count {
+            if pawn_twist(squares[later])? > pawn_twist(squares[index])? {
+                swap_squares(mut squares, index, later)
+            }
+        }
+        rank += choose(pawn_twist(squares[index])?, count - index)
+    }
+    rank
+}
+
+priv fn swap_squares(mut squares: [u64; 7], left: u64, right: u64) {
+    let square = squares[left]
+    squares[left] = squares[right]
+    squares[right] = square
+}
+
+priv fn mirror_file(mut squares: [u64; 7]) {
+    if (squares[0] & 4) != 0 {
+        for index in 0..7 {
+            squares[index] ^= 7
+        }
+    }
+}
+
+priv fn piece_index(mut squares: [u64; 7], count: u64) -> u64 fails { InvalidTable } {
+    mirror_file(mut squares)
+    if (squares[0] & 32) != 0 {
+        for index in 0..7 {
+            squares[index] ^= 56
+        }
+    }
+    for index in 0..count {
+        let side = off_diagonal(squares[index])
+        if side > 0 {
+            for square in 0..7 {
+                squares[square] = (squares[square] % 8) * 8 + squares[square] / 8
+            }
+        }
+        if side != 0 {
+            break
+        }
+    }
+    if count == 2 {
+        let index = KING_PAIRS[triangle(squares[0])][squares[1]]
+        if index < 0 {
+            fail bad_pieces()
+        }
+        return index.to_u64()
+    }
+    triple_index(squares[0], squares[1], squares[2])
+}
+
+priv fn off_diagonal(square: u64) -> i64 {
+    (square / 8).to_i64() - (square % 8).to_i64()
+}
+
+priv fn triangle(square: u64) -> u64 {
+    let rank = square / 8
+    let file = square % 8
+    let low = std.num.min(rank, file)
+    let high = std.num.max(rank, file)
+    if low == high { 6 + low } else { high - 1 + low * (5 - low) / 2 }
+}
+
+priv fn lower(square: u64) -> u64 {
+    let rank = square / 8
+    let file = square % 8
+    let low = std.num.min(rank, file)
+    let high = std.num.max(rank, file)
+    low * (15 - low) / 2 + high - low - 1
+}
+
+// The first leading square off the diagonal selects one of four regions.
+priv fn triple_index(a: u64, b: u64, c: u64) -> u64 {
+    let skip_b: u64 = if b > a { 1 } else { 0 }
+    let skip_c: u64 = (if c > a { 1 } else { 0 }) + (if c > b { 1 } else { 0 })
+    if off_diagonal(a) != 0 {
+        return triangle(a) * 63 * 62 + (b - skip_b) * 62 + c - skip_c
+    }
+    let first: u64 = 6 * 63 * 62
+    if off_diagonal(b) != 0 {
+        return first + ((a >> 3) * 28 + lower(b)) * 62 + c - skip_c
+    }
+    let second = first + 4 * 28 * 62
+    let diagonals = (a >> 3) * 7 + (b >> 3) - skip_b
+    if off_diagonal(c) != 0 {
+        return second + diagonals * 28 + lower(c)
+    }
+    second + 4 * 7 * 28 + diagonals * 6 + (c >> 3) - skip_c
+}
+
+priv fn choose(squares: u64, pieces: u64) -> u64 {
+    if pieces > squares {
+        return 0
+    }
+    let value: u64 = 1
+    for index in 0..pieces {
+        value = value * (squares - index) / (index + 1)
+    }
+    value
+}

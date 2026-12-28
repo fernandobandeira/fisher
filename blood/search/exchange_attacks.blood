@@ -1,0 +1,52 @@
+namespace search
+
+priv const EXCHANGE_DIAGONALS: [(i64, i64); 4] = [(1, 1), (-1, 1), (1, -1), (-1, -1)]
+priv const EXCHANGE_STRAIGHTS: [(i64, i64); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)]
+priv const EXCHANGE_KNIGHTS: [(i64, i64); 8] = [
+    (1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1),
+]
+
+priv fn exchange_attackers(board: ExchangePosition, square: i64, color: i64, occupied: u64, target: i64) -> u64 {
+    let available = board.colors[color.to_u64()] & occupied & ~exchange_square(target)
+    let pawns = board.pieces[1] & available
+    let knights = board.pieces[2] & available
+    let bishops = (board.pieces[3] | board.pieces[5]) & available
+    let rooks = (board.pieces[4] | board.pieces[5]) & available
+    let king = board.pieces[6] & available
+    let file = square % 8
+    let rank = square / 8
+    let pawn_rank = if color == 0 { rank - 1 } else { rank + 1 }
+    let attacks = (exchange_square_at(file - 1, pawn_rank) | exchange_square_at(file + 1, pawn_rank)) & pawns
+    if knights != 0 {
+        for offset in EXCHANGE_KNIGHTS {
+            attacks = attacks | (exchange_square_at(file + offset.0, rank + offset.1) & knights)
+        }
+    }
+    for direction in EXCHANGE_DIAGONALS {
+        attacks = attacks | (exchange_square_at(file + direction.0, rank + direction.1) & king)
+        if bishops != 0 { attacks = attacks | (exchange_ray(file, rank, direction, occupied) & bishops) }
+    }
+    for direction in EXCHANGE_STRAIGHTS {
+        attacks = attacks | (exchange_square_at(file + direction.0, rank + direction.1) & king)
+        if rooks != 0 { attacks = attacks | (exchange_ray(file, rank, direction, occupied) & rooks) }
+    }
+    attacks
+}
+
+priv fn exchange_ray(file: i64, rank: i64, direction: (i64, i64), occupied: u64) -> u64 {
+    loop (next_file: i64 = file + direction.0, next_rank: i64 = rank + direction.1) {
+        let next = exchange_square_at(next_file, next_rank)
+        if next == 0 || next & occupied != 0 { break next }
+        continue(next_file + direction.0, next_rank + direction.1)
+    }
+}
+
+priv fn exchange_square_at(file: i64, rank: i64) -> u64 {
+    if file < 0 || file >= 8 || rank < 0 || rank >= 8 { return 0 }
+    exchange_square(rank * 8 + file)
+}
+
+priv fn exchange_square(square: i64) -> u64 {
+    let bit: u64 = 1
+    bit << square.to_u64()
+}

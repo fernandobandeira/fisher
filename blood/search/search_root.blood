@@ -1,0 +1,217 @@
+namespace search
+
+priv struct RootMoves { moves: Vec<rules.Move>, restricted: bool }
+
+priv struct RootVariation {
+    score: i64,
+    origin: ScoreOrigin,
+    legal_index: i64,
+    rank: Rank,
+    moves: Vec<rules.Move>,
+}
+
+priv struct RootAttempt { score: i64, ranked: Vec<RootVariation>, plies_before_reset: i64 }
+
+priv struct FinishedRoot {
+    result: FinishedResult,
+    origin: ScoreOrigin,
+    checkmating_move: Option<rules.Move>,
+}
+
+priv fn root_moves(position: rules.Position, eligible: Vec<rules.Move>) -> RootMoves {
+    let legal = rules.legal_moves(position)
+    if eligible.is_empty() { return RootMoves { moves: move legal, restricted: false } }
+    let chosen = Vec.new<rules.Move>()
+    for movement in legal {
+        if contains_move(eligible, movement) { chosen.push(movement) }
+    }
+    if chosen.is_empty() || chosen.len() == legal.len() {
+        RootMoves { moves: move legal, restricted: false }
+    } else {
+        RootMoves { moves: move chosen, restricted: true }
+    }
+}
+
+priv fn contains_move(moves: Vec<rules.Move>, target: rules.Move) -> bool {
+    for movement in moves {
+        if same_move(movement, target) { return true }
+    }
+    false
+}
+
+priv fn aspiration_center(depth: i64, requested: i64, memory: MoveOrderMemory) -> Option<i64> {
+    if depth < 5 || requested > 1 || memory.root_tablebase is .Ranked(_) || memory.principal_variation.is_empty() {
+        return .None
+    }
+    if memory.previous_depth is .Some(previous) && previous.depth + 1 == depth
+        && (previous.origin == .Evaluation || previous.origin == .DrawByRule)
+        && previous.score is .Centipawns(value) {
+        .Some(value)
+    } else {
+        .None
+    }
+}
+
+priv fn full_bounds() -> Bounds { Bounds { alpha: -INFINITY, beta: INFINITY } }
+
+priv fn search_root_depth(position: rules.Position, root: RootMoves, depth: i64, requested: i64,
+    memory: MoveOrderMemory, mut progress: SearchProgress, interrupted: () -> bool) -> Result<FinishedRoot, DepthError> needs { SearchProbing } {
+    let center = aspiration_center(depth, requested, memory)
+    let margin: i64 = if center is .Some(_) { 32 } else { 0 }
+    let plies_before_reset: i64 = 0
+    let count = std.num.min(requested.to_u64(), root.moves.len())
+    while true {
+        let window = if margin == 0 { full_bounds() }
+            else { Bounds { alpha: (center ?? 0) - margin, beta: (center ?? 0) + margin } }
+        let attempt = search_root_attempt(position, root.moves, depth, count, window,
+            memory, mut progress, interrupted)?
+        plies_before_reset = std.num.max(plies_before_reset, attempt.plies_before_reset)
+        if margin == 0 || (attempt.score > window.alpha && attempt.score < window.beta) {
+            attempt.plies_before_reset = plies_before_reset
+            return .Ok(finish_root(position, depth, root.restricted, move attempt, memory.root_tablebase, mut progress))
+        }
+        margin = if margin == 32 { 128 } else { 0 }
+    }
+    assert false
+    .Err(.Interrupted)
+}
+
+priv fn remembered_index(moves: Vec<rules.Move>, previous: Vec<rules.Move>) -> i64 {
+    if previous.is_empty() { return -1 }
+    for index in 0..moves.len() {
+        if same_move(moves[index], previous[0]) { return index.to_i64() }
+    }
+    -1
+}
+
+priv fn search_root_attempt(position: rules.Position, moves: Vec<rules.Move>, depth: i64,
+    count: u64, window: Bounds, memory: MoveOrderMemory, mut progress: SearchProgress,
+    interrupted: () -> bool) -> Result<RootAttempt, DepthError> needs { SearchProbing } {
+    if depth == 0 {
+        return .Ok(RootAttempt { score: evaluate(position), ranked: [], plies_before_reset: 0 })
+    }
+    if moves.is_empty() {
+        return .Ok(RootAttempt { score: terminal_score(position, 0), ranked: [], plies_before_reset: 0 })
+    }
+    let ranked = Vec.with_capacity<RootVariation>(count)
+    let previous = memory.principal_variation
+    let previous_best = remembered_index(moves, previous)
+    let table_hint: Option<rules.Move> = if previous_best < 0 { table_move(progress.table, rules.position_hash(position)) } else { .None }
+    let ordered = ordered_moves(position, moves, previous, killers_new(), table_hint, progress.history, .Root)
+    let is_ranked = memory.root_tablebase is .Ranked(_)
+    if is_ranked {
+        // Keep the original order among moves of the same tablebase rank.
+        for index in 1..ordered.len() {
+            let item = ordered[index]
+            let rank = rank_at(memory.root_tablebase, item.index)
+            let at = index
+            while at > 0 && compare_rank(rank, rank_at(memory.root_tablebase, ordered[at - 1].index)) > 0 {
+                ordered[at] = ordered[at - 1]
+                at -= 1
+            }
+            ordered[at] = item
+        }
+    }
+    let best_returned = -INFINITY
+    let plies_before_reset: i64 = 0
+    for item in ordered {
+        let rank = rank_at(memory.root_tablebase, item.index)
+        let alpha = window.alpha
+        if ranked.len() == count {
+            let last = ranked[count - 1]
+            if compare_rank(last.rank, rank) > 0 { break }
+            let wins_tie = previous_best != last.legal_index && item.index < last.legal_index
+            alpha = std.num.max(alpha, last.score - (if wins_tie { 1 } else { 0 }))
+        }
+        let reply = search_move(position, item.movement, SearchPly { ply: 1, remaining: depth - 1 },
+            ReplySearch.Ordinary { bounds: Bounds { alpha: -window.beta, beta: -alpha }, narrow: false },
+            previous_replies(previous, item.follows_previous), mut progress, interrupted)?
+        let score = -reply.value.score
+        plies_before_reset = std.num.max(plies_before_reset, reply.value.plies_before_reset)
+        if score >= window.beta {
+            return .Ok(RootAttempt { score, ranked: move ranked, plies_before_reset })
+        }
+        best_returned = std.num.max(best_returned, score)
+        if score <= alpha { continue }
+        let variation: Vec<rules.Move> = [item.movement]
+        variation.append_move(move reply.moves)
+        if is_ranked && variation.len() > depth.to_u64() { variation.truncate(depth.to_u64()) }
+        rank_root_variation(mut ranked, count, mut previous_best,
+            RootVariation { score, origin: reply.origin, legal_index: item.index, rank, moves: move variation })
+    }
+    .Ok(RootAttempt { score: best_returned, ranked: move ranked, plies_before_reset })
+}
+
+priv fn root_precedes(left: RootVariation, right: RootVariation, previous_best: i64) -> bool {
+    let rank = compare_rank(left.rank, right.rank)
+    if rank != 0 { return rank > 0 }
+    if left.score != right.score { return left.score > right.score }
+    if left.legal_index == previous_best { return true }
+    if right.legal_index == previous_best { return false }
+    left.legal_index < right.legal_index
+}
+
+priv fn rank_root_variation(mut ranked: Vec<RootVariation>, count: u64, mut previous_best: i64,
+    move variation: RootVariation) -> () {
+    if !ranked.is_empty() && previous_best >= 0
+        && compare_rank(variation.rank, ranked[0].rank) == 0 && variation.score > ranked[0].score {
+        previous_best = -1
+        ranked.sort_by { left, right =>
+            if root_precedes(left, right, -1) { std.Ordering.Less }
+            else if root_precedes(right, left, -1) { std.Ordering.Greater }
+            else { std.Ordering.Equal }
+        }
+    }
+    let at: u64 = 0
+    while at < ranked.len() && root_precedes(ranked[at], variation, previous_best) { at += 1 }
+    let _ = ranked.insert(at, move variation) ?? ()
+    if ranked.len() > count { ranked.truncate(count) }
+}
+
+priv fn reported_score(variation: RootVariation, depth: i64, in_tablebase: bool) -> Score {
+    let limit = if in_tablebase { depth } else { PLY_LIMIT }
+    let score = mate_within_depth_or_centipawns(variation.score, limit)
+    if in_tablebase && score is .Centipawns(_) { .Centipawns(variation.rank.score) } else { score }
+}
+
+priv fn finish_root(position: rules.Position, depth: i64, restricted: bool, move attempt: RootAttempt,
+    root_tablebase: RootTablebase, mut progress: SearchProgress) -> FinishedRoot {
+    let in_tablebase = root_tablebase is .Ranked(_)
+    if !restricted && !in_tablebase && !attempt.ranked.is_empty() {
+        let best = attempt.ranked[0]
+        let probing = probing_inside(progress)
+        remember_value(mut progress.table, position, .Some(best.moves[0]), SearchPly { ply: 0, remaining: depth },
+            SearchValue { score: best.score, plies_before_reset: attempt.plies_before_reset }, full_bounds(), probing)
+    }
+    let variations = Vec.with_capacity<Variation>(attempt.ranked.len())
+    let score = mate_within_depth_or_centipawns(attempt.score, depth)
+    let origin: ScoreOrigin = .Terminal
+    let checkmating_move: Option<rules.Move> = .None
+    for variation in move attempt.ranked {
+        let reported = reported_score(variation, depth, in_tablebase)
+        if variations.is_empty() {
+            let distinct_ranks = false
+            if reported is .Mate { winning: false, .. } && root_tablebase is .Ranked(ranked) {
+                for rank in ranked.ranks {
+                    if compare_rank(rank, variation.rank) != 0 { distinct_ranks = true; break }
+                }
+            }
+            if distinct_ranks {
+                reported = .Centipawns(variation.rank.score)
+                if !variation.moves.is_empty() {
+                    let last = variation.moves.len() - 1
+                    checkmating_move = .Some(variation.moves[last])
+                    variation.moves.truncate(last)
+                }
+            }
+            score = reported
+            origin = if in_tablebase && reported is .Centipawns(_) { .Tablebase } else { variation.origin }
+        }
+        variations.push(Variation { score: reported, moves: move variation.moves })
+    }
+    FinishedRoot {
+        result: FinishedResult { score, nodes: progress.nodes, selective_depth: progress.selective_depth, variations: move variations },
+        origin,
+        checkmating_move,
+    }
+}

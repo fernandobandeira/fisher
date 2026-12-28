@@ -1,0 +1,160 @@
+namespace uci
+
+// Positions and scripted depth reports from the pinned threaded Rust replay.
+priv const REPLAY_START: str = "position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1"
+priv const REPLAY_NEXT: str = "position fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1"
+priv const REPLAY_TERMINAL: str = "position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1"
+
+priv fn pondering_replays() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let fixture = "verification/fixtures/pondering-replays.tsv"
+    for prefix in ["", "../", "../../"] {
+        let path = "$prefix$fixture"
+        if std.sys.Fs.exists(path)? { return std.sys.Fs.read_text(path)? }
+    }
+    std.sys.Fs.read_text(fixture)?
+}
+
+priv fn pondering_replies() -> [str; 24] {
+    let first = "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv h8g8\n"
+    let second = "info depth 2 seldepth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv h8g8\n"
+    // PonderingWitnesses.tla gives the replies in the order that check
+    // exports the corresponding inputs to pondering-replays.tsv.
+    [
+        "readyok\nbestmove 0000\nreadyok\n",
+        "readyok\nreadyok\nbestmove h8g8\n",
+        "readyok\nreadyok\nbestmove h8g8\n",
+        "readyok\nreadyok\nbestmove h8g8\nreadyok\n",
+        "bestmove h8g8\nreadyok\nreadyok\n",
+        "readyok\nbestmove h8g8\nreadyok\n",
+        "readyok\nbestmove h8g8\nreadyok\n",
+        "${first}${second}readyok\nbestmove h8g8\nreadyok\n",
+        "${first}readyok\n${second}bestmove h8g8\nreadyok\n",
+        "readyok\nreadyok\nbestmove h8g8\n",
+        "readyok\nreadyok\nbestmove h8g8\n",
+        "readyok\nreadyok\nbestmove h8g8\nreadyok\n",
+        "readyok\nbestmove h8g8\nreadyok\n",
+        "readyok\nbestmove h8g8\nreadyok\n",
+        "readyok\nbestmove h8g8\nreadyok\n",
+        "info string position rejected: waiting for stop\ninfo string go rejected: waiting for stop\ninfo string go rejected: waiting for stop\nreadyok\nbestmove h8g8\n",
+        "readyok\nbestmove h8g8\n",
+        "readyok\nbestmove h8g8\nreadyok\n",
+        "readyok\nbestmove h8g8\n",
+        "readyok\nbestmove h8g8\n",
+        "readyok\nbestmove h8g8\n",
+        "readyok\nbestmove h8g8\nbestmove h8h7\nreadyok\n",
+        "readyok\nbestmove h8g8\nreadyok\n",
+        "readyok\nbestmove h8g8\nreadyok\n",
+    ]
+}
+
+priv fn enqueue_pondering_event(events: std.sync.Channel<Event>, move event: Event)
+    needs { std.test.Asserts } {
+    assert events.send(move event).is_ok()
+}
+
+priv fn run_pondering_replay(schedule: str, expected: str)
+    needs { std.test.Asserts } fails { std.sys.IoError, SessionFailure, std.Malformed } {
+    let events = std.sync.Channel.unbounded<Event>()
+    defer std.sync.Channel.release(move events)
+    let work = std.sync.Channel.unbounded<Work>()
+    defer std.sync.Channel.release(move work)
+    let control = SearchControl {
+        interrupt: std.sync.Atomic.new(false),
+        pondering: std.sync.Atomic.new(false),
+    }
+    defer discard_pondering_control(move control)
+    let session = Session {
+        setup: Setup { position: rules.starting(), earlier: Vec.new() },
+        deferred: std.VecDeque.new(),
+    }
+    enqueue_pondering_event(events, .Line(REPLAY_START))
+    let depth = 0i64
+    let reports = 0u64
+    let terminal = false
+    let steps = schedule.split("\t")
+    for index in 0u64..steps.len() {
+        let event = match steps[index] {
+            "@terminal" => {
+                terminal = true
+                Event.Line(REPLAY_TERMINAL)
+            },
+            "@position" => Event.Line(REPLAY_NEXT),
+            "@eof" => {
+                assert index + 1u64 == steps.len() ||
+                    (index + 2u64 == steps.len() && steps[index + 1u64] == "@report")
+                Event.EndOfInput(true)
+            },
+            "@depth" => {
+                depth = depth + 1
+                Event.Depth(deepening.FinishedDepth {
+                    depth: depth,
+                    selective_depth: depth,
+                    nodes: 1,
+                    elapsed: 1,
+                    terminal_score: .None,
+                    variations: [.{ score: .Centipawns(0), moves: [rules.Move { from: 63, to: 62, promotion: 0 }] }],
+                }, 0)
+            },
+            "@report" => {
+                reports = reports + 1u64
+                let line = if terminal { "bestmove 0000" }
+                    else if reports == 1u64 { "bestmove h8g8" }
+                    else { "bestmove h8h7" }
+                Event.BestMove(move line)
+            },
+            _ => Event.Line(steps[index].clone()),
+        }
+        enqueue_pondering_event(events, move event)
+    }
+    // Closing the queue makes a request for an unscripted report fail immediately.
+    std.sync.Channel.close(events)
+    let replies = provide { std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
+        run(mut session, events, work, control)?
+        std.sys.Stdio.Capture.stdout_text()?
+    }
+    let requests = Vec.new<Work>()
+    let _ = work.drain(mut requests)
+
+    std.test.assert_eq("$schedule\nExpected replies\n$expected\nReceived replies\n$replies", replies, expected)
+    std.test.assert_eq("accepted goes in $schedule", requests.len(), reports)
+    for index in 0u64..requests.len() {
+        let .Search(request) = requests[index] else {
+            std.test.fail_msg("expected a search request in $schedule")
+            return
+        }
+        let position = if terminal { REPLAY_TERMINAL }
+            else if index == 0u64 { REPLAY_START }
+            else { REPLAY_NEXT }
+        let fen_prefix = "position fen "
+        let expected_fen = position[fen_prefix.len()..position.len()]
+        std.test.assert_eq(schedule, rules.fen(request.position), expected_fen)
+    }
+}
+
+priv fn discard_pondering_control(move control: SearchControl) {
+    let _ = std.sync.Atomic.into_inner(move control.interrupt)
+    let _ = std.sync.Atomic.into_inner(move control.pondering)
+}
+
+test "24 pondering model schedules through the session" {
+    let source = provide { std.sys.SystemFs } { pondering_replays()? }
+    let expected = pondering_replies()
+    let seen = Set.new<str>()
+    let index = 0u64
+    for schedule in source.lines() {
+        if schedule.is_empty() || schedule.starts_with("#") { continue }
+        assert !seen.contains(schedule)
+        assert index < expected.len()
+        seen.insert(schedule.clone())
+        run_pondering_replay(schedule, expected[index])?
+        index = index + 1u64
+    }
+    assert index == expected.len()
+}
+
+test "stop sends the worker move before commands waiting behind it" {
+    run_pondering_replay(
+        "go ponder nodes 1\tisready\tstop\t@position\tgo nodes 1\tisready\t@report\t@report\tquit",
+        "readyok\nbestmove h8g8\nreadyok\nbestmove h8h7\n",
+    )?
+}

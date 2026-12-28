@@ -1,0 +1,142 @@
+namespace deepening
+
+// D49–D51, verification/expectations/uci-go-clocks/README.md and
+// crates/deepening/src/tests/clocks.rs at 8deb2807.
+test "clock budget uses the moving side, increment, whole milliseconds and margin" {
+    let cases: Vec<(Limits, i64, u64)> = [
+        (Limits { wtime: .Some(60_000) }, 0, 1990),
+        (Limits { wtime: .Some(10_100), winc: .Some(100) }, 0, 426),
+        (Limits { wtime: .Some(2000), winc: .Some(50) }, 0, 106),
+        (Limits { wtime: .Some(60_000), movestogo: .Some(40) }, 0, 1490),
+        (Limits { wtime: .Some(60_000), movestogo: .Some(0) }, 0, 1990),
+        (Limits { wtime: .Some(12), winc: .Some(100_000), movestogo: .Some(1) }, 0, 2),
+        (Limits { wtime: .Some(330) }, 0, 1),
+        (Limits { wtime: .Some(300) }, 0, 0),
+        (Limits { wtime: .Some(200) }, 0, 0),
+        (Limits { wtime: .Some(0), btime: .Some(60_000) }, 0, 0),
+        (Limits { wtime: .Some(17), btime: .Some(9007), winc: .Some(77), binc: .Some(28), movestogo: .Some(7) }, 1, 1304),
+        (Limits { wtime: .Some(1500), btime: .Some(0) }, 1, 0),
+        (Limits { wtime: .Some(1500) }, 0, 40),
+        (Limits { wtime: .Some(3300) }, 0, 100),
+    ]
+    for (limits, side, expected) in cases {
+        assert search_limits(limits, side, false, 255).clock_budget == Option.Some(expected)
+    }
+    assert search_limits(Limits { btime: .Some(0), winc: .Some(50) }, 0, false, 255).clock_budget.is_none()
+}
+
+// Zero and 10 ms allow no nodes. The lesser of movetime and the clock
+// applies even with infinite, and a forecast applies only to the clock.
+test "time budgets and forecasting compose with the other limits" {
+    let interrupt = std.sync.Atomic.new(false)
+    let pondering = std.sync.Atomic.new(false)
+    for millis in [0u64, 10] {
+        let limits = search_limits(Limits { movetime: .Some(millis) }, 0, false, 255)
+        assert start_depth(limits, interrupt, pondering, 0, { => 0 }).is_none()
+    }
+    let eleven = search_limits(Limits { movetime: .Some(11) }, 0, false, 255)
+    assert start_depth(eleven, interrupt, pondering, 0, { => 0 }).is_some()
+    let clock = search_limits(Limits { wtime: .Some(1500), infinite: true }, 0, false, 255)
+    assert start_depth(clock, interrupt, pondering, 5_000_000, { => 5_000_000 }).is_none()
+    let movetime = search_limits(Limits { movetime: .Some(50) }, 0, false, 255)
+    assert start_depth(movetime, interrupt, pondering, 5_000_000, { => 5_000_000 }).is_some()
+    let short_clock = search_limits(Limits { wtime: .Some(600), movetime: .Some(50) }, 0, false, 255)
+    assert start_depth(short_clock, interrupt, pondering, 0, { => 10_000_000 }).is_none()
+    let short_movetime = search_limits(Limits { wtime: .Some(3300), movetime: .Some(50) }, 0, false, 255)
+    assert start_depth(short_movetime, interrupt, pondering, 0, { => 40_000_000 }).is_none()
+    let max = search_limits(Limits { movetime: .Some(std.u64.MAX) }, 0, false, 255)
+    assert start_depth(max, interrupt, pondering, 0, { => 39_000_000 }).is_some()
+}
+
+// D49 (strictly greater than the remaining time) and the growth factor
+// fixed in verification/expectations/uci-forecast-9/README.md.
+test "forecast uses nine times the last depth, with exact boundary" {
+    let interrupt = std.sync.Atomic.new(false)
+    let pondering = std.sync.Atomic.new(false)
+    let limits = search_limits(Limits { wtime: .Some(1500) }, 0, false, 255)
+    assert start_depth(limits, interrupt, pondering, 4_000_000, { => 4_000_000 }).is_some()
+    assert start_depth(limits, interrupt, pondering, 4_000_000, { => 4_000_001 }).is_none()
+    assert start_depth(limits, interrupt, pondering, 5_000_000, { => 5_000_000 }).is_none()
+    let after_slow = search_limits(Limits { wtime: .Some(1050) }, 0, false, 255)
+    assert start_depth(after_slow, interrupt, pondering, 3_000_000, { => 5_000_000 }).is_none()
+    let after_fast = search_limits(Limits { wtime: .Some(900) }, 0, false, 255)
+    assert start_depth(after_fast, interrupt, pondering, 1_000_000, { => 3_000_000 }).is_some()
+}
+
+// crates/deepening/src/tests/movetime.rs at 8deb2807.
+test "clock is read at the node cadence and the last expired node is refused" {
+    let limits = search_limits(Limits { movetime: .Some(50) }, 0, false, 255)
+    let interrupt = std.sync.Atomic.new(false)
+    let pondering = std.sync.Atomic.new(false)
+    let readings: Vec<u64> = []
+    for attempt in 1u64..=2048 {
+        let stop = stop_before_node(mut limits, interrupt, pondering, 1024, { =>
+            readings.push(attempt)
+            if attempt == 2048 { 40_000_000 } else { 39_000_000 }
+        })
+        assert stop == (attempt == 2048)
+    }
+    assert limits.nodes == 2047
+    assert readings == [1024u64, 2048]
+}
+
+// Last staged case of verification/expectations/pondering/schedules.md:
+// depth 1 ends at node 20, then ponderhit occurs before node 22, while
+// regular readings occur at nodes 4, 8, ..., 20, 24.
+test "first node after ponderhit reads the old deadline between readings" {
+    let limits = search_limits(Limits { movetime: .Some(50) }, 0, true, 255)
+    let interrupt = std.sync.Atomic.new(false)
+    let pondering = std.sync.Atomic.new(true)
+    let readings: Vec<u64> = []
+    for attempt in 1u64..=22 {
+        if attempt == 22 { pondering.store(false, .Relaxed) }
+        let stop = stop_before_node(mut limits, interrupt, pondering, 4, { =>
+            readings.push(attempt)
+            1_000_000_000
+        })
+        assert stop == (attempt == 22)
+    }
+    assert limits.nodes == 21
+    assert readings == [22u64]
+}
+
+// D107 and D112 from verification/expectations/pondering/schedules.md.
+test "ponderhit at a depth boundary applies the clock forecast from go" {
+    let limits = search_limits(Limits { wtime: .Some(1500) }, 0, true, 255)
+    let interrupt = std.sync.Atomic.new(false)
+    let pondering = std.sync.Atomic.new(true)
+    assert start_depth(limits, interrupt, pondering, 5_000_000, { => 5_000_000 }).is_some()
+    pondering.store(false, .Relaxed)
+    assert start_depth(limits, interrupt, pondering, 5_000_000, { => 5_000_000 }).is_none()
+}
+
+test "node and stop limits apply during ponder and avoid a clock reading" {
+    let limits = search_limits(Limits { nodes: .Some(30), movetime: .Some(0) }, 0, true, 255)
+    let interrupt = std.sync.Atomic.new(false)
+    let pondering = std.sync.Atomic.new(true)
+    for attempt in 1u64..=31 {
+        let stop = stop_before_node(mut limits, interrupt, pondering, 1, { => assert false; 0 })
+        assert stop == (attempt == 31)
+    }
+    assert limits.nodes == 30
+    interrupt.store(true, .Relaxed)
+    assert start_depth(limits, interrupt, pondering, 0, { => assert false; 0 }).is_none()
+    let unbounded = search_limits(Limits {}, 0, true, 255)
+    assert stop_before_node(mut unbounded, interrupt, pondering, 1, { => assert false; 0 })
+    assert unbounded.nodes == 0
+}
+
+// Depth and mate defaults from crates/deepening/src/tests/mate.rs and
+// crates/deepening/tests/search.rs at 8deb2807.
+test "finite and indefinite limits choose the same depth caps as the pinned control" {
+    assert search_limits(Limits {}, 0, false, 255).depth_limit == 4
+    assert search_limits(Limits { mate: .Some(0) }, 0, false, 255).depth_limit == 4
+    assert search_limits(Limits { btime: .Some(5) }, 0, false, 255).depth_limit == 4
+    assert search_limits(Limits { depth: .Some(0), infinite: true }, 0, false, 255).depth_limit == 0
+    assert search_limits(Limits { depth: .Some(std.u64.MAX) }, 0, false, 255).depth_limit == 255
+    assert search_limits(Limits { mate: .Some(3) }, 0, false, 255).depth_limit == 255
+    assert search_limits(Limits { nodes: .Some(372) }, 0, false, 255).depth_limit == 255
+    assert search_limits(Limits { wtime: .Some(0) }, 0, false, 255).depth_limit == 255
+    assert search_limits(Limits { infinite: true }, 0, false, 255).depth_limit == 255
+    assert search_limits(Limits { movetime: .Some(0) }, 0, false, 255).depth_limit == 255
+}

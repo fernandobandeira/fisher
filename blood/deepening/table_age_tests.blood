@@ -1,0 +1,62 @@
+namespace deepening
+
+@derive(Copy, Eq)
+priv enum TableAdvance { OncePerGo, OncePerDepth, Never }
+
+priv fn search_without_deepening(position: rules.Position, advance: TableAdvance)
+    -> Vec<u64> fails { FixtureError }
+{
+    let table = search.transposition_table(1)
+    let totals: Vec<u64> = []
+    for _ in 0..2 {
+        if advance == TableAdvance.OncePerGo { search.next_go(mut table) }
+        let memory = search.move_order_memory(search.tablebase_probing_default(), [])
+        let nodes = 0u64
+        for depth in 1i64..=8 {
+            if advance == TableAdvance.OncePerDepth { search.next_go(mut table) }
+            let .Some(result) = search.minimax_variations_until_interrupted(
+                position, [], depth, 1, mut memory, mut table, { => false },
+            ) else {
+                fail FixtureError { message: "a depth stopped without any limit" }
+            }
+            nodes += result.nodes
+            totals.push(nodes)
+        }
+    }
+    totals
+}
+
+// Stockfish 19 edb0d9d, src/search.cpp:204 and the original witness in
+// crates/deepening/tests/table_age.rs. Position 3 of the perft fixtures is
+// searched twice to depth eight, with a 1 MiB table kept between the goes.
+test "transposition table age advances once per go" {
+    provide { std.sys.Clock.Fixed, std.sys.SystemFs } {
+        let path = std.path.join(verification_path(), "expectations/perft/perft.epd")
+        let perft = std.sys.Fs.read_text(path)?
+        let positions: Vec<str> = []
+        for line in perft.lines() {
+            if line.starts_with("#") || line.trim().is_empty() { continue }
+            let fields = line.split(";")
+            assert fields.len() > 1
+            positions.push(fields[0].trim())
+        }
+        let position = fixture_position(positions[2])?
+        let game = Game.new()
+        defer Game.close(move game)
+        assert game.set_table_size(1)
+        game.set_selective_search(false)
+        let request = SearchRequest { position, started: 0, limits: Limits { depth: .Some(8) } }
+        let actual: Vec<u64> = []
+        for _ in 0..2 {
+            let reports = with_reports(mut game, request)?
+            assert reports.len() == 9
+            for depth in 0u64..8 {
+                actual.push(finished_depth(reports[depth].0)?.nodes)
+            }
+        }
+        let expected = search_without_deepening(position, .OncePerGo)?
+        assert actual == expected
+        assert expected != search_without_deepening(position, .OncePerDepth)?
+        assert expected != search_without_deepening(position, .Never)?
+    }
+}

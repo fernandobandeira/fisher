@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Exercise redirected files, live EOF and exact input diagnostics on Fisher."""
+
+import os
+from pathlib import Path
+import re
+import select
+import subprocess
+import sys
+import tempfile
+import time
+
+
+TIMEOUT = 5
+# These replies come from the pinned Rust executable at 8deb2807.
+FILE_CASES = (
+    (b"", b""),
+    (b"isready\n", b"readyok\n"),
+    (b"isready", b"readyok\n"),
+    (b"go ponder depth 0\n", b"bestmove b1a3\n"),
+)
+DIAGNOSTICS = (
+    (b"position fen 4k3/8/8/8/8/8/8/4K3\xc2\xa0 w - - 0 1\n",
+     b"invalid FEN: each rank must have eight files"),
+    (b"position fen 4k3/8/8/8/8/8/8/4K3 w\xc2\xa0\n",
+     b"invalid FEN: side to move must be w or b"),
+    (b'position startpos moves e2"4\n', br'malformed UCI move "e2\"4"'),
+    (b"position startpos moves e2\\4\n", br'malformed UCI move "e2\\4"'),
+    (b"position startpos moves e2\x004\n", br'malformed UCI move "e2\04"'),
+    (b"position startpos moves e2\x014\n", br'malformed UCI move "e2\u{1}4"'),
+    (b"position startpos moves e2\x7f4\n", br'malformed UCI move "e2\u{7f}4"'),
+    (b"position startpos moves e2\xc2\x854\n", br'malformed UCI move "e2\u{85}4"'),
+)
+
+
+def check_output(label, result, expected):
+    actual = (result.returncode, result.stdout, result.stderr)
+    if actual != (0, expected, b""):
+        raise AssertionError(f"{label}: expected clean exit with {expected!r}, got {actual!r}")
+
+
+def redirected_files(engine):
+    for commands, expected in FILE_CASES:
+        with tempfile.TemporaryFile() as stdin:
+            stdin.write(commands)
+            stdin.seek(0)
+            try:
+                result = subprocess.run([engine], stdin=stdin, capture_output=True, timeout=TIMEOUT)
+            except subprocess.TimeoutExpired as error:
+                raise AssertionError(f"redirected file containing {commands!r}: {error}") from error
+        check_output(f"redirected file containing {commands!r}", result, expected)
+    result = subprocess.run([engine], stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
+    check_output("stdin from /dev/null", result, b"")
+
+
+def input_diagnostics(engine):
+    commands = b"".join(command for command, _ in DIAGNOSTICS)
+    expected = b"".join(b"info string position rejected: " + error + b"\n" for _, error in DIAGNOSTICS)
+    result = subprocess.run([engine], input=commands, capture_output=True, timeout=TIMEOUT)
+    check_output("rejected input", result, expected)
+
+
+def eof_during_pondering(engine):
+    with subprocess.Popen(
+        [engine], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    ) as process:
+        try:
+            process.stdin.write(b"position startpos\ngo ponder infinite searchmoves d2d4\n")
+            process.stdin.flush()
+            deadline = time.monotonic() + TIMEOUT
+            pending = bytearray()
+            while b"\n" not in pending:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([process.stdout], [], [], remaining)[0]:
+                    raise AssertionError("no search progress before EOF")
+                chunk = os.read(process.stdout.fileno(), 8192)
+                if not chunk:
+                    raise AssertionError("stdout ended before EOF")
+                pending.extend(chunk)
+            first = pending.split(b"\n", 1)[0]
+            if not first.startswith(b"info depth 1 "):
+                raise AssertionError(f"expected a finished depth before EOF, got {first!r}")
+            if any(line.startswith(b"bestmove ") for line in pending.splitlines()):
+                raise AssertionError("bestmove arrived before EOF")
+            process.stdin.close()
+            process.stdin = None
+            rest, errors = process.communicate(timeout=TIMEOUT)
+            lines = (pending + rest).splitlines()
+            best_move = re.fullmatch(rb"bestmove d2d4(?: ponder [a-h][1-8][a-h][1-8][nbrq]?)?", lines[-1])
+            if (process.returncode != 0 or errors or best_move is None or
+                    not all(line.startswith(b"info depth ") for line in lines[:-1])):
+                raise AssertionError(f"unexpected output or exit after EOF: {lines!r}, {errors!r}, {process.returncode}")
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: check-input /path/to/fisher")
+    engine = Path(sys.argv[1]).resolve(strict=True)
+    failures = []
+    for check in (redirected_files, input_diagnostics, eof_during_pondering):
+        try:
+            check(engine)
+        except (AssertionError, subprocess.TimeoutExpired) as error:
+            failures.append(f"{check.__name__}: {error}")
+        else:
+            print(f"{check.__name__} passed")
+    if failures:
+        raise SystemExit("\n".join(failures))
+
+
+if __name__ == "__main__":
+    main()

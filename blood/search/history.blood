@@ -1,0 +1,25 @@
+namespace search
+
+priv struct History {
+    priv scores: Map<i64, i64>,
+}
+
+priv fn history_new() -> History {
+    History { scores: Map.new() }
+}
+
+priv fn history_score(history: History, color: i64, movement: rules.Move) -> Option<i64> {
+    history.scores.lookup(history_key(color, movement))
+}
+
+priv fn history_remember(mut history: History, color: i64, movement: rules.Move, depth: i64) {
+    let key = history_key(color, movement)
+    let previous = history.scores.lookup(key) ?? 0
+    // Stockfish 17's positive butterfly history update, as used by the control.
+    let bonus = std.num.min(190 * depth - 108, 1596)
+    history.scores.insert(key, previous + bonus - previous * bonus / 7183)
+}
+
+priv fn history_key(color: i64, movement: rules.Move) -> i64 {
+    (color * 64 + movement.from) * 64 + movement.to
+}

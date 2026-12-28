@@ -1,0 +1,101 @@
+namespace search_oracle
+
+priv fn score_text(score: search.Score) -> str needs { std.test.Asserts } {
+    match score {
+        .Centipawns(value) => "cp $value",
+        .Mate { plies, winning } => {
+            if winning {
+                assert plies > 0 && plies % 2 == 1
+                "mate ${(plies + 1) / 2}"
+            } else {
+                assert plies >= 0 && plies % 2 == 0
+                "mate -${plies / 2}"
+            }
+        },
+    }
+}
+
+test "exact search matches all staged root scores" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text("root-scores.tsv")?
+        let cases: u64 = 0
+        let root_moves: u64 = 0
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            let label = "${fields[0]} depth ${fields[2]} (${fields[1]})"
+            let .Some(position) = rules.from_fen(fields[1]) else {
+                std.test.fail_msg("$label: rejected the staged FEN")
+                return
+            }
+            let depth = std.num.parse_i64(fields[2])?
+            let table = search.transposition_table_with_entries(0)
+            let unconfigured = search.move_order_memory(search.tablebase_probing_default(), [])
+            let memory = search.with_selective_search(move unconfigured, false)
+            let .Some(result) = search.minimax_variations_until_interrupted(
+                position, [], depth, 255, mut memory, mut table, { => false },
+            ) else {
+                std.test.fail_msg("$label: did not finish the requested depth")
+                return
+            }
+            let score = score_text(result.score)
+            std.test.assert_eq("$label: root score expected ${fields[3]}, got $score", score, fields[3])
+            // The TSV reserves an empty last field for a terminal root.
+            let count = if fields.len() == 6 || fields[6].is_empty() { 0 } else { fields.len() - 6 }
+            std.test.assert_eq("$label: number of variations", result.variations.len(), count)
+            let seen: Vec<str> = []
+            for variation in result.variations {
+                assert !variation.moves.is_empty()
+                let movement = rules.move_text(variation.moves[0])
+                std.test.assert_eq("$label: duplicate root move $movement", seen.contains(movement), false)
+                let actual = "$movement ${score_text(variation.score)}"
+                let prefix = "$movement "
+                let expected = ""
+                for index in 6u64..fields.len() {
+                    if fields[index].starts_with(prefix) {
+                        expected = fields[index].clone()
+                        break
+                    }
+                }
+                if expected.is_empty() {
+                    std.test.fail_msg("$label: root move $movement is absent from staged scores")
+                    return
+                }
+                std.test.assert_eq("$label: expected $expected, got $actual", actual, expected)
+                seen.push(movement)
+            }
+            cases += 1
+            root_moves += count
+        }
+        assert cases == 42
+        assert root_moves == 625
+    }
+}
+
+test "exact search finds all published mates in two" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text("mate-in-two.tsv")?
+        let cases: u64 = 0
+        for line in source.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            assert fields.len() == 3
+            let label = "${fields[0]} (${fields[1]})"
+            let .Some(position) = rules.from_fen(fields[1]) else {
+                std.test.fail_msg("$label: rejected the published FEN")
+                return
+            }
+            let result = search.minimax(position, 4)
+            let score = score_text(result.score)
+            std.test.assert_eq("$label: expected mate 2, got $score", score, "mate 2")
+            let .Some(movement) = result.best_move else {
+                std.test.fail_msg("$label: no first move")
+                return
+            }
+            let actual = rules.move_text(movement)
+            std.test.assert_eq("$label: first move expected ${fields[2]}, got $actual", actual, fields[2])
+            cases += 1
+        }
+        assert cases == 100
+    }
+}

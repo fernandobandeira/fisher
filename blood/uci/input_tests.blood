@@ -1,0 +1,33 @@
+namespace uci
+
+priv layer FileInputFs: std.sys.Fs needs { std.sys.Fs } {
+    fn stat_fd(fd: std.os.Fd) -> std.sys.Stat fails { std.sys.IoError } {
+        assert fd.borrow().raw_fd() == 0
+        std.sys.Stat { kind: .File, len: 7u64, modified: std.time.Timestamp { ns: 0 }, inode: 1u64, mode: 0x8000u16 }
+    }
+    ..
+}
+
+priv layer UnavailablePoll: std.sys.Poll needs { std.sys.Poll } {
+    fn open() -> std.sys.Poller fails { std.sys.IoError } {
+        fail std.sys.IoError { kind: .NotPermitted, path: "stdin" }
+    }
+    ..
+}
+
+test "regular file input delivers the last line and clean end of input" {
+    // The pinned Rust executable replies to an unterminated isready read
+    // from a regular file. Model a host where readiness cannot be opened.
+    let events = std.sync.Channel.unbounded<Event>()
+    let closing = std.sync.Atomic.new(false)
+    provide { std.sys.MemFs, FileInputFs, std.sys.Poll.Test, UnavailablePoll, std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("isready")
+        read_input(events, closing)
+    }
+    let line = events.try_recv()
+    let end = events.try_recv()
+    std.sync.Channel.close(events)
+    std.sync.Channel.release(move events)
+    assert line is .Ok(.Line("isready"))
+    assert end is .Ok(.EndOfInput(true))
+}

@@ -1,0 +1,36 @@
+namespace bench
+
+test "bench positions match the published perft fixture" {
+    provide { std.sys.Host } {
+        let fixture = std.sys.Fs.read_text("../verification/expectations/perft/perft.epd")?
+        let index = 0u64
+        for entry in fixture.lines() {
+            let line = entry.trim()
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split(";")
+            assert index < BENCH_POSITIONS.len
+            assert fields[0].trim() == BENCH_POSITIONS[index]
+            index = index + 1u64
+        }
+        assert index == BENCH_POSITIONS.len
+    }
+}
+
+// The previous revision's signature comes from crates/bench/tests/signature.rs
+// at 8deb2807. Check the complete report, including line endings and spacing.
+test "bench writes the pinned depth five signature only on request" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs, std.sys.Stdio.Capture } {
+        assert run_if_requested(.None).is_none()
+        assert run_if_requested(.Some("uci")).is_none()
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert run_if_requested(.Some("bench")) is .Some(true)
+        let output = std.sys.Stdio.Capture.stdout_text()?
+        assert output == "Position 1: 13017\nPosition 2: 102899\nPosition 3: 3617\nPosition 4: 25108\nPosition 5: 47000\nPosition 6: 73100\nNodes searched  : 264741\n"
+    }
+}
+
+test "bench reports a failed write" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs, std.sys.Stdio.BrokenPipe } {
+        assert run_if_requested(.Some("bench")) is .Some(false)
+    }
+}

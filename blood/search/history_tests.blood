@@ -1,0 +1,23 @@
+namespace search
+
+// Port of the corresponding assertions in the pinned Rust killer_moves tests.
+test "history credits distinct butterfly keys and dampens repeated cutoffs" {
+    let first = rules.Move { from: 8, to: 16, promotion: 0 }
+    let same_origin = rules.Move { from: 8, to: 24, promotion: 0 }
+    let other_origin = rules.Move { from: 9, to: 17, promotion: 0 }
+    let untouched = rules.Move { from: 9, to: 25, promotion: 0 }
+    let history = history_new()
+    history_remember(mut history, 0, first, 10)
+    history_remember(mut history, 0, first, 11)
+    history_remember(mut history, 0, same_origin, 2)
+    history_remember(mut history, 0, other_origin, 4)
+    assert (history_score(history, 0, first) ?? -1) == 2838
+    assert (history_score(history, 0, same_origin) ?? -1) == 272
+    assert (history_score(history, 0, other_origin) ?? -1) == 652
+    assert history_score(history, 0, untouched).is_none()
+    assert history_score(history, 1, first).is_none()
+    let knight = rules.Move { from: 48, to: 56, promotion: 2 }
+    let bishop = rules.Move { from: 48, to: 56, promotion: 3 }
+    history_remember(mut history, 0, knight, 1)
+    assert (history_score(history, 0, bishop) ?? -1) == 82
+}

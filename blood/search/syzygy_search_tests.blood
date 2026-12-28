@@ -1,0 +1,183 @@
+namespace search
+
+test "clamping depth to zero also skips root ranking" {
+    provide { std.sys.Host } {
+        let .Ok(catalog) = move tablebase.open_checked(["../verification/fixtures/syzygy"]) else { assert false; return }
+        defer tablebase.close(move catalog)
+        let .Some(position) = rules.from_fen("7k/4R3/5K2/8/8/8/8/8 w - - 0 1") else { assert false; return }
+        for depth in [0i64, -1] {
+            let table = transposition_table_with_entries(0)
+            let memory = move_order_memory(tablebase_probing_default(), [])
+            let .Ok(searched) = minimax_variations_with_tablebase(
+                position, [], depth, 1, mut memory, mut table, .Some(catalog), { => false },
+            ) else { assert false; continue }
+            assert searched.hits == 0
+            let .Some(result) = move searched.result else { assert false; continue }
+            assert result.nodes == 0
+        }
+    }
+}
+
+test "root ranks with and without DTZ and the Syzygy fifty-move setting" {
+    provide { std.sys.Host } {
+        let roots = std.sys.Fs.read_text("../verification/expectations/syzygy/options/positions.tsv")?
+        let ranks = std.sys.Fs.read_text("../verification/expectations/syzygy/options/root-moves.tsv")?
+        let directory = "../verification/fixtures/syzygy"
+        for slot in 0u64..4 {
+            let extra = if slot < 2 { "$directory/cursed-win" } else { "$directory/cursed-win-wdl" }
+            let .Ok(catalog) = move tablebase.open_checked([directory.clone(), move extra]) else { assert false; continue }
+            defer tablebase.close(move catalog)
+            let options = tablebase_probing_default()
+            options.fifty_move_rule = slot % 2 == 0
+            let checked: u64 = 0
+            for root in roots.lines() {
+                if root.starts_with("#") || root.starts_with("id\t") || root.is_empty() { continue }
+                let fields = root.split("\t")
+                let .Some(position) = rules.from_fen(fields[1]) else { assert false; continue }
+                let memory = move_order_memory(options, [])
+                let .Ok(prepared) = prepare_tablebase(mut memory, position, [], catalog) else { assert false; continue }
+                let legal = rules.legal_moves(position)
+                if prepared is .Some(ranked) {
+                    assert ranked.hits == legal.len()
+                    let .Ok(.Some(again)) = prepare_tablebase(mut memory, position, [], catalog) else { assert false; continue }
+                    assert again.hits == 0
+                    assert same_move(again.movement, ranked.movement)
+                }
+                for line in ranks.lines() {
+                    if line.starts_with("#") || line.starts_with("id\t") || line.is_empty() { continue }
+                    let record = line.split("\t")
+                    if fields[0] != record[0] { continue }
+                    let expected = record[slot + 4]
+                    if expected == "-" {
+                        assert prepared is .None
+                    } else {
+                        assert prepared is .Some(_)
+                        let cells = expected.split(" ")
+                        let movement = record[1]
+                        let index: i64 = -1
+                        for at in 0..legal.len() {
+                            if rules.move_text(legal[at]) == movement { index = at.to_i64(); break }
+                        }
+                        assert index >= 0
+                        let actual = rank_at(memory.root_tablebase, index)
+                        let score = std.num.parse_i64(cells[2])?
+                        let order = std.num.parse_i64(cells[1])?
+                        assert actual.score == score
+                        assert compare_rank(actual, rank_order(order, 0, 0, score)) == 0
+                    }
+                    checked += 1
+                }
+            }
+            assert checked == 99
+        }
+    }
+}
+
+priv fn fixture_options(text: str) -> TablebaseProbing fails { std.Malformed, std.Overflow } {
+    let options = tablebase_probing_default()
+    if text != "defaults" {
+        for entry in text.split(" ") {
+            let fields = entry.split("=")
+            match fields[0] {
+                "SyzygyProbeDepth" => { options.syzygy_probe_depth = std.num.parse_i64(fields[1])? },
+                "SyzygyProbeLimit" => { options.syzygy_probe_limit = std.num.parse_i64(fields[1])? },
+                "Syzygy50MoveRule" => { options.fifty_move_rule = fields[1] == "true" },
+                _ => { assert false },
+            }
+        }
+    }
+    options
+}
+
+test "search below the root follows the staged scores under the Syzygy options" {
+    provide { std.sys.Host } {
+        let cases = std.sys.Fs.read_text("../verification/expectations/syzygy/options/past-the-horizon/root-scores.tsv")?
+        let entries = 0u64
+        for use_table in [false, true] {
+            if use_table { entries = 1 << 16 }
+            let memory = move_order_memory(tablebase_probing_default(), [])
+            let table = transposition_table_with_entries(entries)
+            let last_session = ""
+            let last_depth: i64 = 0
+            let scores = Map.new<str, Score>()
+            let checked: u64 = 0
+            let interior_hits: u64 = 0
+            for line in cases.lines() {
+                if line.starts_with("#") || line.is_empty() { continue }
+                let fields = line.split("\t")
+                let depth = std.num.parse_i64(fields[4])?
+                if fields[0] != last_session || depth != last_depth {
+                    if depth == 1 {
+                        clear_table(mut table)
+                        memory = move_order_memory(fixture_options(fields[3])?, [])
+                    }
+                    let paths = Vec.new<str>()
+                    for path in fields[2].split(":") { paths.push("../$path") }
+                    let .Ok(catalog) = move tablebase.open_checked(paths) else { assert false; continue }
+                    defer tablebase.close(move catalog)
+                    let .Some(position) = rules.from_fen(fields[1]) else { assert false; continue }
+                    let .Ok(searched) = minimax_variations_with_tablebase(
+                        position, [], depth, 255, mut memory, mut table, .Some(catalog), { => false },
+                    ) else { assert false; continue }
+                    let .Some(result) = move searched.result else { assert false; continue }
+                    if !(memory.root_tablebase is .Ranked(_)) { interior_hits += searched.hits }
+                    scores = Map.new<str, Score>()
+                    for variation in result.variations {
+                        scores.insert(rules.move_text(variation.moves[0]), variation.score)
+                    }
+                    last_session = fields[0].clone()
+                    last_depth = depth
+                }
+                if !use_table || fields[8] == "yes" {
+                    let .Some(score) = scores.lookup(fields[5]) else { assert false; continue }
+                    assert fixture_score(score) == fields[6]
+                    checked += 1
+                }
+            }
+            assert checked == (if use_table { 647 } else { 655 })
+            assert interior_hits > 0
+        }
+    }
+}
+
+test "ranked hits survive an interrupted depth and ranking is charged once" {
+    provide { std.sys.Host } {
+        let .Ok(catalog) = move tablebase.open_checked(["../verification/fixtures/syzygy"]) else { assert false; return }
+        defer tablebase.close(move catalog)
+        // The root and the twenty ranked moves come from root-ranks.tsv, random-3:295.
+        let .Some(position) = rules.from_fen("7k/4R3/5K2/8/8/8/8/8 w - - 0 1") else { assert false; return }
+        let memory = move_order_memory(tablebase_probing_default(), [])
+        let table = transposition_table_with_entries(0)
+        let .Ok(first) = minimax_variations_with_tablebase(
+            position, [], 1, 1, mut memory, mut table, .Some(catalog), { => true },
+        ) else { assert false; return }
+        assert first.result is .None
+        assert first.hits == 20
+        assert memory.previous_depth is .None
+        let .Ok(second) = minimax_variations_with_tablebase(
+            position, [], 1, 1, mut memory, mut table, .Some(catalog), { => false },
+        ) else { assert false; return }
+        assert second.result is .Some(_)
+        assert second.hits == 0
+    }
+}
+
+test "a table needed below the root returns its read error" {
+    provide { std.sys.Host } {
+        // Rxb3 enters the damaged KRvKN table. At depth one no WDL probe is needed.
+        let paths: Vec<str> = ["../verification/fixtures/syzygy/broken/wdl-bad-magic"]
+        let .Ok(catalog) = move tablebase.open_checked(paths) else { assert false; return }
+        defer tablebase.close(move catalog)
+        let .Some(position) = rules.from_fen("4k3/8/8/8/8/Rp6/1n6/4K3 w - - 0 1") else { assert false; return }
+        let memory = move_order_memory(tablebase_probing_default(), [])
+        let table = transposition_table_with_entries(0)
+        let .Ok(first) = minimax_variations_with_tablebase(
+            position, [], 1, 1, mut memory, mut table, .Some(catalog), { => false },
+        ) else { assert false; return }
+        assert first.hits == 0
+        let .Err(message) = minimax_variations_with_tablebase(
+            position, [], 2, 1, mut memory, mut table, .Some(catalog), { => false },
+        ) else { assert false; return }
+        assert message.contains("KRvKN.rtbw")
+    }
+}

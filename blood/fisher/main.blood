@@ -1,0 +1,14 @@
+namespace fisher
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } { run() }
+}
+
+priv fn run() -> u8
+    needs { std.sys.Env, std.sys.Stdio, std.sys.Clock, std.sys.Fs, std.sys.Poll, std.tasks.Tasks } {
+    let success = match bench.run_if_requested(std.sys.Env.arg(0)) {
+        .Some(ran) => ran,
+        .None => uci.run_session(),
+    }
+    if success { 0u8 } else { 1u8 }
+}

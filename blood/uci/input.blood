@@ -1,0 +1,72 @@
+namespace uci
+
+priv fn read_input(events: std.sync.Channel<Event>, closing: std.sync.Atomic<bool>)
+    needs { std.sys.Stdio, std.sys.Fs, std.sys.Poll } {
+    let clean = try { read_commands(events, closing)?; true } catch {
+        std.sys.IoError { .. } => false,
+    }
+    let _ = events.send(.EndOfInput(clean))
+}
+
+priv fn read_commands(events: std.sync.Channel<Event>, closing: std.sync.Atomic<bool>)
+    needs { std.sys.Stdio, std.sys.Fs, std.sys.Poll } fails { std.sys.IoError } {
+    if stdin_reads_directly() {
+        read_stream(events, closing, { => Result.Ok(true) })?
+        return
+    }
+    let poller = std.sys.Poll.open()?
+    defer std.sys.Poll.close(mut poller)?
+    let registration = std.sys.Interest.of(.Readable)
+    let poll_stdin = try {
+        std.sys.Poll.register(mut poller, 0, std.sys.Token { raw: 0 }, registration)?
+        true
+    } catch {
+        // A kernel queue can refuse a descriptor that still supports read.
+        std.sys.IoError { kind: .NotPermitted | .Invalid, .. } => false,
+        _ => ?,
+    }
+    let ready = Vec.new<std.sys.PollEvent>()
+    read_stream(events, closing, { => try {
+        !poll_stdin || std.sys.Poll.wait(mut poller, mut ready, .None)? != 0u64
+    } })?
+}
+
+priv fn stdin_reads_directly() -> bool needs { std.sys.Stdio, std.sys.Fs } {
+    let .Some(stdin) = std.sys.Stdio.stdin_stat() else { return false }
+    // Regular files may never signal EOF through a readiness queue. Devices
+    // such as /dev/null also need a direct read when they are not terminals.
+    let file_type_bits = 0xf000u16
+    let character_device = 0x2000u16
+    stdin.kind == .File ||
+        ((stdin.mode & file_type_bits) == character_device && !std.sys.Stdio.is_tty(0))
+}
+
+priv fn read_stream(events: std.sync.Channel<Event>, closing: std.sync.Atomic<bool>,
+    readable: () -> Result<bool, std.sys.IoError>)
+    needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let chunk = std.bytes.Bytes.new()
+    let pending = std.bytes.Bytes.new()
+    let previous_cr = false
+    while !closing.load(.Relaxed) {
+        if !readable()? { continue }
+        if closing.load(.Relaxed) { return }
+        chunk.clear()
+        if std.sys.Stdio.read_in(mut chunk)? == 0u64 {
+            if !pending.is_empty() {
+                let line = std.bytes.Bytes.into_str_lossy(move pending)
+                let _ = events.send(.Line(move line))
+            }
+            return
+        }
+        for byte in chunk.view_of() {
+            if byte == 13u8 || (byte == 10u8 && !previous_cr) {
+                let line = std.text.from_utf8_lossy(pending.view_of())
+                if events.send(.Line(move line)).is_err() { return }
+                pending.clear()
+            } else if byte != 10u8 {
+                pending.push_byte(byte)
+            }
+            previous_cr = byte == 13u8
+        }
+    }
+}

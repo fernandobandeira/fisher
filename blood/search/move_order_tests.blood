@@ -1,0 +1,144 @@
+namespace search
+
+// Positions and comparisons are from the pinned Rust within_class tests.
+priv fn check_capture_pair(fen: str, first: str, second: str, better: str) needs { std.test.Asserts } fails { std.NotFound } {
+    let position = ordering_position(fen)?
+    let moves: Vec<rules.Move> = [ordering_legal_move(position, first)?, ordering_legal_move(position, second)?]
+    let previous: Vec<rules.Move> = Vec.new()
+    let history = history_new()
+    for phase in [MoveOrder.Root, MoveOrder.Inside] {
+        let ordered = ordered_moves(position, moves, previous, killers_new(), Option.None, history, phase)
+        assert ordered.len() == 2
+        std.r#test.assert_eq("$fen, $first and $second", rules.move_text(ordered[0].movement), better)
+        assert same_move(ordered[0].movement, moves[ordered[0].index.to_u64()])
+        assert same_move(ordered[1].movement, moves[ordered[1].index.to_u64()])
+    }
+}
+
+test "capture classes keep victim, attacker and legal-index precedence" {
+    let promotion = "5b2/2P5/8/1p6/b7/1B6/n6k/4KQ2 w - - 1 2"
+    let mixed = "5rk1/5pp1/2r4p/5b2/2R5/6Q1/R1P1qPP1/5NK1 b - - 0 1"
+    let knights = "8/8/1k6/8/8/2N1N3/4p1K1/3n4 w - - 0 1"
+    check_capture_pair(promotion, "c7c8q", "b3a4", "b3a4")?
+    check_capture_pair(promotion, "b3g8", "c7c8q", "c7c8q")?
+    check_capture_pair("7k/8/1p2p3/p2b4/1P2B3/8/8/7K w - - 0 1", "b4a5", "e4d5", "e4d5")?
+    check_capture_pair("r1bqkb1r/2pp1ppp/p1n5/1p2p3/3Pn3/1B3N2/PPP2PPP/RNBQ1RK1 b kq - 0 1", "c6d4", "e5d4", "e5d4")?
+    check_capture_pair(mixed, "e2c2", "e2f1", "e2f1")?
+    check_capture_pair(mixed, "e2c2", "f5c2", "f5c2")?
+    check_capture_pair(mixed, "e2c4", "c6c4", "c6c4")?
+    check_capture_pair(knights, "c3e2", "c3d1", "c3d1")?
+    check_capture_pair(knights, "c3d1", "e3d1", "c3d1")?
+    check_capture_pair(knights, "e3d1", "c3d1", "e3d1")?
+}
+
+test "the latest distinct cutoff replaces the older killer" {
+    let first = rules.Move { from: 8, to: 16, promotion: 0 }
+    let second = rules.Move { from: 9, to: 17, promotion: 0 }
+    let third = rules.Move { from: 10, to: 18, promotion: 0 }
+    let killers = killers_new()
+    killers = killers_remember(killers, first)
+    killers = killers_remember(killers, second)
+    killers = killers_remember(killers, second)
+    assert killer_priority(killers, first) is .OlderKiller
+    assert killer_priority(killers, second) is .LatestKiller
+    killers = killers_remember(killers, first)
+    assert killer_priority(killers, first) is .LatestKiller
+    assert killer_priority(killers, second) is .OlderKiller
+    killers = killers_remember(killers, third)
+    assert killer_priority(killers, first) is .OlderKiller
+    assert killer_priority(killers, second) is .Quiet
+    assert killer_priority(killers, third) is .LatestKiller
+}
+
+test "remembered moves and captures take priority over killers and history" {
+    let position = ordering_position("7k/P7/8/8/8/8/n7/R6K w - - 0 1")?
+    let rook = ordering_legal_move(position, "a1a2")?
+    let knight = ordering_legal_move(position, "a7a8n")?
+    let bishop = ordering_legal_move(position, "a7a8b")?
+    let queen = ordering_legal_move(position, "a7a8q")?
+    let killers = killers_remember(killers_remember(killers_new(), rook), knight)
+    let history = history_new()
+    history_remember(mut history, 0, rook, 1)
+    history_remember(mut history, 0, knight, 1)
+    let moves: Vec<rules.Move> = [bishop, knight, queen, rook]
+    let previous: Vec<rules.Move> = Vec.new()
+    let ordered = ordered_moves(position, moves, previous, killers, Option.None, history, MoveOrder.Inside)
+    assert ordered.len() == moves.len()
+    assert ordered[0].priority is .Capture { .. }
+    assert ordered[1].priority is .QueenPromotion
+    assert ordered[2].priority is .LatestKiller
+    assert ordered[3].priority is .History(82)
+    previous.push(knight)
+    let remembered = ordered_moves(position, moves, previous, killers, Option.None, history, MoveOrder.Inside)
+    assert remembered[0].priority is .Remembered
+    assert remembered[0].follows_previous
+    let table_first = ordered_moves(position, moves, previous, killers, Option.Some(rook), history, MoveOrder.Inside)
+    assert same_move(table_first[0].movement, rook)
+    assert table_first[0].priority is .Table
+    assert !table_first[0].follows_previous
+    assert same_move(table_first[1].movement, knight)
+    assert table_first[1].priority is .Remembered
+    assert table_first[1].follows_previous
+    let table_matches_previous = ordered_moves(position, moves, previous, killers, Option.Some(knight), history, MoveOrder.Inside)
+    assert table_matches_previous[0].priority is .Table
+    assert table_matches_previous[0].follows_previous
+    assert priority_without_table(position, rook, false) is .Capture { .. }
+    assert priority_without_table(position, knight, false) is .Quiet
+    assert priority_without_table(position, knight, true) is .Remembered
+}
+
+test "quiescence keeps the staged captures and evasions in retained order" {
+    provide { std.sys.Host } {
+        let traces = ordering_fixture("past-the-horizon/iteration-17/active/retained-order.tsv")?
+        let sites = ordering_fixture("losing-captures/sites.tsv")?
+        let excluded = ordering_fixture("losing-captures/left-out.tsv")?
+        let retained: Map<str, str> = Map.new()
+        for line in traces.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let fields = line.split("\t")
+            assert fields.len() == 2
+            retained.insert(fields[0].clone(), fields[1].clone())
+        }
+
+        let checked: u64 = 0
+        for line in sites.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let site = line.split("\t")
+            assert site.len() == 12
+            if !site[5].starts_with("quiescence") { continue }
+            checked = checked + 1
+            let name = site[0]
+            let position = ordering_position(site[6])?
+            let in_check = site[5] == "quiescence-in-check"
+            assert rules.is_in_check(position) == in_check
+
+            let left_out: Set<str> = Set.new()
+            for exclusion in excluded.lines() {
+                if exclusion.is_empty() || exclusion.starts_with("#") { continue }
+                let fields = exclusion.split("\t")
+                assert fields.len() == 9
+                if fields[0] == name { left_out.insert(fields[6].clone()) }
+            }
+            let trace = retained.get(name)?
+            let expected: Vec<str> = Vec.new()
+            for move_name in trace.split(" ") {
+                if !left_out.contains(move_name) { expected.push(move_name.clone()) }
+            }
+            assert expected.len() == std.num.parse_u64(site[9])?
+
+            let legal = rules.legal_moves(position)
+            let previous: Vec<rules.Move> = Vec.new()
+            let order = ordered_moves(position, legal, previous, killers_new(), Option.None, history_new(), MoveOrder.Quiescence)
+            let actual: Vec<str> = Vec.new()
+            for entry in order {
+                if !in_check && priority_is_quiet(entry.priority) { break }
+                if !in_check && loses_exchange(position, entry.movement) { continue }
+                actual.push(rules.move_text(entry.movement))
+            }
+            let got = std.text.join(actual, " ")
+            let want = std.text.join(expected, " ")
+            std.r#test.assert_eq(name, got, want)
+        }
+        assert checked == 19
+    }
+}

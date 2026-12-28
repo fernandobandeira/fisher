@@ -1,0 +1,135 @@
+namespace deepening
+
+/// Limits accepted with a go. Clock values and movetime are milliseconds.
+@derive(Copy)
+pub struct Limits {
+    depth: Option<u64> = .None,
+    nodes: Option<u64> = .None,
+    mate: Option<u64> = .None,
+    movetime: Option<u64> = .None,
+    infinite: bool = false,
+    wtime: Option<u64> = .None,
+    btime: Option<u64> = .None,
+    winc: Option<u64> = .None,
+    binc: Option<u64> = .None,
+    movestogo: Option<u64> = .None,
+}
+
+priv const NANOS_PER_MILLI: u64 = 1_000_000
+priv const MARGIN: u64 = 10
+priv const DEPTH_GROWTH_FACTOR: u64 = 9
+priv const DEFAULT_MOVES_TO_GO: u64 = 30
+priv const DEFAULT_DEPTH: i64 = 4
+priv const MAX_DEPTH: i64 = 255
+priv const NODES_BETWEEN_READINGS: u64 = 1024
+
+priv struct SearchLimits {
+    was_pondering: bool,
+    depth_limit: i64,
+    time_budget: Option<u64>,
+    clock_budget: Option<u64>,
+    node_limit: Option<u64>,
+    mate_limit: Option<u64>,
+    nodes: u64,
+}
+
+priv fn search_limits(limits: Limits, side: i64, was_pondering: bool, depth_cap: i64) -> SearchLimits {
+    let clock = time_for_move(limits, side)
+    let mate: Option<u64> = match limits.mate {
+        .Some(moves) if moves > 0 => limits.mate,
+        _ => .None,
+    }
+    let depth = if limits.depth is .Some(explicit) {
+        std.num.min(explicit, depth_cap.to_u64()).to_i64()
+    } else if clock.is_some() || mate.is_some() || limits.infinite || limits.movetime.is_some() || limits.nodes.is_some() {
+        depth_cap
+    } else {
+        std.num.min(depth_cap, DEFAULT_DEPTH)
+    }
+    SearchLimits {
+        was_pondering,
+        depth_limit: depth,
+        time_budget: with_margin(earliest(limits.movetime, clock)),
+        clock_budget: with_margin(clock),
+        node_limit: limits.nodes,
+        mate_limit: mate,
+        nodes: 0,
+    }
+}
+
+priv fn time_for_move(limits: Limits, side: i64) -> Option<u64> {
+    let (clock, increment) = if side == 0 {
+        (limits.wtime, limits.winc)
+    } else {
+        (limits.btime, limits.binc)
+    }
+    let .Some(remaining) = clock else { return .None }
+    let moves = match limits.movestogo {
+        .Some(count) if count > 0 => count,
+        _ => DEFAULT_MOVES_TO_GO,
+    }
+    .Some(std.num.min(remaining, (remaining / moves).saturating_add(increment ?? 0)))
+}
+
+priv fn earliest(first: Option<u64>, second: Option<u64>) -> Option<u64> {
+    match (first, second) {
+        (.Some(a), .Some(b)) => .Some(std.num.min(a, b)),
+        (.Some(_), .None) => first,
+        (.None, _) => second,
+    }
+}
+
+priv fn with_margin(budget: Option<u64>) -> Option<u64> {
+    match budget {
+        .Some(time) => .Some(time.saturating_sub(MARGIN)),
+        .None => .None,
+    }
+}
+
+priv fn start_depth(
+    limits: SearchLimits,
+    interrupt: std.sync.Atomic<bool>,
+    pondering: std.sync.Atomic<bool>,
+    last_duration: u64,
+    elapsed: () -> u64,
+) -> Option<u64> {
+    if interrupt.load(.Relaxed) { return .None }
+    let started = if limits.time_budget.is_some() { elapsed() } else { 0 }
+    if !pondering.load(.Relaxed) {
+        if limits.time_budget is .Some(time) && started / NANOS_PER_MILLI >= time { return .None }
+        if limits.clock_budget is .Some(time) && forecast_exceeds(time, started, last_duration) { return .None }
+    }
+    if limits.node_limit == Option.Some(limits.nodes) { .None } else { .Some(started) }
+}
+
+priv fn forecast_exceeds(clock_budget: u64, elapsed: u64, last_duration: u64) -> bool {
+    // Split at whole milliseconds so multiplying a nanosecond interval and
+    // comparing it with an arbitrary u64 millisecond budget cannot overflow.
+    let millis = elapsed / NANOS_PER_MILLI + (last_duration / NANOS_PER_MILLI) * DEPTH_GROWTH_FACTOR
+    let nanos = elapsed % NANOS_PER_MILLI + (last_duration % NANOS_PER_MILLI) * DEPTH_GROWTH_FACTOR
+    let end = millis + nanos / NANOS_PER_MILLI
+    end > clock_budget || (end == clock_budget && nanos % NANOS_PER_MILLI != 0)
+}
+
+priv fn stop_before_node(
+    mut limits: SearchLimits,
+    interrupt: std.sync.Atomic<bool>,
+    pondering: std.sync.Atomic<bool>,
+    reading_interval: u64,
+    elapsed: () -> u64,
+) -> bool {
+    if interrupt.load(.Relaxed) || limits.node_limit == Option.Some(limits.nodes) {
+        return true
+    }
+    if limits.time_budget is .Some(time) {
+        let now_pondering = pondering.load(.Relaxed)
+        let was_pondering = limits.was_pondering
+        limits.was_pondering = now_pondering
+        // Read at the first node after ponderhit, then keep the go's cadence.
+        if !now_pondering && (was_pondering || limits.nodes % reading_interval == reading_interval - 1) {
+            if elapsed() / NANOS_PER_MILLI >= time { return true }
+        }
+    }
+    limits.nodes = limits.nodes.saturating_add(1)
+    false
+}

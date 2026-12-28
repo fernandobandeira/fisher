@@ -1,0 +1,150 @@
+name: Blood experiment
+on:
+  push:
+    branches: [blood]
+  pull_request:
+    branches: [blood]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blood-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  blood-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - &install
+        name: Verify and unpack the Blood 0.0.25 release
+        shell: bash
+        run: |
+          archive=blood-0.0.25-linux-x86_64.tar.gz
+          directory="$RUNNER_TEMP/blood-0.0.25"
+          digest=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+          mkdir "$directory"
+          curl --fail --silent --show-error --location --retry 2 \
+            "https://github.com/anomalyco/blood/releases/download/v0.0.25/$archive" \
+            --output "$RUNNER_TEMP/$archive"
+          printf '%s  %s\n' "$digest" "$RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$directory" --no-same-owner
+          "$directory/blood" --version
+          printf '%s\n' "$directory" >> "$GITHUB_PATH"
+      - run: blood/check self-test
+      - run: blood/check
+
+  blood-pondering-model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - name: Check the model and its replay inputs
+        run: PONDERING_JAVA="$JAVA_HOME_21_X64/bin/java" verification/models/pondering/check
+
+  blood-witness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        witness: [rules, search, pondering, compare, transcripts]
+    env:
+      BLOOD_NO_VERDICT_CACHE: '1'
+      BLOOD_TOOLCHAIN_AUTO: '0'
+    steps:
+      - *checkout
+      - *install
+      - name: Install the pinned Rust toolchain
+        if: matrix.witness == 'rules' || matrix.witness == 'compare' || matrix.witness == 'transcripts'
+        run: scripts/ci/install-rust-toolchain
+      - name: Check independent rules or search witnesses
+        if: matrix.witness == 'rules' || matrix.witness == 'search'
+        env:
+          WITNESS: ${{ matrix.witness }}
+        run: blood/oracles/check "$WITNESS"
+      - name: Build the release candidate for the executable witnesses
+        id: release
+        if: matrix.witness == 'pondering' || matrix.witness == 'transcripts'
+        working-directory: blood
+        run: blood --frozen build fisher.main --release -o "$RUNNER_TEMP/fisher"
+      - name: Measure pondering releases
+        if: matrix.witness == 'pondering'
+        run: blood/oracles/pondering "$RUNNER_TEMP/fisher"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        if: matrix.witness == 'transcripts'
+        with:
+          python-version: '3.12'
+      - name: Install the pinned python-chess for the transcript oracle
+        id: transcript-venv
+        if: matrix.witness == 'transcripts'
+        timeout-minutes: 3
+        run: |
+          venv="$RUNNER_TEMP/blood-transcript-venv"
+          python3 -m venv "$venv"
+          "$venv/bin/python" -m pip install --timeout 15 --retries 2 --only-binary :all: \
+            --require-hashes -r strength/tools/clock-match-build-requirements.txt
+          "$venv/bin/python" -m pip install --timeout 15 --retries 2 --no-build-isolation --no-deps \
+            --require-hashes -r strength/tools/clock-match-requirements.txt
+          "$venv/bin/python" -c 'import chess, sys; sys.exit(chess.__version__ != "1.11.2")'
+          printf '%s\n' "$venv/bin" >> "$GITHUB_PATH"
+      - name: Run the full pinned executable transcripts
+        if: matrix.witness == 'transcripts'
+        run: blood/oracles/transcripts "$RUNNER_TEMP/fisher"
+      - name: Check release input handling
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && steps.transcript-venv.outcome == 'success' }}
+        run: blood/fisher/check-input "$RUNNER_TEMP/fisher"
+      - name: Test the comparison tools
+        if: ${{ !cancelled() && steps.transcript-venv.outcome == 'success' }}
+        run: python3 -B -m unittest discover -s blood/compare
+      - name: Test the strength tools
+        if: ${{ !cancelled() && steps.transcript-venv.outcome == 'success' }}
+        run: python3 -B blood/strength/test_strength_match.py
+      - name: Compare FEN readers on both pinned seeds
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && steps.transcript-venv.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 15
+        env:
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          control=8deb2807e876d4f432a8ace03ba0bf291c396149
+          source="$RUNNER_TEMP/blood-fen-control"
+          out="$RUNNER_TEMP/blood-fen-comparison"
+          mkdir "$source"
+          git archive "$control" | tar -xf - -C "$source"
+          python3 -B "$source/scripts/checks/fen-comparison/build.py" "$out"
+          python3 -B "$source/scripts/checks/fen-comparison/run.py" "$out/binaries.json" --binary "$RUNNER_TEMP/fisher"
+      - name: Compare with the pinned Rust engine
+        if: matrix.witness == 'compare'
+        run: python3 -B blood/compare/compare.py check "$RUNNER_TEMP/blood-comparison"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: ${{ !cancelled() && matrix.witness == 'compare' }}
+        with:
+          name: blood-comparison
+          path: |
+            ${{ runner.temp }}/blood-comparison/manifest.json
+            ${{ runner.temp }}/blood-comparison/commands.jsonl
+            ${{ runner.temp }}/blood-comparison/*.log
+          retention-days: 7
+
+  blood-measure:
+    needs: blood-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [coverage, mutation]
+    steps:
+      - *checkout
+      - *install
+      - name: Measure ${{ matrix.mode }} using each package's own tests
+        env:
+          MODE: ${{ matrix.mode }}
+        run: blood/check "$MODE"

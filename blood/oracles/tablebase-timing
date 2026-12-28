@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Measure ponder release at two staged Syzygy roots, including a DTZ tie break."""
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import runpy
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+
+oracle = Path(__file__).resolve().parent
+repo = oracle.parent.parent
+fixtures = repo / "verification/fixtures/syzygy"
+pondering = runpy.run_path(str(oracle / "pondering"))
+Session = pondering["Session"]
+Failure = pondering["Failure"]
+snapshot_engine = pondering["snapshot_engine"]
+RELEASE_SECONDS = pondering["RELEASE_SECONDS"]
+SETUP_SECONDS = pondering["SETUP_SECONDS"]
+CONTROL = "8deb2807e876d4f432a8ace03ba0bf291c396149"
+ROW = "random-5:1250"
+RANK_ROW = "random-5:1242"
+DTZ = "KNNvKP.rtbz"
+GO = "go ponder movetime 0"
+FOUND = "info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man)."
+# The pinned Rust release (8deb2807) returns this move with the same tables.
+TABLE_MOVE = "g2f3"
+
+
+def pinned_text(path):
+    relative = path.relative_to(repo)
+    content = subprocess.check_output([
+        "git", "--no-replace-objects", "-C", repo, "show", f"{CONTROL}:{relative}",
+    ])
+    if path.read_bytes() != content:
+        raise Failure(f"{relative} differs from {CONTROL}")
+    return content.decode("utf-8")
+
+
+def stage(download, staged):
+    staged.mkdir()
+    table_names = {"KNNvKP.rtbw", DTZ}
+    for line in pinned_text(fixtures / "download.tsv").splitlines():
+        fields = line.split("\t")
+        if fields[0] in table_names:
+            name, size, digest, _ = fields
+            content = (download / name).read_bytes()
+            if len(content) != int(size) or hashlib.sha256(content).hexdigest() != digest:
+                raise Failure(f"{download / name} differs from the download manifest")
+            (staged / name).write_bytes(content)
+            table_names.remove(name)
+    if table_names:
+        raise Failure(f"download manifest lacks {', '.join(sorted(table_names))}")
+    for line in pinned_text(repo / "verification/expectations/syzygy/random-5.tsv").splitlines():
+        if line.startswith(ROW + "\t"):
+            return line.split("\t")[1]
+    raise Failure(f"staged corpus lacks {ROW}")
+
+
+def open_root(session, search_path, fen):
+    session.command(f"setoption name SyzygyPath value {search_path}")
+    session.before_release(FOUND, allow_depths=False)
+    session.command(f"position fen {fen}")
+
+
+def search_path(tables):
+    return os.pathsep.join(map(str, (tables, fixtures)))
+
+
+def verify_dtz(engine, staged, corrupt, fen):
+    shutil.copytree(staged, corrupt)
+    bad_dtz = corrupt / DTZ
+    with bad_dtz.open("r+b") as table:
+        first = table.read(1)[0]
+        table.seek(0)
+        table.write(bytes([first ^ 0xFF]))
+
+    # The pinned Rust control rejects this copy at the same root with stdin
+    # open. A WDL-only search can still choose TABLE_MOVE with good tables.
+    diagnostic = f"info string tablebase failed: {bad_dtz} has a bad magic number; exiting"
+    with Session(engine) as session:
+        open_root(session, search_path(corrupt), fen)
+        session.command(GO)
+        try:
+            line = session.line(time.monotonic() + SETUP_SECONDS)
+            if line != diagnostic:
+                raise Failure(f"expected {diagnostic!r}, got {line!r}")
+            session.expect_exit(expected_status=1)
+        except Failure as error:
+            raise Failure(f"{ROW} DTZ dependency: {error}") from error
+
+
+def ranked_root():
+    ranks = pinned_text(repo / "verification/expectations/syzygy/search/root-ranks.tsv")
+    for line in ranks.splitlines():
+        if line.startswith(RANK_ROW + "\t"):
+            fields = line.split("\t")
+            return fields[3], fields[7].split()
+    raise Failure(f"staged root ranks lack {RANK_ROW}")
+
+
+def measure(engine, search_path, fen, release, allowed):
+    with Session(engine) as session:
+        open_root(session, search_path, fen)
+        session.command(f"{GO}\nisready")
+        session.before_release("readyok")
+        sent = session.send_release(release)
+        deadline = sent + SETUP_SECONDS
+        while True:
+            line = session.line(deadline)
+            elapsed = time.monotonic() - sent
+            if line is not None and line.startswith("info depth "):
+                continue
+            match = pondering["BESTMOVE"].fullmatch(line or "")
+            if match is None or match[1] not in allowed:
+                raise Failure(f"expected bestmove in {allowed}, got {line!r}")
+            break
+        session.finish()
+        return elapsed
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("engine", type=Path)
+    parser.add_argument("download", type=Path, help="directory containing only the verified KNNvKP tables")
+    parser.add_argument("--trials", type=int, default=10)
+    args = parser.parse_args()
+    if args.trials < 1:
+        parser.error("--trials must be positive")
+    try:
+        with tempfile.TemporaryDirectory(prefix="fisher-tablebase-timing-") as directory:
+            work = Path(directory)
+            engine = snapshot_engine(args.engine, work)
+            staged = work / "verified"
+            fen = stage(args.download.resolve(), staged)
+            verify_dtz(engine, staged, work / "bad-magic", fen)
+            print(f"{ROW}: {DTZ} bad magic rejected with status 1", flush=True)
+            failed = False
+            ranked_fen, ranked_moves = ranked_root()
+            roots = [(ROW, fen, [TABLE_MOVE]), (RANK_ROW, ranked_fen, ranked_moves)]
+            for label, position, allowed in roots:
+                for release in ("stop", "ponderhit"):
+                    samples = [
+                        measure(engine, search_path(staged), position, release, allowed)
+                        for _ in range(args.trials)
+                    ]
+                    late = sum(elapsed > RELEASE_SECONDS for elapsed in samples)
+                    failed |= late > 0
+                    times = ", ".join(f"{elapsed * 1000:.3f}" for elapsed in samples)
+                    print(
+                        f"{label} / {release}: [{times}] ms "
+                        f"(median {statistics.median(samples) * 1000:.3f} ms, "
+                        f"{late}/{len(samples)} over {RELEASE_SECONDS * 1000:.0f} ms)",
+                        flush=True,
+                    )
+            return int(failed)
+    except (Failure, OSError, subprocess.SubprocessError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

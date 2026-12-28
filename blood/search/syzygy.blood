@@ -1,0 +1,261 @@
+namespace search
+
+priv const TABLEBASE_WIN: i64 = 20000
+priv const WIN_RANK: i64 = 1 << 18
+
+@derive(Copy)
+pub struct TablebaseProbing {
+    syzygy_probe_depth: i64,
+    fifty_move_rule: bool,
+    syzygy_probe_limit: i64,
+}
+
+@derive(Copy)
+priv struct EffectiveProbing {
+    limit: i64,
+    depth: i64,
+    fifty_move_rule: bool,
+}
+
+@derive(Copy)
+priv struct Probe {
+    value: i64,
+    bound: Bound,
+}
+
+// Keep the signed order wider than the unsigned FEN halfmove clock.
+@derive(Copy)
+priv struct Rank {
+    high: i64,
+    low: u64,
+    score: i64,
+}
+
+priv struct RankedMoves {
+    ranks: Vec<Rank>,
+    best: rules.Move,
+    probes_inside: bool,
+}
+
+priv enum RootTablebase { Unprobed, Unavailable, Ranked(RankedMoves) }
+
+@derive(Copy)
+pub struct PreparedTablebase {
+    movement: rules.Move,
+    hits: u64,
+}
+
+pub fn tablebase_probing_default() -> TablebaseProbing {
+    TablebaseProbing { syzygy_probe_depth: 1, fifty_move_rule: true, syzygy_probe_limit: 7 }
+}
+
+priv fn effective_probing(tables: tablebase.Tablebase, options: TablebaseProbing) -> EffectiveProbing {
+    let largest = tablebase.largest_piece_count(tables)
+    EffectiveProbing {
+        limit: std.num.min(options.syzygy_probe_limit, largest),
+        depth: if options.syzygy_probe_limit > largest { 0 } else { options.syzygy_probe_depth },
+        fifty_move_rule: options.fifty_move_rule,
+    }
+}
+
+pub fn changes_probing(options: TablebaseProbing, previous: TablebaseProbing, tables: tablebase.Tablebase) -> bool {
+    let new = effective_probing(tables, options)
+    let old = effective_probing(tables, previous)
+    new.limit != old.limit || new.depth != old.depth || new.fifty_move_rule != old.fifty_move_rule
+}
+
+priv fn count_pieces(position: rules.Position, stop_at: i64) -> i64 {
+    let count: i64 = 0
+    for square in 0i64..64 {
+        if rules.piece_at(position, square) != 0 {
+            count += 1
+            if count == stop_at { break }
+        }
+    }
+    count
+}
+
+priv fn within_probe_limit(limit: i64, position: rules.Position) -> bool {
+    limit != 0 && count_pieces(position, limit + 1) <= limit
+}
+
+priv fn probe_position(position: rules.Position, at: SearchPly, mut progress: SearchProgress)
+    -> Result<Option<Probe>, DepthError> needs { SearchProbing } {
+    if progress.below_null_move || progress.probe_limit == 0 || rules.halfmove_clock(position) != 0 {
+        return .Ok(.None)
+    }
+    let count = count_pieces(position, progress.probe_limit + 1)
+    if count > progress.probe_limit || (count == progress.probe_limit && at.remaining < progress.probe_depth) {
+        return .Ok(.None)
+    }
+    match SearchProbing.wdl(position) {
+        .Ok(.Some(wdl)) => {
+            progress.tablebase_hits += 1
+            let win = TABLEBASE_WIN - at.ply
+            let decisive = std.i64.abs(wdl) == 2 || !progress.fifty_move_rule
+            let probe = if decisive && wdl > 0 { Probe { value: win, bound: .Lower } }
+                else if decisive && wdl < 0 { Probe { value: -win, bound: .Upper } }
+                else { Probe { value: sign(wdl), bound: .Exact } }
+            .Ok(.Some(probe))
+        },
+        .Ok(.None) => .Ok(.None),
+        .Err(message) => .Err(.Tablebase(message.clone())),
+    }
+}
+
+priv fn ends_search(probe: Probe, window: Bounds) -> bool {
+    match probe.bound {
+        .Lower => probe.value >= window.beta,
+        .Upper => probe.value <= window.alpha,
+        .Exact => true,
+    }
+}
+
+priv fn rank_order(base: i64, clock: u64, add_clock: i64, score: i64) -> Rank {
+    let base_low = if base >= 0 { base.to_u64() } else { std.u64.MAX - (-(base + 1)).to_u64() }
+    let base_high: i64 = if base >= 0 { 0 } else { -1 }
+    if add_clock < 0 {
+        let low = std.u64.wrapping_sub(base_low, clock)
+        Rank { high: base_high - (if low > base_low { 1 } else { 0 }), low, score }
+    } else if add_clock > 0 {
+        let low = std.u64.wrapping_add(base_low, clock)
+        Rank { high: base_high + (if low < base_low { 1 } else { 0 }), low, score }
+    } else {
+        Rank { high: base_high, low: base_low, score }
+    }
+}
+
+priv fn compare_rank(left: Rank, right: Rank) -> i64 {
+    if left.high != right.high { sign(left.high - right.high) }
+    else if left.low < right.low { -1 }
+    else if left.low > right.low { 1 }
+    else { 0 }
+}
+
+priv fn rank_at(tablebase: RootTablebase, index: i64) -> Rank {
+    if tablebase is .Ranked(ranked) { ranked.ranks[index.to_u64()] }
+    else { rank_order(0, 0, 0, 0) }
+}
+
+priv fn rank_dtz(dtz: i64, clock: u64, repeated: bool, distance_breaks_ties: bool,
+    fifty_move_rule: bool) -> Rank {
+    let distance = std.i64.abs(dtz)
+    let distance_tie = if distance_breaks_ties { distance } else { 0 }
+    let to_zero = std.u64.saturating_add(clock, distance.to_u64())
+    let loss_distance = std.u64.saturating_add(clock, (distance * 2).to_u64())
+    let score = if to_zero <= FIFTY_MOVE_PLIES { sign(dtz) * TABLEBASE_WIN } else { sign(dtz) }
+    let rank = if dtz > 0 && to_zero < FIFTY_MOVE_PLIES && !repeated {
+        rank_order(WIN_RANK - distance_tie, 0, 0, score)
+    } else if dtz > 0 {
+        rank_order(WIN_RANK / 2 - distance, clock, -1, score)
+    } else if dtz < 0 && loss_distance < FIFTY_MOVE_PLIES {
+        rank_order(-WIN_RANK + distance_tie, 0, 0, score)
+    } else if dtz < 0 {
+        rank_order(-WIN_RANK / 2 + distance, clock, 1, score)
+    } else {
+        rank_order(0, 0, 0, 0)
+    }
+    if !fifty_move_rule {
+        rank.score = compare_rank(rank, rank_order(0, 0, 0, 0)) * TABLEBASE_WIN
+    }
+    rank
+}
+
+priv fn rank_wdl(child: i64, fifty_move_rule: bool) -> Rank {
+    let order = -sign(child) * (if std.i64.abs(child) == 2 { WIN_RANK } else { WIN_RANK - 101 })
+    let score = -sign(child) * (if std.i64.abs(child) == 2 || !fifty_move_rule { TABLEBASE_WIN } else { 1 })
+    rank_order(order, 0, 0, score)
+}
+
+priv fn dtz_from_root(tables: tablebase.Tablebase, child: rules.Position) -> Result<Option<i64>, str> needs { std.sys.Fs } {
+    if rules.halfmove_clock(child) == 0 {
+        let found = tablebase.probe_wdl_checked(tables, child)?
+        if found is .Some(wdl) {
+            let distance = if std.i64.abs(wdl) == 1 { 101 } else { 1 }
+            return .Ok(.Some(-sign(wdl) * distance))
+        }
+        return .Ok(.None)
+    }
+    let found = tablebase.probe_dtz_checked(tables, child)?
+    if found is .Some(dtz) {
+        let distance = if dtz == -1 && rules.is_in_check(child) && rules.legal_moves(child).is_empty() {
+            1
+        } else {
+            -dtz - sign(dtz)
+        }
+        .Ok(.Some(distance))
+    } else {
+        .Ok(.None)
+    }
+}
+
+priv fn probe_root_moves(root: rules.Position, moves: Vec<rules.Move>, earlier: Vec<u64>,
+    tables: tablebase.Tablebase, use_wdl: bool, fifty_move_rule: bool, distance_breaks_ties: bool)
+    -> Result<Option<Vec<Rank>>, str> needs { std.sys.Fs } {
+    let ranks = Vec.with_capacity<Rank>(moves.len())
+    let repeated = !use_wdl && has_repeated(earlier, earlier.len())
+    for movement in moves {
+        let child = play_legal_move(root, movement)
+        if repetition(earlier, child, 1) is .Some(_) || ((use_wdl || fifty_move_rule) && fifty_move_draw(child)) {
+            ranks.push(rank_order(0, 0, 0, 0))
+        } else if use_wdl {
+            let .Some(wdl) = tablebase.probe_wdl_checked(tables, child)? else { return .Ok(.None) }
+            ranks.push(rank_wdl(wdl, fifty_move_rule))
+        } else {
+            let .Some(dtz) = dtz_from_root(tables, child)? else { return .Ok(.None) }
+            ranks.push(rank_dtz(dtz, rules.halfmove_clock(root), repeated, distance_breaks_ties, fifty_move_rule))
+        }
+    }
+    .Ok(.Some(move ranks))
+}
+
+priv fn rank_moves(root: rules.Position, eligible: Vec<rules.Move>, earlier: Vec<u64>,
+    tables: tablebase.Tablebase, options: TablebaseProbing) -> Result<Option<RankedMoves>, str> needs { std.sys.Fs } {
+    let effective = effective_probing(tables, options)
+    let piece_count = count_pieces(root, effective.limit + 1)
+    if piece_count > effective.limit || rules.has_castling_rights(root) { return .Ok(.None) }
+    let distance_breaks_ties = piece_count == 3 || piece_count == 4
+    if distance_breaks_ties {
+        for square in 0i64..64 {
+            let piece = std.i64.abs(rules.piece_at(root, square))
+            if piece == 1 || (piece_count == 4 && (piece == 4 || piece == 5)) {
+                distance_breaks_ties = false
+                break
+            }
+        }
+    }
+    let legal = root_moves(root, eligible)
+    if legal.moves.is_empty() { return .Ok(.None) }
+    let by_dtz = probe_root_moves(root, legal.moves, earlier, tables, false, effective.fifty_move_rule, distance_breaks_ties)?
+    let by_wdl = by_dtz is .None
+    let ranks = if by_wdl {
+        probe_root_moves(root, legal.moves, earlier, tables, true, effective.fifty_move_rule, distance_breaks_ties)?
+    } else { move by_dtz }
+    let .Some(ranks) = move ranks else { return .Ok(.None) }
+    let best: u64 = 0
+    for index in 1..ranks.len() {
+        if compare_rank(ranks[index], ranks[best]) > 0 { best = index }
+    }
+    let probes_inside = by_wdl && ranks[best].score > 0
+    .Ok(.Some(RankedMoves { ranks: move ranks, best: legal.moves[best], probes_inside }))
+}
+
+pub fn prepare_tablebase(mut memory: MoveOrderMemory, root: rules.Position, earlier: Vec<rules.Position>,
+    tables: tablebase.Tablebase) -> Result<Option<PreparedTablebase>, str> needs { std.sys.Fs } {
+    let hits: u64 = 0
+    if memory.root_tablebase is .Unprobed {
+        let hashes = earlier_hashes(earlier, root)
+        let ranked = rank_moves(root, memory.eligible_root_moves, hashes, tables, memory.tablebase_probing)?
+        if move ranked is .Some(ranked) {
+            hits = ranked.ranks.len()
+            memory.root_tablebase = .Ranked(move ranked)
+        } else {
+            memory.root_tablebase = .Unavailable
+        }
+    }
+    if memory.root_tablebase is .Ranked(ranked) {
+        .Ok(.Some(PreparedTablebase { movement: ranked.best, hits }))
+    } else {
+        .Ok(.None)
+    }
+}

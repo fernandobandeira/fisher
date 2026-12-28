@@ -1,0 +1,93 @@
+namespace rules_oracle
+
+priv fn matching_move(moves: Vec<rules.Move>, text: str) -> Option<rules.Move> {
+    for movement in moves {
+        if rules.move_text(movement) == text { return .Some(movement) }
+    }
+    .None
+}
+
+test "legal moves, FENs and hashes match shakmaty games" {
+    provide { std.sys.Host } {
+        let fixture = std.sys.Fs.read_text("rules-witness.tsv")?
+        let game = ""
+        let location = ""
+        let position = rules.starting()
+        let successor = position
+        let moves: Vec<rules.Move> = []
+        let chosen = "-"
+        let seen: u64 = 0
+        let found_chosen = true
+        let game_count: u64 = 0
+        let position_count: u64 = 0
+        let successor_count: u64 = 0
+        let finished = false
+        for line in fixture.lines() {
+            assert !finished
+            let fields = line.split("\t")
+            match fields[0] {
+                "game" => {
+                    assert seen == moves.len() && found_chosen && chosen == "-"
+                    assert fields.len() == 2
+                    game = fields[1].clone()
+                    game_count += 1
+                },
+                "position" => {
+                    assert seen == moves.len() && found_chosen
+                    assert fields.len() == 7
+                    location = "game $game ply ${fields[1]} (${fields[2]})"
+                    let expected_hash = std.num.parse_u64(fields[3])?
+                    let .Some(read) = rules.from_fen(fields[2]) else {
+                        std.test.fail_msg("$location: rejected the witness FEN")
+                        return
+                    }
+                    std.test.assert_eq("$location: parsed FEN", rules.fen(read), fields[2])
+                    std.test.assert_eq("$location: parsed hash", rules.position_hash(read), expected_hash)
+                    position = if fields[1] == "0" {
+                        if game.starts_with("1/") { rules.starting() } else { read }
+                    } else { successor }
+                    std.test.assert_eq("$location: played FEN", rules.fen(position), fields[2])
+                    std.test.assert_eq("$location: played hash", rules.position_hash(position), expected_hash)
+                    std.test.assert_eq("$location: in check", rules.is_in_check(position), fields[4] == "check")
+                    moves = rules.legal_moves(position)
+                    std.test.assert_eq("$location: legal move count", moves.len(), std.num.parse_u64(fields[5])?)
+                    chosen = fields[6].clone()
+                    found_chosen = chosen == "-"
+                    seen = 0
+                    position_count += 1
+                },
+                "move" => {
+                    assert fields.len() == 4
+                    let label = "$location ${fields[1]}"
+                    let .Some(movement) = matching_move(moves, fields[1]) else {
+                        std.test.fail_msg("$label: missing legal move")
+                        return
+                    }
+                    let .Some(next) = rules.play(position, movement) else {
+                        std.test.fail_msg("$label: play rejected a legal move")
+                        return
+                    }
+                    std.test.assert_eq("$label: successor FEN", rules.fen(next), fields[2])
+                    std.test.assert_eq("$label: successor hash", rules.position_hash(next), std.num.parse_u64(fields[3])?)
+                    if fields[1] == chosen {
+                        successor = next
+                        found_chosen = true
+                    }
+                    seen += 1
+                    successor_count += 1
+                },
+                "total" => {
+                    assert seen == moves.len() && found_chosen && chosen == "-"
+                    assert fields.len() == 4
+                    assert game_count == 41
+                    assert game_count == std.num.parse_u64(fields[1])?
+                    assert position_count == std.num.parse_u64(fields[2])?
+                    assert successor_count == std.num.parse_u64(fields[3])?
+                    finished = true
+                },
+                _ => std.test.fail_msg("unexpected witness record: $line"),
+            }
+        }
+        assert finished
+    }
+}

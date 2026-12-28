@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Run the pinned Fisher integration test executables with a candidate engine."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+CONTROL = "8deb2807e876d4f432a8ace03ba0bf291c396149"
+# The production parent named by the ranked report verifier at activation.
+RANKED_REPORT_PARENT = "3402bf62b5034dbcd81b57e37d0af5083c8ed41c"
+ROOT = Path(__file__).resolve().parents[2]
+TEST_COUNTS = {"bench": 2, "transcripts": 336}
+FEN_READER = "fen_comparison_runner"
+PROBES = {
+    "bench": ("bench_argument_reports_the_library_signature_and_exits", "bench"),
+    "transcripts": ("transcript_documents::handshake", "uci"),
+}
+TEST_TIMEOUT = 1800
+
+
+def unpack(revision, work, name):
+    source = work / name
+    source.mkdir()
+    archive = work / f"{name}.tar"
+    subprocess.run(
+        ["git", "-C", ROOT, "archive", "--output", archive, revision], check=True,
+    )
+    subprocess.run(["tar", "-xf", archive, "-C", source], check=True)
+    archive.unlink()
+    return source
+
+
+def build_tests(source, target):
+    start = time.monotonic()
+    build = subprocess.run(
+        [
+            "cargo", "test", "--locked", "--release", "--target-dir", target,
+            "-p", "fisher", "--test", "bench", "--test", "transcripts",
+            "--no-run", "--message-format=json",
+        ],
+        cwd=source, stdout=subprocess.PIPE, text=True,
+    )
+    executables = {}
+    for line in build.stdout.splitlines():
+        event = json.loads(line)
+        if event["reason"] == "compiler-message" and event["message"]["rendered"]:
+            print(event["message"]["rendered"], end="", file=sys.stderr)
+        if event["reason"] != "compiler-artifact" or not event["executable"]:
+            continue
+        name = event["target"]["name"]
+        kind = event["target"]["kind"]
+        if (name, kind) != ("fisher", ["bin"]) and not (
+            name in TEST_COUNTS and kind == ["test"]
+        ):
+            continue
+        path = Path(event["executable"]).resolve(strict=True)
+        if name in executables or target not in path.parents:
+            raise RuntimeError(f"unexpected executable for {name}: {path}")
+        executables[name] = path
+    build.check_returncode()
+    if executables.keys() != {"fisher", *TEST_COUNTS}:
+        raise RuntimeError(f"expected fisher, bench and transcripts, got {executables}")
+    print(f"Built pinned test executables in {time.monotonic() - start:.2f}s", flush=True)
+    return executables
+
+
+def build_ranked_report_parent(work):
+    start = time.monotonic()
+    source = unpack(RANKED_REPORT_PARENT, work, "ranked-report-parent")
+    target = work / "parent-target"
+    subprocess.run(
+        [
+            "cargo", "build", "--locked", "--release", "--target-dir", target,
+            "-p", "fisher", "--bin", "fisher",
+        ],
+        cwd=source, check=True,
+    )
+    print(f"Built ranked report parent in {time.monotonic() - start:.2f}s", flush=True)
+    return target / "release" / "fisher"
+
+
+def run_tests(executable, source, env, args=(), *, data=None, timeout=TEST_TIMEOUT):
+    start = time.monotonic()
+    with subprocess.Popen(
+        [executable, "--format", "pretty", "--color", "never", *args],
+        cwd=source / "crates/fisher", env=env,
+        stdin=subprocess.PIPE if data is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, errors="replace", start_new_session=True,
+    ) as process:
+        try:
+            output, _ = process.communicate(input=data, timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            os.killpg(process.pid, signal.SIGKILL)
+            output, _ = process.communicate()
+            print(output, end="")
+            raise
+    return process.returncode, output, time.monotonic() - start
+
+
+def check_result(name, result, passed, filtered=0):
+    status, output, elapsed = result
+    print(output, end="")
+    print(f"{name}: exit {status} in {elapsed:.2f}s", flush=True)
+    expected = (
+        f"test result: ok. {passed} passed; 0 failed; 0 ignored; "
+        f"0 measured; {filtered} filtered out; "
+    )
+    summaries = [line for line in output.splitlines() if line.startswith("test result:")]
+    if status != 0 or len(summaries) != 1 or not summaries[0].startswith(expected):
+        raise RuntimeError(f"{name}: expected {passed} passes and {filtered} filtered out")
+
+
+def verify_binding(executables, source, work, env):
+    # Cargo may hardlink its output. Replace the pathname without writing to its inode.
+    engine = executables["fisher"]
+    engine.unlink()
+    engine.write_text(
+        "#!/bin/sh\n"
+        "printf '%s\\n' \"${1:-uci}\" >> \"${TRANSCRIPT_PROBE_LOG:?}\"\n"
+        "printf '%s\\n' 'deliberately wrong oracle probe'\n"
+        "exit 77\n",
+        encoding="utf-8",
+    )
+    engine.chmod(0o700)
+    marker = work / "probe.log"
+    probe_env = {**env, "TRANSCRIPT_PROBE_LOG": str(marker)}
+    for name, (test, invocation) in PROBES.items():
+        marker.write_text("", encoding="utf-8")
+        status, output, elapsed = run_tests(
+            executables[name], source, probe_env, ("--exact", test), timeout=30,
+        )
+        failed = f"test {test} ... FAILED" in output and status == 101
+        if not failed or marker.read_text(encoding="utf-8").splitlines() != [invocation]:
+            print(output, end="")
+            raise RuntimeError(f"{name}: the binding probe did not run and fail as expected")
+        print(f"{name}: binding probe invoked engine and failed in {elapsed:.2f}s", flush=True)
+
+
+def run_fen_reader(executable, source, env):
+    # This registered test is a reference reader. It needs input and does not launch fisher.
+    fixture = source / "verification/expectations/fen-verdicts/verdicts.tsv"
+    rows = fixture.read_text(encoding="utf-8").splitlines()
+    positions = [
+        row.split("\t", 3)[3] for row in rows if row and not row.startswith("#")
+    ]
+    commands = "".join(f"position fen {fen}\n" for fen in positions)
+    # Match the upstream FEN comparison runner so verdicts start on their own lines.
+    args = ("--include-ignored", "--exact", FEN_READER, "--test-threads=2")
+    result = run_tests(executable, source, env, args, data=commands)
+    check_result(FEN_READER, result, passed=1, filtered=TEST_COUNTS["transcripts"] - 1)
+    verdicts = re.findall(r"^@@ (?:accept|reject) ", result[1], re.MULTILINE)
+    if not positions or len(verdicts) != len(positions):
+        raise RuntimeError(f"{FEN_READER}: expected {len(positions)} reference replies, "
+                           f"got {len(verdicts)}")
+
+
+def replay(candidate):
+    start = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="fisher-transcripts-") as directory:
+        work = Path(directory).resolve()
+        # Bind this run before building the harness. The caller may be rebuilding
+        # the original path while Cargo compiles the pinned tests.
+        snapshot = work / "candidate"
+        shutil.copyfile(candidate, snapshot)
+        digest = hashlib.sha256(snapshot.read_bytes()).hexdigest()
+        print(f"Control {CONTROL}  Candidate {candidate}  SHA-256 {digest}", flush=True)
+        source = unpack(CONTROL, work, "control")
+        executables = build_tests(source, work / "target")
+        env = dict(os.environ)
+        env.pop("FISHER_ITERATION_18_NODES", None)
+        verify_binding(executables, source, work, env)
+
+        engine = executables["fisher"]
+        engine.unlink()
+        snapshot.replace(engine)
+        engine.chmod(0o700)
+
+        bench = run_tests(executables["bench"], source, env)
+        check_result("bench", bench, passed=TEST_COUNTS["bench"])
+
+        env["FISHER_FBTR_PARENT"] = str(build_ranked_report_parent(work))
+        transcript_args = ("--include-ignored", "--exact", "--skip", FEN_READER)
+        transcripts = run_tests(executables["transcripts"], source, env, transcript_args)
+        check_result("transcripts", transcripts, passed=TEST_COUNTS["transcripts"] - 1, filtered=1)
+        run_fen_reader(executables["transcripts"], source, env)
+
+    print(f"{sum(TEST_COUNTS.values())} registered tests completed in "
+          f"{time.monotonic() - start:.2f}s")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Replay the pinned Fisher bench and transcript tests against a candidate.",
+        epilog=(
+            "Requires Git, tar, the pinned Rust toolchain, and python3 with chess==1.11.2 "
+            "on PATH for the upstream bounded mate helper. Run on macOS or Linux. "
+            "Each invocation builds release tests in a fresh temporary directory."
+        ),
+    )
+    parser.add_argument("candidate", type=Path, help="absolute path to the candidate executable")
+    args = parser.parse_args()
+    if not args.candidate.is_absolute():
+        parser.error("candidate must be an absolute path")
+    if not args.candidate.is_file() or not os.access(args.candidate, os.X_OK):
+        parser.error("candidate must be an executable file")
+    try:
+        replay(args.candidate.resolve(strict=True))
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"transcripts: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

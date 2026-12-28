@@ -1,0 +1,104 @@
+namespace search
+
+// Piece sets refer to the original position. In the exchange, every square
+// other than the destination keeps its original piece or is vacated.
+priv struct ExchangePosition {
+    occupied: u64,
+    colors: [u64; 2],
+    pieces: [u64; 7],
+    side_to_move: i64,
+}
+
+priv fn exchange_position(position: rules.Position) -> ExchangePosition {
+    let occupied: u64 = 0
+    let colors: [u64; 2] = [0; 2]
+    let pieces: [u64; 7] = [0; 7]
+    for square in 0..64 {
+        let piece = rules.piece_at(position, square.to_i64())
+        if piece == 0 { continue }
+        let bit = exchange_square(square.to_i64())
+        let color: u64 = if piece > 0 { 0 } else { 1 }
+        let kind = exchange_kind(piece).to_u64()
+        occupied = occupied | bit
+        colors[color] = colors[color] | bit
+        pieces[kind] = pieces[kind] | bit
+    }
+    ExchangePosition { occupied, colors, pieces, side_to_move: rules.side_to_move(position) }
+}
+
+priv fn exchange_value(position: rules.Position, movement: rules.Move) -> i64 {
+    let taken = piece_taken(position, movement)
+    if taken == 0 { return 0 }
+    let taking = exchange_kind(rules.piece_at(position, movement.from))
+    let en_passant = rules.piece_at(position, movement.to) == 0
+    value_of_capture(exchange_position(position), movement, taking, taken, en_passant)
+}
+
+priv fn loses_exchange(position: rules.Position, movement: rules.Move) -> bool {
+    exchange_value(position, movement) < 0
+}
+
+priv fn value_of_capture(board: ExchangePosition, movement: rules.Move, taking: i64, taken: i64, en_passant: bool) -> i64 {
+    let captured = exchange_material(taken)
+    // The first move is already legal. A king capture ends the exchange.
+    if taking == 6 { return captured }
+    let arriving = if movement.promotion == 0 { taking } else { movement.promotion }
+    let arriving_value = exchange_material(arriving)
+    let bonus = if movement.promotion == 0 { 0 } else { arriving_value - exchange_material(1) }
+    let target = movement.to
+    let occupied = (board.occupied & ~exchange_square(movement.from)) | exchange_square(target)
+    if en_passant {
+        let pawn = if board.side_to_move == 0 { target - 8 } else { target + 8 }
+        occupied = occupied & ~exchange_square(pawn)
+    }
+    captured + bonus - exchange_recapture(board, target, 1 - board.side_to_move, occupied, arriving_value)
+}
+
+priv fn exchange_recapture(board: ExchangePosition, target: i64, color: i64, occupied: u64, taken: i64) -> i64 {
+    let candidates = exchange_attackers(board, target, color, occupied, target)
+    let .Some(origin) = least_valuable_attacker(board, candidates, target, color, occupied) else { return 0 }
+    let kind = origin.kind
+    if kind == 6 { return taken }
+    let last_rank = if color == 0 { 7 } else { 0 }
+    let promotes = kind == 1 && target / 8 == last_rank
+    let arriving = if promotes { exchange_material(5) } else { exchange_material(kind) }
+    let bonus = if promotes { arriving - exchange_material(1) } else { 0 }
+    let reply = exchange_recapture(board, target, 1 - color, occupied & ~origin.bit, arriving)
+    std.num.max(taken + bonus - reply, 0)
+}
+
+@derive(Copy)
+priv struct ExchangeOrigin { kind: i64, bit: u64 }
+
+priv fn least_valuable_attacker(board: ExchangePosition, candidates: u64, target: i64, color: i64, occupied: u64) -> Option<ExchangeOrigin> {
+    if candidates == 0 { return Option.None }
+    let king = std.u64.trailing_zeros(board.pieces[6] & board.colors[color.to_u64()]).to_i64()
+    // A knight and a bishop share one value. Among all legal origins with the
+    // same value, the control picks the first square in a1-to-h8 order.
+    let groups = [board.pieces[1], board.pieces[2] | board.pieces[3], board.pieces[4], board.pieces[5], board.pieces[6]]
+    let kinds: [i64; 5] = [1, 2, 4, 5, 6]
+    for index in 0..5 {
+        let kind = kinds[index]
+        let king_after = if kind == 6 { target } else { king }
+        let group = groups[index] & candidates
+        while group != 0 {
+            let from = std.u64.trailing_zeros(group).to_i64()
+            let bit = exchange_square(from)
+            // The destination still blocks rays, but its piece is now ours.
+            if exchange_attackers(board, king_after, 1 - color, occupied & ~bit, target) == 0 {
+                return Option.Some(ExchangeOrigin { kind, bit })
+            }
+            group = group & ~bit
+        }
+    }
+    Option.None
+}
+
+priv fn exchange_kind(piece: i64) -> i64 {
+    if piece < 0 { -piece } else { piece }
+}
+
+priv fn exchange_material(kind: i64) -> i64 {
+    let values: [i64; 7] = [0, 100, 300, 300, 500, 900, 0]
+    values[kind.to_u64()]
+}

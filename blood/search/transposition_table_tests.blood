@@ -1,0 +1,118 @@
+namespace search
+
+priv fn fixture_bound(text: str) -> Bound {
+    match text {
+        "upper" => .Upper,
+        "lower" => .Lower,
+        "exact" => .Exact,
+        _ => { assert false; .Exact },
+    }
+}
+
+priv fn fixture_hint(position: rules.Position, text: str) -> Option<rules.Move> {
+    if text == "-" { return .None }
+    let movement = fixture_move(position, text)
+    if movement is .Some(_) { return movement }
+    // The staged arithmetic cases use a1b1 as a hint even when illegal here.
+    assert text == "a1b1"
+    .Some(rules.Move { from: 0, to: 1, promotion: 0 })
+}
+
+priv struct FixtureHistory {
+    position: rules.Position,
+    hashes: Vec<u64>,
+    ply: i64,
+}
+
+test "transposition scores and hints follow the independent receiving cases" {
+    provide { std.sys.Host } {
+        let histories = std.sys.Fs.read_text("../verification/expectations/fisher-wrmg/histories.tsv")?
+        let cases = std.sys.Fs.read_text("../verification/expectations/fisher-wrmg/reads.tsv")?
+        let inputs = Map.new<str, FixtureHistory>()
+        for line in histories.lines() {
+            if line.starts_with("#") || line.starts_with("name\t") || line.is_empty() { continue }
+            let fields = line.split("\t")
+            let .Some(position) = rules.from_fen(fields[1]) else { assert false; continue }
+            let earlier = Vec.new<rules.Position>()
+            assert replay_fixture(mut position, fields[2], mut earlier)
+            let hashes = earlier_hashes(earlier, position)
+            let path = Vec.new<rules.Position>()
+            assert replay_fixture(mut position, fields[3], mut path)
+            for index in 1..path.len() {
+                hashes.push(rules.position_hash(path[index]))
+            }
+            hashes.push(rules.position_hash(position))
+            let .Some(expected) = rules.from_fen(fields[6]) else { assert false; continue }
+            assert rules.position_hash(position) == rules.position_hash(expected)
+            assert rules.halfmove_clock(position) == rules.halfmove_clock(expected)
+            let clock = rules.halfmove_clock(position)
+            let span = std.u64.saturating_add(clock, 1)
+            assert has_repeated(hashes, span) == (fields[9] == "yes")
+            inputs.insert(fields[0].clone(), FixtureHistory {
+                position, hashes: move hashes, ply: std.num.parse_i64(fields[4])?,
+            })
+        }
+        let checked: u64 = 0
+        for line in cases.lines() {
+            if line.starts_with("#") || line.starts_with("id\t") || line.is_empty() { continue }
+            let fields = line.split("\t")
+            let .Some(receiving) = inputs.get_view(fields[2]) else { assert false; continue }
+            let actual = receiving.position
+            let at = SearchPly { ply: std.num.parse_i64(fields[12])?, remaining: std.num.parse_i64(fields[13])? }
+            let score = std.num.parse_i64(fields[14])?
+            let table = transposition_table_with_entries(4)
+            if fields[11] == "remember_probe" {
+                remember_probe(mut table, actual, at, Probe { value: score, bound: fixture_bound(fields[5]) })
+            } else {
+                let parts = rules.fen(actual).split(" ")
+                parts[4] = fields[7].clone()
+                let fen = std.text.join(parts, " ")
+                let .Some(storing) = rules.from_fen(fen) else { assert false; continue }
+                let window = Bounds { alpha: std.num.parse_i64(fields[15])?, beta: std.num.parse_i64(fields[16])? }
+                let value = SearchValue { score, plies_before_reset: std.num.parse_i64(fields[8])? }
+                remember_value(mut table, storing, fixture_hint(actual, fields[10]), at, value, window, fields[9] == "on")
+            }
+            let progress = fixture_progress(receiving.hashes, move table)
+            if fields[18] == "on" { progress.probe_limit = if fields[19] == "yes" { 4 } else { 3 } }
+            let .Some(entry) = table_entry(progress.table, rules.position_hash(actual)) else { assert false; continue }
+            assert entry.value == std.num.parse_i64(fields[4])?
+            assert entry.depth.to_i64() == std.num.parse_i64(fields[6])?
+            let expected_hint = fixture_hint(actual, fields[24])
+            if entry_move(entry) is .Some(hint) {
+                assert expected_hint is .Some(expected) && same_move(hint, expected)
+            } else { assert expected_hint is .None }
+            let window = Bounds { alpha: std.num.parse_i64(fields[20])?, beta: std.num.parse_i64(fields[21])? }
+            let at = SearchPly { ply: receiving.ply, remaining: std.num.parse_i64(fields[17])? }
+            let cutoff = table_cutoff(entry, actual, at, window, progress)
+            if fields[23] == "-" {
+                assert cutoff is .None
+            } else {
+                let .Some(value) = cutoff else { assert false; continue }
+                assert value.score == std.num.parse_i64(fields[23])?
+            }
+            checked += 1
+        }
+        assert checked == 452
+    }
+}
+
+test "transposition table uses whole clusters and clears on mode change" {
+    // These sizes and the cluster width are pinned by table_size.rs.
+    assert std.mem.size_of<TableEntry>() == ENTRY_BYTES
+    let table = transposition_table(1)
+    assert table.entries.len() == 43688
+    let position = rules.starting()
+    let at = SearchPly { ply: 0, remaining: 1 }
+    let value = SearchValue { score: 0, plies_before_reset: 0 }
+    start_search(mut table, false)
+    next_go(mut table)
+    remember_value(mut table, position, .None, at, value, full_bounds(), false)
+    let .Some(entry) = table_entry(table, rules.position_hash(position)) else { assert false; return }
+    assert entry.generation == 1
+    start_search(mut table, false)
+    assert table_entry(table, rules.position_hash(position)) is .Some(_)
+    start_search(mut table, true)
+    assert table_entry(table, rules.position_hash(position)) is .None
+    assert table.generation == 0
+    assert transposition_table_of_mib((std.u64.MAX >> 20) + 1) is .None
+}

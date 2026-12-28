@@ -1,0 +1,198 @@
+namespace search
+
+@derive(Copy)
+priv enum MovePriority {
+    LosingCapture { taken: i64, taking: i64 },
+    Quiet,
+    History(i64),
+    OlderKiller,
+    LatestKiller,
+    QueenPromotion,
+    EqualCapture { taken: i64, taking: i64 },
+    Capture { taken: i64, taking: i64 },
+    Remembered,
+    Table,
+}
+
+@derive(Copy)
+priv struct KillerMoves {
+    priv latest: Option<rules.Move>,
+    priv older: Option<rules.Move>,
+}
+
+@derive(Copy)
+priv enum MoveOrder { Root, Inside, Quiescence }
+
+@derive(Copy)
+priv struct OrderedMove {
+    index: i64,
+    movement: rules.Move,
+    priority: MovePriority,
+    follows_previous: bool,
+}
+
+priv fn same_move(left: rules.Move, right: rules.Move) -> bool {
+    left.from == right.from && left.to == right.to && left.promotion == right.promotion
+}
+
+priv fn killers_new() -> KillerMoves {
+    KillerMoves { latest: Option.None, older: Option.None }
+}
+
+priv fn killers_remember(killers: KillerMoves, movement: rules.Move) -> KillerMoves {
+    if priority_matches(killers.latest, movement) { return killers }
+    KillerMoves { latest: Option.Some(movement), older: killers.latest }
+}
+
+priv fn killer_priority(killers: KillerMoves, movement: rules.Move) -> MovePriority {
+    if priority_matches(killers.latest, movement) { return MovePriority.LatestKiller }
+    if priority_matches(killers.older, movement) { return MovePriority.OlderKiller }
+    MovePriority.Quiet
+}
+
+priv fn priority_is_quiet(priority: MovePriority) -> bool {
+    priority is .Quiet | .History(_) | .OlderKiller | .LatestKiller
+}
+
+priv fn priority_is_killer(priority: MovePriority) -> bool {
+    priority is .OlderKiller | .LatestKiller
+}
+
+priv fn priority_compare(left: MovePriority, right: MovePriority) -> i64 {
+    let (left_class, left_first, left_second) = priority_key(left)
+    let (right_class, right_first, right_second) = priority_key(right)
+    if left_class != right_class { return compare_order_value(left_class, right_class) }
+    if left_first != right_first { return compare_order_value(left_first, right_first) }
+    compare_order_value(left_second, right_second)
+}
+
+priv fn priority_key(priority: MovePriority) -> (i64, i64, i64) {
+    match priority {
+        .LosingCapture { taken, taking } => (0, taken, -taking),
+        .Quiet => (1, 0, 0),
+        .History(score) => (2, score, 0),
+        .OlderKiller => (3, 0, 0),
+        .LatestKiller => (4, 0, 0),
+        .QueenPromotion => (5, 0, 0),
+        .EqualCapture { taken, taking } => (6, taken, -taking),
+        .Capture { taken, taking } => (7, taken, -taking),
+        .Remembered => (8, 0, 0),
+        .Table => (9, 0, 0),
+    }
+}
+
+priv fn compare_order_value(left: i64, right: i64) -> i64 {
+    if left < right { return -1 }
+    if left > right { return 1 }
+    0
+}
+
+priv fn priority_matches(remembered: Option<rules.Move>, movement: rules.Move) -> bool {
+    if remembered is .Some(known) { return same_move(known, movement) }
+    false
+}
+
+priv fn ordered_moves(
+    position: rules.Position,
+    moves: Vec<rules.Move>,
+    previous: Vec<rules.Move>,
+    killers: KillerMoves,
+    table_move: Option<rules.Move>,
+    history: History,
+    phase: MoveOrder,
+) -> Vec<OrderedMove> {
+    let quiescence = phase is .Quiescence
+    let previous_move: Option<rules.Move> = if previous.is_empty() { Option.None } else { Option.Some(previous[0]) }
+    let order: Vec<OrderedMove> = Vec.with_capacity(moves.len())
+    let exchange: Option<ExchangePosition> = Option.None
+    let color = rules.side_to_move(position)
+
+    for index in 0..moves.len() {
+        let movement = moves[index]
+        let follows_previous = priority_matches(previous_move, movement)
+        let priority = if priority_matches(table_move, movement) {
+            MovePriority.Table
+        } else if follows_previous {
+            MovePriority.Remembered
+        } else {
+            let capture = capture_order(position, movement, quiescence, mut exchange)
+            if capture is .Quiet {
+                let killer = killer_priority(killers, movement)
+                if !quiescence && killer is .Quiet {
+                    match history_score(history, color, movement) {
+                        .Some(score) => MovePriority.History(score),
+                        .None => MovePriority.Quiet,
+                    }
+                } else {
+                    killer
+                }
+            } else {
+                capture
+            }
+        }
+        order.push(OrderedMove { index: index.to_i64(), movement, priority, follows_previous })
+    }
+
+    order.sort_by { (left: OrderedMove, right: OrderedMove) -> Ordering =>
+        let comparison = priority_compare(right.priority, left.priority)
+        if comparison < 0 { Ordering.Less }
+        else if comparison > 0 { Ordering.Greater }
+        else { left.index.cmp(right.index) }
+    }
+    order
+}
+
+// The retained capture order is also used by quiescence search.
+priv fn capture_priority(position: rules.Position, movement: rules.Move) -> MovePriority {
+    let exchange: Option<ExchangePosition> = Option.None
+    capture_order(position, movement, true, mut exchange)
+}
+
+priv fn priority_without_table(position: rules.Position, movement: rules.Move, remembered: bool) -> MovePriority {
+    if remembered { return MovePriority.Remembered }
+    let exchange: Option<ExchangePosition> = Option.None
+    capture_order(position, movement, false, mut exchange)
+}
+
+priv fn capture_order(position: rules.Position, movement: rules.Move, retained: bool, mut exchange: Option<ExchangePosition>) -> MovePriority {
+    let victim = piece_taken(position, movement)
+    if victim == 0 {
+        return if movement.promotion == 5 { MovePriority.QueenPromotion } else { MovePriority.Quiet }
+    }
+    let attacker = exchange_kind(rules.piece_at(position, movement.from))
+    let taken = capture_order_value(victim)
+    let taking = capture_order_value(attacker)
+    if retained { return MovePriority.Capture { taken, taking } }
+
+    let en_passant = rules.piece_at(position, movement.to) == 0
+    let value = match exchange {
+        .Some(board) => value_of_capture(board, movement, attacker, victim, en_passant),
+        .None => {
+            let board = exchange_position(position)
+            let score = value_of_capture(board, movement, attacker, victim, en_passant)
+            exchange = Option.Some(move board)
+            score
+        },
+    }
+    if value > 0 { return MovePriority.Capture { taken, taking } }
+    if value < 0 { return MovePriority.LosingCapture { taken, taking } }
+    MovePriority.EqualCapture { taken, taking }
+}
+
+// A legal pawn move to an empty square on this rank is en passant when it
+// crosses to another file.
+priv fn piece_taken(position: rules.Position, movement: rules.Move) -> i64 {
+    let piece = rules.piece_at(position, movement.to)
+    if piece != 0 { return exchange_kind(piece) }
+    let moving = rules.piece_at(position, movement.from)
+    let rank = movement.to / 8
+    if movement.from % 8 != movement.to % 8 && ((moving == 1 && rank == 5) || (moving == -1 && rank == 2)) {
+        return 1
+    }
+    0
+}
+
+priv fn capture_order_value(kind: i64) -> i64 {
+    let values: [i64; 7] = [0, 1, 2, 2, 3, 4, 5]
+    values[kind.to_u64()]
+}

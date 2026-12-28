@@ -1,0 +1,85 @@
+namespace uci
+
+// The staged setoption-name and MultiPV option-value sessions supply these
+// inputs and their expected option decisions.
+test "setoption consumes the name marker and validates one value" {
+    let .SetOption(.MultiPv(.Some(2))) = parse_command("setoption value MultiPV value 2") else {
+        std.test.fail_msg("the name marker is consumed before reading the option")
+        return
+    }
+    let .SetOption(.MultiPv(.Some(2))) = parse_command("setoption foo MultiPV value 2") else {
+        std.test.fail_msg("a different name marker must leave the option in the same position")
+        return
+    }
+    assert parse_command("setoption name MultiPV value 2 go") is .SetOption(.MultiPv(.None))
+    assert parse_command("setoption name MultiPV Extra value 3") is .Ignored
+}
+
+test "go forwards limits after the searchmoves list ends" {
+    // The go example from the pinned Rust command test, with values from the
+    // April 2006 UCI specification.
+    let .Go(parameters) = parse_command(
+        "go wtime 1000 btime 2000 winc 30 binc 40 movestogo 50 nodes 600 mate 7 movetime 800 searchmoves E2E4 d2d4 a7a8p c2c3 depth 9"
+    ) else {
+        std.test.fail_msg("expected a go")
+        return
+    }
+    let limits = parameters.limits
+    assert limits.wtime == .Some(1000u64)
+    assert limits.btime == .Some(2000u64)
+    assert limits.winc == .Some(30u64)
+    assert limits.binc == .Some(40u64)
+    assert limits.movestogo == .Some(50u64)
+    assert limits.nodes == .Some(600u64)
+    assert limits.mate == .Some(7u64)
+    assert limits.movetime == .Some(800u64)
+    assert limits.depth == .Some(9u64)
+    assert parameters.searchmoves.len() == 2u64
+    assert parameters.searchmoves[0] == "e2e4"
+    assert parameters.searchmoves[1] == "d2d4"
+}
+
+priv fn read_position(line: str) -> Result<Setup, str> needs { std.test.Asserts } {
+    let .Position(tokens) = parse_command(line) else {
+        std.test.fail_msg("expected a position command")
+        return .Err("expected a position command")
+    }
+    setup_position(tokens)
+}
+
+test "position quotes Unicode whitespace in a malformed move" {
+    // U+00A0 is part of the token under UCI's ASCII separators. Rust 8deb2807
+    // reports it with a Unicode escape in the rejected position diagnostic.
+    let .Err(reason) = read_position("position startpos moves e2\u{a0}4") else {
+        std.test.fail_msg("expected a malformed move")
+        return
+    }
+    assert reason == "malformed UCI move \"e2\\u{a0}4\""
+}
+
+test "position rejects a move longer than UCI promotion notation" {
+    // Rust 8deb2807 rejects this as malformed rather than illegal.
+    let .Err(reason) = read_position("position startpos moves e2e4qq") else {
+        std.test.fail_msg("expected a malformed move")
+        return
+    }
+    assert reason == "malformed UCI move \"e2e4qq\""
+}
+
+test "position requires the moves marker and plays a valid move list" {
+    // The staged rejected-position session requires the moves marker.
+    let .Err(reason) = read_position("position startpos e2e4") else {
+        std.test.fail_msg("expected a rejected position")
+        return
+    }
+    assert reason == "expected moves after startpos"
+
+    // The staged position-moves session gives Black only g7h8 after castling.
+    let .Ok(setup) = read_position("position fen 8/6k1/6B1/3B4/5Q2/8/6R1/4K2R w K - 0 1 moves e1g1") else {
+        std.test.fail_msg("expected a position after castling")
+        return
+    }
+    let legal = rules.legal_moves(setup.position)
+    assert legal.len() == 1u64
+    assert rules.move_text(legal[0]) == "g7h8"
+}

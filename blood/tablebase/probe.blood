@@ -1,0 +1,346 @@
+// Standard Syzygy WDL and DTZ probes. The format and probe algorithms follow
+// Fathom and Pyrrhic, whose MIT notices are included in this package.
+namespace tablebase
+
+priv struct Entry { path: str, material: Material }
+
+/// A lazy catalog that owns parsed layouts and retained table descriptors.
+pub linear struct Tablebase {
+    priv cache: std.sync.Mutex<ProbeCache>,
+    priv wdl: Map<u64, Entry>,
+    priv dtz: Map<u64, Entry>,
+    priv largest: i64,
+}
+
+priv fn empty_catalog() -> Tablebase {
+    Tablebase {
+        cache: std.sync.Mutex.new(probe_cache(MAX_OPEN_FILES)),
+        wdl: Map.new(),
+        dtz: Map.new(),
+        largest: 0,
+    }
+}
+
+/// Catalogs Syzygy directories in precedence order. Errors produce an empty catalog.
+pub fn open(directories: Vec<str>) -> Tablebase needs { std.sys.Fs } {
+    match move open_checked(directories) {
+        .Ok(tables) => move tables,
+        .Err(_) => empty_catalog(),
+    }
+}
+
+/// Catalogs paths without opening their tables. DTZ entries require a WDL entry.
+pub fn open_checked(directories: Vec<str>) -> Result<Tablebase, str> needs { std.sys.Fs } {
+    try {
+        .Ok(load_catalog(directories)?)
+    } catch {
+        InvalidTable { reason } => .Err(move reason),
+        std.sys.IoError { path, kind } => .Err("$path could not be read ($kind)"),
+    }
+}
+
+/// Close the catalog and its retained descriptors.
+pub fn close(move tables: Tablebase) needs { std.sys.Fs } {
+    let Tablebase { cache, wdl: _, dtz: _, largest: _ } = move tables
+    close_cache(std.sync.Mutex.into_inner(move cache))
+}
+
+priv fn load_catalog(directories: Vec<str>) -> Tablebase
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let tables = empty_catalog()
+    errdefer close(move tables)
+    for directory in directories {
+        catalog_directory(mut tables, directory, true)?
+    }
+    if tables.largest == 0 {
+        fail InvalidTable { reason: "SyzygyPath ${std.text.join(directories, ", ")} holds no table" }
+    }
+    for directory in directories {
+        catalog_directory(mut tables, directory, false)?
+    }
+    move tables
+}
+
+priv fn catalog_directory(mut tables: Tablebase, directory: str, wdl: bool)
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let entries = try { std.sys.Fs.list(directory)? } catch {
+        std.sys.IoError { kind: .NotFound | .NotDir, .. } =>
+            fail InvalidTable { reason: "SyzygyPath $directory is not a directory" },
+        std.sys.IoError { kind, .. } =>
+            fail InvalidTable { reason: "SyzygyPath $directory could not be read ($kind)" },
+    }
+    let names = Vec.with_capacity<str>(entries.len())
+    for entry in entries {
+        names.push(entry.name.clone())
+    }
+    names.sort()
+    let extension = if wdl { ".rtbw" } else { ".rtbz" }
+    for name in names {
+        if !name.ends_with(extension) {
+            continue
+        }
+        let .Some(material) = from_table_name(name[0..name.len() - 5]) else {
+            continue
+        }
+        let key = material_key(material)
+        if !wdl && !tables.wdl.contains(key) {
+            continue
+        }
+        let path = std.path.join(directory, name)
+        let info = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))?
+        if info.kind is .File {
+            if wdl && !tables.wdl.contains(key) {
+                tables.wdl.insert(key, Entry { path, material })
+                tables.largest = std.num.max(tables.largest, material.total.to_i64())
+            } else if !wdl && !tables.dtz.contains(key) {
+                tables.dtz.insert(key, Entry { path, material })
+            }
+        }
+    }
+}
+
+pub fn wdl_count(tables: Tablebase) -> i64 { tables.wdl.len().to_i64() }
+pub fn dtz_count(tables: Tablebase) -> i64 { tables.dtz.len().to_i64() }
+pub fn largest_piece_count(tables: Tablebase) -> i64 { tables.largest }
+
+/// WDL is in -2..2 for the side to move with a zero halfmove clock.
+pub fn probe_wdl(tables: Tablebase, position: rules.Position) -> Option<i64> needs { std.sys.Fs } {
+    match probe_wdl_checked(tables, position) {
+        .Ok(value) => value,
+        .Err(_) => .None,
+    }
+}
+
+/// DTZ is signed in plies and includes the 100-ply offset for cursed wins and blessed losses.
+pub fn probe_dtz(tables: Tablebase, position: rules.Position) -> Option<i64> needs { std.sys.Fs } {
+    match probe_dtz_checked(tables, position) {
+        .Ok(value) => value,
+        .Err(_) => .None,
+    }
+}
+
+/// An unavailable position yields Ok(None). A malformed or unreadable cataloged path yields Err.
+pub fn probe_wdl_checked(tables: Tablebase, position: rules.Position) -> Result<Option<i64>, str>
+    needs { std.sys.Fs } {
+    let board = occupancy(position)
+    if !supports(tables, position, board) {
+        return .Ok(.None)
+    }
+    std.sync.Mutex.with(tables.cache, { mut cache =>
+        try {
+            match wdl_probe(tables, mut cache, position, board)? {
+                .Some(probe) => .Ok(.Some(probe.value)),
+                .None => .Ok(.None),
+            }
+        } catch {
+            InvalidTable { reason } => .Err(move reason),
+        }
+    })
+}
+
+/// An unavailable position yields Ok(None). A malformed or unreadable cataloged path yields Err.
+pub fn probe_dtz_checked(tables: Tablebase, position: rules.Position) -> Result<Option<i64>, str>
+    needs { std.sys.Fs } {
+    let board = occupancy(position)
+    if !supports(tables, position, board) {
+        return .Ok(.None)
+    }
+    std.sync.Mutex.with(tables.cache, { mut cache =>
+        try {
+            .Ok(dtz_probe(tables, mut cache, position, board, true)?)
+        } catch {
+            InvalidTable { reason } => .Err(move reason),
+        }
+    })
+}
+
+priv fn supports(tables: Tablebase, position: rules.Position, board: Occupancy) -> bool {
+    !rules.has_castling_rights(position) && board.material.total.to_i64() <= tables.largest
+}
+
+priv fn probe_entry(mut cache: ProbeCache, entry: Entry, position: rules.Position, board: Occupancy, wdl: bool,
+                    outcome: i64) -> Option<i64> needs { std.sys.Fs } fails { InvalidTable } {
+    try {
+        probe_file(mut cache, entry, board, rules.side_to_move(position), wdl, outcome)?
+    } catch {
+        InvalidTable { reason } => fail InvalidTable { reason: "${entry.path} $reason" },
+        std.sys.IoError { kind: .NotFound, .. } => fail InvalidTable { reason: "${entry.path} is missing" },
+        std.sys.IoError { kind: .UnexpectedEof, .. } => fail InvalidTable { reason: "${entry.path} has the wrong size" },
+        std.sys.IoError { kind, .. } => fail InvalidTable { reason: "${entry.path} could not be read ($kind)" },
+    }
+}
+
+@derive(Copy)
+priv struct WdlProbe { value: i64, zeroing: bool }
+
+priv fn wdl_probe(tables: Tablebase, mut cache: ProbeCache, position: rules.Position, board: Occupancy) -> Option<WdlProbe>
+    needs { std.sys.Fs } fails { InvalidTable } {
+    if board.material.total == 2 {
+        return .Some(WdlProbe { value: 0, zeroing: false })
+    }
+    let .Some(entry) = tables.wdl.get_view(material_key(board.material)) else {
+        return .None
+    }
+    let moves = rules.legal_moves(position)
+    let captures: i64 = -3
+    let en_passant: Option<i64> = .None
+    let en_passant_moves: u64 = 0
+    for movement in moves {
+        if !is_capture(position, movement) {
+            continue
+        }
+        let child = play_probe_move(position, movement)?
+        let .Some(child_value) = capture_wdl(tables, mut cache, child, -2, -captures)? else {
+            return .None
+        }
+        let value = -child_value
+        if value == 2 {
+            return .Some(WdlProbe { value, zeroing: true })
+        }
+        if rules.en_passant_square(position) == movement.to {
+            en_passant_moves += 1
+            en_passant = .Some(std.num.max(value, en_passant ?? -3))
+        } else {
+            captures = std.num.max(captures, value)
+        }
+    }
+    let .Some(table) = probe_entry(mut cache, entry, position, board, true, 0)? else {
+        fail InvalidTable { reason: "WDL is missing the side to move" }
+    }
+    .Some(resolve_wdl(captures, en_passant, table, en_passant_moves == moves.len()))
+}
+
+// Captures reduce material. Negating both bounds prunes recaptures whose
+// result cannot improve the capturing color's WDL.
+priv fn capture_wdl(tables: Tablebase, mut cache: ProbeCache, position: rules.Position, alpha: i64, beta: i64) -> Option<i64>
+    needs { std.sys.Fs } fails { InvalidTable } {
+    let board = occupancy(position)
+    if board.material.total == 2 {
+        return .Some(0)
+    }
+    let .Some(entry) = tables.wdl.get_view(material_key(board.material)) else {
+        return .None
+    }
+    let lower = alpha
+    for movement in rules.legal_moves(position) {
+        if !is_capture(position, movement) {
+            continue
+        }
+        let child = play_probe_move(position, movement)?
+        let .Some(child_value) = capture_wdl(tables, mut cache, child, -beta, -lower)? else {
+            return .None
+        }
+        let value = -child_value
+        if value >= beta {
+            return .Some(value)
+        }
+        lower = std.num.max(lower, value)
+    }
+    let .Some(table) = probe_entry(mut cache, entry, position, board, true, 0)? else {
+        fail InvalidTable { reason: "WDL is missing the side to move" }
+    }
+    .Some(std.num.max(lower, table))
+}
+
+priv fn resolve_wdl(captures: i64, en_passant: Option<i64>, table: i64, only_en_passant: bool) -> WdlProbe {
+    let capture = captures
+    if en_passant is .Some(value) {
+        // When en passant is the only legal move, the table without that
+        // right records stalemate. Otherwise the capture must improve WDL.
+        if (table == 0 && only_en_passant) || (value > captures && value > table) {
+            return WdlProbe { value, zeroing: true }
+        }
+        capture = std.num.max(capture, value)
+    }
+    WdlProbe { value: std.num.max(table, capture), zeroing: capture >= table && capture > 0 }
+}
+
+priv fn dtz_probe(tables: Tablebase, mut cache: ProbeCache, position: rules.Position, board: Occupancy, may_fallback: bool)
+    -> Option<i64> needs { std.sys.Fs } fails { InvalidTable } {
+    let .Some(wdl) = wdl_probe(tables, mut cache, position, board)? else {
+        return .None
+    }
+    let base = base_dtz(wdl.value)
+    if wdl.value == 0 || wdl.zeroing {
+        return .Some(base)
+    }
+    let moves = rules.legal_moves(position)
+    if wdl.value > 0 {
+        for movement in moves {
+            if !is_pawn_move(position, movement) || is_capture(position, movement) {
+                continue
+            }
+            let child = play_probe_move(position, movement)?
+            let .Some(next) = wdl_probe(tables, mut cache, child, occupancy(child))? else {
+                return .None
+            }
+            if -next.value == wdl.value {
+                return .Some(base)
+            }
+        }
+    }
+    let .Some(entry) = tables.dtz.get_view(material_key(board.material)) else {
+        return .None
+    }
+    if probe_entry(mut cache, entry, position, board, false, wdl.value)? is .Some(distance) {
+        return .Some(base + sign(base) * distance)
+    }
+    // Quiet non-pawn moves preserve the material and leading pawn file.
+    // The child is therefore on the side stored in the same DTZ subtable.
+    if !may_fallback {
+        fail InvalidTable { reason: "DTZ is missing the side to move after one ply" }
+    }
+    dtz_other_side(tables, mut cache, position, moves, base)?
+}
+
+priv fn dtz_other_side(tables: Tablebase, mut cache: ProbeCache, position: rules.Position, moves: Vec<rules.Move>, base: i64)
+    -> Option<i64> needs { std.sys.Fs } fails { InvalidTable } {
+    let winning = base > 0
+    let best: Option<i64> = if winning { .None } else { .Some(base) }
+    for movement in moves {
+        if is_pawn_move(position, movement) || is_capture(position, movement) {
+            continue
+        }
+        let child = play_probe_move(position, movement)?
+        let .Some(child_distance) = dtz_probe(tables, mut cache, child, occupancy(child), false)? else {
+            return .None
+        }
+        let next = -child_distance
+        if next == 1 && rules.is_in_check(child) && rules.legal_moves(child).is_empty() {
+            return .Some(1)
+        }
+        if !winning || next > 0 {
+            let distance = next + sign(base)
+            best = .Some(std.num.min(distance, best ?? distance))
+        }
+    }
+    if best.is_none() {
+        fail InvalidTable { reason: "DTZ has no winning continuation" }
+    }
+    best
+}
+
+priv fn play_probe_move(position: rules.Position, movement: rules.Move) -> rules.Position fails { InvalidTable } {
+    let .Some(child) = rules.play(position, movement) else {
+        fail InvalidTable { reason: "could not play a generated legal move" }
+    }
+    child
+}
+
+priv fn is_capture(position: rules.Position, movement: rules.Move) -> bool {
+    rules.piece_at(position, movement.to) != 0 ||
+        (rules.en_passant_square(position) == movement.to && is_pawn_move(position, movement))
+}
+
+priv fn is_pawn_move(position: rules.Position, movement: rules.Move) -> bool {
+    let piece = rules.piece_at(position, movement.from)
+    piece == 1 || piece == -1
+}
+
+priv fn sign(value: i64) -> i64 {
+    if value > 0 { 1 } else if value < 0 { -1 } else { 0 }
+}
+
+priv fn base_dtz(wdl: i64) -> i64 {
+    if wdl == 1 || wdl == -1 { wdl * 101 } else { sign(wdl) }
+}

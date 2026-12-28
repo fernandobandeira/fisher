@@ -1,0 +1,49 @@
+namespace compare
+
+
+priv fn perft(position: rules.Position, depth: u64) -> u64 {
+    if depth == 0 { return 1 }
+    let nodes: u64 = 0
+    for movement in rules.legal_moves(position) {
+        match rules.play(position, movement) {
+            Option.Some(after) => { nodes += perft(after, depth - 1) }
+            Option.None => { assert false }
+        }
+    }
+    nodes
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let mode = args[0].clone()
+        let position = match rules.from_fen(args[1].clone()) {
+            Option.Some(parsed) => parsed
+            Option.None => {
+                std.sys.Stdio.write_out("invalid FEN\n")?
+                return
+            }
+        }
+        if mode == "moves" {
+            std.sys.Stdio.write_out("${rules.fen(position)}\t${rules.position_hash(position)}\n")?
+            for movement in rules.legal_moves(position) {
+                match rules.play(position, movement) {
+                    Option.Some(after) => {
+                        std.sys.Stdio.write_out("${rules.move_text(movement)}\t${rules.fen(after)}\t${rules.position_hash(after)}\n")?
+                    }
+                    Option.None => { assert false }
+                }
+            }
+        } else {
+            let depth: u64 = match mode {
+                "1" => 1
+                "2" => 2
+                "3" => 3
+                "4" => 4
+                "5" => 5
+                _ => { assert false; 0 }
+            }
+            std.sys.Stdio.write_out("${perft(position, depth)}\n")?
+        }
+    }
+}

@@ -1,0 +1,221 @@
+namespace search
+
+priv const ENTRIES_PER_CLUSTER: u64 = 4
+priv const ENTRY_BYTES: u64 = 24
+priv const MIB: u64 = 1 << 20
+priv const GENERATION_MASK: u8 = 31
+priv const AGE_WEIGHT: i64 = 8
+priv const EMPTY_SLOT: u8 = 0
+priv const MOVE_ONLY: u8 = 1
+priv const ORDINARY_SCORE: u8 = 2
+priv const ORDINARY_PROBING_SCORE: u8 = 5
+priv const PROBE_SCORE: u8 = 8
+
+@derive(Copy, Eq)
+priv enum Bound { Upper, Lower, Exact }
+
+// A slot fits the same 24 bytes as the pinned Rust table. Flags encode
+// occupancy and whether the stored score came from an ordinary search or a probe.
+@derive(Copy)
+priv struct TableEntry {
+    hash: u64,
+    value: i64,
+    move_code: u16,
+    depth: u8,
+    generation: u8,
+    flags: u8,
+    clock: u8,
+    plies_before_reset: u8,
+}
+
+pub struct TranspositionTable {
+    priv entries: Vec<TableEntry>,
+    priv generation: u8,
+    priv last_selective: Option<bool>,
+}
+
+priv fn empty_entry() -> TableEntry {
+    TableEntry { hash: 0, value: 0, move_code: 0, depth: 0, generation: 0, flags: EMPTY_SLOT, clock: 0, plies_before_reset: 0 }
+}
+
+pub fn default_hash_mib() -> u64 { 16 }
+pub fn max_hash_mib() -> u64 { 33554432 }
+
+pub fn transposition_table_with_entries(entries: u64) -> TranspositionTable {
+    TranspositionTable {
+        entries: Vec.filled(entries, empty_entry()),
+        generation: 0,
+        last_selective: .None,
+    }
+}
+
+pub fn transposition_table_of_mib(megabytes: u64) -> Option<TranspositionTable> {
+    let bytes = std.u64.checked_mul(megabytes, MIB) ?? return .None
+    if bytes > std.i64.MAX.to_u64() { return .None }
+    .Some(transposition_table_with_entries(bytes / (ENTRIES_PER_CLUSTER * ENTRY_BYTES) * ENTRIES_PER_CLUSTER))
+}
+
+pub fn transposition_table(megabytes: u64) -> TranspositionTable {
+    transposition_table_of_mib(megabytes) ?? transposition_table_with_entries(0)
+}
+
+pub fn clear_table(mut table: TranspositionTable) -> () {
+    for entry in mut table.entries { entry = empty_entry() }
+    table.generation = 0
+}
+
+pub fn next_go(mut table: TranspositionTable) -> () {
+    table.generation = (table.generation + 1) & GENERATION_MASK
+}
+
+priv fn start_search(mut table: TranspositionTable, selective: bool) -> () {
+    if table.last_selective is .Some(previous) && previous != selective {
+        clear_table(mut table)
+    }
+    table.last_selective = .Some(selective)
+}
+
+priv fn cluster_start(table: TranspositionTable, hash: u64) -> u64 {
+    let clusters = (table.entries.len() + ENTRIES_PER_CLUSTER - 1) / ENTRIES_PER_CLUSTER
+    (hash % std.num.max(clusters, 1)) * ENTRIES_PER_CLUSTER
+}
+
+priv fn table_entry(table: TranspositionTable, hash: u64) -> Option<TableEntry> {
+    let start = cluster_start(table, hash)
+    let end = std.num.min(start + ENTRIES_PER_CLUSTER, table.entries.len())
+    for index in start..end {
+        let entry = table.entries[index]
+        if entry.flags != EMPTY_SLOT && entry.hash == hash { return .Some(entry) }
+    }
+    .None
+}
+
+priv fn move_code(movement: rules.Move) -> u16 {
+    std.arena.narrow_u16((1 + movement.from + (movement.to << 6) + (movement.promotion << 12)).to_u64())
+}
+
+priv fn entry_move(entry: TableEntry) -> Option<rules.Move> {
+    if entry.move_code == 0 { return .None }
+    let bits = (entry.move_code - 1).to_i64()
+    .Some(rules.Move { from: bits & 63, to: (bits >> 6) & 63, promotion: bits >> 12 })
+}
+
+priv fn table_move(table: TranspositionTable, hash: u64) -> Option<rules.Move> {
+    let .Some(entry) = table_entry(table, hash) else { return .None }
+    entry_move(entry)
+}
+
+priv fn score_can_be_reused(clock: u64, depth: i64) -> bool {
+    clock < FIFTY_MOVE_PLIES && clock + depth.to_u64() < FIFTY_MOVE_PLIES
+}
+
+priv fn shift_distance(value: i64, plies: i64) -> i64 {
+    let magnitude = std.i64.abs(value)
+    if magnitude >= CHECKMATE - PLY_LIMIT
+        || (magnitude >= TABLEBASE_WIN - PLY_LIMIT && magnitude <= TABLEBASE_WIN) {
+        value + sign(value) * plies
+    } else {
+        value
+    }
+}
+
+priv fn bound_code(bound: Bound) -> u8 {
+    match bound { .Upper => 0, .Lower => 1, .Exact => 2 }
+}
+
+priv fn cutoff_at(entry: TableEntry, ply: i64, window: Bounds) -> Option<SearchValue> {
+    let value = shift_distance(entry.value, -ply)
+    let bound = (entry.flags - ORDINARY_SCORE) % 3
+    let reaches_edge = (bound != 1 && value <= window.alpha) || (bound != 0 && value >= window.beta)
+    if reaches_edge {
+        .Some(SearchValue { score: value, plies_before_reset: entry.plies_before_reset.to_i64() })
+    } else {
+        .None
+    }
+}
+
+priv fn table_cutoff(entry: TableEntry, position: rules.Position, at: SearchPly, window: Bounds,
+    progress: SearchProgress) -> Option<SearchValue> {
+    if progress.below_null_move || entry.flags == MOVE_ONLY { return .None }
+    let clock = rules.halfmove_clock(position)
+    if entry.flags >= PROBE_SCORE {
+        if probing_inside(progress) && clock == 0 && entry.depth.to_i64() >= at.remaining {
+            return cutoff_at(entry, at.ply, window)
+        }
+        return .None
+    }
+    if (entry.flags >= ORDINARY_PROBING_SCORE) != probing_inside(progress)
+        || entry.depth.to_i64() != at.remaining || !score_can_be_reused(clock, at.remaining) {
+        return .None
+    }
+    let stored_clock = entry.clock.to_u64()
+    if stored_clock != clock
+        && (std.num.max(stored_clock, clock) + entry.plies_before_reset.to_u64() >= FIFTY_MOVE_PLIES
+            || ((stored_clock == 0 || clock == 0) && within_probe_limit(progress.probe_limit, position))) {
+        return .None
+    }
+    let found = cutoff_at(entry, at.ply, window)
+    let magnitude = std.i64.abs(entry.value)
+    if found is .Some(_) && magnitude >= CHECKMATE - PLY_LIMIT && magnitude <= CHECKMATE
+        && has_repeated(progress.earlier, clock + 1) {
+        return .None
+    }
+    found
+}
+
+priv fn store_entry(mut table: TranspositionTable, offered: TableEntry) -> () {
+    let start = cluster_start(table, offered.hash)
+    let end = std.num.min(start + ENTRIES_PER_CLUSTER, table.entries.len())
+    if start == end { return }
+    let chosen = start
+    let weight: i64 = 9223372036854775807
+    for index in start..end {
+        let entry = table.entries[index]
+        if entry.flags != EMPTY_SLOT && entry.hash == offered.hash {
+            chosen = index
+            break
+        }
+        let age = (table.generation.to_i64() - entry.generation.to_i64()) & GENERATION_MASK.to_i64()
+        let next = if entry.flags == EMPTY_SLOT { -1000 } else { entry.depth.to_i64() - AGE_WEIGHT * age }
+        if next < weight {
+            chosen = index
+            weight = next
+        }
+    }
+    let existing = table.entries[chosen]
+    let matching = existing.flags != EMPTY_SLOT && existing.hash == offered.hash
+    let movement = if offered.move_code == 0 && matching { existing.move_code } else { offered.move_code }
+    let entry = if offered.flags == MOVE_ONLY && matching && existing.flags > MOVE_ONLY { existing } else { offered }
+    table.entries[chosen] = TableEntry { move_code: movement, generation: table.generation, ..entry }
+}
+
+priv fn remember_value(mut table: TranspositionTable, position: rules.Position, movement: Option<rules.Move>,
+    at: SearchPly, value: SearchValue, window: Bounds, probing: bool) -> () {
+    let clock = rules.halfmove_clock(position)
+    let bound: Bound = if value.score <= window.alpha { .Upper } else if value.score >= window.beta { .Lower } else { .Exact }
+    let flags: u8 = if !score_can_be_reused(clock, at.remaining) { MOVE_ONLY }
+        else if probing { ORDINARY_PROBING_SCORE + bound_code(bound) } else { ORDINARY_SCORE + bound_code(bound) }
+    store_entry(mut table, TableEntry {
+        hash: rules.position_hash(position),
+        value: shift_distance(value.score, at.ply),
+        move_code: if movement is .Some(m) { move_code(m) } else { 0 },
+        depth: std.arena.narrow_u8(at.remaining.to_u64()),
+        generation: 0,
+        flags,
+        clock: std.arena.narrow_u8(std.num.min(clock, 255)),
+        plies_before_reset: std.arena.narrow_u8(value.plies_before_reset.to_u64()),
+    })
+}
+
+priv fn remember_probe(mut table: TranspositionTable, position: rules.Position, at: SearchPly, probe: Probe) -> () {
+    store_entry(mut table, TableEntry {
+        hash: rules.position_hash(position),
+        value: shift_distance(probe.value, at.ply),
+        move_code: 0,
+        depth: std.arena.narrow_u8(std.num.min(at.remaining + 6, PLY_LIMIT - 1).to_u64()),
+        generation: 0,
+        flags: PROBE_SCORE + bound_code(probe.bound),
+        clock: 0,
+        plies_before_reset: 0,
+    })
+}

@@ -1,0 +1,251 @@
+namespace search
+
+priv const CHECKMATE: i64 = 100000
+priv const MAX_EVALUATION: i64 = 12751
+priv const PLY_LIMIT: i64 = 255
+priv const INFINITY: i64 = 2147483647
+
+@derive(Copy, Eq, Show)
+pub enum Score {
+    Centipawns(i64),
+    Mate { plies: i64, winning: bool },
+}
+
+pub struct Variation {
+    score: Score,
+    moves: Vec<rules.Move>,
+}
+
+pub struct FinishedResult {
+    score: Score,
+    nodes: u64,
+    selective_depth: i64,
+    variations: Vec<Variation>,
+}
+
+pub struct SearchResult {
+    best_move: Option<rules.Move>,
+    score: Score,
+    nodes: u64,
+    principal_variation: Vec<rules.Move>,
+}
+
+pub struct DepthResult {
+    result: Option<FinishedResult>,
+    hits: u64,
+}
+
+pub struct MoveOrderMemory {
+    priv eligible_root_moves: Vec<rules.Move>,
+    priv principal_variation: Vec<rules.Move>,
+    priv previous_depth: Option<PreviousDepth>,
+    priv killers: Vec<KillerMoves>,
+    priv history: History,
+    priv root_tablebase: RootTablebase,
+    priv tablebase_probing: TablebaseProbing,
+    priv selective_search: bool,
+}
+
+@derive(Copy)
+priv struct PreviousDepth { depth: i64, score: Score, origin: ScoreOrigin }
+
+@derive(Copy, Eq)
+priv enum ScoreOrigin { Evaluation, DrawByRule, Tablebase, Terminal, SecondOccurrence, Unresolved }
+
+priv enum DepthError { Interrupted, Tablebase(str) }
+
+@derive(Copy)
+priv struct Bounds { alpha: i64, beta: i64 }
+
+@derive(Copy)
+priv struct SearchPly { ply: i64, remaining: i64 }
+
+@derive(Copy)
+priv struct SearchValue { score: i64, plies_before_reset: i64 }
+
+priv struct NodeResult { value: SearchValue, origin: ScoreOrigin, moves: Vec<rules.Move> }
+
+priv struct SearchProgress {
+    nodes: u64,
+    selective_depth: i64,
+    killers: Vec<KillerMoves>,
+    history: History,
+    table: TranspositionTable,
+    earlier: Vec<u64>,
+    tablebase_hits: u64,
+    probe_limit: i64,
+    probe_depth: i64,
+    fifty_move_rule: bool,
+    selective_search: bool,
+    below_null_move: bool,
+}
+
+priv service SearchProbing {
+    fn wdl(position: rules.Position) -> Result<Option<i64>, str>
+}
+
+priv layer SearchProbing.Empty: SearchProbing {
+    fn wdl(position: rules.Position) -> Result<Option<i64>, str> { .Ok(.None) }
+}
+
+priv layer SearchProbing.Loaded(tables: view tablebase.Tablebase): SearchProbing needs { std.sys.Fs } {
+    fn wdl(position: rules.Position) -> Result<Option<i64>, str> {
+        tablebase.probe_wdl_checked(tables, position)
+    }
+}
+
+pub fn move_order_memory(options: TablebaseProbing, eligible_root_moves: Vec<rules.Move>) -> MoveOrderMemory {
+    MoveOrderMemory {
+        eligible_root_moves: eligible_root_moves.clone(),
+        principal_variation: [],
+        previous_depth: .None,
+        killers: [],
+        history: history_new(),
+        root_tablebase: .Unprobed,
+        tablebase_probing: options,
+        selective_search: false,
+    }
+}
+
+pub fn with_selective_search(move memory: MoveOrderMemory, selective: bool) -> MoveOrderMemory {
+    if memory.selective_search != selective {
+        memory.selective_search = selective
+        memory.previous_depth = .None
+        memory.principal_variation.clear()
+        memory.killers.clear()
+        memory.history = history_new()
+    }
+    move memory
+}
+
+pub fn minimax(position: rules.Position, depth: i64) -> SearchResult {
+    let memory = move_order_memory(tablebase_probing_default(), [])
+    let table = transposition_table_with_entries(0)
+    let .Some(result) = minimax_variations_until_interrupted(
+        position, [], depth, 1, mut memory, mut table, { => false },
+    ) else {
+        assert false
+        return SearchResult { best_move: .None, score: .Centipawns(0), nodes: 0, principal_variation: [] }
+    }
+    let moves = if result.variations.is_empty() { [] } else { result.variations[0].moves.clone() }
+    SearchResult {
+        best_move: if moves.is_empty() { .None } else { .Some(moves[0]) },
+        score: result.score,
+        nodes: result.nodes,
+        principal_variation: move moves,
+    }
+}
+
+pub fn minimax_variations_until_interrupted(position: rules.Position, earlier: Vec<rules.Position>,
+    depth: i64, requested: i64, mut memory: MoveOrderMemory, mut table: TranspositionTable,
+    interrupted: () -> bool) -> Option<FinishedResult> {
+    start_search(mut table, memory.selective_search)
+    provide { SearchProbing.Empty } {
+        let result = run_depth(position, earlier, depth, requested, mut memory, mut table,
+            EffectiveProbing { limit: 0, depth: 0, fifty_move_rule: true }, 0, interrupted)
+        match move result {
+            .Ok(depth_result) => move depth_result.result,
+            .Err(_) => .None,
+        }
+    }
+}
+
+pub fn minimax_variations_with_tablebase(position: rules.Position, earlier: Vec<rules.Position>,
+    depth: i64, requested: i64, mut memory: MoveOrderMemory, mut table: TranspositionTable,
+    tables: Option<view tablebase.Tablebase>, interrupted: () -> bool)
+    -> Result<DepthResult, str> needs { std.sys.Fs } {
+    if tables is .Some(catalog) {
+        // The mode switch clears stale entries even when ranking returns an error.
+        start_search(mut table, memory.selective_search)
+        let hits = if depth <= 0 { 0 } else {
+            let prepared = prepare_tablebase(mut memory, position, earlier, catalog)?
+            if prepared is .Some(ranked) { ranked.hits } else { 0 }
+        }
+        let probing = effective_probing(catalog, memory.tablebase_probing)
+        if memory.root_tablebase is .Ranked(ranked) && !ranked.probes_inside { probing.limit = 0 }
+        provide { SearchProbing.Loaded(catalog) } {
+            run_depth(position, earlier, depth, requested, mut memory, mut table, probing, hits, interrupted)
+        }
+    } else {
+        let result = minimax_variations_until_interrupted(position, earlier, depth, requested,
+            mut memory, mut table, interrupted)
+        .Ok(DepthResult { result: move result, hits: 0 })
+    }
+}
+
+priv fn run_depth(position: rules.Position, earlier: Vec<rules.Position>, depth_in_plies: i64, requested_variations: i64,
+    mut memory: MoveOrderMemory, mut table: TranspositionTable, probing: EffectiveProbing, root_hits: u64,
+    interrupted: () -> bool) -> Result<DepthResult, str> needs { SearchProbing } {
+    let depth = std.num.clamp(depth_in_plies, 0, PLY_LIMIT)
+    let requested = std.num.clamp(requested_variations, 1, PLY_LIMIT)
+    while memory.killers.len() < depth.to_u64() { memory.killers.push(killers_new()) }
+    memory.killers.truncate(depth.to_u64())
+    let progress = SearchProgress {
+        nodes: 0,
+        selective_depth: 0,
+        killers: std.mem.replace(mut memory.killers, Vec.new()),
+        history: std.mem.replace(mut memory.history, history_new()),
+        table: std.mem.replace(mut table, transposition_table_with_entries(0)),
+        earlier: earlier_hashes(earlier, position),
+        tablebase_hits: root_hits,
+        probe_limit: probing.limit,
+        probe_depth: probing.depth,
+        fifty_move_rule: probing.fifty_move_rule,
+        selective_search: memory.selective_search,
+        below_null_move: false,
+    }
+    let root = if depth == 0 { RootMoves { moves: [], restricted: false } } else {
+        root_moves(position, memory.eligible_root_moves)
+    }
+    let searched = search_root_depth(position, root, depth, requested, memory,
+        mut progress, interrupted)
+    table = move progress.table
+    memory.history = move progress.history
+    memory.killers = move progress.killers
+    let hits = progress.tablebase_hits
+    match move searched {
+        .Ok(finished) => {
+            memory.previous_depth = .Some(PreviousDepth { depth, score: finished.result.score, origin: finished.origin })
+            memory.principal_variation.clear()
+            if !finished.result.variations.is_empty() {
+                memory.principal_variation.append_copy(finished.result.variations[0].moves)
+                if finished.checkmating_move is .Some(movement) { memory.principal_variation.push(movement) }
+            }
+            .Ok(DepthResult { result: .Some(move finished.result), hits })
+        },
+        .Err(.Interrupted) => .Ok(DepthResult { result: .None, hits }),
+        .Err(.Tablebase(message)) => .Err(move message),
+    }
+}
+
+priv fn sign(value: i64) -> i64 {
+    if value < 0 { -1 } else if value > 0 { 1 } else { 0 }
+}
+
+priv fn reply_bounds(window: Bounds) -> Bounds {
+    Bounds { alpha: -window.beta, beta: -window.alpha }
+}
+
+priv fn play_legal_move(position: rules.Position, movement: rules.Move) -> rules.Position {
+    let .Some(played) = rules.play(position, movement) else {
+        assert false
+        return position
+    }
+    played
+}
+
+priv fn terminal_score(position: rules.Position, ply: i64) -> i64 {
+    if rules.is_in_check(position) { ply - CHECKMATE } else { 0 }
+}
+
+priv fn mate_within_depth_or_centipawns(score: i64, depth: i64) -> Score {
+    let plies = CHECKMATE - std.i64.abs(score)
+    if plies >= 0 && plies <= depth { .Mate { plies, winning: score > 0 } }
+    else { .Centipawns(score) }
+}
+
+priv fn probing_inside(progress: SearchProgress) -> bool { progress.probe_limit != 0 }
+
+priv fn at_position(score: i64, origin: ScoreOrigin) -> NodeResult {
+    NodeResult { value: SearchValue { score, plies_before_reset: 0 }, origin, moves: [] }
+}

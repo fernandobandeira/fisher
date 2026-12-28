@@ -1,0 +1,7 @@
+Package {
+    name: "uci"
+    deps: [
+        Dep { name: "deepening", caps: [.Clock, .Fs] }
+        Dep { name: "rules" }
+    ]
+}

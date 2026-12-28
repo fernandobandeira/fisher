@@ -1,0 +1,10 @@
+[package]
+name = "blood-rules-witness"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+shakmaty = "=0.30.3"
+
+[workspace]

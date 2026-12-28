@@ -1,0 +1,49 @@
+namespace search
+
+priv const FIFTY_MOVE_PLIES: u64 = 100
+
+@derive(Copy)
+priv enum Repetition { SecondAfterRoot, Threefold }
+
+priv fn fifty_move_draw(position: rules.Position) -> bool {
+    rules.halfmove_clock(position) >= FIFTY_MOVE_PLIES
+        && (!rules.is_in_check(position) || !rules.legal_moves(position).is_empty())
+}
+
+priv fn earlier_hashes(earlier: Vec<rules.Position>, root: rules.Position) -> Vec<u64> {
+    let length = earlier.len()
+    let clock = rules.halfmove_clock(root)
+    let start = length - std.num.min(length, clock)
+    let hashes = Vec.with_capacity<u64>(length - start + 1)
+    for index in start..length {
+        hashes.push(rules.position_hash(earlier[index]))
+    }
+    hashes.push(rules.position_hash(root))
+    hashes
+}
+
+priv fn repetition(earlier: Vec<u64>, position: rules.Position, ply: i64) -> Option<Repetition> {
+    let length = earlier.len()
+    let span = std.num.min(length, rules.halfmove_clock(position))
+    let hash = rules.position_hash(position)
+    let first: u64 = 0
+    for distance in 1..=span {
+        if earlier[length - distance] == hash {
+            if first != 0 { return .Some(.Threefold) }
+            first = distance
+        }
+    }
+    if first != 0 && first < ply.to_u64() { .Some(.SecondAfterRoot) } else { .None }
+}
+
+priv fn has_repeated(earlier: Vec<u64>, span: u64) -> bool {
+    let length = earlier.len()
+    let start = length - std.num.min(length, span)
+    let seen = Set.new<u64>()
+    for index in start..length {
+        let hash = earlier[index]
+        if seen.contains(hash) { return true }
+        seen.insert(hash)
+    }
+    false
+}

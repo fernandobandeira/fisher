@@ -1,0 +1,279 @@
+namespace search
+
+@derive(Copy)
+priv enum ReplySearch {
+    Ordinary { bounds: Bounds, narrow: bool },
+    Reduced(Bounds),
+}
+
+@derive(Copy)
+priv struct BestReply {
+    score: i64,
+    prioritized_quiet: i64,
+    table_order: Option<(MovePriority, i64)>,
+}
+
+@derive(Copy)
+priv enum NullMoveResult { Continue(i64), Cutoff(SearchValue) }
+
+priv fn previous_replies(previous: Vec<rules.Move>, follows: bool) -> Vec<rules.Move> {
+    if follows && previous.len() > 1 { previous.slice(1, previous.len()) } else { [] }
+}
+
+priv fn search_move(position: rules.Position, movement: rules.Move, at: SearchPly, reply: ReplySearch,
+    previous: Vec<rules.Move>, mut progress: SearchProgress, interrupted: () -> bool) -> Result<NodeResult, DepthError> needs { SearchProbing } {
+    if interrupted() { return .Err(.Interrupted) }
+    progress.nodes += 1
+    progress.selective_depth = std.num.max(progress.selective_depth, at.ply)
+    let played = play_legal_move(position, movement)
+    let draw = draw_origin(played, at.ply, progress.earlier)
+    let result = if draw is .Some(origin) {
+        at_position(0, origin)
+    } else {
+        progress.earlier.push(rules.position_hash(played))
+        let searched = search_reply(played, at, reply, previous, mut progress, interrupted)
+        progress.earlier.truncate(progress.earlier.len() - 1)
+        searched?
+    }
+    if rules.halfmove_clock(played) == 0 {
+        result.value.plies_before_reset = 0
+    } else {
+        result.value.plies_before_reset += 1
+    }
+    .Ok(move result)
+}
+
+priv fn draw_origin(position: rules.Position, ply: i64, earlier: Vec<u64>) -> Option<ScoreOrigin> {
+    let occurred = repetition(earlier, position, ply)
+    if occurred is .Some(.Threefold) || fifty_move_draw(position) || rules.is_insufficient_material(position) {
+        .Some(.DrawByRule)
+    } else if occurred is .Some(.SecondAfterRoot) {
+        .Some(.SecondOccurrence)
+    } else {
+        .None
+    }
+}
+
+priv fn search_reply(position: rules.Position, at: SearchPly, reply: ReplySearch, previous: Vec<rules.Move>,
+    mut progress: SearchProgress, interrupted: () -> bool)
+    -> Result<NodeResult, DepthError> needs { SearchProbing } {
+    let bounds = match reply { .Ordinary { bounds, .. } => bounds, .Reduced(bounds) => bounds }
+    let shorter = match reply {
+        .Reduced(_) if !rules.is_in_check(position) => {
+            let reduced = SearchPly { remaining: at.remaining - 1, ..at }
+            let first = search_position(position, reduced, bounds, previous, mut progress, interrupted)?
+            if !challenges_after_reduction(-first.value.score, -bounds.alpha, first.origin) {
+                return .Ok(move first)
+            }
+            first.value.plies_before_reset
+        },
+        .Ordinary { narrow: true, .. } => {
+            let narrow = Bounds { alpha: bounds.beta - 1, beta: bounds.beta }
+            let first = search_position(position, at, narrow, previous, mut progress, interrupted)?
+            if first.value.score <= bounds.alpha || first.value.score >= bounds.beta {
+                return .Ok(move first)
+            }
+            first.value.plies_before_reset
+        },
+        _ => 0,
+    }
+    let second = search_position(position, at, bounds, previous, mut progress, interrupted)?
+    second.value.plies_before_reset = std.num.max(shorter, second.value.plies_before_reset)
+    .Ok(move second)
+}
+
+priv fn challenges_after_reduction(score: i64, beta: i64, origin: ScoreOrigin) -> bool {
+    let magnitude = std.i64.abs(score)
+    score >= beta
+        || (magnitude >= CHECKMATE - PLY_LIMIT && magnitude <= CHECKMATE)
+        || (magnitude >= TABLEBASE_WIN - PLY_LIMIT && magnitude <= TABLEBASE_WIN)
+        || origin == .Tablebase
+}
+
+priv fn wins_reply_tie(best: BestReply, alpha: i64, index: i64, priority: MovePriority) -> bool {
+    if best.score <= alpha { return false }
+    if best.table_order is .Some(order) {
+        let normalized: MovePriority = if priority_is_quiet(priority) { .Quiet } else { priority }
+        let comparison = priority_compare(normalized, order.0)
+        if comparison > 0 || (comparison == 0 && index < order.1) { return true }
+    }
+    priority_is_quiet(priority) && best.prioritized_quiet >= 0 && index < best.prioritized_quiet
+}
+
+priv fn search_position(position: rules.Position, at: SearchPly, window: Bounds,
+    previous: Vec<rules.Move>, mut progress: SearchProgress, interrupted: () -> bool)
+    -> Result<NodeResult, DepthError> needs { SearchProbing } {
+    if at.remaining == 0 {
+        return search_horizon(position, at.ply, window, mut progress, interrupted)
+    }
+    let table_hint: Option<rules.Move> = .None
+    if table_entry(progress.table, rules.position_hash(position)) is .Some(entry) {
+        table_hint = entry_move(entry)
+        if table_cutoff(entry, position, at, window, progress) is .Some(value) {
+            return .Ok(NodeResult { value, origin: .Unresolved, moves: [] })
+        }
+    }
+    let moves = rules.legal_moves(position)
+    if moves.is_empty() { return .Ok(at_position(terminal_score(position, at.ply), .Terminal)) }
+
+    let probe = probe_position(position, at, mut progress)?
+    if probe is .Some(found) && ends_search(found, window) {
+        remember_probe(mut progress.table, position, at, found)
+        return .Ok(at_position(found.value, .Tablebase))
+    }
+    let trial = try_null_move(position, at, window, mut progress, interrupted)?
+    let trial_length = match trial {
+        .Cutoff(value) => return .Ok(NodeResult { value, origin: .Unresolved, moves: [] }),
+        .Continue(length) => length,
+    }
+
+    let lower = if probe is .Some(found) && found.bound == .Lower { found.value } else { -INFINITY }
+    let upper = if probe is .Some(found) && found.bound == .Upper { found.value } else { INFINITY }
+    let alpha = std.num.max(window.alpha, lower)
+    let best = BestReply { score: lower, prioritized_quiet: -1, table_order: .None }
+    let origin: ScoreOrigin = if lower == -INFINITY { .Unresolved } else { .Tablebase }
+    let variation = Vec.new<rules.Move>()
+    let improved_move: Option<rules.Move> = .None
+    let plies_before_reset = trial_length
+
+    let ply_index = at.ply.to_u64()
+    let killers = if !progress.below_null_move && ply_index < progress.killers.len() {
+        progress.killers[ply_index]
+    } else { killers_new() }
+    let ordered = ordered_moves(position, moves, previous, killers, table_hint, progress.history, .Inside)
+    let principal_variation_search = at.ply + at.remaining >= 3
+    let reduce = selective_window(at, window, progress) && !rules.is_in_check(position) && selective_material(position)
+    for tried in 0..ordered.len() {
+        let item = ordered[tried]
+        let wins_tie = wins_reply_tie(best, alpha, item.index, item.priority)
+        let reply_alpha = std.num.max(alpha, best.score) - (if wins_tie { 1 } else { 0 })
+        let narrow = principal_variation_search && tried > 0 && window.beta - reply_alpha >= 2
+        let reply = if reduce && tried >= 3 && item.movement.promotion == 0 && item.priority is .Quiet | .History(_) {
+            ReplySearch.Reduced(reply_bounds(window))
+        } else {
+            ReplySearch.Ordinary { bounds: Bounds { alpha: -window.beta, beta: -reply_alpha }, narrow }
+        }
+        let result = search_move(position, item.movement, SearchPly { ply: at.ply + 1, remaining: at.remaining - 1 },
+            reply, previous_replies(previous, item.follows_previous), mut progress, interrupted)?
+        let score = -result.value.score
+        plies_before_reset = std.num.max(plies_before_reset, result.value.plies_before_reset)
+        if score >= window.beta {
+            let priority = if item.priority is .Table { capture_priority(position, item.movement) } else { item.priority }
+            if !progress.below_null_move && priority_is_quiet(priority) && ply_index < progress.killers.len() {
+                progress.killers[ply_index] = killers_remember(progress.killers[ply_index], item.movement)
+                history_remember(mut progress.history, rules.side_to_move(position), item.movement, at.remaining)
+            }
+            best.score = score
+            origin = result.origin
+            improved_move = .Some(item.movement)
+            break
+        }
+        if score > best.score || (score == best.score && wins_tie) {
+            best.score = score
+            origin = result.origin
+            improved_move = if score > alpha { .Some(item.movement) } else { .None }
+            best.prioritized_quiet = if priority_is_killer(item.priority) || item.priority is .History(_) {
+                item.index
+            } else { -1 }
+            best.table_order = if item.priority is .Table {
+                let without_table = priority_without_table(position, item.movement, item.follows_previous)
+                let normalized: MovePriority = if priority_is_quiet(without_table) { .Quiet } else { without_table }
+                .Some((normalized, item.index))
+            } else { .None }
+            variation.clear()
+            variation.push(item.movement)
+            variation.append_move(move result.moves)
+        }
+    }
+    if upper != INFINITY && best.score >= upper {
+        best.score = upper
+        origin = .Tablebase
+        variation.clear()
+    }
+    let value = SearchValue { score: best.score, plies_before_reset }
+    if !progress.below_null_move {
+        let probing = probing_inside(progress)
+        remember_value(mut progress.table, position, improved_move, at, value,
+            Bounds { alpha, beta: window.beta }, probing)
+    }
+    .Ok(NodeResult { value, origin, moves: move variation })
+}
+
+priv fn selective_window(at: SearchPly, window: Bounds, progress: SearchProgress) -> bool {
+    progress.selective_search && !progress.below_null_move && at.ply > 0 && at.remaining >= 3
+        && std.i64.abs(window.beta) <= MAX_EVALUATION && window.alpha == window.beta - 1
+}
+
+priv fn selective_material(position: rules.Position) -> bool {
+    if count_pieces(position, 8) < 8 { return false }
+    let color = rules.side_to_move(position)
+    for square in 0i64..64 {
+        let piece = rules.piece_at(position, square) * (1 - 2 * color)
+        if piece > 1 && piece < 6 { return true }
+    }
+    false
+}
+
+priv fn try_null_move(position: rules.Position, at: SearchPly, window: Bounds,
+    mut progress: SearchProgress, interrupted: () -> bool)
+    -> Result<NullMoveResult, DepthError> needs { SearchProbing } {
+    if !selective_window(at, window, progress) || evaluate(position) < window.beta || !selective_material(position) {
+        return .Ok(.Continue(0))
+    }
+    let .Some(switched) = rules.after_null_move(position) else { return .Ok(.Continue(0)) }
+    let isolated: Vec<u64> = [rules.position_hash(switched)]
+    let earlier = std.mem.replace(mut progress.earlier, move isolated)
+    progress.below_null_move = true
+    let trial_ply = SearchPly { remaining: at.remaining - 3, ..at }
+    let searched = search_position(switched, trial_ply, reply_bounds(window), [],
+        mut progress, interrupted)
+    progress.earlier = move earlier
+    progress.below_null_move = false
+    let trial = searched?
+    let score = -trial.value.score
+    if score >= window.beta && std.i64.abs(score) <= MAX_EVALUATION && trial.origin != .Tablebase {
+        .Ok(.Cutoff(SearchValue { score: window.beta, plies_before_reset: trial.value.plies_before_reset }))
+    } else {
+        .Ok(.Continue(trial.value.plies_before_reset))
+    }
+}
+
+priv fn search_horizon(position: rules.Position, ply: i64, window: Bounds, mut progress: SearchProgress,
+    interrupted: () -> bool) -> Result<NodeResult, DepthError> needs { SearchProbing } {
+    let in_check = rules.is_in_check(position)
+    if ply == PLY_LIMIT {
+        return if in_check { .Ok(at_position(0, .Unresolved)) }
+            else { .Ok(at_position(evaluate(position), .Evaluation)) }
+    }
+    let moves = rules.legal_moves(position)
+    if moves.is_empty() { return .Ok(at_position(terminal_score(position, ply), .Terminal)) }
+
+    let best = if in_check { -INFINITY } else { evaluate(position) }
+    let origin: ScoreOrigin = .Evaluation
+    if best >= window.beta { return .Ok(at_position(best, origin)) }
+    let ordered = ordered_moves(position, moves, [], killers_new(), .None, progress.history, .Quiescence)
+    let variation = Vec.new<rules.Move>()
+    let plies_before_reset: i64 = 0
+    for item in ordered {
+        if !in_check {
+            if priority_is_quiet(item.priority) { break }
+            if loses_exchange(position, item.movement) { continue }
+        }
+        let reply = Bounds { alpha: -window.beta, beta: -std.num.max(window.alpha, best) }
+        let result = search_move(position, item.movement, SearchPly { ply: ply + 1, remaining: 0 },
+            ReplySearch.Ordinary { bounds: reply, narrow: false }, [], mut progress, interrupted)?
+        let score = -result.value.score
+        plies_before_reset = std.num.max(plies_before_reset, result.value.plies_before_reset)
+        if score >= window.beta {
+            return .Ok(NodeResult { value: SearchValue { score, plies_before_reset }, origin: result.origin, moves: move variation })
+        }
+        if score > best {
+            best = score
+            origin = result.origin
+            variation.clear()
+            variation.push(item.movement)
+            variation.append_move(move result.moves)
+        }
+    }
+    .Ok(NodeResult { value: SearchValue { score: best, plies_before_reset }, origin, moves: move variation })
+}

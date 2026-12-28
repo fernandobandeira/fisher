@@ -1,0 +1,263 @@
+namespace tablebase
+
+@derive(Copy)
+priv struct Code {
+    length: u64,
+    base: u64 = 0,
+    first_symbol: u64,
+}
+
+@derive(Copy)
+priv struct Symbol {
+    first: u64,
+    second: u64,
+    // -1 is unvisited, and 0 denotes a visit still on the recursion stack.
+    leaves: i64 = -1,
+}
+
+priv struct Pairs {
+    constant: Option<u64> = .None,
+    stride: u64 = 0,
+    block_bytes: u64 = 0,
+    index_entries: u64 = 0,
+    blocks: u64 = 0,
+    real_blocks: u64 = 0,
+    index_start: u64 = 0,
+    lengths_start: u64 = 0,
+    data_start: u64 = 0,
+    codes: Vec<Code> = Vec.new(),
+    symbols: Vec<Symbol> = Vec.new(),
+}
+
+priv const LEAF: u64 = 4095
+
+priv fn bad_block() -> InvalidTable {
+    InvalidTable { reason: "has an invalid compressed block index" }
+}
+
+priv fn bad_code() -> InvalidTable {
+    InvalidTable { reason: "has invalid compressed pairs" }
+}
+
+priv fn read_pairs(mut reader: Reader, fd: std.os.Fd, size: u64, wdl: bool) -> (u64, Pairs)
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let flags = take(mut reader, fd, 1)?
+    let block_shift = take(mut reader, fd, 1)?
+    if (flags & 128) != 0 {
+        let value = if wdl { block_shift } else { 0 }
+        return (flags, Pairs { constant: .Some(value) })
+    }
+    let index_shift = take(mut reader, fd, 1)?
+    let extra_blocks = take(mut reader, fd, 1)?
+    let real_blocks = take(mut reader, fd, 4)?
+    let max_length = take(mut reader, fd, 1)?
+    let min_length = take(mut reader, fd, 1)?
+    // Fisher's checked bound follows the standard generator's maximum block
+    // size. See scripts/maintenance/scan-tablebase-block-shifts.
+    if block_shift < 3 || block_shift > 10 || index_shift < 1 || index_shift > 32 || real_blocks == 0 {
+        fail InvalidTable { reason: "has invalid compressed block geometry" }
+    }
+    let stride = 1u64 << index_shift
+    let block_bytes = 1u64 << block_shift
+    let index_entries = (size + stride - 1) / stride
+    let blocks = real_blocks + extra_blocks
+    if index_entries > 4294967296 || blocks > 4294967295 {
+        fail bad_block()
+    }
+    let minimum = 6 * index_entries + 2 * blocks + real_blocks * block_bytes
+    if minimum > reader.end - reader.offset {
+        fail InvalidTable { reason: "has compressed sections larger than the table" }
+    }
+    let codes = read_codes(mut reader, fd, min_length, max_length)?
+    let symbols = read_symbols(mut reader, fd)?
+    (flags, Pairs { stride, block_bytes, index_entries, blocks, real_blocks, codes, symbols })
+}
+
+priv fn read_codes(mut reader: Reader, fd: std.os.Fd, min: u64, max: u64) -> Vec<Code>
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    if min == 0 || max < min || max > 64 {
+        fail bad_code()
+    }
+    let count = max - min + 1
+    check_remaining(reader, 2 * count)?
+    let codes = Vec.with_capacity<Code>(count)
+    for length in min..=max {
+        codes.push(Code { length, first_symbol: take(mut reader, fd, 2)? })
+    }
+    let base: i64 = 0
+    let index = count
+    while index > 0 {
+        index -= 1
+        let code = codes[index]
+        if index + 1 < count {
+            base = (base + code.first_symbol.to_i64() - codes[index + 1].first_symbol.to_i64()) / 2
+        }
+        let shift = 64 - code.length
+        if base < 0 || (base.to_u64() << shift) >> shift != base.to_u64() {
+            fail bad_code()
+        }
+        codes[index].base = base.to_u64() << shift
+    }
+    codes
+}
+
+priv fn read_symbols(mut reader: Reader, fd: std.os.Fd) -> Vec<Symbol>
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let count = take(mut reader, fd, 2)?
+    if count == 0 || count > LEAF {
+        fail bad_code()
+    }
+    check_remaining(reader, 3 * count + count % 2)?
+    let symbols = Vec.with_capacity<Symbol>(count)
+    for _ in 0..count {
+        let record = take(mut reader, fd, 3)?
+        symbols.push(Symbol { first: record & LEAF, second: record >> 12 })
+    }
+    align(mut reader, 2)?
+    for index in 0..count {
+        let _ = count_leaves(mut symbols, index, 0)?
+    }
+    symbols
+}
+
+priv fn count_leaves(mut symbols: Vec<Symbol>, index: u64, depth: u64) -> i64 fails { InvalidTable } {
+    if depth >= 256 {
+        fail InvalidTable { reason: "has a compressed symbol deeper than 255" }
+    }
+    if index >= symbols.len() {
+        fail bad_code()
+    }
+    let symbol = symbols[index]
+    if symbol.leaves == 0 {
+        fail InvalidTable { reason: "has a cycle in compressed pairs" }
+    }
+    if symbol.leaves > 0 {
+        return symbol.leaves
+    }
+    symbols[index].leaves = 0
+    let leaves: i64 = 1
+    if symbol.second != LEAF {
+        let left = count_leaves(mut symbols, symbol.first, depth + 1)?
+        let right = count_leaves(mut symbols, symbol.second, depth + 1)?
+        leaves = left + right
+    }
+    if leaves > 256 {
+        fail bad_code()
+    }
+    symbols[index].leaves = leaves
+    leaves
+}
+
+priv fn pairs_value(pairs: Pairs, fd: std.os.Fd, index: u64) -> u64
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    if pairs.constant is .Some(value) {
+        return value
+    }
+    let (block, literal) = locate_block(pairs, fd, index)?
+    let offset = pairs.data_start + block * pairs.block_bytes
+    if offset + pairs.block_bytes > std.sys.Fs.size(fd)? {
+        fail bad_block()
+    }
+    let bytes = std.sys.Fs.read_exact_at(fd, offset, pairs.block_bytes)?
+    decode_pairs(pairs, bytes, literal)?
+}
+
+priv fn locate_block(pairs: Pairs, fd: std.os.Fd, index: u64) -> (u64, i64)
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let entry = index / pairs.stride
+    if entry >= pairs.index_entries {
+        fail bad_block()
+    }
+    let key = read_value(fd, pairs.index_start + 6 * entry, 6)?
+    let block = key & 4294967295
+    if block >= pairs.blocks {
+        fail bad_block()
+    }
+    let literal = (index % pairs.stride + (key >> 32)).to_i64() - (pairs.stride / 2).to_i64()
+    while literal < 0 && block > 0 {
+        block -= 1
+        literal += block_length(pairs, fd, block)?
+    }
+    if literal < 0 {
+        fail bad_block()
+    }
+    while block < pairs.real_blocks {
+        let length = block_length(pairs, fd, block)?
+        if literal < length {
+            return (block, literal)
+        }
+        literal -= length
+        block += 1
+    }
+    fail bad_block()
+}
+
+priv fn block_length(pairs: Pairs, fd: std.os.Fd, block: u64) -> i64
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    1 + read_value(fd, pairs.lengths_start + 2 * block, 2)?.to_i64()
+}
+
+priv fn decode_pairs(pairs: Pairs, bytes: [u8], literal: i64) -> u64 fails { InvalidTable } {
+    let bit: u64 = 0
+    let within = literal
+    let length = bytes.len() * 8
+    while bit < length {
+        let window = code_window(bytes, bit)
+        let symbol = pairs.symbols.len()
+        for code in pairs.codes {
+            if window >= code.base {
+                let delta = (window - code.base) >> (64 - code.length)
+                if delta > 65535 || bit + code.length > length {
+                    fail bad_code()
+                }
+                bit += code.length
+                symbol = code.first_symbol + delta
+                break
+            }
+        }
+        if symbol >= pairs.symbols.len() {
+            fail bad_code()
+        }
+        let leaves = pairs.symbols[symbol].leaves
+        if within < leaves {
+            return descend(pairs.symbols, symbol, within)?
+        }
+        within -= leaves
+    }
+    fail bad_code()
+}
+
+priv fn descend(symbols: Vec<Symbol>, index: u64, literal: i64) -> u64 fails { InvalidTable } {
+    let at = index
+    let within = literal
+    for _ in 0..symbols.len() {
+        let symbol = symbols[at]
+        if symbol.second == LEAF {
+            return symbol.first
+        }
+        let left = symbols[symbol.first].leaves
+        if within < left {
+            at = symbol.first
+        } else {
+            within -= left
+            at = symbol.second
+        }
+    }
+    fail bad_code()
+}
+
+// Zero-padding provides lookahead. The caller checks that the selected code
+// fits in the compressed block before using it.
+priv fn code_window(bytes: [u8], bit: u64) -> u64 {
+    let word: u64 = 0
+    let start = bit / 8
+    let shift = bit % 8
+    for index in 0..8 {
+        let at = start + index
+        if at < bytes.len() {
+            word |= bytes[at].to_u64() << (56 - 8 * index)
+        }
+    }
+    let next: u64 = if start + 8 < bytes.len() { bytes[start + 8].to_u64() } else { 0 }
+    (word << shift) | ((next << shift) >> 8)
+}

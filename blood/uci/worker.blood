@@ -1,0 +1,121 @@
+namespace uci
+
+priv struct SearchControl {
+    interrupt: std.sync.Atomic<bool>,
+    pondering: std.sync.Atomic<bool>,
+}
+
+@derive(Copy)
+priv struct Probing {
+    depth: i64 = 1,
+    fifty_move_rule: bool = true,
+    limit: i64 = 7,
+}
+
+priv enum Work {
+    Search(deepening.SearchRequest),
+    NewGame,
+    Hash(u64),
+    SelectiveSearch(bool),
+    Directories(Vec<str>),
+    Probing(Probing),
+}
+
+priv enum Event {
+    Line(str),
+    EndOfInput(bool),
+    Depth(deepening.FinishedDepth, u64),
+    BestMove(str),
+    SearchFailed(str),
+    Reset,
+    OptionSet,
+    OptionFailed(str),
+    TablebaseSet(deepening.TablebaseCounts),
+    InvalidSearchReports,
+}
+
+priv fn run_searches(work: std.sync.Channel<Work>, events: std.sync.Channel<Event>, control: SearchControl)
+    needs { std.sys.Clock, std.sys.Fs } {
+    let game = deepening.Game.new()
+    defer deepening.Game.close(move game)
+    while true {
+        let command = work.recv() ?? break
+        match move command {
+            .Search(request) => { search_and_report(mut game, request, events, control) },
+            .NewGame => {
+                game.new_game()
+                let _ = events.send(.Reset)
+            },
+            .Hash(mib) => {
+                if game.set_table_size(mib) {
+                    let _ = events.send(.OptionSet)
+                } else {
+                    let _ = events.send(.OptionFailed("could not allocate $mib MiB for the transposition table"))
+                }
+            },
+            .SelectiveSearch(value) => {
+                game.set_selective_search(value)
+                let _ = events.send(.OptionSet)
+            },
+            .Directories(directories) => {
+                match game.set_tablebase_directories(directories) {
+                    .Ok(counts) => { let _ = events.send(.TablebaseSet(counts)) },
+                    .Err(reason) => { let _ = events.send(.OptionFailed(reason)) },
+                }
+            },
+            .Probing(options) => {
+                game.set_probing_values(options.depth, options.fifty_move_rule, options.limit)
+                let _ = events.send(.OptionSet)
+            },
+        }
+    }
+}
+
+priv fn search_and_report(mut game: deepening.Game, request: deepening.SearchRequest,
+    events: std.sync.Channel<Event>, control: SearchControl) needs { std.sys.Clock, std.sys.Fs } {
+    let last: Option<str> = .None
+    let valid = true
+    let result = deepening.try_search(mut game, request, control.interrupt, control.pondering,
+        { (move report: deepening.SearchReport, hits: u64) -> () =>
+            if last.is_some() {
+                valid = false
+            } else {
+                match move report {
+                    .FinishedDepth(depth) => { let _ = events.send(.Depth(move depth, hits)) },
+                    .BestMove { best_move, ponder_move } => {
+                        last = .Some(best_move_line(best_move, ponder_move))
+                    },
+                }
+            }
+        })
+    match move result {
+        .Err(reason) => { let _ = events.send(.SearchFailed(move reason)) },
+        .Ok(_) => {
+            if valid {
+                if move last is .Some(line) {
+                    let _ = events.send(.BestMove(move line))
+                    return
+                }
+            }
+            let _ = events.send(.InvalidSearchReports)
+        },
+    }
+}
+
+pub fn search_nodes_at_depth(position: rules.Position, depth: u64) -> u64
+    needs { std.sys.Clock, std.sys.Fs } {
+    let request = deepening.SearchRequest {
+        position: position,
+        limits: deepening.Limits { depth: .Some(depth) },
+        started: std.sys.Clock.now(),
+    }
+    let game = deepening.Game.new()
+    defer deepening.Game.close(move game)
+    let interrupt = std.sync.Atomic.new(false)
+    let pondering = std.sync.Atomic.new(false)
+    let nodes = 0u64
+    deepening.search(mut game, request, interrupt, pondering, { (move report: deepening.SearchReport) -> () =>
+        if move report is .FinishedDepth(finished) { nodes = finished.nodes }
+    })
+    nodes
+}

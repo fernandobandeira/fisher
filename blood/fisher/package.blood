@@ -1,0 +1,9 @@
+Package {
+    name: "fisher"
+    entry: "fisher.main"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "bench", caps: [.Clock, .Fs, .Stdio] }
+        Dep { name: "uci", caps: [.Clock, .Fs, .Stdio, .Scheduler] }
+    ]
+}

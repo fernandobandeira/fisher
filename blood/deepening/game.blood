@@ -1,0 +1,95 @@
+namespace deepening
+
+/// The number of WDL and DTZ tables and the largest piece count found.
+@derive(Copy, Eq)
+pub struct TablebaseCounts {
+    wdl_count: i64 = 0,
+    dtz_count: i64 = 0,
+    largest_piece_count: i64 = 0,
+}
+
+/// The transposition table, tablebase and settings shared between goes.
+pub linear struct Game {
+    priv table: search.TranspositionTable,
+    priv tablebase: Option<tablebase.Tablebase>,
+    priv probing: search.TablebaseProbing,
+    priv selective: bool,
+}
+
+pub fn Game.new() -> Game {
+    Game {
+        table: search.transposition_table(search.default_hash_mib()),
+        tablebase: .None,
+        probing: search.tablebase_probing_default(),
+        selective: true,
+    }
+}
+
+/// Close any tablebase owned by the game.
+pub fn Game.close(move game: Game) needs { std.sys.Fs } {
+    let Game { table: _, tablebase: catalog, probing: _, selective: _ } = move game
+    close_catalog(move catalog)
+}
+
+priv fn close_catalog(move catalog: Option<tablebase.Tablebase>) needs { std.sys.Fs } {
+    if move catalog is .Some(tables) {
+        tablebase.close(move tables)
+    }
+}
+
+/// Free the current table before trying to allocate the new one.
+/// A size rejected by the table constructor leaves an empty table and returns false.
+pub fn Game.set_table_size(mut game: Game, mib: u64) -> bool {
+    game.table = search.transposition_table_with_entries(0)
+    let .Some(table) = search.transposition_table_of_mib(mib) else { return false }
+    game.table = move table
+    true
+}
+
+/// Replace the catalog and clear the transposition table on success.
+/// An empty directory list disables tablebases. Errors keep the current catalog.
+pub fn Game.set_tablebase_directories(mut game: Game, directories: Vec<str>) -> Result<TablebaseCounts, str>
+    needs { std.sys.Fs }
+{
+    if directories.is_empty() {
+        close_catalog(std.mem.replace(mut game.tablebase, .None))
+        game.new_game()
+        return .Ok(TablebaseCounts {})
+    }
+    let catalog = tablebase.open_checked(directories)?
+    let counts = TablebaseCounts {
+        wdl_count: tablebase.wdl_count(catalog),
+        dtz_count: tablebase.dtz_count(catalog),
+        largest_piece_count: tablebase.largest_piece_count(catalog),
+    }
+    close_catalog(std.mem.replace(mut game.tablebase, .Some(move catalog)))
+    game.new_game()
+    .Ok(counts)
+}
+
+/// Clear scores when the effective probing settings change.
+pub fn Game.set_tablebase_probing(mut game: Game, options: search.TablebaseProbing) {
+    let catalog = tablebase_view(game.tablebase)
+    if catalog is .Some(tables) && search.changes_probing(options, game.probing, tables) {
+        game.new_game()
+    }
+    game.probing = options
+}
+
+/// Set the UCI probing values without requiring access to the search package.
+pub fn Game.set_probing_values(mut game: Game, depth: i64, fifty_move_rule: bool, limit: i64) {
+    game.set_tablebase_probing(search.TablebaseProbing {
+        syzygy_probe_depth: depth,
+        fifty_move_rule,
+        syzygy_probe_limit: limit,
+    })
+}
+
+/// Select the mode for future searches. The table switches mode at the search.
+pub fn Game.set_selective_search(mut game: Game, selective: bool) {
+    game.selective = selective
+}
+
+pub fn Game.new_game(mut game: Game) {
+    search.clear_table(mut game.table)
+}

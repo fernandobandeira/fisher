@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Measure search release and check live shutdown on a release Fisher executable."""
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import select
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+
+# Position A and the zero-limit cases from crates/uci/tests/staged/pondering.rs.
+POSITION_A = "position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1"
+RELEASE_SECONDS = 0.250
+SETUP_SECONDS = 30
+MOVE = r"[a-h][1-8][a-h][1-8][nbrq]?"
+BESTMOVE = re.compile(rf"bestmove ({MOVE})(?: ponder {MOVE})?")
+
+
+class Failure(Exception):
+    pass
+
+
+def snapshot_engine(engine, directory):
+    snapshot = directory / "fisher"
+    shutil.copy2(engine, snapshot)
+    digest = hashlib.sha256(snapshot.read_bytes()).hexdigest()
+    print(f"engine sha256 {digest}", flush=True)
+    return snapshot
+
+
+class Session:
+    def __init__(self, engine):
+        self.process = subprocess.Popen(
+            [engine], stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True,
+        )
+        self.pending = bytearray()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        if self.process.poll() is None:
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        self.process.stdin.close()
+        self.process.stdout.close()
+        self.process.wait()
+
+    def command(self, command):
+        self.process.stdin.write(f"{command}\n".encode("ascii"))
+        sent = time.monotonic()
+        self.process.stdin.flush()
+        return sent
+
+    def line(self, deadline):
+        fd = self.process.stdout.fileno()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise Failure("deadline expired waiting for a complete reply")
+            newline = self.pending.find(b"\n")
+            if newline >= 0:
+                line = self.pending[:newline].decode("ascii")
+                del self.pending[:newline + 1]
+                return line
+            readable, _, _ = select.select([fd], [], [], remaining)
+            if not readable:
+                raise Failure("deadline expired waiting for a complete reply")
+            chunk = os.read(fd, 8192)
+            if not chunk:
+                if self.pending:
+                    raise Failure("EOF in an incomplete reply")
+                return None
+            self.pending.extend(chunk)
+
+    def before_release(self, expected, allow_depths=True):
+        deadline = time.monotonic() + SETUP_SECONDS
+        while True:
+            line = self.line(deadline)
+            if line is None or line.startswith("bestmove"):
+                raise Failure(f"expected {expected} before release, got {line!r}")
+            if line == expected or (
+                expected.startswith("info depth ") and line.startswith(expected + " ")
+            ):
+                return line
+            if not allow_depths or not line.startswith("info depth "):
+                raise Failure(f"expected {expected} before release, got {line!r}")
+
+    def wait_for_expired_clock(self):
+        # wtime 1500 gives 50 ms for the move with the pinned 10 ms margin.
+        # A finished depth reporting at least 40 ms is the progress witness.
+        deadline = time.monotonic() + SETUP_SECONDS
+        while True:
+            line = self.line(deadline)
+            if line is None or not line.startswith("info depth "):
+                raise Failure(f"expected search progress before release, got {line!r}")
+            elapsed = re.search(r"\btime (\d+)\b", line)
+            if elapsed and int(elapsed[1]) >= 40:
+                return
+
+    def send_release(self, command, allow_depths=True):
+        # A single engine write may leave bytes in both pending and the pipe.
+        # Keep an unfinished depth reply for line(), but reject any other
+        # reply that has already started, even if it has no newline yet.
+        fd = self.process.stdout.fileno()
+        deadline = time.monotonic() + SETUP_SECONDS
+        depth = b"info depth "
+        while True:
+            if time.monotonic() >= deadline:
+                raise Failure(f"deadline expired draining replies before {command}")
+            *complete, partial = self.pending.split(b"\n")
+            for line in complete:
+                if not allow_depths or not line.startswith(depth):
+                    raise Failure(f"unexpected reply before {command}: {bytes(line)!r}")
+            if partial and not (
+                allow_depths and (depth.startswith(partial) or partial.startswith(depth))
+            ):
+                raise Failure(f"unexpected partial reply before {command}: {bytes(partial)!r}")
+            self.pending = partial
+            if not select.select([fd], [], [], 0)[0]:
+                break
+            chunk = os.read(fd, 8192)
+            if not chunk:
+                raise Failure(f"stdout closed before {command}")
+            self.pending.extend(chunk)
+        if command == "EOF":
+            sent = time.monotonic()
+            self.process.stdin.close()
+            return sent
+        return self.command(command)
+
+    def release(self, command, expected_move=None, expected_line=None, allow_depths=True):
+        sent = self.send_release(command, allow_depths)
+        deadline = sent + RELEASE_SECONDS
+        try:
+            while True:
+                line = self.line(deadline)
+                elapsed = time.monotonic() - sent
+                if elapsed > RELEASE_SECONDS:
+                    raise Failure(f"complete reply received after {elapsed * 1000:.3f} ms")
+                if allow_depths and line is not None and line.startswith("info depth "):
+                    continue
+                match = BESTMOVE.fullmatch(line or "")
+                if not match or (expected_move and match[1] != expected_move):
+                    raise Failure(f"unexpected reply {line!r}")
+                if expected_line is not None and line != expected_line:
+                    raise Failure(f"expected {expected_line!r}, got {line!r}")
+                return elapsed * 1000
+        except Failure as error:
+            raise Failure(f"expected bestmove within 250 ms of {command}: {error}") from error
+
+    def finish(self):
+        self.command("quit")
+        self.expect_exit()
+
+    def expect_exit(self, expected_status=0):
+        deadline = time.monotonic() + SETUP_SECONDS
+        line = self.line(deadline)
+        if line is not None:
+            raise Failure(f"unexpected reply after bestmove: {line!r}")
+        status = self.process.wait(timeout=max(0, deadline - time.monotonic()))
+        if status != expected_status:
+            raise Failure(f"expected engine exit status {expected_status}, got {status}")
+
+
+def zero_limit(engine, go, release, time_limit):
+    with Session(engine) as session:
+        session.command(POSITION_A)
+        session.command(go)
+        if time_limit:
+            session.before_release("info depth 1", allow_depths=False)
+        session.command("isready")
+        session.before_release("readyok", allow_depths=time_limit)
+        expected_line = None if time_limit else "bestmove h8g8"
+        elapsed = session.release(
+            release, "h8g8", expected_line, allow_depths=time_limit
+        )
+        session.finish()
+        return elapsed
+
+
+def measure_release(engine, go, release, progress):
+    with Session(engine) as session:
+        session.command("position startpos")
+        session.command(go)
+        expected_line = None
+        if progress == "expired clock":
+            session.wait_for_expired_clock()
+        else:
+            session.before_release("info depth 1", allow_depths=False)
+            if progress == 2:
+                depth = session.before_release("info depth 2", allow_depths=False)
+                variation = depth.partition(" pv ")[2].split()
+                if len(variation) < 2:
+                    raise Failure(f"expected two moves in depth 2's variation, got {depth!r}")
+                expected_line = f"bestmove {variation[0]} ponder {variation[1]}"
+        session.command("isready")
+        session.before_release("readyok", allow_depths=progress != 2)
+        elapsed = session.release(
+            release, expected_line=expected_line, allow_depths=progress != 2
+        )
+        session.finish()
+        return elapsed
+
+
+def measure_shutdown(engine, command):
+    # Require a finished depth and a ready reply while the infinite search
+    # still owes its move. Keep stdin open when sending quit to separate it
+    # from the EOF case.
+    with Session(engine) as session:
+        session.command("position startpos")
+        session.command("go infinite")
+        session.before_release("info depth 1", allow_depths=False)
+        session.command("isready")
+        session.before_release("readyok")
+        elapsed = session.release(command)
+        session.expect_exit()
+        return elapsed
+
+
+def cases(engine):
+    for go, time_limit in (
+        ("go ponder depth 0", False),
+        ("go ponder nodes 0", False),
+        ("go ponder movetime 0", True),
+        ("go ponder wtime 60000 btime 0", True),
+    ):
+        for release in ("ponderhit", "stop"):
+            yield f"{go} / {release}", zero_limit, (engine, go, release, time_limit)
+
+    # D10 and D107, using the two due-hit cases in pondering/schedules.md.
+    for go, release, progress in (
+        ("go infinite", "stop", 1),
+        ("go ponder wtime 1500 depth 2", "ponderhit", 2),
+        ("go ponder wtime 1500", "ponderhit", "expired clock"),
+    ):
+        yield f"{go} / {release}", measure_release, (engine, go, release, progress)
+
+    for command in ("quit", "EOF"):
+        yield f"go infinite / {command}", measure_shutdown, (engine, command)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("engine", type=Path)
+    parser.add_argument("--trials", type=int, default=10)
+    args = parser.parse_args()
+    if args.trials < 1:
+        parser.error("--trials must be positive")
+    with tempfile.TemporaryDirectory(prefix="fisher-pondering-") as directory:
+        try:
+            engine = snapshot_engine(args.engine, Path(directory))
+        except OSError as error:
+            print(error, file=sys.stderr)
+            return 1
+        for label, run, arguments in cases(engine):
+            samples = []
+            for trial in range(1, args.trials + 1):
+                try:
+                    samples.append(run(*arguments))
+                except (Failure, OSError, subprocess.TimeoutExpired) as error:
+                    print(f"{label}, trial {trial}: {error}", file=sys.stderr)
+                    return 1
+            times = ", ".join(f"{elapsed:.3f}" for elapsed in samples)
+            print(f"{label}: [{times}] ms (median {statistics.median(samples):.3f} ms)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

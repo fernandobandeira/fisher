@@ -1,0 +1,89 @@
+namespace tablebase
+
+// Syzygy codes use bit 3 for Black, and the low three bits for the piece kind.
+// Pack the count for each code into four bits (a table has at most seven pieces).
+@derive(Copy)
+priv struct Material { counts: u64, total: u64 }
+
+priv struct Occupancy { material: Material, squares: [u64; 16] }
+
+priv fn material_count(material: Material, code: u64) -> u64 {
+    (material.counts >> (4 * code)) & 15
+}
+
+priv fn swapped_counts(material: Material) -> u64 {
+    (material.counts << 32) | (material.counts >> 32)
+}
+
+priv fn material_key(material: Material) -> u64 {
+    std.num.min(material.counts, swapped_counts(material))
+}
+
+priv fn pawn_counts(material: Material) -> (u64, u64) {
+    let white = material_count(material, 1)
+    let black = material_count(material, 9)
+    if white == 0 || black == 0 {
+        return (white + black, 0)
+    }
+    (std.num.min(white, black), std.num.max(white, black))
+}
+
+priv fn unique_count(material: Material) -> u64 {
+    let unique = 0
+    for code in 0..16 {
+        if material_count(material, code) == 1 {
+            unique += 1
+        }
+    }
+    unique
+}
+
+priv fn from_table_name(name: str) -> Option<Material> {
+    if name.len() < 4 || name.len() > 8 {
+        return .None
+    }
+    let colors = name.split("v")
+    if colors.len() != 2 || !colors[0].starts_with("K") || !colors[1].starts_with("K") {
+        return .None
+    }
+    let counts: u64 = 0
+    for color in 0..2 {
+        let pieces = colors[color]
+        for index in 0..pieces.len() {
+            let kind: u64 = match pieces.byte(index) {
+                80 => 1, // P
+                78 => 2, // N
+                66 => 3, // B
+                82 => 4, // R
+                81 => 5, // Q
+                75 => 6, // K
+                _ => return .None,
+            }
+            counts += 1u64 << (4 * (kind + 8 * color))
+        }
+    }
+    let material = Material { counts, total: name.len() - 1 }
+    if material_count(material, 6) != 1 || material_count(material, 14) != 1 {
+        return .None
+    }
+    .Some(material)
+}
+
+priv fn occupancy(position: rules.Position) -> Occupancy {
+    let squares: [u64; 16] = [0; 16]
+    let counts: u64 = 0
+    let total: u64 = 0
+    for square in 0..64 {
+        let piece = rules.piece_at(position, square.to_i64())
+        if piece != 0 {
+            let code = if piece < 0 { (8 - piece).to_u64() } else { piece.to_u64() }
+            squares[code] |= 1u64 << square
+            counts += 1u64 << (4 * code)
+            total += 1
+            if total > 7 {
+                break
+            }
+        }
+    }
+    Occupancy { material: Material { counts, total }, squares }
+}

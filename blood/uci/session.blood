@@ -1,0 +1,315 @@
+namespace uci
+
+priv enum Active {
+    Idle,
+    Searching { infinite: bool },
+    Held { infinite: bool, line: str },
+}
+
+priv struct Session {
+    setup: Setup,
+    requested_variations: i64 = 1,
+    ponder: bool = false,
+    tablebase: Option<deepening.TablebaseCounts> = .None,
+    probing: Probing = Probing {},
+    active: Active = .Idle,
+    deferred: std.VecDeque<Event>,
+    pending_resets: u64 = 0,
+    pending_tablebase_reports: u64 = 0,
+}
+
+pub fn run_session() -> bool
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Poll, std.tasks.Tasks } {
+    let events = std.sync.Channel.unbounded<Event>()
+    let work = std.sync.Channel.unbounded<Work>()
+    let closing = std.sync.Atomic.new(false)
+    let control = SearchControl { interrupt: std.sync.Atomic.new(false), pondering: std.sync.Atomic.new(false) }
+    let session = Session {
+        setup: Setup { position: rules.starting(), earlier: Vec.new() },
+        deferred: std.VecDeque.new(),
+    }
+    let success = scope {
+        let reader = fork { read_input(events, closing) }
+        let worker = fork { run_searches(work, events, control) }
+        let ran = try {
+            run(mut session, events, work, control)?
+            true
+        } catch {
+            std.sys.IoError { .. } | SessionFailure { .. } => false,
+        }
+        control.interrupt.store(true, .Relaxed)
+        closing.store(true, .Relaxed)
+        std.sync.Channel.close(work)
+        std.sync.Channel.close(events)
+        std.tasks.Task.join_ok(move worker)
+        std.tasks.Task.cancel(move reader)
+        ran
+    }
+    std.sync.Channel.release(move work)
+    std.sync.Channel.release(move events)
+    success
+}
+
+priv fn receive(events: std.sync.Channel<Event>) -> Event fails { SessionFailure } {
+    try { events.recv()? } catch { _ => { fail SessionFailure {} } }
+}
+
+priv fn request(work: std.sync.Channel<Work>, move command: Work) fails { SessionFailure } {
+    if work.send(move command).is_err() { fail SessionFailure {} }
+}
+
+priv fn run(mut session: Session, events: std.sync.Channel<Event>, work: std.sync.Channel<Work>, control: SearchControl)
+    needs { std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, SessionFailure } {
+    while true {
+        let event = session.deferred.pop_front() ?? receive(events)?
+        if event is .Line(line) {
+            let command = parse_command(line)
+            if command is .Quit {
+                release(mut session, events, control)?
+                while session.deferred.pop_front() is .Some(deferred) {
+                    if deferred is .EndOfInput(false) { fail SessionFailure {} }
+                }
+                return
+            }
+            handle_command(mut session, move command, events, work, control)?
+        } else if event is .EndOfInput(clean) {
+            release(mut session, events, control)?
+            if !clean { fail SessionFailure {} }
+            return
+        } else {
+            handle_search_event(mut session, move event, events, control)?
+        }
+    }
+}
+
+priv fn handle_command(mut session: Session, move command: Command, events: std.sync.Channel<Event>,
+    work: std.sync.Channel<Work>, control: SearchControl)
+    needs { std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, SessionFailure } {
+    match move command {
+        .Uci => { handshake()? },
+        .IsReady => {
+            if session.active is .Idle { wait_for_resets(mut session, events)? }
+            send("readyok")?
+        },
+        .NewGame => {
+            request(work, .NewGame)?
+            session.pending_resets = session.pending_resets + 1u64
+            if session.tablebase.is_some() {
+                session.pending_tablebase_reports = session.pending_tablebase_reports + 1u64
+            }
+            report_completed_resets(mut session, events)?
+        },
+        .Position(tokens) => {
+            if !(session.active is .Idle) {
+                send("info string position rejected: waiting for stop")?
+                return
+            }
+            match setup_position(tokens) {
+                .Ok(setup) => { session.setup = move setup },
+                .Err(reason) => { send("info string position rejected: $reason")? },
+            }
+        },
+        .Go(parameters) => {
+            if !(session.active is .Idle) {
+                send("info string go rejected: waiting for stop")?
+                return
+            }
+            control.interrupt.store(false, .Relaxed)
+            control.pondering.store(parameters.ponder, .Relaxed)
+            session.active = .Searching { infinite: parameters.limits.infinite }
+            let search = deepening.SearchRequest {
+                position: session.setup.position,
+                earlier: session.setup.earlier.clone(),
+                eligible_root_moves: eligible_root_moves(session.setup.position, parameters.searchmoves),
+                limits: parameters.limits,
+                requested_variations: session.requested_variations,
+                started: std.sys.Clock.now(),
+            }
+            request(work, .Search(move search))?
+        },
+        .SetOption(option) => {
+            if session.active is .Idle {
+                set_option(mut session, move option, events, work)?
+            } else {
+                send("info string setoption rejected: waiting for stop")?
+            }
+        },
+        .PonderHit => {
+            control.pondering.store(false, .Relaxed)
+            if session.active is .Held { infinite: false, .. } {
+                release_held(mut session, events)?
+            }
+        },
+        .Stop => { release(mut session, events, control)? },
+        .Ignored | .Quit => {},
+    }
+}
+
+priv fn handle_search_event(mut session: Session, move event: Event, events: std.sync.Channel<Event>,
+    control: SearchControl) needs { std.sys.Stdio } fails { std.sys.IoError, SessionFailure } {
+    match move event {
+        .Depth(depth, hits) => {
+            let table_hits: Option<u64> = if session.tablebase.is_some() { Option.Some(hits) } else { Option.None }
+            report_depth(depth, table_hits)?
+        },
+        .BestMove(line) => {
+            let .Searching { infinite } = session.active else { fail SessionFailure {} }
+            if infinite || control.pondering.load(.Relaxed) {
+                session.active = .Held { infinite: infinite, line: move line }
+            } else {
+                session.active = .Idle
+                send(line)?
+                report_completed_resets(mut session, events)?
+            }
+        },
+        .SearchFailed(reason) => {
+            send("info string tablebase failed: $reason; exiting")?
+            fail SessionFailure {}
+        },
+        .Reset => { session.pending_resets = session.pending_resets - 1u64 },
+        _ => { fail SessionFailure {} },
+    }
+}
+
+priv fn release(mut session: Session, events: std.sync.Channel<Event>, control: SearchControl)
+    needs { std.sys.Stdio } fails { std.sys.IoError, SessionFailure } {
+    if session.active is .Searching { .. } { control.interrupt.store(true, .Relaxed) }
+    while session.active is .Searching { .. } {
+        let event = receive(events)?
+        if event is .Line(_) | .EndOfInput(_) {
+            session.deferred.push_back(move event)
+        } else {
+            handle_search_event(mut session, move event, events, control)?
+        }
+    }
+    release_held(mut session, events)?
+}
+
+priv fn release_held(mut session: Session, events: std.sync.Channel<Event>)
+    needs { std.sys.Stdio } fails { std.sys.IoError, SessionFailure } {
+    if session.active is .Held { line, .. } { send(line)? }
+    session.active = .Idle
+    report_completed_resets(mut session, events)?
+}
+
+priv fn wait_for_resets(mut session: Session, events: std.sync.Channel<Event>) fails { SessionFailure } {
+    while session.pending_resets > 0u64 {
+        let event = receive(events)?
+        match move event {
+            .Reset => { session.pending_resets = session.pending_resets - 1u64 },
+            .Line(line) => { session.deferred.push_back(.Line(move line)) },
+            .EndOfInput(clean) => { session.deferred.push_back(.EndOfInput(clean)) },
+            _ => { fail SessionFailure {} },
+        }
+    }
+}
+
+priv fn report_completed_resets(mut session: Session, events: std.sync.Channel<Event>)
+    needs { std.sys.Stdio } fails { std.sys.IoError, SessionFailure } {
+    if session.active is .Idle && session.pending_tablebase_reports > 0u64 {
+        wait_for_resets(mut session, events)?
+        for _ in 0u64..session.pending_tablebase_reports {
+            report_tablebase(session.tablebase)?
+        }
+        session.pending_tablebase_reports = 0u64
+    }
+}
+
+priv fn report_tablebase(counts: Option<deepening.TablebaseCounts>)
+    needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if counts is .Some(found) {
+        send("info string Found ${found.wdl_count} WDL and ${found.dtz_count} DTZ tablebase files (up to ${found.largest_piece_count}-man).")?
+    }
+}
+
+priv fn set_option(mut session: Session, move setting: Setting, events: std.sync.Channel<Event>, work: std.sync.Channel<Work>)
+    needs { std.sys.Stdio } fails { std.sys.IoError, SessionFailure } {
+    let command = match move setting {
+        .Hash(value) => {
+            let .Some(mib) = value else {
+                option_failure("Hash requires an integer from 1 to $MAX_HASH_MIB")?
+                return
+            }
+            Work.Hash(mib)
+        },
+        .MultiPv(value) => {
+            if value is .Some(count) {
+                session.requested_variations = count.to_i64()
+            } else {
+                send("info string setoption rejected: MultiPV requires an integer from 1 to 255")?
+            }
+            return
+        },
+        .Ponder(value) => {
+            if value is .Some(ponder) {
+                session.ponder = ponder
+            } else {
+                send("info string setoption rejected: Ponder requires true or false")?
+            }
+            return
+        },
+        .SelectiveSearch(value) => {
+            let .Some(selective) = value else {
+                option_failure("SelectiveSearch requires true or false")?
+                return
+            }
+            Work.SelectiveSearch(selective)
+        },
+        .SyzygyPath(path) => Work.Directories(tablebase_directories(path)),
+        .ProbeDepth(value) => {
+            let .Some(depth) = value else {
+                option_failure("SyzygyProbeDepth requires an integer from 1 to 100")?
+                return
+            }
+            session.probing.depth = depth.to_i64()
+            Work.Probing(session.probing)
+        },
+        .FiftyMoveRule(value) => {
+            let .Some(enabled) = value else {
+                option_failure("Syzygy50MoveRule requires true or false")?
+                return
+            }
+            session.probing.fifty_move_rule = enabled
+            Work.Probing(session.probing)
+        },
+        .ProbeLimit(value) => {
+            let .Some(limit) = value else {
+                option_failure("SyzygyProbeLimit requires an integer from 0 to 7")?
+                return
+            }
+            session.probing.limit = limit.to_i64()
+            Work.Probing(session.probing)
+        },
+    }
+    wait_for_resets(mut session, events)?
+    request(work, move command)?
+    while true {
+        match move receive(events)? {
+            .OptionSet => { return },
+            .OptionFailed(reason) => { option_failure(reason)?; return },
+            .TablebaseSet(counts) => {
+                session.tablebase = if counts.wdl_count != 0 { Option.Some(move counts) } else { Option.None }
+                report_tablebase(session.tablebase)?
+                return
+            },
+            .Line(line) => { session.deferred.push_back(.Line(move line)) },
+            .EndOfInput(clean) => { session.deferred.push_back(.EndOfInput(clean)) },
+            _ => { fail SessionFailure {} },
+        }
+    }
+}
+
+priv fn tablebase_directories(path: str) -> Vec<str> {
+    let directories = Vec.new<str>()
+    if path == "<empty>" { return directories }
+    let separator = if std.os.target() is .Windows { ";" } else { ":" }
+    for directory in move path.split(separator) {
+        if !directory.is_empty() { directories.push(move directory) }
+    }
+    directories
+}
+
+priv fn option_failure(reason: str) needs { std.sys.Stdio } fails { std.sys.IoError, SessionFailure } {
+    send("info string setoption failed: $reason; exiting")?
+    fail SessionFailure {}
+}

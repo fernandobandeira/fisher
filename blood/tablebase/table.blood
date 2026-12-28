@@ -1,0 +1,149 @@
+namespace tablebase
+
+@derive(Copy)
+priv struct DtzMap {
+    offset: u64,
+    length: u64,
+    width: u64,
+}
+
+priv struct Subtable {
+    encoded: Encoding,
+    pairs: Pairs,
+    flags: u64,
+    maps: Option<[DtzMap; 4]> = .None,
+}
+
+priv struct Table {
+    subtables: Vec<Subtable>,
+    split: bool,
+    pawns: bool,
+}
+
+priv fn load_table(fd: std.os.Fd, material: Material, wdl: bool, size: u64) -> Table
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let input = reader(size)?
+    let magic = if wdl { 0x5d23e871u64 } else { 0xa50c66d7u64 }
+    if take(mut input, fd, 4)? != magic {
+        fail InvalidTable { reason: "has a bad magic number" }
+    }
+    let flags = take(mut input, fd, 1)?
+    let (pawns, other) = pawn_counts(material)
+    let asymmetric = material.counts != swapped_counts(material)
+    if flags >> 4 != material.total || ((flags & 2) != 0) != (pawns > 0) || ((flags & 1) != 0) != asymmetric {
+        fail InvalidTable { reason: "has table flags inconsistent with its material" }
+    }
+    let split = wdl && asymmetric
+    let files: u64 = if pawns > 0 { 4 } else { 1 }
+    let sides: u64 = if split { 2 } else { 1 }
+    let encodings = Vec.with_capacity<Encoding>(files * sides)
+    for file in 0..files {
+        let order = take(mut input, fd, 1)?
+        let other_order = if other > 0 { take(mut input, fd, 1)? } else { 255 }
+        let packed: [u64; 7] = [0; 7]
+        for index in 0..material.total {
+            packed[index] = take(mut input, fd, 1)?
+        }
+        for side in 0..sides {
+            let shift = 4 * side
+            let pieces: [u64; 7] = [0; 7]
+            for index in 0..material.total {
+                pieces[index] = (packed[index] >> shift) & 15
+            }
+            encodings.push(encoding(material, file, (order >> shift) & 15, (other_order >> shift) & 15, pieces)?)
+        }
+    }
+    align(mut input, 2)?
+    let subtables = Vec.with_capacity<Subtable>(encodings.len())
+    for encoded in move encodings {
+        let (pair_flags, pairs) = read_pairs(mut input, fd, encoded.size, wdl)?
+        subtables.push(Subtable { encoded: move encoded, pairs, flags: pair_flags })
+    }
+    if !wdl {
+        for subtable in mut subtables {
+            subtable.maps = read_maps(mut input, fd, subtable.flags)?
+        }
+        align(mut input, 2)?
+    }
+    for subtable in mut subtables {
+        let width = 6 * subtable.pairs.index_entries
+        subtable.pairs.index_start = skip(mut input, width)?
+    }
+    for subtable in mut subtables {
+        let width = 2 * subtable.pairs.blocks
+        subtable.pairs.lengths_start = skip(mut input, width)?
+    }
+    for subtable in mut subtables {
+        align(mut input, 64)?
+        let width = subtable.pairs.real_blocks * subtable.pairs.block_bytes
+        subtable.pairs.data_start = skip(mut input, width)?
+    }
+    align(mut input, 64)?
+    if input.offset != input.end {
+        fail InvalidTable { reason: "has the wrong size for its layout" }
+    }
+    Table { subtables, split, pawns: pawns > 0 }
+}
+
+priv fn read_maps(mut input: Reader, fd: std.os.Fd, flags: u64) -> Option<[DtzMap; 4]>
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    if (flags & 2) == 0 {
+        return .None
+    }
+    let width: u64 = if (flags & 16) != 0 { 2 } else { 1 }
+    align(mut input, width)?
+    let maps = [DtzMap { offset: 0, length: 0, width }; 4]
+    for index in 0..4 {
+        let length = take(mut input, fd, width)?
+        let offset = skip(mut input, width * length)?
+        maps[index] = DtzMap { offset, length, width }
+    }
+    .Some(maps)
+}
+
+priv fn read_table_value(table: Table, fd: std.os.Fd, material: Material, board: Occupancy,
+                         color: i64, wdl: bool, outcome: i64) -> Option<i64>
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let symmetric = material.counts == swapped_counts(material)
+    let flip = if symmetric { color == 1 } else { material.counts != board.material.counts }
+    let black = !symmetric && ((color == 1) != flip)
+    let file = if table.pawns { pawn_file(table.subtables[0].encoded, board, flip)? } else { 0 }
+    let side: u64 = if black { 1 } else { 0 }
+    let number = if table.split { file * 2 + side } else { file }
+    let subtable = table.subtables[number]
+    if !wdl && !symmetric && (((subtable.flags & 1) != 0) != black) {
+        return .None
+    }
+    let index = position_index(subtable.encoded, board, flip)?
+    if index >= subtable.encoded.size {
+        fail InvalidTable { reason: "has an invalid position index" }
+    }
+    let value = pairs_value(subtable.pairs, fd, index)?
+    if !wdl {
+        return .Some(dtz_value(subtable, fd, value, outcome)?)
+    }
+    if value > 4 {
+        fail InvalidTable { reason: "has an invalid WDL value" }
+    }
+    .Some(value.to_i64() - 2)
+}
+
+priv fn dtz_value(subtable: Subtable, fd: std.os.Fd, value: u64, outcome: i64) -> i64
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let (index, plies): (u64, u64) = match outcome {
+        2 => (0, 4),
+        -2 => (1, 8),
+        1 => (2, 0),
+        -1 => (3, 0),
+        _ => fail InvalidTable { reason: "has an invalid WDL for DTZ" },
+    }
+    let distance = value
+    if subtable.maps is .Some(maps) {
+        let map = maps[index]
+        if value >= map.length {
+            fail InvalidTable { reason: "has an invalid DTZ map index" }
+        }
+        distance = read_value(fd, map.offset + map.width * value, map.width)?
+    }
+    distance.to_i64() * (if (subtable.flags & plies) == 0 { 2 } else { 1 })
+}

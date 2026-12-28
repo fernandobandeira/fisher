@@ -1,0 +1,7 @@
+Package {
+    name: "search"
+    deps: [
+        Dep { name: "rules" }
+        Dep { name: "tablebase", caps: [.Fs] }
+    ]
+}

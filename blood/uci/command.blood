@@ -1,0 +1,345 @@
+namespace uci
+
+priv enum Command {
+    Uci,
+    IsReady,
+    NewGame,
+    Position(Vec<str>),
+    Go(GoParameters),
+    SetOption(Setting),
+    Stop,
+    PonderHit,
+    Quit,
+    Ignored,
+}
+
+priv struct GoParameters {
+    limits: deepening.Limits,
+    searchmoves: Vec<str>,
+    ponder: bool,
+}
+
+priv enum Setting {
+    Hash(Option<u64>),
+    MultiPv(Option<u64>),
+    Ponder(Option<bool>),
+    SelectiveSearch(Option<bool>),
+    SyzygyPath(str),
+    ProbeDepth(Option<u64>),
+    FiftyMoveRule(Option<bool>),
+    ProbeLimit(Option<u64>),
+}
+
+priv const MAX_HASH_MIB: u64 = 33554432
+
+// ASCII whitespace includes vertical tab, matching Stockfish's C locale.
+priv fn command_tokens(line: str) -> Vec<str> {
+    let tokens = Vec.new<str>()
+    let start = 0u64
+    for index in 0u64..line.len() {
+        let byte = line.byte(index)
+        if byte == 32u8 || (byte >= 9u8 && byte <= 13u8) {
+            if start < index {
+                tokens.push(line[start..index].clone())
+            }
+            start = index + 1u64
+        }
+    }
+    if start < line.len() {
+        tokens.push(line[start..line.len()].clone())
+    }
+    tokens
+}
+
+priv fn parse_command(line: str) -> Command {
+    let tokens = command_tokens(line)
+    for index in 0u64..tokens.len() {
+        let first = index + 1u64
+        match tokens[index] {
+            "uci" => { return .Uci },
+            "isready" => { return .IsReady },
+            "ucinewgame" => { return .NewGame },
+            "position" => { return .Position(tokens.slice(first, tokens.len())) },
+            "go" => { return .Go(parse_go(tokens, first)) },
+            "stop" => { return .Stop },
+            "ponderhit" => { return .PonderHit },
+            "quit" => { return .Quit },
+            "setoption" => { return parse_setoption(tokens, first) },
+            "debug" | "register" => { return .Ignored },
+            _ => {},
+        }
+    }
+    .Ignored
+}
+
+priv fn parse_setoption(tokens: Vec<str>, first: u64) -> Command {
+    // Stockfish consumes whatever occupies the name position.
+    let name_index = first + 1u64
+    if name_index >= tokens.len() {
+        return .Ignored
+    }
+    let value_index = name_index + 2u64
+    if name_index + 1u64 < tokens.len() && tokens[name_index + 1u64] != "value" {
+        return .Ignored
+    }
+    let name = std.text.ascii_lower_str(tokens[name_index])
+    if name == "syzygypath" {
+        let path = if value_index < tokens.len() {
+            std.text.join(tokens.slice(value_index, tokens.len()), " ")
+        } else { "" }
+        return .SetOption(.SyzygyPath(move path))
+    }
+    let value = if value_index + 1u64 == tokens.len() {
+        tokens[value_index].clone()
+    } else { "" }
+    match name {
+        "hash" => .SetOption(.Hash(in_range(value, 1, MAX_HASH_MIB))),
+        "multipv" => .SetOption(.MultiPv(in_range(value, 1, 255))),
+        "ponder" => .SetOption(.Ponder(check_value(value))),
+        "selectivesearch" => .SetOption(.SelectiveSearch(check_value(value))),
+        "syzygyprobedepth" => .SetOption(.ProbeDepth(in_range(value, 1, 100))),
+        "syzygy50moverule" => .SetOption(.FiftyMoveRule(check_value(value))),
+        "syzygyprobelimit" => .SetOption(.ProbeLimit(in_range(value, 0, 7))),
+        _ => .Ignored,
+    }
+}
+
+priv fn check_value(text: str) -> Option<bool> {
+    match std.text.ascii_lower_str(text) {
+        "true" => .Some(true),
+        "false" => .Some(false),
+        _ => .None,
+    }
+}
+
+priv fn in_range(text: str, least: u64, most: u64) -> Option<u64> {
+    let .Some(value) = decimal(text) else { return .None }
+    if value >= least && value <= most { .Some(value) } else { .None }
+}
+
+priv fn is_decimal(text: str, start: u64) -> bool {
+    if start >= text.len() { return false }
+    for index in start..text.len() {
+        let byte = text.byte(index)
+        if byte < 48u8 || byte > 57u8 { return false }
+    }
+    true
+}
+
+priv fn decimal(text: str) -> Option<u64> {
+    let start = if text.starts_with("+") { 1u64 } else { 0u64 }
+    if !is_decimal(text, start) { return .None }
+    let digits = text[start..text.len()].clone()
+    try { .Some(std.num.parse_u64(digits)?) } catch {
+        std.Malformed { .. } | std.Overflow { .. } => Option.None,
+    }
+}
+
+priv fn parse_go(tokens: Vec<str>, first: u64) -> GoParameters {
+    let parameters = GoParameters { limits: deepening.Limits {}, searchmoves: Vec.new(), ponder: false }
+    let index = first
+    while index < tokens.len() {
+        let word = tokens[index].clone()
+        index = index + 1u64
+        match word {
+            "searchmoves" => {
+                while index < tokens.len() {
+                    let movement = std.text.ascii_lower_str(tokens[index])
+                    if !is_move_text(movement) { break }
+                    parameters.searchmoves.push(move movement)
+                    index = index + 1u64
+                }
+                continue
+            },
+            "ponder" => { parameters.ponder = true; continue },
+            "infinite" => { parameters.limits.infinite = true; continue },
+            "wtime" | "btime" | "winc" | "binc" | "movestogo" |
+            "depth" | "nodes" | "mate" | "movetime" => {},
+            _ => { continue },
+        }
+        if index == tokens.len() { break }
+        let value = tokens[index].clone()
+        let number = if (word == "wtime" || word == "btime") &&
+            value.starts_with("-") && is_decimal(value, 1) {
+            Option.Some(0u64)
+        } else { decimal(value) }
+        if number.is_none() { continue }
+        index = index + 1u64
+        match word {
+            "depth" => { parameters.limits.depth = number },
+            "nodes" => { parameters.limits.nodes = number },
+            "mate" => { parameters.limits.mate = number },
+            "movetime" => { parameters.limits.movetime = number },
+            "wtime" => { parameters.limits.wtime = number },
+            "btime" => { parameters.limits.btime = number },
+            "winc" => { parameters.limits.winc = number },
+            "binc" => { parameters.limits.binc = number },
+            "movestogo" => { parameters.limits.movestogo = number },
+            _ => {},
+        }
+    }
+    parameters
+}
+
+priv fn is_move_text(text: str) -> bool {
+    if text == "0000" { return true }
+    if text.len() != 4u64 && text.len() != 5u64 { return false }
+    for index in [0u64, 2u64] {
+        let file = text.byte(index)
+        let rank = text.byte(index + 1u64)
+        if file < 97u8 || file > 104u8 || rank < 49u8 || rank > 56u8 {
+            return false
+        }
+    }
+    text.len() == 4u64 || (text.byte(4) == 110u8 || text.byte(4) == 98u8 || text.byte(4) == 114u8 || text.byte(4) == 113u8)
+}
+
+priv struct Setup {
+    position: rules.Position,
+    earlier: Vec<rules.Position>,
+}
+
+priv fn setup_position(tokens: Vec<str>) -> Result<Setup, str> {
+    if tokens.is_empty() {
+        return .Err("expected startpos or fen")
+    }
+    let first_move = 1u64
+    let position = match tokens[0] {
+        "startpos" => rules.starting(),
+        "fen" => {
+            while first_move < tokens.len() && tokens[first_move] != "moves" {
+                first_move = first_move + 1u64
+            }
+            if first_move == 1u64 { return .Err("expected FEN after fen") }
+            // Validate move syntax before accepting or rejecting the FEN.
+            rules.starting()
+        },
+        _ => { return .Err("expected startpos or fen") },
+    }
+    if first_move < tokens.len() && tokens[first_move] != "moves" {
+        return .Err("expected moves after startpos")
+    }
+    for index in first_move + 1u64..tokens.len() {
+        let token = tokens[index].clone()
+        if !is_move_text(std.text.ascii_lower_str(token)) {
+            return .Err("malformed UCI move ${quote_move(token)}")
+        }
+    }
+    if tokens[0] == "fen" {
+        match parse_uci_fen(tokens, first_move) {
+            .Ok(parsed) => { position = parsed },
+            .Err(reason) => { return .Err(move reason) },
+        }
+    }
+    let earlier = Vec.new<rules.Position>()
+    for index in first_move + 1u64..tokens.len() {
+        let token = tokens[index].clone()
+        if token == "0000" { return .Err("null move in position move list") }
+        let .Some(next) = play_uci_move(position, std.text.ascii_lower_str(token)) else {
+            return .Err("illegal UCI move $token")
+        }
+        earlier.push(position)
+        position = next
+    }
+    .Ok(Setup { position: position, earlier: move earlier })
+}
+
+// Use the pinned engine's string-debug spelling for quotes, backslashes
+// and control characters in invalid move tokens.
+priv fn quote_move(token: str) -> str {
+    let quoted = "\""
+    let offset = 0u64
+    while offset < token.len() {
+        let decoded = std.text.decode_char(token, offset)
+        let next = offset + decoded.len
+        let code = decoded.c
+        match code {
+            0 => { quoted.push("\\0") },
+            9 => { quoted.push("\\t") },
+            10 => { quoted.push("\\n") },
+            13 => { quoted.push("\\r") },
+            34 => { quoted.push("\\\"") },
+            92 => { quoted.push("\\\\") },
+            _ => {
+                if code < 32 || (code >= 127 && code <= 159) ||
+                    (code != 32 && std.text.is_whitespace(code)) {
+                    quoted.push("\\u{")
+                    std.text.push_hex_u64(mut quoted, code.to_u64(), 0)
+                    quoted.push("}")
+                } else {
+                    quoted.push(token[offset..next])
+                }
+            },
+        }
+        offset = next
+    }
+    quoted.push("\"")
+    quoted
+}
+
+priv fn play_uci_move(position: rules.Position, text: str) -> Option<rules.Position> {
+    for movement in rules.legal_moves(position) {
+        if rules.move_text(movement) == text {
+            return rules.play(position, movement)
+        }
+    }
+    .None
+}
+
+priv fn parse_uci_fen(tokens: Vec<str>, end: u64) -> Result<rules.Position, str> {
+    if end < 3u64 { return .Err("invalid FEN: expected piece placement and side to move") }
+    let pieces = fen_field(tokens, end, 1, "")
+    let color = fen_field(tokens, end, 2, "")
+    let castling = fen_field(tokens, end, 3, "-")
+    let en_passant = fen_field(tokens, end, 4, "-")
+    let halfmove = fen_field(tokens, end, 5, "0")
+    let fullmove = fen_field(tokens, end, 6, "1")
+    let tail = "$en_passant $halfmove $fullmove"
+    if castling == "KK" || castling == "H" {
+        let with_rights = rules.from_fen("$pieces $color K $tail")
+        if with_rights is .Some(position) { return .Ok(position) }
+        if rules.from_fen("$pieces $color - $tail").is_none() {
+            return read_fen("$pieces $color - $tail")
+        }
+    }
+    read_fen("$pieces $color $castling $tail")
+}
+
+priv fn fen_field(tokens: Vec<str>, end: u64, index: u64, fallback: str) -> str {
+    // Keep Unicode whitespace inside its field when passing it to the FEN parser.
+    if index >= end { return fallback.clone() }
+    let field = std.bytes.Bytes.new()
+    let source = tokens[index].clone()
+    let offset = 0u64
+    while offset < source.len() {
+        let decoded = std.text.decode_char(source, offset)
+        let next = offset + decoded.len
+        if std.text.is_whitespace(decoded.c) {
+            field.push_str("�")
+        } else {
+            field.push_str(source[offset..next])
+        }
+        offset = next
+    }
+    std.bytes.Bytes.into_str_lossy(move field)
+}
+
+priv fn read_fen(text: str) -> Result<rules.Position, str> {
+    match rules.parse_fen(text) {
+        .Ok(position) => .Ok(position),
+        .Err(reason) => .Err("invalid FEN: $reason"),
+    }
+}
+
+priv fn eligible_root_moves(position: rules.Position, listed: Vec<str>) -> Vec<rules.Move> {
+    let eligible = Vec.new<rules.Move>()
+    if listed.is_empty() { return eligible }
+    let legal = rules.legal_moves(position)
+    for movement in legal {
+        if listed.contains(rules.move_text(movement)) {
+            eligible.push(movement)
+        }
+    }
+    if eligible.len() == legal.len() { eligible.clear() }
+    eligible
+}

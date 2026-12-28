@@ -1,0 +1,24 @@
+namespace search
+
+// Evaluate from the side to move's view, mixing opening and endgame scores.
+priv fn evaluate(position: rules.Position) -> i64 {
+    let side_to_move = rules.side_to_move(position)
+    let opening: i64 = 0
+    let endgame: i64 = 0
+    let phase: i64 = 0
+    for square in 0..64 {
+        let piece = rules.piece_at(position, square.to_i64())
+        if piece == 0 { continue }
+        let white = piece > 0
+        let kind = if white { piece } else { -piece }
+        // The board starts at a1 and PeSTO starts at a8. Mirror White's ranks.
+        let entry = if white { square ^ 56 } else { square }
+        let values = PESTO_VALUES[(kind - 1).to_u64()]
+        let sign = if white == (side_to_move == 0) { 1 } else { -1 }
+        opening = opening + sign * (values.opening_value + values.opening[entry])
+        endgame = endgame + sign * (values.endgame_value + values.endgame[entry])
+        phase = phase + values.weight
+    }
+    phase = std.num.min(phase, PESTO_MAX_PHASE)
+    (opening * phase + endgame * (PESTO_MAX_PHASE - phase)) / PESTO_MAX_PHASE
+}

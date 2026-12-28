@@ -1,0 +1,128 @@
+namespace tablebase
+
+priv const MAX_OPEN_FILES: u64 = 128
+
+@derive(Copy, Eq)
+priv struct FileIdentity {
+    length: u64,
+    modified: i64,
+    device: u64,
+    inode: u64,
+    inode_hi: u64,
+}
+
+priv fn file_identity(stat: std.sys.Stat) -> FileIdentity {
+    FileIdentity {
+        length: stat.len, modified: stat.modified.ns, device: stat.dev,
+        inode: stat.inode, inode_hi: stat.inode_hi,
+    }
+}
+
+priv struct Layout {
+    identity: FileIdentity,
+    table: Table,
+}
+
+priv linear struct OpenTable {
+    path: str,
+    fd: std.os.Fd,
+}
+
+// Keep layouts for the life of the catalog. The descriptor limit applies
+// independently of the number of tables whose layouts have been parsed.
+priv struct ProbeCache {
+    layouts: Map<str, Layout>,
+    handles: Vec<OpenTable>,
+    limit: u64,
+}
+
+priv fn probe_cache(limit: u64) -> ProbeCache requires limit > 0 {
+    ProbeCache { layouts: Map.new(), handles: Vec.new_linear(), limit }
+}
+
+priv fn close_handle(move handle: OpenTable) needs { std.sys.Fs } {
+    let OpenTable { path: _, fd } = move handle
+    std.sys.Fs.close_quiet(move fd)
+}
+
+priv fn close_cache(move cache: ProbeCache) needs { std.sys.Fs } {
+    let ProbeCache { layouts: _, handles, .. } = move cache
+    handles.drain_with(close_handle)
+}
+
+priv fn mark_recent(mut handles: Vec<OpenTable>, index: u64) {
+    for next in index + 1..handles.len_linear() {
+        handles.swap(next - 1, next)
+    }
+}
+
+priv fn unavailable_cache() -> InvalidTable {
+    InvalidTable { reason: "has unavailable table cache state" }
+}
+
+priv fn make_handle_slot(mut cache: ProbeCache) needs { std.sys.Fs } fails { InvalidTable } {
+    if cache.handles.len_linear() < cache.limit {
+        return
+    }
+
+    // Evict before opening another descriptor. Keep the layouts so a reopened
+    // path can only use offsets from the same file.
+    mark_recent(mut cache.handles, 0)
+    try {
+        close_handle(cache.handles.pop_linear()?)
+    } catch {
+        std.NotFound {} => fail unavailable_cache(),
+    }
+}
+
+priv fn probe_file(mut cache: ProbeCache, entry: Entry, board: Occupancy, color: i64,
+                  wdl: bool, outcome: i64) -> Option<i64>
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let count = cache.handles.len_linear()
+    for index in 0..count {
+        if cache.handles.view_linear()[index].path == entry.path {
+            mark_recent(mut cache.handles, index)
+            let fd = cache.handles.view_linear()[count - 1].fd
+            return probe_open_table(cache, entry, fd, board, color, wdl, outcome)?
+        }
+    }
+
+    make_handle_slot(mut cache)?
+    let handle = open_table_handle(mut cache, entry, wdl)?
+    cache.handles.push_linear(move handle)
+    // A failed block read still leaves the validated descriptor in the cache.
+    let fd = cache.handles.view_linear()[cache.handles.len_linear() - 1].fd
+    probe_open_table(cache, entry, fd, board, color, wdl, outcome)?
+}
+
+priv fn open_table_handle(mut cache: ProbeCache, entry: Entry, wdl: bool) -> OpenTable
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let fd = std.sys.Fs.open(entry.path, .ReadNonBlock)?
+    errdefer std.sys.Fs.close_quiet(move fd)
+    let stat = std.sys.Fs.stat_fd(fd)?
+    if !(stat.kind is .File) {
+        fail InvalidTable { reason: "is not a regular table" }
+    }
+    let identity = file_identity(stat)
+    if cache.layouts.get_view(entry.path) is .Some(layout) {
+        if layout.identity != identity {
+            fail InvalidTable { reason: "has changed since its first probe" }
+        }
+    } else {
+        let table = load_table(fd, entry.material, wdl, stat.len)?
+        if file_identity(std.sys.Fs.stat_fd(fd)?) != identity {
+            fail InvalidTable { reason: "has changed since its first probe" }
+        }
+        cache.layouts.insert(entry.path.clone(), Layout { identity, table })
+    }
+    OpenTable { path: entry.path.clone(), fd: move fd }
+}
+
+priv fn probe_open_table(cache: ProbeCache, entry: Entry, fd: std.os.Fd, board: Occupancy,
+                        color: i64, wdl: bool, outcome: i64) -> Option<i64>
+    needs { std.sys.Fs } fails { InvalidTable, std.sys.IoError } {
+    let .Some(layout) = cache.layouts.get_view(entry.path) else {
+        fail unavailable_cache()
+    }
+    read_table_value(layout.table, fd, entry.material, board, color, wdl, outcome)?
+}

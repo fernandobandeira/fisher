@@ -1,0 +1,48 @@
+namespace search
+
+priv fn exchange_site(fen: str, path: str) -> rules.Position needs { std.test.Asserts } fails { std.NotFound } {
+    let position = ordering_position(fen)?
+    if path != "-" {
+        for text in path.split(" ") {
+            let movement = ordering_legal_move(position, text)?
+            position = rules.play(position, movement).get()?
+        }
+    }
+    position
+}
+
+priv fn check_exchange_fixture(position: rules.Position, label: str, capture: str, expected: i64) needs { std.test.Asserts } fails { std.NotFound } {
+    let movement = ordering_legal_move(position, capture)?
+    let actual = exchange_value(position, movement)
+    std.r#test.assert_eq("$label $capture", actual, expected)
+    assert loses_exchange(position, movement) == (expected < 0)
+}
+
+test "SEE matches all 105 hand-counted, published and staged captures" {
+    provide { std.sys.Host } {
+        let count: u64 = 0
+        for name in ["chosen", "published", "alone", "eligible"] {
+            let data = ordering_fixture("static-exchange-evaluation/$name.tsv")?
+            for line in data.lines() {
+                if line.is_empty() || line.starts_with("#") { continue }
+                let values = line.split("\t")
+                if name == "chosen" || name == "published" {
+                    assert values.len() == 6
+                    let expected = std.num.parse_i64(values[3])?
+                    check_exchange_fixture(ordering_position(values[1])?, values[0], values[2], expected)?
+                } else if name == "alone" {
+                    assert values.len() == 8
+                    let expected = std.num.parse_i64(values[5])?
+                    check_exchange_fixture(exchange_site(values[1], values[3])?, values[0], values[4], expected)?
+                } else {
+                    assert values.len() == 9
+                    if values[7] == "-" { continue }
+                    let expected = std.num.parse_i64(values[7])?
+                    check_exchange_fixture(exchange_site(values[1], values[3])?, values[0], values[5], expected)?
+                }
+                count = count + 1
+            }
+        }
+        assert count == 105
+    }
+}

@@ -5,12 +5,14 @@ import hashlib
 import io
 import os
 from pathlib import Path
-import shutil
+import random
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import commands
+import generate as generator
 import run
 
 
@@ -19,6 +21,19 @@ LINES = (
     ("position\ufeff", "position\u0085fen", "é", "position\x1fstartpos"),
 )
 RAW = tuple("".join(f"{line}\n" for line in lines).encode("utf-8") for lines in LINES)
+# These byte fixtures exercise every production source path while keeping the
+# test identities independent of the checkout's sources and staged identities.
+SOURCE_FIXTURES = {
+    "scripts/checks/fen-comparison/generate.py": b"# Test generator\n",
+    "verification/expectations/perft/perft.epd": b"# Test perft positions\n",
+    "verification/expectations/fen-verdicts/verdicts.tsv": b"# Test FEN verdicts\n",
+    "strength/tools/clock-match-build-requirements.txt": b"# Test build requirements\n",
+    "strength/tools/clock-match-requirements.txt": b"# Test requirements\n",
+}
+CACHE_SCRIPT_FIXTURES = {
+    "scripts/checks/fen-comparison/commands.py": b"# Test seed and batch loop\n",
+    "scripts/checks/fen-comparison/run.py": b"# Test command stream writer\n",
+}
 
 
 class CommandsTest(unittest.TestCase):
@@ -30,18 +45,16 @@ class CommandsTest(unittest.TestCase):
         self.cache.mkdir()
         self.identities = self.root / commands.IDENTITIES
         self.identities.parent.mkdir(parents=True)
-        production = (commands.ROOT / commands.IDENTITIES).read_text(encoding="utf-8").split("\n")
         rows = [
             f"commands\t{seed}\t4\t2\t{len(data)}\t{hashlib.sha256(data).hexdigest()}"
             for seed, data in zip((1, 2), RAW, strict=True)
         ]
-        for row in production:
-            if row.startswith("source\t"):
-                relative = row.split("\t")[1]
-                target = self.root / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(commands.ROOT / relative, target)
-                rows.append(row)
+        for relative, data in (SOURCE_FIXTURES | CACHE_SCRIPT_FIXTURES).items():
+            target = self.root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        for relative, data in SOURCE_FIXTURES.items():
+            rows.append(f"source\t{relative}\t{len(data)}\t{hashlib.sha256(data).hexdigest()}")
         self.identities.write_text("\n".join(rows) + "\n", encoding="utf-8")
         self.enterContext(patch.multiple(commands, ROOT=self.root, COMMANDS_PER_SEED=4, BATCH_SIZE=2))
         self.batches = [(1, LINES[0][:2]), (1, LINES[0][2:]), (2, LINES[1][:2]), (2, LINES[1][2:])]
@@ -100,7 +113,7 @@ class CommandsTest(unittest.TestCase):
         self.assertIn("generating fresh", notice)
 
     def test_changed_committed_source_disables_cache_and_save(self):
-        for path in commands.SOURCES:
+        for path in SOURCE_FIXTURES:
             with self.subTest(path=path):
                 self.seed_cache()
                 before = self.entry()
@@ -135,6 +148,71 @@ class CommandsTest(unittest.TestCase):
             generate, received, _, _ = self.compare()
             self.assertEqual(generate.call_count, 2)
             self.assert_all_batches(received)
+
+    def test_changed_cache_script_uses_new_address(self):
+        self.seed_cache()
+        old_entry = self.entry()
+        for relative, data in CACHE_SCRIPT_FIXTURES.items():
+            source = self.root / relative
+            with self.subTest(path=relative):
+                source.write_bytes(data + b"\n")
+                try:
+                    self.assertNotEqual(self.entry(), old_entry)
+                    generate, received, _, notice = self.compare()
+                    self.assertEqual(generate.call_count, 2)
+                    self.assert_all_batches(received)
+                    self.assertIn("generating fresh", notice)
+                    self.assertEqual(old_entry.read_bytes(), b"".join(RAW))
+                    self.assertEqual(self.entry().read_bytes(), b"".join(RAW))
+                finally:
+                    source.write_bytes(data)
+
+    def test_fresh_batches_keep_seed_and_rng_between_batches(self):
+        with patch.object(generator, "EXPECTATIONS", self.root / "verification/expectations"):
+            for seed in (1, 2):
+                with self.subTest(seed=seed):
+                    rng = random.Random(seed)
+                    expected = [[line for line, _ in generator.generate(rng, 2)] for _ in range(2)]
+                    self.assertEqual(list(commands.fresh_batches(seed)), expected)
+
+    def test_unusable_runtime_metadata_disables_cache_and_save(self):
+        self.seed_cache()
+        entry = self.entry()
+        for module, field, invalid_values in (
+            (commands.chess, "__version__", (None, "", 1)),
+            (commands.chess, "__file__", (None, "", "relative.py", [])),
+            (commands.random, "__file__", (None,)),
+            (commands._random, "__spec__", (None, SimpleNamespace(), SimpleNamespace(origin=None))),
+        ):
+            for invalid in invalid_values:
+                with (self.subTest(module=module.__name__, field=field, value=invalid),
+                      patch.object(module, field, invalid)):
+                    self.assert_runtime_cache_unavailable(entry)
+            with (self.subTest(module=module.__name__, field=field, missing=True),
+                  patch.dict(vars(module))):
+                delattr(module, field)
+                self.assert_runtime_cache_unavailable(entry)
+
+    def assert_runtime_cache_unavailable(self, entry):
+        generate, received, _, notice = self.compare()
+        self.assertEqual(generate.call_count, 2)
+        self.assert_all_batches(received)
+        self.assertIn("cache unavailable", notice)
+        self.assertEqual(list(self.cache.iterdir()), [entry])
+        self.assertEqual(entry.read_bytes(), b"".join(RAW))
+
+    def test_no_cache_does_not_identify_inputs(self):
+        batches = [[list(lines) for batch_seed, lines in self.batches if batch_seed == seed]
+                   for seed in (1, 2)]
+        accepted = ("no rejection", "ignored", "ignored")
+        with (patch.object(commands, "current_identity") as identify,
+              patch.object(commands, "fresh_batches", side_effect=batches) as generate,
+              patch.object(run, "compare_readers", side_effect=lambda _, lines: iter([accepted] * len(lines))) as read,
+              redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO())):
+            self.assertTrue(run.compare({}, None, False))
+        identify.assert_not_called()
+        self.assertEqual([call.args for call in generate.call_args_list], [(1,), (2,)])
+        self.assert_all_batches([tuple(call.args[1]) for call in read.call_args_list])
 
     def test_damaged_stale_and_nonregular_entries_generate_fresh(self):
         entry = self.entry()
@@ -176,20 +254,27 @@ class CommandsTest(unittest.TestCase):
                 self.assertIn("generating fresh", notice)
         self.assertTrue(self.entry().is_symlink())
 
-    def test_changed_seed_order_batch_count_or_missing_identities_disables_cache(self):
+    def test_invalid_or_missing_identities_disables_cache(self):
         self.seed_cache()
         baseline = self.identities.read_bytes()
         first, second, sources = baseline.split(b"\n", 2)
-        for bad in (second + b"\n" + first + b"\n" + sources,
-                    baseline.replace(b"commands\t1\t4\t2\t", b"commands\t1\t4\t1\t"),
-                    baseline.replace(b"commands\t1\t4\t2\t", b"commands\t1\t3\t2\t"),
-                    b""):
-            with self.subTest(identities=bad[:20]):
-                self.identities.write_bytes(bad)
+        for bad, reason in (
+            (second + b"\n" + first + b"\n" + sources, "unexpected seed order"),
+            (baseline.replace(b"commands\t1\t4\t2\t", b"commands\t1\t4\t1\t"), "invalid command count"),
+            (baseline.replace(b"commands\t1\t4\t2\t", b"commands\t1\t3\t2\t"), "invalid command count"),
+            (b"", "unexpected seed order"),
+            (b"\xff", "utf-8"),
+            (None, "identities.tsv"),
+        ):
+            with self.subTest(identities=None if bad is None else bad[:20]):
+                if bad is None:
+                    self.identities.unlink()
+                else:
+                    self.identities.write_bytes(bad)
                 generate, received, _, notice = self.compare()
                 self.assertEqual(generate.call_count, 2)
                 self.assert_all_batches(received)
-                self.assertIn("identities", notice)
+                self.assertIn(reason, notice)
                 self.assertEqual(len(list(self.cache.iterdir())), 1)
 
     def test_fresh_digest_drift_is_diagnostic_and_never_saved(self):

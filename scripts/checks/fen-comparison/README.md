@@ -47,7 +47,9 @@ cache=$(cd "$out/commands" && pwd -P)
 
 Each entry contains at most 20 MiB of raw UTF-8 command bytes, with seed 1 followed by seed 2. LF alone separates commands. In particular, NUL, U+0085 and U+2028 are part of the command bytes. The comparison checks the size, SHA-256 and framing for both seeds against the [independently recorded identities](../../../verification/expectations/fen-comparison/identities.tsv) before sending any restored bytes to the readers. It still sends 29 batches of 3,000 commands per seed.
 
-The cache key covers those identities, the verified generator and its inputs, and the running Python version and build, platform, `random` implementation and installed `chess` source. The identities were recorded with CPython 3.12.15 and verified on hosted CPython 3.12.16. Each runtime has its own cache address.
+The cache key covers those identities, the verified generator and its inputs, the scripts that batch and write the generated commands, and the running Python version and build, platform, `random` implementation and installed `chess` source. The identities were recorded with CPython 3.12.15 and verified on hosted CPython 3.12.16. Each runtime has its own cache address.
+
+The comparison generates commands directly when `--cache-dir` is omitted or the runtime metadata needed for a cache key is unavailable.
 
 A missing, stale, damaged or inaccessible entry sends the run back to Python to generate the commands. Cache diagnostics go to stderr. The original stdout still reports agreement and digests or the first disagreement per seed. A changed committed input or a different fresh digest leaves the cache unwritten and the freshly generated commands go to the readers. Only a complete agreeing run with matching identities can save. For local storage, use a new directory or remove the affected entry if an existing entry is damaged. `--fresh` forces generation and can prime an empty directory.
 

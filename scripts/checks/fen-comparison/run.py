@@ -54,16 +54,16 @@ def compare_seed(binaries, seed, batches, capture, limit):
 
 
 def compare(binaries, cache_dir, fresh):
-    identity = commands.current_identity()
+    identity = commands.current_identity() if cache_dir is not None else None
     restored = None
-    if cache_dir is not None and identity is not None:
+    if identity is not None:
         if fresh:
             commands.notice("generating fresh commands by request")
         else:
             restored = commands.restore(cache_dir, identity)
 
     passed = True
-    can_save = cache_dir is not None and identity is not None and restored is None
+    can_save = identity is not None and restored is None
     captured = []
     for index, seed in enumerate(commands.SEEDS):
         expected = identity.streams[index] if identity is not None else None

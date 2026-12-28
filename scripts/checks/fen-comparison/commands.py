@@ -27,6 +27,10 @@ SOURCES = (
     "strength/tools/clock-match-build-requirements.txt",
     "strength/tools/clock-match-requirements.txt",
 )
+CACHE_SCRIPTS = (
+    "scripts/checks/fen-comparison/commands.py",
+    "scripts/checks/fen-comparison/run.py",
+)
 SEEDS = (1, 2)
 COMMANDS_PER_SEED = 87_000
 BATCH_SIZE = 3_000
@@ -63,16 +67,27 @@ def read_file(path, limit, directory=None):
 
 
 def runtime_identity():
-    random_origin = _random.__spec__.origin
+    chess_version = getattr(chess, "__version__", None)
+    if not isinstance(chess_version, str) or not chess_version.strip():
+        raise ValueError("chess has no usable version metadata")
+    random_origin = getattr(getattr(_random, "__spec__", None), "origin", None)
     random_native = sys.executable if random_origin == "built-in" else random_origin
     # Resolve the interpreter and installed module paths supplied by Python.
     # A virtual environment can point to its base interpreter through symlinks.
-    modules = (random.__file__, random_native, chess.__file__)
+    modules = (
+        ("random", getattr(random, "__file__", None)),
+        ("_random", random_native),
+        ("chess", getattr(chess, "__file__", None)),
+    )
+    digests = []
+    for name, path in modules:
+        if not isinstance(path, str) or not os.path.isabs(path):
+            raise ValueError(f"{name} has no absolute source path in runtime metadata")
+        source = read_file(os.path.realpath(path, strict=True), MAX_RUNTIME_BYTES)
+        digests.append(sha256(source).hexdigest())
     return (
         sys.implementation.name, sys.version, sys.platform, os.uname().machine,
-        chess.__version__,
-        *(sha256(read_file(Path(module).resolve(strict=True), MAX_RUNTIME_BYTES)).hexdigest()
-          for module in modules),
+        chess_version, *digests,
     )
 
 
@@ -105,7 +120,10 @@ def identify():
         source = read_file(ROOT / path, size)
         if (len(source), sha256(source).hexdigest()) != (size, digest):
             raise ValueError(f"source differs from identities: {path}")
-    key = sha256(data + json.dumps(runtime_identity()).encode("utf-8")).hexdigest()
+    # A hit skips the seed loop and the fresh stream writer. Changes to either
+    # script must make the next comparison exercise that path again.
+    scripts = tuple(sha256(read_file(ROOT / path, MAX_RUNTIME_BYTES)).hexdigest() for path in CACHE_SCRIPTS)
+    key = sha256(data + json.dumps((runtime_identity(), scripts)).encode("utf-8")).hexdigest()
     return Identity(key, tuple(streams))
 
 

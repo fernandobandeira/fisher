@@ -8,7 +8,9 @@ futility.py. Each mate that search reports is proved against all defences at
 every place, or the file stops. audit.py
 asks every selective question the shipped tests ask and says whether its staged
 answer still stands. The 20 node limits of iteration 19's delivery.tsv are asked
-once more as they were, with no limit on the depth.
+once more as they were, with no limit on the depth. The file also stops where a
+session that sessions.tsv says reduces no longer does, or where delivery.py finds
+another row of actual-roots.tsv.
 """
 
 from collections import Counter
@@ -33,12 +35,13 @@ STANDING = "source kind questions stand unplayed".split()
 
 
 class Counted(futility.Search):
-    """Counts the moves left unplayed, whoever watches."""
+    """Counts the moves left unplayed and those searched shorter, whoever watches."""
 
-    unplayed = 0
+    unplayed = reductions = 0
 
     def tell(self, kind, **facts):
         Counted.unplayed += kind == "omitted"
+        Counted.reductions += kind == "move" and bool(facts["reduced"])
         super().tell(kind, **facts)
 
 
@@ -47,7 +50,7 @@ def session(row):
     search leaves nothing unplayed, so its sessions stand as they are."""
     futility.model.Search = Counted
     found = [each for each in rows(RETAINED / "root-mates.tsv") if each["root"] == row["root"]]
-    words, Counted.unplayed = row["go"].split(), 0
+    words, Counted.unplayed, Counted.reductions = row["go"].split(), 0, 0
     limits = dict(zip(words[1::2], map(int, words[2::2])))
     _, _, finished, _ = audit.searched(row["fen"], limits["depth"], int(row["multipv"]), limits.get("mate"))
     reports = [report for report in audit.lines_of(finished) if report[3].startswith("mate")]
@@ -57,6 +60,8 @@ def session(row):
     last = finished[-1].depth
     if row["must-finish"] != "-" and str(last) != row["must-finish"]:
         raise ValueError(f"{row['name']}: stops at depth {last}")
+    if row["reductions-by-the-model"] != "0" and not Counted.reductions:
+        raise ValueError(f"{row['name']}: nothing is searched shorter")
     return dict(zip(MATES, map(str, (
         row["name"], row["root"], row["multipv"], row["go"], row["must-finish"], row["may-stop-on"], last,
         row["last-depth-by-the-model"], len(reports), Counted.unplayed))))
@@ -72,6 +77,13 @@ def old_limit(row):
         raise ValueError(f"{row['name']}: ends after {go.nodes} nodes")
     return dict(zip(OLD, (row["name"], row["go"], str(go.nodes), str(finished[-1].depth), row["last-finished-depth"],
                           str(sum(depth.nodes for depth in finished)), row["last-reported-nodes"])))
+
+
+def actual_root(row):
+    """One row of actual-roots.tsv, in both modes, by the function that wrote the table."""
+    futility.model.Search = Counted
+    delivery.roots = lambda: [(row["root"], "", row["fen"])]  # actual() asks it for the first of its places.
+    return next(delivery.actual()) == row
 
 
 def shipped(part):
@@ -95,9 +107,12 @@ if __name__ == "__main__":
     check = "--check" in sys.argv
     with ProcessPoolExecutor(JOBS) as pool:
         parts = [pool.submit(shipped, part) for part in ("roots", "questions")]
+        reduce_as_before = pool.map(actual_root, rows(RETAINED / "actual-roots.tsv"))
         limited = list(pool.map(old_limit, rows(RETAINED / "delivery.tsv")))
         proved = list(pool.map(session, rows(RETAINED / "sessions.tsv")))
         asked = [row for part in parts for row in part.result()]
+        if not all(reduce_as_before):
+            sys.exit("delivery.py finds another row of actual-roots.tsv")
     fallen = [row for row in asked if row[2] != "yes"]
     if fallen:
         sys.exit(f"{len(fallen)} staged answers no longer stand: {fallen}")

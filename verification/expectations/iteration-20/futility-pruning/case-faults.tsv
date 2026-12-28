@@ -34,10 +34,11 @@ castling-played	castling is played	6	6	castling-gives-check, castling-gives-chec
 beta-less-1000	nothing is pruned at a beta below -1000	4	4	beta-less-2700, beta-less-2700-mirrored, beta-less-2745
 second-occurrence-played	a move that makes a second occurrence after the root is played	2	2	second-occurrence, second-occurrence-mirrored
 third-occurrence-played	a move that makes a third occurrence is played	2	2	third-occurrence, third-occurrence-mirrored
-omission-charged	an unplayed move is a node	92	92	control, control-mirrored, ply-2
-omission-without-length	an unplayed move gives no length	21	0	beta-less-2700-mirrored, eight-pieces-mirrored, knight-mirrored
+played-while-losing-by-mate	nothing is left unplayed while the best score so far loses by mate	2	2	first-move-loses-by-mate, first-move-loses-by-mate-mirrored
+omission-charged	an unplayed move is a node	94	94	control, control-mirrored, ply-2
+omission-without-length	an unplayed move gives no length	23	0	beta-less-2700-mirrored, eight-pieces-mirrored, knight-mirrored
 pawn-omission-counts	an unplayed pawn move gives a length	2	0	pawn-moves-count-nothing, pawn-moves-count-nothing-mirrored
-omission-scores-alpha	an unplayed move scores alpha	78	0	control, control-mirrored, ply-2
-omission-ignored	an unplayed move gives no score	62	0	control, control-mirrored, ply-2
-omission-without-origin	an unplayed move gives no origin	60	0	control, control-mirrored, ply-2
+omission-scores-alpha	an unplayed move scores alpha	80	0	control, control-mirrored, ply-2
+omission-ignored	an unplayed move gives no score	64	0	control, control-mirrored, ply-2
+omission-without-origin	an unplayed move gives no origin	62	0	control, control-mirrored, ply-2
 omission-deepens	the first move of the position is played before any is left out, and reaches the same ply	0	0	none

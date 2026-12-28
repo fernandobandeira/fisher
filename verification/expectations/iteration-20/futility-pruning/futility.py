@@ -43,14 +43,16 @@ class Search(model.Search):
 
     def __init__(self, *arguments, prune=True, **settings):
         super().__init__(*arguments, **settings)
-        self.prune, self.windows = prune, []
+        self.prune, self.windows, self.bests = prune, [], []
 
     def position(self, board, ply, remaining, alpha, beta, previous=()):
         self.windows.append((alpha, beta))
+        self.bests.append(-model.INFINITE)  # Read by one wrong form alone, and never before the first move is answered.
         try:
             return super().position(board, ply, remaining, alpha, beta, previous)
         finally:
             self.windows.pop()
+            self.bests.pop()
 
     def position_keeps(self, board, ply, remaining, alpha, beta):
         """Every condition on the position that keeps all its moves played."""
@@ -94,13 +96,20 @@ class Search(model.Search):
             ("previous", "previous-played" in faults and entry.previous),
             ("castling", "castling-played" in faults and board.is_castling(move)),
             ("second-occurrence", "second-occurrence-played" in faults and self.draw(after(board, move), ply) == model.SECOND),
+            ("losing-by-mate", "played-while-losing-by-mate" in faults and self.bests[-1] < 0 and model.in_mate_band(self.bests[-1])),
             ("third-occurrence", "third-occurrence-played" in faults and self.draw(after(board, move), ply) == model.DRAW),
         ]
         return [name for name, keeps in found if keeps and "futile-no-" + name not in faults], worth
 
     within_shorter = False
 
-    def move(self, board, entry, ply, remaining, floor, beta, narrow, reduced, previous, refused, place=0):
+    def move(self, *arguments, **named):
+        value, replies = self.answered(*arguments, **named)
+        if self.bests:
+            self.bests[-1] = max(self.bests[-1], -value.score)
+        return value, replies
+
+    def answered(self, board, entry, ply, remaining, floor, beta, narrow, reduced, previous, refused, place=0):
         """`ply` and `remaining` are the reply's: the position in hand is one
         ply sooner and has one more."""
         alpha, high = self.windows[-1] if self.windows else (floor, beta)

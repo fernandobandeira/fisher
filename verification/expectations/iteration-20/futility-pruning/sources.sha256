@@ -1,5 +1,9 @@
 # The files of this repository that the scripts here read, at the revision README.md
 # names. Paths from the repository root.
+228f480c47cdad674fe73cb8f0e0c95742152297eaf465b326e7d0ec42d31a39  crates/search/src/tests/failed-trial.tsv
+0796a7e34e2c8c2864f1c4988909c6dc1528062886478e9bf7658b4319872888  crates/search/src/tests/legal-dependency.tsv
+d71e4c36bb11caa3427027a7b44a738a4b2beff7161a129717421dba21f8a314  crates/search/src/tests/repeated-across-long.tsv
+f500b2c0c1d2568d4ca9360f14c2d5e57ae1642d0d54a8502e8b40a6ceb0427d  crates/search/src/tests/restored-history.tsv
 228f480c47cdad674fe73cb8f0e0c95742152297eaf465b326e7d0ec42d31a39  crates/search/tests/staged/iteration_18/failed-trial.tsv
 0796a7e34e2c8c2864f1c4988909c6dc1528062886478e9bf7658b4319872888  crates/search/tests/staged/iteration_18/legal-dependency.tsv
 d71e4c36bb11caa3427027a7b44a738a4b2beff7161a129717421dba21f8a314  crates/search/tests/staged/iteration_18/repeated-across-long.tsv
@@ -16,6 +20,7 @@ a955ae27d67c1d1eacdad4218ba49bb8153721b43abde0809035b2479b51b4c3  verification/e
 0fdefa01d6fa5affc28e2ada1e324d960db1e889a6f2962b19a073824d00d2fe  verification/expectations/iteration-18/mates.tsv
 45b25679eaa26dc7da75cf2a2bb5c9d876851a39d9ab5911836c8d6ae3081588  verification/expectations/iteration-18/nodes.tsv
 0c297808345690f325bf86df85b50673d9da958267a98972b81b03ef6413a89b  verification/expectations/iteration-18/rule.py
+611b912e875075a0e600f4244763fb6bd4413cc3a2adffa7e45387441a9cede6  verification/expectations/iteration-19/actual-roots.tsv
 a83a0b3a0f2d44e15a16b8cee4b31e05511a268c21bad3efb195edb7bd8a5a71  verification/expectations/iteration-19/audit.py
 01a5dc9441650c37a2855e0c514f122485ffb29f6e2b97abeac5453bd6f26c51  verification/expectations/iteration-19/below-null.tsv
 ed5fe68c826c63a91cdc4ba880add57756034bddb922e4c0c145d40c0b497748  verification/expectations/iteration-19/delivery.py

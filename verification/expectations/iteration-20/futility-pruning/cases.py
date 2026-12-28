@@ -39,6 +39,9 @@ class Case(questions.Question):
     keeps: dict = field(default_factory=dict)  # The later moves played, each with its reasons.
     every: str = ""  # The reasons on the position that keep every move played.
     missed: tuple = ()  # A draw the rule misses: the move, and how the retained search ends it, "" for a stalemate.
+    mated: str = ""  # The capture that mates after the first move. Such a case gives its score and plays by hand too.
+    score: int = 0
+    plays: int = 0
 
 
 MIDDLE = "r4rk1/pp3ppp/2n5/8/8/2N5/PP3PPP/R4RK1 w - - 0 1"  # Alike for both colors. a1b1 is tried first.
@@ -165,6 +168,9 @@ def results():
                mirror=dict(claim="f2e1 mates as the second move, and no move is left unplayed before it"))
     yield case("a-later-mate-on-the-last-rank", "a1a8 mates behind moves that are left unplayed",
                "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", 601, keeps={"a1a8": "gives-check"}, answer="at least", cuts="a1a8")
+    yield case("first-move-loses-by-mate", "the first move is mated by the reply, and the later ones are left unplayed all the same: "
+               "a1a6 gives the score", "4r1k1/p4ppp/8/8/8/3p4/3P1PPP/R3B1K1 w - - 0 1", 201, first="a1a7",
+               mated="e8e1", score=155, variation=("a1a6",), length=1, plays=2)
     yield case("asked-again", "the score is kept, and the second question plays nothing", before=((1, 400),), ended="table")
 
 
@@ -203,7 +209,8 @@ def everything():
 def turned(one):
     other = questions.mirrored(one)
     other = replace(other, first=questions.turned(one.first), claim=NAMED.sub(lambda move: questions.turned(move[0]), one.claim),
-                    missed=(questions.turned(one.missed[0]), one.missed[1]) if one.missed else (), keeps={questions.turned(move): why for move, why in one.keeps.items()})
+                    missed=(questions.turned(one.missed[0]), one.missed[1]) if one.missed else (),
+                    mated=questions.turned(one.mated), keeps={questions.turned(move): why for move, why in one.keeps.items()})
     return replace(other, **one.mirror)  # Legal order differs between the colors, and with it some first moves.
 
 
@@ -259,6 +266,9 @@ def differences(one, played):
         same("variation", tuple(move.uci() for move in played.variation), one.variation)
     if one.length >= 0:
         same("length", played.value.length, one.length)
+    if one.mated:
+        same("score, origin and plays", (played.value.score, played.value.origin, played.search.nodes),
+             (one.score, model.EVALUATION, one.plays))
     return wrong
 
 
@@ -274,6 +284,10 @@ def living(one, before, played):
         wrong.append("the question itself is a draw")
     legal = {move.uci() for move in board.legal_moves}
     wrong += [f"the claim names {move}, which is not legal here" for move in NAMED.findall(one.claim) if move not in legal]
+    if one.mated:
+        reached, reply = futility.after(board, chess.Move.from_uci(one.first)), chess.Move.from_uci(one.mated)
+        if reply not in reached.legal_moves or not reached.is_capture(reply) or not futility.after(reached, reply).is_checkmate():
+            wrong.append(f"{one.mated} does not take and mate after {one.first}")
     if one.missed:
         move, how = one.missed
         last = before.watch.moves[-1]
@@ -350,8 +364,9 @@ FAULTS = {
     "history-played": "moves with history are played", "previous-played": "the previous variation's move is played",
     "castling-played": "castling is played", "beta-less-1000": "nothing is pruned at a beta below -1000",
     "second-occurrence-played": "a move that makes a second occurrence after the root is played",
-    "third-occurrence-played": "a move that makes a third occurrence is played", "omission-charged": "an unplayed move is a node",
-    "omission-without-length": "an unplayed move gives no length",
+    "third-occurrence-played": "a move that makes a third occurrence is played",
+    "played-while-losing-by-mate": "nothing is left unplayed while the best score so far loses by mate",
+    "omission-charged": "an unplayed move is a node", "omission-without-length": "an unplayed move gives no length",
     "pawn-omission-counts": "an unplayed pawn move gives a length", "omission-scores-alpha": "an unplayed move scores alpha",
     "omission-ignored": "an unplayed move gives no score", "omission-without-origin": "an unplayed move gives no origin",
 }

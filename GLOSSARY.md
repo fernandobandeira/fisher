@@ -153,10 +153,13 @@ A hypothetical change of the side to move that lets the search examine the other
 Exact search starts from the eligible root moves and uses the requested depth unless it can settle a score or bound sooner.
 
 **Selective search**:
-Search that may skip moves inside the depth before it has proved that they cannot change the result.
+Search that may skip moves inside the depth or search a reply with less remaining depth before it has proved that doing so cannot change the result.
+
+**Late move reduction**:
+Searching the reply to an eligible late quiet move with one ply less remaining depth. The search tries the same reply again at full depth if the shorter search reaches the score needed to stop trying other moves, returns a mate or tablebase score, or gets its result from a tablebase. The shorter search can miss a good move, even one that forces mate.
 
 **Remaining depth**:
-The number of plies left between a position and the horizon. At the root it is the depth in hand, and it falls by one with each ply the search plays.
+The number of plies left between a position and the horizon. At the root it is the depth in hand. It normally falls by one with each legal ply. A late move reduction takes one additional ply from the remaining depth without adding a played ply.
 _Avoid_: depth left, draft, depth (on its own, for a position below the root)
 
 **Score**:

@@ -25,6 +25,23 @@ impl History {
             .map_or(&[], |entry| entry.destinations.as_slice())
     }
 
+    #[cfg(test)]
+    pub(super) fn seed_iteration_19(&mut self, color: Color, from: Square, to: Square, value: i32) {
+        let origins = match color {
+            Color::White => &mut self.white,
+            Color::Black => &mut self.black,
+        };
+        if let Some(origin) = origins.iter_mut().find(|entry| entry.square == from) {
+            origin.destinations.retain(|&(square, _)| square != to);
+            origin.destinations.push((to, value));
+        } else {
+            origins.push(Origin {
+                square: from,
+                destinations: vec![(to, value)],
+            });
+        }
+    }
+
     pub(super) fn remember(&mut self, color: Color, movement: Move, depth: u8) {
         let origins = match color {
             Color::White => &mut self.white,
@@ -47,5 +64,7 @@ impl History {
                 destinations: vec![(to, bonus)],
             });
         }
+        #[cfg(test)]
+        crate::tests::late_move_reduction_receiving::credit(color, movement, self);
     }
 }

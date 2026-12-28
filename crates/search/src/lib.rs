@@ -666,6 +666,12 @@ impl SearchValue {
         } else {
             self.plies_before_reset + 1
         };
+        #[cfg(test)]
+        tests::late_move_reduction_receiving::adjusted(
+            played,
+            self.plies_before_reset,
+            plies_before_reset,
+        );
         Self {
             plies_before_reset,
             ..self
@@ -786,6 +792,8 @@ impl<'a> SearchProgress<'a> {
                 (value, window),
                 self.probes_below_root(),
             );
+            #[cfg(test)]
+            tests::late_move_reduction_receiving::table_write(hash, depth.0);
         }
     }
 
@@ -824,6 +832,8 @@ impl<'a> SearchProgress<'a> {
         let Some(probing) = self.tablebase else {
             return Ok(None);
         };
+        #[cfg(test)]
+        let probing = tests::late_move_reduction_receiving::ObservedProbe(probing, self.table);
         let probe = probing
             .probe(position, depth)
             .map_err(DepthError::Tablebase)?;
@@ -1173,6 +1183,14 @@ fn search_position(
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
 ) -> Result<SearchValue, DepthError> {
     #[cfg(test)]
+    let _receiving = tests::late_move_reduction_receiving::enter(
+        position,
+        ply,
+        window,
+        variations.len(),
+        progress,
+    );
+    #[cfg(test)]
     tests::null_move_window::record(progress.below_null_move, ply, window);
     #[cfg(test)]
     record_trial(|| TrialEvent::Interior {
@@ -1252,7 +1270,17 @@ fn search_position(
     let mut origin = lower.map_or(ScoreOrigin::Unresolved, |_| ScoreOrigin::Tablebase);
     let mut plies_before_reset = 0;
     let use_principal_variation_search = ply_index + usize::from(remaining_depth) >= 3;
+    let reduction_bounds =
+        can_reduce_late_moves(position, (ply, remaining_depth), window, progress)
+            .then_some((-beta, -window.0));
     for (tried, (index, movement, priority, previous_reply)) in ordered.enumerate() {
+        #[cfg(test)]
+        tests::late_move_reduction_receiving::chosen(
+            (tried + 1, index + 1),
+            movement,
+            priority,
+            progress.nodes,
+        );
         let wins_tie = best.wins_tie(alpha, index, priority);
         let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
         let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
@@ -1270,15 +1298,27 @@ fn search_position(
             position: hash,
             ply,
         });
-        let value = search_move(
+        let reply_search = ReplySearch::Ordinary {
+            bounds: (-beta, -reply_alpha),
+            narrow,
+        }
+        .with_late_move_reduction(reduction_bounds, tried, movement, priority);
+        let value = search_move_with(
             (position, movement),
             ply + 1,
-            ((-beta, -reply_alpha), narrow),
+            reply_search,
             progress,
             replies,
             previous_reply.unwrap_or_default(),
             before_node,
         )?;
+        #[cfg(test)]
+        tests::late_move_reduction_receiving::returned(
+            movement,
+            value,
+            progress,
+            replies.first().unwrap_or(&progress.horizon_variation),
+        );
         let score = -value.score;
         plies_before_reset = plies_before_reset.max(value.plies_before_reset);
         if score >= beta {
@@ -1351,6 +1391,28 @@ fn search_position(
         (alpha, beta),
     );
     Ok(progress.scored(value, origin))
+}
+
+fn can_reduce_late_moves(
+    position: &Position,
+    (ply, remaining): (u8, u8),
+    (alpha, beta): (i32, i32),
+    progress: &SearchProgress<'_>,
+) -> bool {
+    progress.selective_search
+        && !progress.below_null_move
+        && ply > 0
+        && remaining >= 3
+        && beta.unsigned_abs() <= MAX_EVALUATION
+        && alpha == beta - 1
+        && !position.is_in_check()
+        && syzygy::pieces(position).take(8).count() == 8
+        && Square::all()
+            .filter_map(|square| position.piece_at(square))
+            .any(|piece| {
+                piece.color() == position.side_to_move()
+                    && !matches!(piece.kind(), PieceKind::King | PieceKind::Pawn)
+            })
 }
 
 enum NullMoveResult {
@@ -1504,6 +1566,50 @@ fn search_move(
     previous: &[Move],
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
 ) -> Result<SearchValue, DepthError> {
+    search_move_with(
+        position_and_move,
+        ply,
+        ReplySearch::Ordinary { bounds, narrow },
+        progress,
+        replies,
+        previous,
+        before_node,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum ReplySearch {
+    Ordinary { bounds: (i32, i32), narrow: bool },
+    Reduced((i32, i32)),
+}
+
+impl ReplySearch {
+    fn with_late_move_reduction(
+        self,
+        bounds: Option<(i32, i32)>,
+        tried: usize,
+        movement: Move,
+        priority: MovePriority,
+    ) -> Self {
+        bounds
+            .filter(|_| {
+                tried >= 3
+                    && matches!(priority, MovePriority::Quiet | MovePriority::History(_))
+                    && movement.promotion().is_none()
+            })
+            .map_or(self, Self::Reduced)
+    }
+}
+
+fn search_move_with(
+    position_and_move: (&Position, Move),
+    ply: u8,
+    reply_search: ReplySearch,
+    progress: &mut SearchProgress<'_>,
+    replies: &mut [Vec<Move>],
+    previous: &[Move],
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<SearchValue, DepthError> {
     replies
         .first_mut()
         .unwrap_or(&mut progress.horizon_variation)
@@ -1518,8 +1624,9 @@ fn search_move(
         |position, progress, before_node| {
             #[cfg(test)]
             let play = tests::observer::last_play();
-            let mut ask =
+            let ask =
                 |bounds,
+                 replies: &mut [Vec<Move>],
                  progress: &mut SearchProgress<'_>,
                  before_node: &mut dyn FnMut() -> Result<(), DepthError>| {
                     #[cfg(test)]
@@ -1540,6 +1647,12 @@ fn search_move(
                         before_node,
                     );
                     #[cfg(test)]
+                    tests::late_move_reduction_receiving::variation(
+                        attempt,
+                        &value,
+                        replies.first().unwrap_or(&progress.horizon_variation),
+                    );
+                    #[cfg(test)]
                     tests::observer::leave_search(
                         attempt,
                         &value,
@@ -1548,27 +1661,55 @@ fn search_move(
                     );
                     value
                 };
-            if narrow {
-                // These are the reply's bounds, with the mover's beta negated.
-                let (low, high) = bounds;
-                let first = ask((high - 1, high), progress, before_node)?;
-                if first.score <= low || first.score >= high {
-                    return Ok(first);
+            let (bounds, first) = match reply_search {
+                ReplySearch::Reduced(bounds) if !position.is_in_check() => {
+                    let shorter_depth = replies.len() - 1;
+                    let shorter = replies.get_mut(..shorter_depth).unwrap_or_default();
+                    let first = ask(bounds, shorter, progress, before_node)?;
+                    if !challenges_after_reduction(-first.score, -bounds.0, progress.score_origin) {
+                        return Ok(first);
+                    }
+                    (bounds, first)
                 }
-                let mut second = ask(bounds, progress, before_node)?;
-                second.plies_before_reset = first.plies_before_reset.max(second.plies_before_reset);
-                #[cfg(test)]
-                {
-                    retried_play = play;
+                ReplySearch::Ordinary {
+                    bounds: (low, high),
+                    narrow: true,
+                } => {
+                    // These are the reply's bounds, with the mover's beta negated.
+                    let first = ask((high - 1, high), replies, progress, before_node)?;
+                    if first.score <= low || first.score >= high {
+                        return Ok(first);
+                    }
+                    ((low, high), first)
                 }
-                return Ok(second);
+                ReplySearch::Ordinary {
+                    bounds,
+                    narrow: false,
+                }
+                | ReplySearch::Reduced(bounds) => {
+                    return ask(bounds, replies, progress, before_node);
+                }
+            };
+            let mut second = ask(bounds, replies, progress, before_node)?;
+            second.plies_before_reset = first.plies_before_reset.max(second.plies_before_reset);
+            #[cfg(test)]
+            {
+                retried_play = play;
             }
-            ask(bounds, progress, before_node)
+            Ok(second)
         },
     )?;
     #[cfg(test)]
     tests::observer::retried_move(retried_play, value.plies_before_reset);
     Ok(value)
+}
+
+fn challenges_after_reduction(score: i32, beta: i32, origin: ScoreOrigin) -> bool {
+    let magnitude = score.abs();
+    score >= beta
+        || (CHECKMATE - i32::from(u8::MAX)..=CHECKMATE).contains(&magnitude)
+        || (syzygy::TABLEBASE_WIN - i32::from(u8::MAX)..=syzygy::TABLEBASE_WIN).contains(&magnitude)
+        || matches!(origin, ScoreOrigin::Tablebase)
 }
 
 fn search_played_move(
@@ -1584,7 +1725,19 @@ fn search_played_move(
 ) -> Result<SearchValue, DepthError> {
     #[cfg(test)]
     tests::observer::before_ask(progress.nodes);
+    #[cfg(test)]
+    let _playing =
+        tests::late_move_reduction_receiving::admission(position, movement, ply, progress.nodes);
+    #[cfg(test)]
+    let original_before_node = before_node;
+    #[cfg(test)]
+    let mut before_node = || {
+        original_before_node()
+            .inspect_err(|_| tests::late_move_reduction_receiving::failing_table(progress.table))
+    };
     before_node()?;
+    #[cfg(test)]
+    let before_node = original_before_node;
     progress.nodes += 1;
     progress.selective_depth = progress.selective_depth.max(ply);
     let position = play_legal_move(position, movement);
@@ -1615,6 +1768,8 @@ fn search_reached(
         hash: position.position_hash(),
         ply,
     });
+    #[cfg(test)]
+    let decision = tests::late_move_reduction_receiving::draw(position, ply, progress);
     let repetition = progress.earlier.repetition(position, usize::from(ply));
     if matches!(repetition, Some(draws::Repetition::Threefold))
         || fifty_move_draw(position)
@@ -1627,6 +1782,8 @@ fn search_reached(
         progress.earlier.push(position);
         let result = search(position, progress);
         progress.earlier.pop();
+        #[cfg(test)]
+        tests::late_move_reduction_receiving::restored(decision, progress);
         result
     }
 }

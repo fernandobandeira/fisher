@@ -30,6 +30,13 @@ impl From<&Move> for MoveKey {
     }
 }
 
+#[cfg(test)]
+impl MoveKey {
+    pub(super) const fn observed_parts(self) -> (Square, Square, Option<Promotion>) {
+        (self.0, self.1, self.2)
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 pub(super) struct KillerMoves {
     latest: Option<MoveKey>,
@@ -37,11 +44,18 @@ pub(super) struct KillerMoves {
 }
 
 impl KillerMoves {
+    #[cfg(test)]
+    pub(super) const fn observed_slots(self) -> [Option<MoveKey>; 2] {
+        [self.latest, self.older]
+    }
+
     pub(super) fn remember(&mut self, movement: Move) {
         let key = Some(MoveKey::from(&movement));
         if self.latest != key {
             self.older = self.latest;
             self.latest = key;
+            #[cfg(test)]
+            crate::tests::late_move_reduction_receiving::killer_write(self, movement);
         }
     }
 

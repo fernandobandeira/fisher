@@ -196,6 +196,7 @@ struct Run {
     nodes: u64,
     record: Record,
     trace: Trace,
+    omissions: Vec<(usize, futility_pruning::Omission)>,
 }
 
 fn ask(question: &Question<'_>, memory: &mut Memory, previous: &[Move], limit: u64) -> Run {
@@ -215,29 +216,32 @@ fn ask(question: &Question<'_>, memory: &mut Memory, previous: &[Move], limit: u
     let path = progress.earlier.hashes();
     let mut variations = vec![Vec::new(); question.remaining];
     let mut admitted = 0;
-    let ((answer, record), trace) = receiving::observe(|| {
-        observer::observe_root(position, || {
-            let mut refuse = observer::asking(|| {
-                admitted += 1;
-                admitted > limit
-            });
-            search_position(
-                position,
-                question.ply,
-                question.window,
-                &mut progress,
-                &mut variations,
-                previous,
-                &mut || {
-                    if refuse() {
-                        Err(DepthError::Interrupted)
-                    } else {
-                        Ok(())
-                    }
-                },
-            )
+    let (((answer, record), trace), omissions) = futility_pruning::with_omissions(|| {
+        receiving::observe(|| {
+            observer::observe_root(position, || {
+                let mut refuse = observer::asking(|| {
+                    admitted += 1;
+                    admitted > limit
+                });
+                search_position(
+                    position,
+                    question.ply,
+                    question.window,
+                    &mut progress,
+                    &mut variations,
+                    previous,
+                    &mut || {
+                        if refuse() {
+                            Err(DepthError::Interrupted)
+                        } else {
+                            Ok(())
+                        }
+                    },
+                )
+            })
         })
     });
+    let omissions = futility_pruning::check_omissions(&trace, &omissions, &position.to_fen());
     assert_eq!(
         progress.earlier.hashes(),
         path,
@@ -284,6 +288,7 @@ fn ask(question: &Question<'_>, memory: &mut Memory, previous: &[Move], limit: u
         nodes: progress.nodes,
         record,
         trace,
+        omissions,
     }
 }
 
@@ -1351,6 +1356,129 @@ fn check_parent_entry(
     }
 }
 
+enum StagedStop {
+    Finished,
+    Refused(StagedCase),
+}
+
+fn staged_stops() -> Vec<(StagedCase, StagedStop)> {
+    let rows = cases(include_str!(
+        "../../tests/staged/iteration_20_futility/stops.tsv"
+    ));
+    let mut joined = Vec::new();
+    let mut finished = 0;
+    let retained: Vec<_> = cases(FUTILITY_REFUSALS)
+        .filter(|entry| entry["file"] == "iteration-19/stops.tsv")
+        .collect();
+    let mut used = std::collections::BTreeSet::new();
+    for case in rows {
+        let id = case.field("id");
+        let mut matches = retained.iter().enumerate().filter(|(_, stop)| {
+            stop["row"].split_once(' ').unwrap().0 == id
+                && stop["play"] == case.field("refused-play")
+        });
+        let (index, staged) = matches.next().expect("missing staged stop");
+        assert!(
+            matches.next().is_none() && used.insert(index),
+            "{id}: unique staged stop"
+        );
+        assert_eq!(
+            staged["charged"],
+            case.field("charged"),
+            "{id}: staged stop charge"
+        );
+        let stop = StagedStop::from_evidence(staged);
+        finished += usize::from(matches!(stop, StagedStop::Finished));
+        assert_eq!(
+            matches!(stop, StagedStop::Finished),
+            case.field("where") == "after the last play",
+            "{id}: protected stop kind agrees with the active row"
+        );
+        joined.push((case, stop));
+    }
+    assert_eq!(
+        (
+            joined.len() - finished,
+            finished,
+            used.len(),
+            retained.len()
+        ),
+        (55, 10, 65, 65),
+        "55 actual refusals and 10 completed direct stops"
+    );
+    joined
+}
+
+fn assert_legal_refusal(staged: &StagedCase) {
+    let from = Position::from_fen(staged["position"]).expect("actual refusal needs a position");
+    let _ = move_named(&from, staged["move"]);
+    let _: u8 = number(staged["ply"]);
+}
+
+impl StagedStop {
+    fn from_evidence(staged: &StagedCase) -> Self {
+        if staged["position"] == "nothing: the search finishes" {
+            assert_eq!(
+                [
+                    staged["move"],
+                    staged["ply"],
+                    staged["remaining"],
+                    staged["place"]
+                ],
+                ["-"; 4]
+            );
+            Self::Finished
+        } else {
+            assert_legal_refusal(staged);
+            Self::Refused(staged.clone())
+        }
+    }
+
+    fn check_kind(&self, run: &Run, id: &str) {
+        match self {
+            Self::Finished => assert!(
+                run.answer.is_ok() && run.record.refusals == 0,
+                "{id}: completed stop has no refusal"
+            ),
+            Self::Refused(_) => assert!(
+                matches!(run.answer, Err(DepthError::Interrupted)) && run.record.refusals == 1,
+                "{id}: actual stop has one refusal"
+            ),
+        }
+    }
+}
+
+#[test]
+fn completed_stops_and_delivery_refusals_have_distinct_identities() {
+    let stops = staged_stops();
+    let delivery: Vec<_> = cases(FUTILITY_REFUSALS)
+        .filter(|entry| entry["file"] == "iteration-19/delivery.tsv")
+        .collect();
+    assert_eq!(delivery.len(), 20, "separate delivery refusals");
+    assert_eq!(
+        delivery
+            .iter()
+            .map(|stop| stop["row"])
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        delivery.len(),
+        "unique delivery refusals"
+    );
+    for stop in delivery {
+        assert_legal_refusal(&stop);
+    }
+    assert!(
+        stops
+            .iter()
+            .any(|(_, stop)| matches!(stop, StagedStop::Finished))
+    );
+    assert!(
+        stops
+            .iter()
+            .any(|(_, stop)| matches!(stop, StagedStop::Refused(_)))
+    );
+}
+
 fn verify_stopped(
     question: &Question<'_>,
     memory: &Memory,
@@ -1420,12 +1548,7 @@ fn refusals_interrupt_the_named_attempt_and_restore_the_position() {
         .collect();
     let tables = loaded_tables();
 
-    let rows: Vec<_> = cases(include_str!(
-        "../../tests/staged/iteration_20_futility/stops.tsv"
-    ))
-    .collect();
-    assert_eq!(rows.len(), 65, "retained refusal questions");
-    for case in rows {
+    for (case, stop) in staged_stops() {
         let number = number::<u64>(case.field("refused-play"));
         let (question, memory, previous) = if let Some(setup) = questions.get(case.field("id")) {
             let mut question = Question::new(setup, (setup["tables"] != "none").then_some(&tables));
@@ -1443,20 +1566,10 @@ fn refusals_interrupt_the_named_attempt_and_restore_the_position() {
         let run = ask(&question, &mut memory, &previous, number - 1);
         verify_stopped(&question, &memory, &before, &run, &case);
         let id = case.field("id");
-        let staged = cases(FUTILITY_REFUSALS)
-            .filter(|entry| {
-                entry["file"] == "iteration-19/stops.tsv"
-                    && entry["row"].split_once(' ').unwrap().0 == id
-                    && entry["play"] == case.field("refused-play")
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(staged.len(), 1, "{id}: staged refusal identity");
-        check_futility_refusal(
-            run.trace.admissions.last().unwrap(),
-            staged.first().unwrap(),
-            run.nodes,
-            id,
-        );
+        stop.check_kind(&run, id);
+        if let StagedStop::Refused(staged) = stop {
+            check_futility_refusal(run.trace.admissions.last().unwrap(), &staged, run.nodes, id);
+        }
         check_question_trace(&question, &run, case.field("id"));
     }
 }
@@ -1681,27 +1794,30 @@ fn root_search(
         }
         let depth = depths.next()?;
         let before_depth = nodes;
-        let ((result, record), trace) = receiving::observe(|| {
-            observer::observe_root(position, || {
-                minimax_variations_with_tablebase(
-                    position,
-                    &[],
-                    depth,
-                    variations,
-                    &mut memory,
-                    (&mut table, None),
-                    &mut observer::asking(|| {
-                        if nodes == limit {
-                            return true;
-                        }
-                        nodes += 1;
-                        false
-                    }),
-                )
-                .unwrap()
-                .0
+        let (((result, record), trace), omissions) = futility_pruning::with_omissions(|| {
+            receiving::observe(|| {
+                observer::observe_root(position, || {
+                    minimax_variations_with_tablebase(
+                        position,
+                        &[],
+                        depth,
+                        variations,
+                        &mut memory,
+                        (&mut table, None),
+                        &mut observer::asking(|| {
+                            if nodes == limit {
+                                return true;
+                            }
+                            nodes += 1;
+                            false
+                        }),
+                    )
+                    .unwrap()
+                    .0
+                })
             })
         });
+        futility_pruning::check_omissions(&trace, &omissions, &position.to_fen());
         stopped = result.is_none();
         for site in trace.sites.iter().filter(|site| site.parent.is_none()) {
             assert_eq!(site.ply, 1, "actual root reply ply");
@@ -2164,9 +2280,9 @@ impl PlayTrace<'_> {
         if let Some(choice) = admission.choice {
             let chosen = self.trace.moves.get(choice).unwrap();
             assert_eq!(
-                (Some(chosen.site), chosen.movement),
-                (admission.site, admission.movement),
-                "{context}: selected move",
+                (Some(chosen.site), chosen.movement, chosen.charged),
+                (admission.site, admission.movement, admission.charged),
+                "{context}: selected move and charge",
             );
         }
         if refused {
@@ -2969,10 +3085,18 @@ fn check_lookup(
 
 #[test]
 fn discovered_and_castling_checks_receive_the_ordinary_depth() {
-    for case in cases(corpus!("questions")).filter(|case| {
-        case.field("id").starts_with("discovered-check")
-            || case.field("id").starts_with("castling-that-checks")
-    }) {
+    let selected: Vec<_> = cases(corpus!("questions"))
+        .filter(|case| {
+            case.field("id").starts_with("discovered-check")
+                || case.field("id").starts_with("castling-that-checks")
+        })
+        .collect();
+    assert_eq!(
+        selected.len(),
+        4,
+        "E3 selection: discovered and castling checks"
+    );
+    for case in selected {
         let id = case.field("id");
         let mut question = Question::new(&case, None);
         let mut memory = arrange(&mut question, &case);

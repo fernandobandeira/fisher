@@ -10,6 +10,14 @@ Settings, retained tests, test registrations, historical source copies, manifest
 
 The [audit projection](audit-rows.tsv) names 971 distinct table positions and the affected fields. It comes from the two D218 audits on fisher-d4k.4 (`63e23d9c`, `968bf143`). The digests of those inventory inputs are `b35cfc9391ef3b2546e643e1567a4574ef972f6fae7504c8a7d08d75de4f4149` and `d8c941ba2466ab3e6d81deff5a17841915651e45d411edc25f0831bd2d5debfb`. The projection keeps only the scope. `activate.py` checks table, line, retained case identity and every retained cell before applying the 1,280 successor cells. The audit descriptions of what fails at an old limit are for human review. The exact successor assertions use the independent tables.
 
+Each affected crate registers a comparison against the protected originals and
+the #414 substitutions. It checks the retained record identity and field
+before applying each substitution, checks the audited counts and compares
+every resulting byte with the local copy. The `nodes.tsv` comparison appends
+exactly the 48 protected node questions. Search, deepening and fisher compare
+their respective delivery copies independently. The comparison includes
+headers, comments and fields the search assertions do not read.
+
 The [coverage map](../../../expectations/iteration-20/futility-pruning/coverage.tsv) supplies the 132 obligations for 68 items. Run its `coverage.py` with python-chess 1.11.2 for independent selection checks against 52 retained readers. The P1–P6 rows name the current refusal and reply selections. For example, the equal-to-beta request at old play 36 is now play 10, at charge 9, in each color. The first delivery limit is 7059. The confirmed-by-play request named by P5 is the ordered choice at play 52 in each color. The last request inside the mirrored shorter attempt is `g4e6` at ply 6, charge 23812. The next-limit check finishes that attempt after one more legal play. The retained scripts and model record keep the earlier identities.
 
 The existing transcript judge checks rank, legal variations, best move, ponder and all defences to reported mates. The exact sessions and their literal expectations, the selective delivery controls and the 14 exact reference comparisons stay in the suite. The mate-first direct tests take both real plays, verify the second is mate, and check the two charges and absence of a later play in each color.
@@ -52,13 +60,29 @@ python3 -B "$bundle/activate.py" activate "$scratch/parent"
 python3 -B "$bundle/verify.py" inventory "$scratch/before.json" "$scratch/after.json"
 ```
 
-The export has its own Git metadata and index. It borrows objects read-only and leaves the original branch and index alone. The script verifies `sources.sha256` and the independent manifests, then uses `activate.patch` for wiring. It writes only the approved files in search, deepening and fisher. Test-only files in `src/tests` and the transcript get the test marker. The in-crate staged Rust copies must have the same Git blob as their reviewed originals. The registered source comparisons check the marked active bytes within each crate. All unaffected historical paths remain intact.
+The export has its own Git metadata and index. Every subprocess starts without
+inherited Git variables. Only the private inventory supplies its own index.
+The export borrows objects read-only and leaves the caller's worktree, metadata
+and index alone. The script verifies `sources.sha256` and the independent manifests, then uses `activate.patch` for wiring. It writes only the approved files in search, deepening and fisher. Test-only files in `src/tests` and the transcript get the test marker. The in-crate staged Rust copies must have the same Git blob as their reviewed originals. The registered source comparisons check the marked active bytes within each crate. All unaffected historical paths remain intact.
 
-Use `--parent <commit>` to reproduce a later compatible parent. The script records parent, whole before tree and activation tree. The before tree includes the dormant bundle. Reversing the patch, restoring original active bytes from the pinned export parent and removing all added activation files must reproduce the exact before tree. Build outside the export. Ignored paths in the export make the script refuse to activate or reverse. To record the before and after of a preparatory landing, include the actual merge commit, crates tree and release byte comparison in Beads.
+Use `--parent <commit>` to reproduce a later compatible parent. The script records parent, whole before tree and activation tree. The before tree includes the dormant bundle. Reversing the patch, restoring original active bytes from the pinned export parent and removing all added activation files must reproduce the exact before tree. The preflight checks the complete directory and file list, including empty
+directories, file modes and symlinks, before either direction writes. Build
+outside the export. The clock match fixture can create a local
+`target/clock-match-venv` or leave an empty local `target` even with an external
+Cargo target. Inspect that export-owned output and move its local `target`
+outside the export before reversing. Keep logs and build directories outside
+the export. To record the before and after of a preparatory landing, include the actual merge commit, crates tree and release byte comparison in Beads.
 
 ```sh
+python3 -B "$bundle/verify.py" activation-isolation
 python3 -B "$bundle/activate.py" reverse "$scratch/parent"
 ```
+
+The isolation fixture uses a disposable caller index and worktree. It tests
+index-only and combined Git redirects, rejects an existing empty export
+destination and extra empty directories before either direction writes, then
+retries and compares the restored caller and export snapshots. Rejected
+preflight and its retry use the same export path.
 
 The later frozen trial must be compared with a freshly reproduced activation tree on its actual frozen parent. D217 condition 5 and the single conditional glossary entry in D216 §8 govern that comparison. The present ticket does not create a trial commit.
 
@@ -76,19 +100,48 @@ The later frozen trial must be compared with a freshly reproduced activation tre
   cargo test --locked --workspace --no-fail-fast
 ) > "$scratch/workspace.log" 2>&1
 python3 -B "$bundle/verify.py" failures "$scratch/workspace.log"
+python3 -B "$bundle/verify.py" failure-attribution "$scratch/workspace.log"
 python3 -B "$bundle/verify.py" after-tests "$scratch/parent"
 ```
 
-The first two invocations intentionally exit nonzero on the activated parent. The third distinguishes test assertions from compilation or unexpected execution failures. The last runs mutation test names, all 14 release reference comparisons, glossary, crate interfaces, thin binary, deferred work format, locked dependency fetch and dependency advisories. Source paths and Clippy must pass before the test failure in `scripts/check`.
+The first two invocations intentionally exit nonzero on the activated parent. The reconciliation requires all test suites to finish and matches the actual
+panic and operands of each predicted failure. The attribution control rejects
+an unrelated panic that names `ten-replies`, a wrong operand and a truncated
+report. The last runs mutation test names, all 14 release reference comparisons, glossary, crate interfaces, thin binary, deferred work format, locked dependency fetch and dependency advisories. Source paths and Clippy must pass before the test failure in `scripts/check`.
 
 ```sh
 python3 -B "$bundle/faults.py" "$scratch/parent" "$scratch/copies" copies
+python3 -B "$bundle/faults.py" "$scratch/parent" "$scratch/tables" tables
 python3 -B "$bundle/faults.py" "$scratch/parent" "$scratch/engine" engine
 python3 -B "$bundle/faults.py" "$scratch/parent" "$scratch/extra" variation-and-depth
+python3 -B "$bundle/faults.py" "$scratch/parent" "$scratch/selectors" empty-e3
 python3 -B "$bundle/play_calls.py" "$scratch/parent" --faults
 ```
 
-Use the full failure log and the before, fault and restored logs per test. A syntax error or empty filter establishes nothing. The copy procedure changes one byte on each side of the active comparison in turn. The retained-engine procedure changes the actual mode clear, same-mode reuse, each trial killer read, and the history boundary with and without the switched position. The history controls keep the same clocks and positions. The two distinct killer faults run the four named questions. In the correct run the parent has a live previous variation without a seed and with each slot seeded. The Enter checks alter real observations, including the first accepted reply before interruption at the limited rows. The forwarded-variation wrong copy passes the actual parent variation down while keeping the Enter observation and timing in place. The depth wrong copy advances selective depth beyond its real play. The separate clock fault is exercised by the retained clock test.
+Use the full failure log and the before, fault and restored logs per test. A syntax error or empty filter establishes nothing. The copy procedure changes one byte on each side of the active comparison in turn. The table procedure changes one byte in each of the eight local copies separately, including the unread `extra-node-shows-in` field in `nodes.tsv`. Each run requires the specific byte comparison to fail and the restored copy to pass. The retained-engine procedure changes the actual mode clear, same-mode reuse, each trial killer read, and the history boundary with and without the switched position. The history controls keep the same clocks and positions. The two distinct killer faults run the four named questions. The forwarding
+fault independently runs the four positions with no seed, a killer at the
+question ply and a killer one slot later. Every run begins with a live
+nonempty parent variation. The wrong copy forwards it to the null trial, where
+the requested assertion must fail. The same fault also exercises the
+interrupted test. The interrupted test independently checks all twelve
+position and seed choices at limit two, including the forwarded observation
+and duplicate, missing and delayed Enter. The excess-depth fault and the
+retained altered-clock control are separate.
+
+The six E3 selections require exactly 2, 2, 2, 2, 2 and 4 rows in their
+respective tests. The empty-selector faults reach their own assertions. The
+retained discovered-check move-charge mismatch is separately required before
+and after those faults. The stop join requires 55 real refusals and 10
+completions by protected identity, plus 20 separate delivery refusals. The
+standalone check exercises both outcomes with real completed and interrupted
+runs. A completion has no refused position to parse.
+
+The 48 new D220 questions match all 290 actual requests to the protected
+ordered choices, including refused requests. All 254 accepted reaches are
+compared for position, halfmove clock, ply and charge. The focused test
+changes each actual reached field separately and drops or mislinks each
+selection, including on refused requests. It checks the intended rejection
+and the original observation.
 
 The play call inventory checks the normal limit, charge and play path in search, the observed primitive wrapper, and the separate root tablebase ranking path. It finds both direct method calls and the associated-function spelling. Each deliberately added discarded call compiles and is rejected before restoration. This is a source inventory of the named APIs and enclosing source paths. The production review must also inspect the new prediction code and rerun the procedure because an alternate way to construct a position could escape the inventory. The receiving trace compares real asks, admissions, plays, positions and charges independently of the source inventory.
 
@@ -96,7 +149,41 @@ The play call inventory checks the normal limit, charge and play path in search,
 
 In the activated search tests, `observe_predictor` receives the very predictor used by production before omission. The function takes a position and its legal move. It returns the resulting evaluation from the mover's view and whether the opponent will be in check. The verifier calls the function for every quiet, nonpromoting move in the staged generated positions, including both castles. It compares both fields with the frozen legal move data and with full evaluation and check after actual legal play. The retained parent supplies no such function. The checker itself has direct controls for omitted castling-rook movement and both directions of a wrong check prediction.
 
-`observe_omission` records the actual position, move, ply of the position, evaluation, D200 length and cumulative charge when production uses the unplayed value. It belongs at the decision before any admission. Keep recording the move order at the existing choice site, and keep all real admission, play, draw and unwind observations. The verifier reconciles the omissions with the live order and admitted paths. At and below the limit it independently computes selective depth from the deepest actual play. These observations are private to the test build.
+`observe_omission` records the actual position, selected move, ply of the
+position, evaluation from the mover's view, D200 length and cumulative charge
+when production uses the unplayed value. Emit it at the decision before any
+admission. Keep `receiving::chosen` at the existing selection site. Preserve
+the real admission, play, draw and unwind observations.
+
+Report each unplayed value through the existing private
+`receiving::returned` hook at the same site. Supply the score in the child's
+view, so a mover-view E uses `SearchValue.score = -E`. Supply the D200
+length from before the move, evaluation origin and unchanged cumulative
+charge. The hook takes the child continuation, which is empty for an
+unplayed move. If that value supplies the parent's best variation, the
+parent variation contains the selected move followed by that empty
+continuation. Record the return before any parent table write. The return
+is a value used by search. It creates no request, play, draw observation,
+selective-depth update, killer write or history credit for the omitted move.
+
+For the observed searches, the verifier pairs every omission in order with
+one actual unadmitted choice, including nested receivers and interrupted
+searches. It checks site, move, position and clock, ply, charge, return
+convention and independent evaluation and length after legal play. A
+separate accounting check pairs real asks, admissions, positions and plays
+and requires one charge per play. It follows the recorded null transition
+through the receiving positions, including a one-play limit, and still
+rejects a stray play or missing admission. The historical charge check
+remains in its original callers. Selective depth follows the deepest actual
+play.
+
+The omission controls project selected real retained observations onto
+unplayed returns, including a nested site and a caller that later interrupts.
+The two `asked-again` controls project the frozen preparatory answer onto
+the real first return and staged unplayed values. They exercise the
+parent result and table offer, with a control that drops the unplayed
+returns. These fixtures test observation and verification wiring. Running
+an actual unplayed score and its subsequent lookup requires .4.3.
 
 The production fault replay requires fisher-d4k.4.3. In particular the parent cannot run a wrong prediction implementation, actually omit the wrong move, retain a wrong bound from an omission, add a retry because of that bound, or report a wrong selective result on that path. The independent `case-faults.tsv`, `retained-faults.tsv`, `forms.tsv` and `repetitions.tsv` supply the current model examples and selectors. Run real faulty copies separately once the rule exists and require the intended assertion. The landed values identify two observability limits. A lower-beta gate fault is invisible in the staged case answers and charges, and an extra selective-depth update to an already reached ply is invisible in the final selective depth. Inspect those decision and update sites in the production source as well as checking the available behavior. The production-specific observations here are pending.
 
@@ -110,30 +197,30 @@ The D215 pair on fisher-d4k.4 `f89430c1` remains **Cannot place it / No** for D2
 
 ## Local reproduction results
 
-- The activated workspace preserved 1,381 tests including 43 ignored tests, and
-  added 21 active tests. The full run passed 1,346 tests, failed the 13 named
-  assertions and ignored 43. The activated `scripts/check` reached Tests and
-  stopped at the predicted deepening assertion. Every subsequent step ran
-  separately, including all 14 release comparisons.
-- The two mate-first cases each played the mating reply and continued to 18
-  charges on the retained search. Their successor checks require exactly 2.
-  The ordinary control admitted all 26 moves and its successor requires 1.
-- All 12 one-byte changes to active or staged test copies failed the respective
-  source comparison and passed after restoration. Each of the three discarded
-  legal-play calls compiled and was refused.
-- Each of the four mode faults failed its own comparison. Each killer-slot
-  fault failed all four selected cases. Retaining history without the switched
-  position failed four questions. Including the switched position failed
-  the two long histories. The no-history controls and the two short questions
-  that should still cut off passed. The restored runs were green.
-- Reproduced the independent fault tables byte for byte, at three processes:
-  41 rows for D216 and 59 retained rows. This is model evidence. It includes
-  forms with the same result as the right search, as described in the values
-  README.
-- On the dormant workspace, the current mutation registry proved 2 equivalent
-  mutants and 3 proof dependencies against the list of 3,035 candidates.
-  Diff mutation selected zero. Region coverage passed in all eight crates,
-  with search at 100% and fisher at 100%.
+The verification commands above produce the workspace totals, path
+inventories and inverse trees recorded in Beads. Both disposable parents
+preserve the 1,381 retained tests and their 43 ignore flags, and add 41
+active tests. The complete parent run is expected to report 1,366 passes,
+43 ignored and the same 13 predicted failures. The retained ordinary
+control admits all 26 moves. Both mate-first cases play the mating reply
+and continue to 18 charges. The successor rows require one play in the
+ordinary control and two in each mate-first case. These are rule-absent
+assertions.
+
+The standalone active checks exercise all 122 direct accounting questions
+and the six actual null paths at a one-play limit irrespective of those
+red checks. The recorded faults cover both Rust copies, all eight local
+tables, completion versus refusal, E3 selection, D220 reaches and choice
+links, uncharged calls, mode, reuse, trial history, killers, forwarding,
+Enter, omission identity and excess selective depth. The predecessor
+model faults cover 41 D216 rows and 59 retained rows. Those are separate
+independent model results. Runtime faults specific to the production
+rule remain for .4.3.
+
+The dormant mutation proof registry covers two reviewed mutants and
+three dependencies against 3,035 candidates. Diff mutation selects zero
+for the scoped additions. Search and fisher have 100% region coverage
+in the dormant workspace. The other six crates meet their reviewed floors.
 
 ## Claims
 
@@ -141,6 +228,9 @@ The D215 pair on fisher-d4k.4 `f89430c1` remains **Cannot place it / No** for D2
 |---|---|---|---|---|
 | The dormant verifier leaves the retained release unchanged | Existing path or crates tree changes, or different release bytes | D217, retained Git objects, two locked release builds | Same crates tree and release bytes | 8deb2807 and 0cc69ebd with dormant bundle |
 | Activation carries only approved successors and is reversible | Changed original, wrong marked body or blob, changed test selection, extra path or unmatched inverse tree | D218, fixed inputs, allowed paths and Git trees | See recorded trees and fault runs on fisher-d4k.4.2 | 0cc69ebd |
+| The eight generated copies agree exactly with the protected inputs | Any byte differing from the retained originals with the #414 substitutions and, for nodes, the 48 added questions | Protected retained tables and #414 | See table-fault reproduction | 0cc69ebd, activated |
+| Every observed omission belongs to an unadmitted choice | An altered field, missing or extra event, play or admission for that choice, or an incorrect unplayed return | D200, D216, real choices, independent legal plays and scoped projections of retained observations | Focused observation controls and retained accounting. Live production omissions pending | 0cc69ebd, activated |
+| Stop and reply checks validate actual receipts | Completion routed to FEN, empty E3 selection, wrong reached position, clock, ply, charge or request choice | D218, D220 and protected #414 rows | Focused positives and deliberate faults | 0cc69ebd, activated |
 | The parent reaches the needed assertions | An unpredicted failure, a missing test or a listed test failing elsewhere | Predicted failures, full workspace test inventory and run | See the workspace reconciliation on fisher-d4k.4.2 | 0cc69ebd, activated |
 | The new reply families and histories preserve the selected controls | Wrong request identity, charge, order, trial return, length or cutoff, or a wrong copy being accepted | D220–D221, 48 node questions, 12 windows and retained controls | Live retained-search evidence and deliberate faults, with production replay pending | 0cc69ebd, activated |
 | The rule omits eligible moves only and uses the required exact values | Wrong omission decision, numerical prediction, admission, variation, origin, length or table behavior | D216, independent values, legal play and full evaluation | Retained parent shows absent-rule failures. Actual rule and its faults remain pending | fisher-d4k.4.3 |

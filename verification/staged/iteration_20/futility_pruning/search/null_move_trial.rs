@@ -7,6 +7,7 @@ use crate::{
     TranspositionTable, search_played_move, search_position,
 };
 
+use super::late_move_reduction_receiving::Trace;
 use super::observer::{self, TableAccess};
 use super::predecessor_history::{history, matches_staged_position, move_named, replay_moves};
 use super::predicate::{CUTOFF, Question, RequiredFields, bound, cases};
@@ -925,8 +926,15 @@ fn legal_search_after_a_failed_trial_keeps_the_callers_history() {
 
 #[test]
 fn a_played_capture_resets_the_callers_length() {
-    for case in cases(CUTOFF).filter(|case| case.required("id").starts_with("capture-leaves-seven"))
-    {
+    let selected: Vec<_> = cases(CUTOFF)
+        .filter(|case| case.required("id").starts_with("capture-leaves-seven"))
+        .collect();
+    assert_eq!(
+        selected.len(),
+        2,
+        "E3 selection: a_played_capture_resets_the_callers_length"
+    );
+    for case in selected {
         let before = Position::from_fen(case.required("fen")).unwrap();
         let capture = before
             .legal_moves()
@@ -954,9 +962,15 @@ fn loaded_tables_do_not_disable_a_trial_above_the_probe_limit() {
     let tables = tablebase::Tablebase::open(&[directory]).unwrap();
     assert!(tables.wdl_count() > 0);
     let probing = crate::syzygy::Probing::new(&tables, crate::TablebaseProbing::default());
-    for case in
-        cases(CUTOFF).filter(|case| matches!(case.required("id"), "control" | "control-mirrored"))
-    {
+    let selected: Vec<_> = cases(CUTOFF)
+        .filter(|case| matches!(case.required("id"), "control" | "control-mirrored"))
+        .collect();
+    assert_eq!(
+        selected.len(),
+        2,
+        "E3 selection: loaded_tables_do_not_disable_a_trial_above_the_probe_limit"
+    );
+    for case in selected {
         let position = Position::from_fen(case.required("fen")).unwrap();
         let after = Position::from_fen(case.required("after-null-move")).unwrap();
         assert!(!probing.within_probe_limit(&position));
@@ -1288,7 +1302,15 @@ fn check_staged_root(case: &BTreeMap<&str, &str>, request: &Request<'_>) {
 
 #[test]
 fn repetitions_wholly_below_a_trial_still_draw() {
-    for case in cases(CUTOFF).filter(|case| case.required("id").starts_with("third-occurrence")) {
+    let selected: Vec<_> = cases(CUTOFF)
+        .filter(|case| case.required("id").starts_with("third-occurrence"))
+        .collect();
+    assert_eq!(
+        selected.len(),
+        2,
+        "E3 selection: repetitions_wholly_below_a_trial_still_draw"
+    );
+    for case in selected {
         let position = Position::from_fen(case.required("fen")).unwrap();
         let earlier = history(&case, &position);
         let request = Request {
@@ -1306,7 +1328,15 @@ fn repetitions_wholly_below_a_trial_still_draw() {
 
 #[test]
 fn a_second_occurrence_after_root_keeps_its_legal_ply_below_a_trial() {
-    for case in cases(CUTOFF).filter(|case| case.required("id").starts_with("third-occurrence")) {
+    let selected: Vec<_> = cases(CUTOFF)
+        .filter(|case| case.required("id").starts_with("third-occurrence"))
+        .collect();
+    assert_eq!(
+        selected.len(),
+        2,
+        "E3 selection: a_second_occurrence_after_root_keeps_its_legal_ply_below_a_trial"
+    );
+    for case in selected {
         let mut moves = case.required("earlier-moves").split_ascii_whitespace();
         let (before, earlier) = replay_moves(case.required("start"), moves.by_ref().take(3));
         let movement = move_named(&before, moves.next().unwrap());
@@ -1346,9 +1376,15 @@ fn check_second_occurrence(case: &BTreeMap<&str, &str>, request: &Request<'_>) {
 
 #[test]
 fn a_trial_refuses_a_matching_score_that_answers_an_ordinary_search() {
-    for case in
-        cases(CUTOFF).filter(|case| case.required("id").starts_with("control-tried-and-failed"))
-    {
+    let selected: Vec<_> = cases(CUTOFF)
+        .filter(|case| case.required("id").starts_with("control-tried-and-failed"))
+        .collect();
+    assert_eq!(
+        selected.len(),
+        2,
+        "E3 selection: a_trial_refuses_a_matching_score_that_answers_an_ordinary_search"
+    );
+    for case in selected {
         let position = Position::from_fen(case.required("fen")).unwrap();
         let after = Position::from_fen(case.required("after-null-move")).unwrap();
         let request = request(&case, &position, &[], true);
@@ -1521,6 +1557,112 @@ fn check_killer_question(case: &BTreeMap<&str, &str>) {
         "ordinary search did not promote the killer: {case:?}"
     );
 }
+
+fn check_forwarding(id: &str, killer_offset: Option<usize>) {
+    let mut questions = cases(NODES)
+        .filter(|case| case.required("id") == id && case.required("node-limit") == "none");
+    let case = questions
+        .next()
+        .expect("missing unlimited forwarding question");
+    assert!(
+        questions.next().is_none(),
+        "{id}: unique forwarding question"
+    );
+    let position = Position::from_fen(case.required("fen")).unwrap();
+    let after = Position::from_fen(case.required("after-null-move")).unwrap();
+    let request = node_request(&case, &position);
+    let replies: Vec<_> = cases(FUTILITY_REPLIES)
+        .filter(|reply| reply.required("id") == id)
+        .collect();
+    assert_eq!(
+        replies.len(),
+        case.number("replies"),
+        "{id}: staged forwarding replies"
+    );
+    let seed = killer_offset.map(|offset| {
+        (
+            usize::from(request.ply) + offset,
+            move_named(&after, replies.last().unwrap().required("reply")),
+        )
+    });
+    let (_, events) = trial_reply_order(&case, &request, seed);
+    check_previous_variation_fault(&events);
+    check_enter_faults(&events);
+}
+
+macro_rules! forwarding_questions {
+    ($(($name:ident, $id:literal, $seed:expr)),* $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                check_forwarding($id, $seed);
+            }
+        )*
+    };
+}
+
+forwarding_questions!(
+    (
+        forwarding_eight_king_replies_without_killer,
+        "eight-king-replies",
+        None
+    ),
+    (
+        forwarding_eight_king_replies_killer_at_ply,
+        "eight-king-replies",
+        Some(0)
+    ),
+    (
+        forwarding_eight_king_replies_killer_after_ply,
+        "eight-king-replies",
+        Some(1)
+    ),
+    (
+        forwarding_eight_king_replies_mirrored_without_killer,
+        "eight-king-replies-mirrored",
+        None
+    ),
+    (
+        forwarding_eight_king_replies_mirrored_killer_at_ply,
+        "eight-king-replies-mirrored",
+        Some(0)
+    ),
+    (
+        forwarding_eight_king_replies_mirrored_killer_after_ply,
+        "eight-king-replies-mirrored",
+        Some(1)
+    ),
+    (
+        forwarding_ten_quiet_replies_without_killer,
+        "ten-quiet-replies",
+        None
+    ),
+    (
+        forwarding_ten_quiet_replies_killer_at_ply,
+        "ten-quiet-replies",
+        Some(0)
+    ),
+    (
+        forwarding_ten_quiet_replies_killer_after_ply,
+        "ten-quiet-replies",
+        Some(1)
+    ),
+    (
+        forwarding_ten_quiet_replies_mirrored_without_killer,
+        "ten-quiet-replies-mirrored",
+        None
+    ),
+    (
+        forwarding_ten_quiet_replies_mirrored_killer_at_ply,
+        "ten-quiet-replies-mirrored",
+        Some(0)
+    ),
+    (
+        forwarding_ten_quiet_replies_mirrored_killer_after_ply,
+        "ten-quiet-replies-mirrored",
+        Some(1)
+    ),
+);
 
 fn check_killer_id(id: &str) {
     let mut rows = cases(NODES)
@@ -2031,7 +2173,13 @@ fn check_draw_ends_at_the_reached_position(
 }
 
 fn check_node_answer(case: &BTreeMap<&str, &str>, request: &Request<'_>, answer: &Answer) {
-    assert_eq!(answer.nodes, case.number("nodes"), "{case:?}");
+    assert_eq!(
+        answer.nodes,
+        case.number("nodes"),
+        "{} at limit {}: charged reply nodes",
+        case.required("id"),
+        case.required("node-limit")
+    );
     assert_eq!(
         answer.deepest.saturating_sub(request.ply),
         case.number("deepest-ply"),
@@ -2274,33 +2422,199 @@ fn check_new_reply_requests(case: &BTreeMap<&str, &str>) {
     let id = case.required("id");
     let position = Position::from_fen(case.required("fen")).unwrap();
     let request = node_request(case, &position);
-    let ((answer, events), trace) = super::late_move_reduction_receiving::observe(|| ask(&request));
+    let ((answer, events), mut trace) =
+        super::late_move_reduction_receiving::observe(|| ask(&request));
     check_node_answer(case, &request, &answer);
     check_staged_replies(case, &request, &events);
     let rows: Vec<_> = cases(FUTILITY_REPLIES)
         .filter(|entry| entry.required("id") == id)
         .collect();
+    assert_eq!(
+        rows.len(),
+        case.number("replies"),
+        "{id}: full staged reply list"
+    );
+    let accepted = usize::try_from(answer.nodes).unwrap();
     let refusal = usize::from(answer.value.is_err());
     assert_eq!(
         trace.admissions.len(),
-        usize::try_from(answer.nodes).unwrap() + refusal,
-        "{case:?}: each reply, and only the refused request"
+        accepted + refusal,
+        "{id}: actual requests"
     );
-    for (admission, entry) in trace.admissions.iter().zip(rows) {
+    assert_eq!(
+        trace.draws.len(),
+        accepted + 1,
+        "{id}: initial draw and accepted reaches"
+    );
+    let initial = trace.draws.first().unwrap();
+    assert_eq!(
+        (initial.position, initial.ply, initial.charged),
+        (position, request.ply, 0),
+        "{id}: initial question draw"
+    );
+    for (index, entry) in rows.iter().take(accepted + refusal).enumerate() {
+        let check = |trace: &Trace| {
+            check_reply_request(trace, index, entry, request.limit, index < accepted);
+        };
+        check(&trace);
+        fault_trial_request(&mut trace, index, check);
+        if index < accepted {
+            fault_trial_reach(&mut trace, index + 1, &position, check);
+        }
+        check(&trace);
+    }
+}
+
+fn fault_trial_request(trace: &mut Trace, index: usize, check: impl Fn(&Trace)) {
+    let choice = trace
+        .admissions
+        .get_mut(index)
+        .unwrap()
+        .choice
+        .take()
+        .unwrap();
+    reply_fault(|| check(trace), "missing reply choice");
+    trace.admissions.get_mut(index).unwrap().choice = Some(choice + 1);
+    reply_fault(|| check(trace), "reply choice identity");
+    let request = trace.admissions.get_mut(index).unwrap();
+    request.choice = Some(choice);
+    request.ply += 1;
+    reply_fault(|| check(trace), "request ply");
+    let request = trace.admissions.get_mut(index).unwrap();
+    request.ply -= 1;
+    request.charged += 1;
+    reply_fault(|| check(trace), "charge before request");
+    trace.admissions.get_mut(index).unwrap().charged -= 1;
+}
+
+fn with_clock(position: &Position, clock: u64) -> Position {
+    let fen = position.to_fen();
+    let mut fields = fen.split_whitespace().collect::<Vec<_>>();
+    let clock = clock.to_string();
+    *fields.get_mut(4).unwrap() = &clock;
+    Position::from_fen(&fields.join(" ")).unwrap()
+}
+
+fn fault_trial_reach(trace: &mut Trace, index: usize, question: &Position, check: impl Fn(&Trace)) {
+    let draw = trace.draws.get_mut(index).unwrap();
+    let original = draw.position;
+    draw.position = with_clock(question, original.halfmove_clock());
+    reply_fault(|| check(trace), "actual reached position");
+    trace.draws.get_mut(index).unwrap().position = with_clock(&original, 83);
+    reply_fault(|| check(trace), "actual reached clock");
+    let draw = trace.draws.get_mut(index).unwrap();
+    draw.position = original;
+    draw.ply += 1;
+    reply_fault(|| check(trace), "actual reached ply");
+    let draw = trace.draws.get_mut(index).unwrap();
+    draw.ply -= 1;
+    draw.charged += 1;
+    reply_fault(|| check(trace), "actual reached charge");
+    trace.draws.get_mut(index).unwrap().charged -= 1;
+}
+
+fn reply_fault(check: impl FnOnce(), expected: &str) {
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(check))
+        .expect_err("altered reply observation passed");
+    let message = panic
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| panic.downcast_ref::<&str>().copied())
+        .unwrap();
+    assert!(
+        message.contains(expected),
+        "expected {expected:?}, got {message:?}"
+    );
+}
+
+fn check_reply_request(
+    trace: &Trace,
+    index: usize,
+    entry: &BTreeMap<&str, &str>,
+    limit: Option<u64>,
+    accepted: bool,
+) {
+    let admission = trace.admissions.get(index).unwrap();
+    let id = entry.required("id");
+    assert_eq!(
+        limit != Some(entry.number("refused-at-limit")),
+        accepted,
+        "{id}: limit at request"
+    );
+    assert!(
+        matches_staged_position(&admission.from, entry.required("position")),
+        "{id}: request position"
+    );
+    let movement = move_named(&admission.from, entry.required("reply"));
+    assert_eq!(admission.movement, movement, "{id}: request move");
+    assert_eq!(admission.ply, entry.number("ply"), "{id}: request ply");
+    assert_eq!(
+        admission.charged,
+        entry.number("charged-when-refused"),
+        "{id}: charge before request"
+    );
+    check_reply_selection(trace, admission, movement, entry);
+    check_reply_reach(trace, index, accepted, entry);
+}
+
+fn check_reply_selection(
+    trace: &Trace,
+    admission: &super::late_move_reduction_receiving::Admission,
+    movement: Move,
+    entry: &BTreeMap<&str, &str>,
+) {
+    let id = entry.required("id");
+    let choice = trace
+        .moves
+        .get(admission.choice.expect("missing reply choice"))
+        .expect("reply choice identity outside the ordered selections");
+    assert_eq!(
+        (
+            Some(choice.site),
+            choice.movement,
+            choice.place,
+            choice.charged
+        ),
+        (
+            admission.site,
+            movement,
+            entry.number("place"),
+            admission.charged
+        ),
+        "{id}: reply choice identity"
+    );
+    let site = trace.sites.get(choice.site).unwrap();
+    assert!(
+        site.below_null
+            && site.ply + 1 == admission.ply
+            && matches_staged_position(&site.position, entry.required("position")),
+        "{id}: reply choice receiver"
+    );
+}
+
+fn check_reply_reach(trace: &Trace, index: usize, accepted: bool, entry: &BTreeMap<&str, &str>) {
+    let id = entry.required("id");
+    if accepted {
+        let reached = trace.draws.get(index + 1).unwrap();
+        assert_eq!(
+            reached.position.halfmove_clock(),
+            entry.number("halfmove-clock"),
+            "{id}: actual reached clock"
+        );
         assert!(
-            matches_staged_position(&admission.from, entry.required("position")),
-            "{case:?}: request position"
+            matches_staged_position(&reached.position, entry.required("reached")),
+            "{id}: actual reached position"
         );
+        assert_eq!(reached.ply, entry.number("ply"), "{id}: actual reached ply");
         assert_eq!(
-            admission.movement,
-            move_named(&admission.from, entry.required("reply")),
-            "{case:?}: request move"
+            reached.charged,
+            entry.number("place"),
+            "{id}: actual reached charge"
         );
-        assert_eq!(admission.ply, entry.number("ply"), "{case:?}: request ply");
-        assert_eq!(
-            admission.charged,
-            entry.number("charged-when-refused"),
-            "{case:?}: charge before request"
+    } else {
+        assert!(
+            trace.draws.get(index + 1).is_none(),
+            "{id}: refused reply made no reach"
         );
     }
 }
@@ -2407,6 +2721,7 @@ fn interrupted_trials_keep_one_enter_before_any_reply() {
             check_node_answer(&case, &request, &answer);
             check_staged_replies(&case, &request, &events);
             assert!(matches!(answer.value, Err(DepthError::Interrupted)));
+            check_previous_variation_fault(&events);
             check_enter_faults(&events);
         }
     }

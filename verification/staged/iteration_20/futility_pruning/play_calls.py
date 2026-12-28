@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-from activate import PARENT, exported, git
+from activate import PARENT, child_environment, exported, git
 
 
 SEARCH = Path("crates/search/src")
@@ -100,7 +100,7 @@ def faults(root):
     ]:
         try:
             path.write_bytes(retained.replace(anchor, statement + anchor))
-            subprocess.run(["cargo", "check", "--locked", "-p", "search", "--lib"], cwd=root, check=True)
+            subprocess.run(["cargo", "check", "--locked", "-p", "search", "--lib"], cwd=root, check=True, env=child_environment())
             try:
                 verify(root)
             except ValueError as error:

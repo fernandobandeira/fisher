@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,7 @@ PARENT = "0cc69ebdaa881b673c4df18caf71506a84c72dec"
 CRATES = "70011b0160f955b0705dec94c1d79edf9768aee8"
 STAGE = "tests/staged/iteration_20_futility"
 MARKER = b"#![cfg(test)]\n"
+DERIVED_TABLES = "derived_tables.rs"
 ACTIVE = {
     "search": ("late_move_reduction.rs", "null_move_trial.rs"),
     "deepening": ("limited_delivery.rs", "search_mode.rs"),
@@ -39,6 +41,9 @@ WIRING = {
     "crates/deepening/tests/iteration_19_sources.rs",
     "crates/fisher/tests/support/scripted_transcripts.rs",
     "crates/fisher/tests/iteration_20_sources.rs",
+    "crates/search/tests/iteration_20_tables.rs",
+    "crates/deepening/tests/iteration_20_tables.rs",
+    "crates/fisher/tests/iteration_20_tables.rs",
 }
 TABLES = {
     "iteration-18/nodes.tsv": (24, ("search",)),
@@ -55,10 +60,17 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def git(root, *arguments, data=None, env=None):
+def child_environment():
+    return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+
+
+def git(root, *arguments, index=None):
+    env = child_environment()
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
     return subprocess.run(
         ["git", "-C", str(root), *arguments],
-        input=data, stdout=subprocess.PIPE, check=True, env=env,
+        stdout=subprocess.PIPE, check=True, env=env,
     ).stdout
 
 
@@ -160,7 +172,9 @@ def successors(root, bundle):
 
 
 def exported(root):
-    require((root / ".git").is_dir() and (root / ".git/futility-export").is_file(),
+    metadata = root / ".git"
+    require(metadata.is_dir() and not metadata.is_symlink()
+            and (metadata / "futility-export").is_file(),
             "the activation runs in an export made by this script")
     parent = regular(root / ".git/futility-export").decode().strip()
     require(git(root, "rev-parse", "HEAD").decode().strip() == parent, "export head changed")
@@ -169,15 +183,16 @@ def exported(root):
 
 
 def export(source, destination, revision):
-    require(not destination.exists(), "export destination must be new")
+    require(not destination.exists() and not destination.is_symlink(), "export destination must be new")
     parent = git(source, "rev-parse", f"{revision}^{{commit}}").decode().strip()
     require(git(source, "merge-base", "--is-ancestor", PARENT, parent) == b"", "wrong ancestry")
     require(git(source, "rev-parse", f"{parent}:crates").decode().strip() == CRATES, "wrong crates tree")
     bundle = source / BUNDLE
     manifest(bundle, "sources.sha256")
+    objects = git(source, "rev-parse", "--path-format=absolute", "--git-path", "objects").decode().strip()
+    require(Path(objects).is_dir(), "source objects are missing")
     destination.mkdir()
     git(destination, "init", "-q")
-    objects = git(source, "rev-parse", "--path-format=absolute", "--git-path", "objects").decode().strip()
     (destination / ".git/objects/info/alternates").write_text(objects + "\n")
     git(destination, "update-ref", "--no-deref", "HEAD", parent)
     git(destination, "read-tree", parent)
@@ -187,6 +202,7 @@ def export(source, destination, revision):
         shutil.copytree(bundle, destination / BUNDLE)
     else:
         require(snapshot(destination / BUNDLE) == snapshot(bundle), "bundle differs from the export")
+    write_snapshot(destination / ".git/futility-original", export_snapshot(destination))
     (destination / ".git/futility-export").write_text(parent + "\n")
     print(f"Exported {parent} to {destination}")
 
@@ -200,10 +216,10 @@ def snapshot(root):
 
 def inventory(root):
     with tempfile.TemporaryDirectory(dir=root / ".git") as private:
-        env = {**os.environ, "GIT_INDEX_FILE": str(Path(private) / "index")}
-        git(root, "read-tree", "HEAD", env=env)
-        git(root, "add", "-A", env=env)
-        tree = git(root, "write-tree", env=env).decode().strip()
+        index = Path(private) / "index"
+        git(root, "read-tree", "HEAD", index=index)
+        git(root, "add", "-A", index=index)
+        tree = git(root, "write-tree", index=index).decode().strip()
     return tree
 
 
@@ -216,17 +232,19 @@ def patch_paths(bundle):
 
 def approved(root, bundle):
     checked = manifest(bundle, "sources.sha256")
-    require({"activate.patch", "activate.py", "audit-rows.tsv"} <= checked.keys(),
+    require({"activate.patch", "activate.py", "audit-rows.tsv", DERIVED_TABLES} <= checked.keys(),
             "missing activation inputs")
     values = root / FUTILITY
     # The historical manifests use their original order. Verify them as written.
     for source, file in ((values, "SHA256SUMS"), (root, FUTILITY / "sources.sha256")):
         subprocess.run(["shasum", "-a", "256", "-c", str(file)],
-                       cwd=source, stdout=subprocess.DEVNULL, check=True)
+                       cwd=source, stdout=subprocess.DEVNULL, check=True, env=child_environment())
     existing = {f"crates/{crate}/src/tests/{name}" for crate, files in ACTIVE.items() for name in files}
     existing.update(patch_paths(bundle))
     copies = dict(successors(root, bundle))
+    table_check = regular(bundle / DERIVED_TABLES)
     for crate, active in ACTIVE.items():
+        copies[f"crates/{crate}/{STAGE}/{DERIVED_TABLES}"] = table_check
         wanted = set(SOURCES[crate])
         present = {entry.name for entry in (bundle / crate).iterdir()}
         require(present == wanted, f"wrong dormant copies for {crate}")
@@ -250,34 +268,62 @@ def paths_changed(root, left, right):
                .decode().strip("\0").split("\0")) - {""}
 
 
-def export_paths(root):
-    paths = []
+def export_snapshot(root, *, include_git=False):
+    """Record directory names, symlinks, file bytes and modes without following links."""
+    result = {}
     for directory, subdirectories, files in os.walk(root):
         where = Path(directory)
-        if where == root:
+        if where == root and not include_git:
             subdirectories.remove(".git")
-        paths.extend(str((where / name).relative_to(root)) for name in subdirectories + files)
-    return sorted(paths)
+        for name in subdirectories + files:
+            path = where / name
+            mode = path.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                content = os.readlink(path)
+            elif stat.S_ISREG(mode):
+                content = hashlib.sha256(regular(path)).hexdigest()
+            else:
+                require(stat.S_ISDIR(mode), f"unsupported path in export: {path}")
+                content = None
+            result[str(path.relative_to(root))] = [mode, content]
+    return result
+
+
+def write_snapshot(path, evidence):
+    path.write_text(json.dumps(evidence, sort_keys=True) + "\n")
+
+
+def compare_snapshot(root, expected, context):
+    current = export_snapshot(root)
+    extra = current.keys() - expected.keys()
+    missing = expected.keys() - current.keys()
+    changed = {name for name in current.keys() & expected.keys() if current[name] != expected[name]}
+    require(not (extra or missing or changed),
+            f"{context}: extra {sorted(extra)}, missing {sorted(missing)}, changed {sorted(changed)}")
 
 
 def activate(root, reverse):
     parent = exported(root)
     bundle = root / BUNDLE
+    saved = root / ".git/futility-trees"
+    active_snapshot = root / ".git/futility-activated"
+    original = json.loads(regular(root / ".git/futility-original"))
+    if reverse:
+        previous_tree, activated = regular(saved).decode().splitlines()
+        compare_snapshot(root, json.loads(regular(active_snapshot)), "activated export differs")
+    else:
+        require(not saved.exists() and not active_snapshot.exists(), "this export has been activated")
+        compare_snapshot(root, original, "original export differs")
+
     existing, copies = approved(root, bundle)
     isolated = set(copies) | existing
-    for key in isolated:
-        require(not root.joinpath(key).is_symlink(), f"symbolic link: {key}")
     require(not git(root, "ls-files", "--others", "--ignored", "--exclude-standard", "-z"),
             "ignored paths exist in the disposable export; build outside it")
-    before = inventory(root)
-    saved = root / ".git/futility-trees"
-    saved_paths = root / ".git/futility-paths"
+    patch = str(bundle / "activate.patch")
     arguments = ["apply", "--whitespace=error-all"]
     if reverse:
-        original, activated = regular(saved).decode().splitlines()
-        require(before == activated, "activated export differs from the recorded tree")
-        git(root, *arguments, "--check", "--reverse", str(bundle / "activate.patch"))
-        git(root, *arguments, "--reverse", str(bundle / "activate.patch"))
+        git(root, *arguments, "--check", "--reverse", patch)
+        git(root, *arguments, "--reverse", patch)
         for key in copies:
             path = root / key
             if key in existing:
@@ -287,20 +333,24 @@ def activate(root, reverse):
         for crate in ACTIVE:
             (root / f"crates/{crate}/{STAGE}").rmdir()
         restored = inventory(root)
-        require(restored == original, "inverse does not restore the original tree")
-        require(export_paths(root) == json.loads(regular(saved_paths)), "extra or missing paths after inverse")
+        require(restored == previous_tree, "inverse does not restore the original tree")
+        compare_snapshot(root, original, "inverse differs from the original export")
         print(f"Inverse tree {restored}")
         saved.unlink()
-        saved_paths.unlink()
+        active_snapshot.unlink()
         return
-    require(not saved.exists() and not saved_paths.exists(), "this export has been activated")
-    original_paths = export_paths(root)
-    require(all(Path(name).is_relative_to(BUNDLE) for name in paths_changed(root, parent, before)),
-            "original export differs outside the dormant bundle")
+    for crate in ACTIVE:
+        require(f"crates/{crate}/{STAGE}" not in original,
+                f"staging directory already exists: {crate}")
     for key in copies.keys() - existing:
-        require(not (root / key).exists(), f"copy destination already exists: {key}")
-    git(root, *arguments, "--check", str(bundle / "activate.patch"))
-    git(root, *arguments, str(bundle / "activate.patch"))
+        require(key not in original, f"copy destination already exists: {key}")
+    require(not git(root, "--no-optional-locks", "diff", "--name-only", "-z",
+                    parent, "--", ".", f":(exclude){BUNDLE}"),
+            "original export differs outside the dormant bundle")
+    git(root, *arguments, "--check", patch)
+
+    before = inventory(root)
+    git(root, *arguments, patch)
     for key, data in copies.items():
         path = root / key
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -308,12 +358,13 @@ def activate(root, reverse):
     after = inventory(root)
     require(paths_changed(root, before, after) == isolated, "unapproved activation path or ignored copy")
     for crate in ACTIVE:
-        for source in (bundle / crate).glob("*.rs"):
+        sources = [*(bundle / crate).glob("*.rs"), bundle / DERIVED_TABLES]
+        for source in sources:
             copied = f"crates/{crate}/{STAGE}/{source.name}"
             blob = git(root, "hash-object", str(source)).strip()
             require(git(root, "rev-parse", f"{after}:{copied}").strip() == blob, f"wrong blob: {copied}")
+    write_snapshot(active_snapshot, export_snapshot(root))
     saved.write_text(f"{before}\n{after}\n")
-    saved_paths.write_text(json.dumps(original_paths) + "\n")
     print(f"Parent {parent}\nBefore tree {before}\nActivation tree {after}")
 
 
@@ -326,11 +377,10 @@ def main():
     for name in ("activate", "reverse"):
         sub.add_parser(name).add_argument("destination", type=Path)
     args = parser.parse_args()
-    destination = args.destination.resolve()
     if args.command == "export":
-        export(Path(__file__).resolve().parents[len(BUNDLE.parts)], destination, args.parent)
+        export(Path(__file__).resolve().parents[len(BUNDLE.parts)], args.destination.absolute(), args.parent)
     else:
-        activate(destination, args.command == "reverse")
+        activate(args.destination.resolve(), args.command == "reverse")
 
 
 if __name__ == "__main__":

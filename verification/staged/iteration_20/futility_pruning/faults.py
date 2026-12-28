@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Run live retained-search faults or source-copy faults in an activated export."""
+"""Run retained-search, source-copy and derived-table faults in an activated export."""
 
 import argparse
 from contextlib import contextmanager
-import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 
-from activate import BUNDLE, exported, inventory, regular, require
+from activate import BUNDLE, STAGE, TABLES, child_environment, exported, inventory, regular, require
+from verify import panic_lines
 
 
 SEARCH = "crates/search/src/lib.rs"
@@ -50,8 +50,8 @@ def replaced(root, changes):
             path.write_bytes(data)
 
 
-def fault_test(root, logs, name, target, tested, changes, failures, message):
-    env = os.environ.copy()
+def fault_test(root, logs, name, target, tested, changes, failures, message, baseline=None):
+    env = child_environment()
     env.setdefault("CARGO_BUILD_JOBS", "2")
     env.setdefault("RUST_TEST_THREADS", "2")
     command = ["cargo", "test", "--locked", *target, "--", "--exact", *tested]
@@ -68,12 +68,13 @@ def fault_test(root, logs, name, target, tested, changes, failures, message):
                 f"{name}: unexpected Cargo exit ({label}): {result.returncode}")
         if expected:
             for test in expected:
-                section = result.stdout.split(f"---- {test} stdout ----\n", 1)[1].split("\n---- ", 1)[0]
-                require(reason in section, f"{name}: {test} failed for another reason")
-    run("before", [], "")
+                assertion, _, _ = panic_lines(result.stdout, test, single=False)
+                require(reason in assertion, f"{name}: {test} failed for another reason")
+    old_failures, old_reason = baseline or ([], "")
+    run("before", old_failures, old_reason)
     with replaced(root, changes):
         run("fault", failures, message)
-    run("restored", [], "")
+    run("restored", old_failures, old_reason)
     print(f"{name}: {len(failures)} selected assertions rejected the fault; all {len(tested)} restored",
           flush=True)
 
@@ -107,6 +108,37 @@ def copy_faults(root, logs):
             changes = [(path, data, data + b" ")]
             fault_test(root, logs, f"{crate}-{filename}-{side}", ["-p", crate, "--test", target],
                        [test], changes, [test], reason)
+
+
+def wrong_table_bytes(name, data):
+    if name == "nodes.tsv":
+        # Search uses the observed reply counts, not the model-fault column.
+        lines = data.splitlines(keepends=True)
+        headings = next(index for index, line in enumerate(lines) if not line.startswith(b"#"))
+        column = lines[headings].rstrip(b"\n").split(b"\t").index(b"extra-node-shows-in")
+        values = lines[headings + 1].split(b"\t")
+        cell = values[column]
+        require(cell and cell[:1] != b"x", "need an editable node field")
+        values[column] = b"x" + cell[1:]
+        lines[headings + 1] = b"\t".join(values)
+        return b"".join(lines)
+    require(data.startswith(b"# "), "need an editable table comment")
+    return data[:1] + b"X" + data[2:]
+
+
+def table_faults(root, logs):
+    tested = ["derived_tables_match_protected_inputs"]
+    for original, (_, crates) in TABLES.items():
+        name = Path(original).name
+        for crate in crates:
+            path = f"crates/{crate}/{STAGE}/{name}"
+            data = regular(root / path)
+            changed = wrong_table_bytes(name, data)
+            require(len(changed) == len(data) and sum(a != b for a, b in zip(data, changed)) == 1,
+                    f"{path}: the fault must change exactly one byte")
+            fault_test(root, logs, f"{crate}-{name}", ["-p", crate, "--test", "iteration_20_tables"],
+                       tested, [(path, data, changed)], tested,
+                       f"{original}: active table differs from the protected inputs at byte")
 
 
 def engine_faults(root, logs):
@@ -161,19 +193,55 @@ def variation_and_depth_faults(root, logs):
         (SEARCH, definition, definition.replace(b"    position:", b"    inherited: &[Move],\n    position:")),
         (SEARCH, no_previous, b"    let previous: &[Move] = inherited;"),
     ]
+    targeted = [
+        TRIAL + f"forwarding_{position}_{seed}"
+        for position in ("eight_king_replies", "eight_king_replies_mirrored",
+                         "ten_quiet_replies", "ten_quiet_replies_mirrored")
+        for seed in ("without_killer", "killer_at_ply", "killer_after_ply")
+    ]
+    targeted.append(TRIAL + "interrupted_trials_keep_one_enter_before_any_reply")
     fault_test(root, logs, "forwarded-previous-variation", ["-p", "search", "--lib"],
-               KILLERS, changes, KILLERS, "previous variation crossed the trial")
+               targeted, changes, targeted, "previous variation crossed the trial")
     regular_depth = b"    progress.selective_depth = progress.selective_depth.max(ply);"
     wrong_depth = b"    progress.selective_depth = progress.selective_depth.max(ply.saturating_add(1));"
     tested = ["tests::late_move_reduction::real_table_origin_and_remembered_returns_have_distinct_retries"]
     fault_test(root, logs, "depth-beyond-any-play", ["-p", "search", "--lib"], tested,
                [(SEARCH, regular_depth, wrong_depth)], tested, "selective depth follows actual plays")
 
+def empty_e3_faults(root, logs):
+    null = "crates/search/src/tests/null_move_trial.rs"
+    receiving = "crates/search/src/tests/late_move_reduction.rs"
+    discovered = "tests::late_move_reduction::discovered_and_castling_checks_receive_the_ordinary_depth"
+    selectors = {
+        "a_played_capture_resets_the_callers_length": b'starts_with("capture-leaves-seven")',
+        "loaded_tables_do_not_disable_a_trial_above_the_probe_limit": b'"control" | "control-mirrored"',
+        "repetitions_wholly_below_a_trial_still_draw": b'starts_with("third-occurrence")',
+        "a_second_occurrence_after_root_keeps_its_legal_ply_below_a_trial": b'starts_with("third-occurrence")',
+        "a_trial_refuses_a_matching_score_that_answers_an_ordinary_search": b'starts_with("control-tried-and-failed")',
+    }
+    changes = []
+    for test, selector in selectors.items():
+        scope = regular(root / null).split(f"fn {test}() {{".encode(), 1)[1].split(b"    .collect();", 1)[0]
+        if b".collect();" in scope:
+            scope = scope.split(b".collect();", 1)[0]
+        before = f"fn {test}() {{".encode() + scope
+        require(before.count(selector) == 1, f"{test}: one checked selector")
+        changes.append((null, before, before.replace(selector, selector.replace(b'"', b'"absent-', 1))))
+    # The two-name selector must empty both sides.
+    file, old, new = changes[1]
+    changes[1] = (file, old, new.replace(b'"control-mirrored"', b'"absent-control-mirrored"'))
+    for selector in (b'.starts_with("discovered-check")', b'.starts_with("castling-that-checks")'):
+        changes.append((receiving, selector, selector.replace(b'"', b'"absent-', 1)))
+    tested = [TRIAL + name for name in selectors] + [discovered]
+    fault_test(root, logs, "empty-e3-selections", ["-p", "search", "--lib"], tested,
+               changes, tested, "E3 selection", ([discovered], "complete move charge"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("logs", type=Path)
-    parser.add_argument("faults", choices=("copies", "engine", "variation-and-depth"))
+    parser.add_argument("faults", choices=("copies", "tables", "engine", "variation-and-depth", "empty-e3"))
     args = parser.parse_args()
     root, logs = args.root.resolve(), args.logs.resolve()
     exported(root)
@@ -182,7 +250,13 @@ def main():
     trees = regular(root / ".git/futility-trees").decode().splitlines()
     require(inventory(root) == trees[1], "start on the recorded activation tree")
     logs.mkdir(parents=True, exist_ok=True)
-    runs = {"copies": copy_faults, "engine": engine_faults, "variation-and-depth": variation_and_depth_faults}
+    runs = {
+        "copies": copy_faults,
+        "tables": table_faults,
+        "engine": engine_faults,
+        "variation-and-depth": variation_and_depth_faults,
+        "empty-e3": empty_e3_faults,
+    }
     runs[args.faults](root, logs)
     require(inventory(root) == trees[1], "fault procedure did not restore the activation tree")
 

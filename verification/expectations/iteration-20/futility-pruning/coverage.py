@@ -4,8 +4,14 @@
 
 What a test reads is worked out from its own source, at the revision these files
 were staged against: the tables that it and the functions it calls name, and the
-rows its filter keeps, by READERS below. The map says the same in selections.
-The two are compared row by row, never by their number alone.
+rows its filter keeps, by READERS below. What each row of the map has to read and
+to show is in obligations.py, by the names, limits, forms and plays. The map says
+the same in selections. The rows are compared one by one and each has to come
+once, so another row in the place of one is refused though the number is right.
+
+`observation`, `refuses`, `run-here` and `left-to` are words for a reader. They
+are compared with nothing, except the wrong forms of forms.tsv and repetitions.tsv
+and the words that obligations.py quotes from a reader's source.
 
 A selection is a table and conditions on its columns, `*` and `?` as in a file
 name, `|` between two patterns, `!=` for the rows that none of them finds and
@@ -25,6 +31,7 @@ import subprocess
 import sys
 
 from futility import HERE, RETAINED
+from obligations import CUTOFF, DELIVERY, KEPT, KEYS, NODES, OBLIGATIONS, SAME, SAME_NAMES, WHOLE
 import tables
 
 REVISION = "8deb2807e876d4f432a8ace03ba0bf291c396149"
@@ -41,13 +48,6 @@ beta-12752 beta-minus-12752 below-a-null-move-after-a-reply remaining-2-window-1
 remaining-2-window-2-beta-12751 remaining-2-window-2-beta-12752 remaining-3-window-1-beta-12752 remaining-3-window-2-beta-12751
 remaining-3-window-2-beta-12752 remaining-2-window-1-beta-minus-12751 remaining-2-window-1-beta-minus-12752 table-return checkmate
 stalemate probe-return null-move-return""".split())
-FAMILIES = {"eight-king-replies", "ten-quiet-replies"}
-GAMES = {"king-repeated-across", "king-repeated-across-long"}
-CONTROLS = {name.replace("repeated-across", "same-without-earlier-positions") for name in GAMES}
-# The new cases an item needs, colors aside. A selection of another case is refused.
-NEEDS = {"nodes.tsv": FAMILIES, "forms.tsv": FAMILIES, "windows.tsv": CONTROLS, "repetitions.tsv": GAMES,
-         ("L1", "repetitions.tsv"): {"king-repeated-across-long"}}
-NEEDS |= {("P6 switched", "repetitions.tsv"): NEEDS["L1", "repetitions.tsv"]}
 
 
 # The tables -------------------------------------------------------------------
@@ -76,6 +76,12 @@ def base(name):
     return name.replace("-mirrored", "")
 
 
+def keys(name, lines):
+    """How often each row comes, by what names it."""
+    rows = table(name)
+    return Counter(" ".join(rows[line][field] for field in KEYS.get(name, tuple(rows[line])[:1])) for line in lines)
+
+
 def named(name, line):
     """What a row is about: its case, with the color in the name."""
     row = table(name)[line]
@@ -93,7 +99,7 @@ def meets(row, condition):
 def selected(selection):
     """(the table, the lines found)."""
     name, *conditions = selection.split()
-    return name, {line for line, row in table(name).items() if all(meets(row, condition) for condition in conditions)}
+    return name, [line for line, row in table(name).items() if all(meets(row, condition) for condition in conditions)]
 
 
 def shown_by(entry, name, lines, selected=selected):
@@ -103,9 +109,10 @@ def shown_by(entry, name, lines, selected=selected):
     joined = entry["now"].startswith("same-rows ")
     found, there = selected(entry["now"].removeprefix("same-rows "))
     if joined and "line" in next(iter(table(found).values())):
-        there = {line for line in there if table(found)[line]["file"] == name and int(table(found)[line]["line"]) in lines}
+        there = [line for line in there if table(found)[line]["file"] == name and int(table(found)[line]["line"]) in lines]
     elif joined:
-        there = {line for line in there if named(found, line) in {named(name, each) for each in lines}}
+        names = {named(name, each) for each in lines}
+        there = [line for line in there if named(found, line) in names]
     return found, there
 
 
@@ -178,9 +185,6 @@ def direct(wanted):
         f"direct_questions({str(wanted).lower()})", 'filter(|entry| entry["id"] == id)')
 
 
-CUTOFF, NODES, DELIVERY = "iteration-18/cutoff.tsv", "iteration-18/nodes.tsv", "iteration-19/delivery.tsv"
-
-
 # For each test the rows it keeps of each table, and the words of its source that say so.
 READERS = {
     f"{REDUCTION}::direct_controls_retain_their_attempts_and_effects": direct(False),
@@ -205,7 +209,9 @@ READERS = {
     f"{TRIAL}::each_reply_counts_once_and_a_refused_reply_stops_the_trial": ({NODES: every}, ("for case in cases(NODES) {",)),
     f"{TRIAL}::a_trial_ignores_killers_in_both_relevant_slots": (
         {NODES: lambda row: row["id"] in ("ten-replies", "ten-replies-mirrored") and row["node-limit"] == "none"},
-        ('"ten-replies" | "ten-replies-mirrored"', 'case.required("node-limit") == "none"', "[legal_index, legal_index + 1]")),
+        ('"ten-replies" | "ten-replies-mirrored"', 'case.required("node-limit") == "none"', "trial_reply_order(&case, &question, None)",
+         "[legal_index, legal_index + 1]", "The real parent receives a previous variation on every run.",
+         ".push(request.position.legal_moves().into_iter().next().unwrap())", "previous variation crossed the trial")),
     f"{TRIAL}::a_valid_cutoff_event_does_not_excuse_a_wrong_caller_length": (
         {NODES: lambda row: starts("ten-replies")(row) and row["node-limit"] == "none"},
         ('starts_with("ten-replies")', 'entry.required("node-limit") == "none"', "SearchValue::at_position(score)")),
@@ -232,7 +238,9 @@ READERS = {
         {"perft/perft.epd": every}, ("for selective in [false, true]", "for depth in 1..=5")),
     f"{TRIAL}::a_trial_that_consults_earlier_positions_across_the_pass_fails": (
         {CUTOFF: lambda row: row["id"] == "control-tried-and-failed"}, ("Event::RepetitionAcross", '"control-tried-and-failed"')),
-    f"{TRIAL}::verify_trial_entry": ({}, ("previous variation crossed the trial", "the actual trial position differs")),
+    f"{TRIAL}::a_trial_that_alters_the_clock_against_a_lone_king_fails": (
+        {SEARCH + "legal-dependency.tsv": lambda row: row["id"] == "king-alone-to-face"},
+        ('case.required("id") == "king-alone-to-face"', 'switched.replace(" 0 1", " 1 1")', "the actual trial position differs")),
     f"{REDUCTION}::real_table_origin_and_remembered_returns_have_distinct_retries": (
         {"iteration-19/origin.tsv": every, "iteration-19/origin-trace.tsv": within("iteration-19/origin.tsv", "id")}, ()),
     f"{REDUCTION}::the_actual_root_never_reduces_and_the_exact_mode_never_reduces_below_it": (
@@ -304,32 +312,28 @@ OTHERS = {
         "`go nodes 28948`"),
     PROCEDURES + "iteration_18/README.md": (
         "Keep old history across the trial", "Keep old history and push the switched position", "Read killers at either index beneath a trial",
+        "or forward the parent's previous variation", "with a live ordering observation and a nonempty parent variation",
+        "Omit, duplicate or delay `Enter` until after a reply", "including on the seeded killer path",
+        "Separately forward a nonempty previous variation with the trace intact",
         "Returned dependency differs from the cutoff event", "Limit ignored within the replies"),
     PROCEDURES + "iteration_19/activate.py": ('rglob("*.rs")', "staged sources differ"),
     "crates/fisher/tests/support/scripted_transcripts.rs": ('#[path = "../staged/iteration_19/transcripts.rs"]',),
-}
-# How many rows of the map each audited item has. A row that is dropped is missed here.
-ROWS = {
-    **dict(zip([f"test {number}" for number in range(1, 13)], (4, 4, 2, 3, 1, 1, 1, 2, 2, 2, 1, 1))),
-    **dict(zip([f"holds {number}" for number in range(1, 25)], (2, 1, 1, 2, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1))),
-    "L1": 1, "L2": 2, "L3": 1, "L4": 1, "N1": 1, "N2": 2, "T1": 2, "T2": 4, "E1": 2, "E2": 3, "E3": 6,
-    "C1": 1, "C2": 1, "C3": 2, "C4": 1, "C5": 1, "C6": 3, "C7": 1,
-    "P1": 1, "P2": 1, "P3": 1, "P4": 1, "P5": 5, "P6 earlier": 2, "P6 switched": 1, "P6 killers": 2, "P6 length": 1, "P6 limit": 1, "R1": 1,
-    "K1": 2, "K2": 2, "K3": 2, "K4": 2, "K5": 7, "K6": 9, "K7": 2,
 }
 
 
 def problems(entries, selected=selected):
     """What is wrong with the map, one line each. `selected` can be another one, to see it refused."""
-    found = [f"{item}: {count} rows of {ROWS.get(item, 0)}" for item, count in Counter(entry["item"] for entry in entries).items()
-             if ROWS.get(item) != count] + [f"{item}: no row" for item in ROWS if item not in {entry["item"] for entry in entries}]
+    there = Counter((entry["item"], entry["obligation"]) for entry in entries)
+    found = [f"{', '.join(name)}: {there[name]} rows" for name in {*there, *OBLIGATIONS} if there[name] != 1 or name not in OBLIGATIONS]
+    said = Counter((entry["item"], entry["observation"]) for entry in entries)
+    found += [f"{', '.join(words)}: said {count} times" for words, count in said.items() if count > 1]
     whole, marked = {}, {}
     for entry in entries:
-        found += [f"{entry['item']}, {entry['observation']}: {text}" for text in judged(entry, selected, whole, marked)]
+        found += [f"{entry['item']}, {entry['obligation']}: {text}" for text in judged(entry, selected, whole, marked)]
     for reader, (kept, words) in READERS.items():
         path, function = reader.split("::")
-        if function not in functions(path):
-            found.append(f"{reader}: no such function")
+        if not re.search(rf"#\[test\]\s+(?:#\[.*\]\s+)*fn {function}\(", source(path)):
+            found.append(f"{reader}: no such test")
             continue
         found += [f"{reader}: does not say {word}" for word in words if squeezed(word) not in squeezed(body(path, function))]
         if reads(path, function) != set(kept) or not {(reader, name) for name in kept or ("none:",)} <= set(whole):
@@ -347,53 +351,75 @@ def squeezed(text):
     return " ".join(text.split())
 
 
+def short(reader):
+    """A reader as obligations.py names it."""
+    return reader if reader.startswith("none: ") else reader.rpartition("::")[2].removeprefix(PROCEDURES)
+
+
+def text(reader):
+    path, _, function = reader.partition("::")
+    return squeezed(body(path, function) if function else source(path))
+
+
 def judged(entry, selected, whole, marked):
-    """One row of the map."""
-    reader, name, lines = entry["reader"], "none:", set()
-    if reader not in READERS and reader not in OTHERS and not reader.startswith("none: "):
-        yield f"{reader} is not a reader"
+    """One row of the map, against its obligation and the rows its reader keeps."""
+    wanted, reader = OBLIGATIONS.get((entry["item"], entry["obligation"])), entry["reader"]
+    if not wanted:
         return
-    keeps = READERS.get(reader, ({}, ()))[0]
-    if not entry["reads"].startswith("none: "):
+    if short(reader) != wanted.reader or not (reader in READERS or reader in OTHERS or reader.startswith("none: ")):
+        yield f"{reader} is not its reader"
+        return
+    keeps, name, lines, count = READERS.get(reader, ({}, ()))[0], "none:", [], 0
+    if wanted.retained:
         name, lines = selected(entry["reads"])
+        right = [line for line, row in table(name).items() if name in keeps and keeps[name](row)]
+        table_wanted, rows_wanted = wanted.retained
+        if rows_wanted in (KEPT, WHOLE):
+            exact = Counter(lines) == Counter(right if rows_wanted == KEPT else list(table(name)))
+        else:
+            exact = keys(name, lines) == Counter(rows_wanted)
+        if name != table_wanted or not exact:
+            yield f"{entry['reads']} is not what it reads"
+        if entry["scope"] != ("all" if rows_wanted == KEPT else "part" if reader in READERS else "named") or \
+                entry["scope"] == "part" and not set(lines) < set(right):
+            yield f"scope {entry['scope']}"
         fields = set().union(*(changed(name).get(line, set()) for line in lines))
         count = sum(line in changed(name) for line in lines)
         facts = {"rows": str(len(lines)), "changed": f"{count}: {' '.join(sorted(fields))}" if count else "0",
                  "names": told({named(name, line) for line in lines})}
         yield from (f"{entry['reads']} has {field} {value}, not {entry[field]}" for field, value in facts.items() if entry[field] != value)
-        if entry["scope"] in ("all", "part"):
-            right = {line for line, row in table(name).items() if keeps[name](row)} if name in keeps else set()
-            if name not in keeps or (lines != right if entry["scope"] == "all" else not lines < right):
-                yield f"{entry['reads']} is not {entry['scope']} of the {len(right)} rows that the test reads"
-        elif entry["scope"] != "named" or reader in READERS:
-            yield f"scope {entry['scope']}"
-        if entry["now"] == "unchanged" and count or entry["now"] == "laid-over" and not count:
-            yield f"{entry['now']}, and {count} rows change"
         if entry["scope"] == "all":
             marked.setdefault(entry["item"], []).extend((name, line) for line in lines if line in changed(name))
-    elif entry["scope"] != "-" or entry["rows"] != "-" or reader in READERS and keeps:
+    elif not entry["reads"].startswith("none: ") or {entry[field] for field in ("scope", "rows", "changed", "names")} != {"-"} or keeps:
         yield "it reads a table"
+    said = entry["observation" if wanted.retained else "reads"]
+    if wanted.words and (f"`{wanted.words}`" not in said or squeezed(wanted.words) not in text(reader)):
+        yield f"{said} does not say {wanted.words}"
     if entry["scope"] in ("all", "-"):
         whole.setdefault((reader, name), entry)
     sides = [{named(name, line) for line in lines}]
-    if entry["now"].startswith("none: "):
-        if entry["rows-now"] != "-":
-            yield "rows-now without a selection"
+    if not wanted.now:
+        if not entry["now"].startswith("none: ") or entry["rows-now"] != "-":
+            yield f"{entry['now']}, and nothing is staged"
+    elif entry["now"].startswith("none: "):
+        yield "it shows no rows"
     else:
         there, found = shown_by(entry, name, lines, selected)
         if entry["rows-now"] != str(len(found)):
             yield f"{entry['now']} finds {len(found)}, not {entry['rows-now']}"
-        if there != name:
-            names = {named(there, line) for line in found} if there != "refusals.tsv" else set()
-            wanted = NEEDS.get((entry["item"], there), NEEDS.get(there))
-            if wanted and {base(each) for each in names} != wanted:
-                yield f"{entry['now']} finds {sorted(names)}"
-            forms = {table(there)[line].get("form", table(there)[line].get("search")) for line in found} - {None, "right"}
-            if forms and forms != set(entry["refuses"].split(", ")):
-                yield f"{entry['now']} shows {sorted(forms)}"
-            sides.append(names)
-    both = [{base(each) for each in side if each != base(each)} == {each for each in side if each == base(each)} for side in sides if side]
-    if entry["colors"] != ("-" if not both or name.endswith(".epd") else "both" if all(both) else "one"):
+        if wanted.now == SAME:
+            if entry["now"] != ("laid-over" if count else "unchanged"):
+                yield f"{entry['now']}, and {count} rows change"
+        else:
+            table_wanted, rows_wanted = wanted.now
+            if there != table_wanted or keys(there, found) != (keys(name, lines) if rows_wanted == SAME_NAMES else Counter(rows_wanted)):
+                yield f"{entry['now']} is not what shows it"
+            wrong_forms = {table(there)[line].get("form", table(there)[line].get("search")) for line in found} - {None}
+            if wrong_forms and wrong_forms != set(entry["refuses"].split(", ")):
+                yield f"{entry['now']} shows {sorted(wrong_forms)}"
+            sides.append({named(there, line) for line in found} if there != "refusals.tsv" else set())
+    pairs = [{base(each) for each in side if each != base(each)} == {each for each in side if each == base(each)} for side in sides if side]
+    if entry["colors"] != ("-" if not pairs or name.endswith(".epd") else "both" if all(pairs) else "one"):
         yield f"colors {entry['colors']}"
 
 
@@ -407,4 +433,4 @@ if __name__ == "__main__":
     wrong = problems(entries)
     if wrong:
         sys.exit("\n".join(wrong))
-    print(f"{len(entries)} rows of the map for {len({item.partition(' ')[0] if item[0] == 'P' else item for item in ROWS})} items, and {len(READERS)} tests whose own source reads what the map says")
+    print(f"{len(entries)} rows of the map for {len({item for item, _ in OBLIGATIONS})} items, and {len(READERS)} tests whose own source reads what the map says")

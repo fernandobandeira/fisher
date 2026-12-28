@@ -15,9 +15,13 @@
   tells a cutoff that forgets the length.
 - Where the first move loses by mate, Stockfish finds no answer to that mate, and a
   search that plays on while the best score loses by mate charges one play more.
-- coverage.py refuses the map without any one of its rows, with one row of a
-  selection taken for another, without the mirrors, with another case, with a
-  test under another name, and with tests 1 and 2 reading each other's rows.
+- coverage.py refuses the map with any row dropped, told twice, or put in the place
+  of another of its item, under its own name or that one's. It refuses each row
+  under every other reader. It refuses each selection with a row missing, with
+  another row or a repeated one in its place, and without the mirrors, and four
+  selections of another limit or form that an earlier version accepted.
+- standing.py stops where an answer is not the one the shipped tests assert:
+  the return of a draw, the score of a cutoff and the score behind a refused mate.
 """
 
 from collections import Counter
@@ -30,6 +34,7 @@ from futility import HERE
 import cases
 import coverage
 import plain
+import standing  # Before witness, for the same reason as successors.
 import successors  # noqa: F401  Before witness, which puts folders with another derive.py first.
 import witness  # Before replies, which puts iteration 18's folder first, and its witness.py.
 import replies
@@ -149,6 +154,9 @@ def killers():
                 refuses(f"{name}, {form} with {other} for {last}, in the table", lambda: killer_moves(told, [
                     dict(row, wrong=wrong + ",") if (row["id"], row["form"]) == (name, form) else row for row in forms]))
             refuses(f"{name} with {other} for {last}, in replies.py", lambda: replies.last_reply(name, board, beta, other))
+    parents = [row["fen"] for row in rows(HERE / "nodes.tsv") if row["node-limit"] == "none"]
+    expect("the four questions of the killer moves have a legal move to hand on as the previous variation",
+           len(parents) == 4 and all(any(chess.Board(fen).legal_moves) for fen in parents))
     refuses("forms.tsv without its last killer row", lambda: killer_moves(told, [
         row for row in forms if (row["id"], row["form"]) != (name, "killer-of-the-next-ply")]))
 
@@ -189,58 +197,134 @@ def first_move_mated(engine):
             and (right.value, right.variation) == (wrong.value, wrong.variation))
 
 
+# Selections of the same table that an earlier version took: another limit, fewer limits, or another way to search.
+TAKEN_BEFORE = {("test 10", "new questions"): "nodes.tsv node-limit=0", ("E2", "event, new"): "nodes.tsv node-limit=0",
+                ("T1", "refused replies"): "nodes.tsv node-limit!=0|1|2",
+                ("L1", "earlier and switched"): "repetitions.tsv id=king-repeated-across-long* search=right"}
+
+
 def evidence_map():
-    """The map as it is, and altered one row at a time."""
+    """The map as it is, and altered one thing at a time."""
     entries, accepted, tried = rows(HERE / "coverage.tsv"), [], Counter()
     expect(f"coverage.tsv holds, {len(entries)} rows", not coverage.problems(entries))
 
-    def alter(what, number, changed=None, selected=coverage.selected):
-        """The map with one row changed or dropped, or with other lines for a selection."""
-        wrong = entries[:number] + ([dict(entries[number], **changed)] if changed is not None else []) + entries[number + 1:]
+    def alter(what, entry, found):
         tried[what] += 1
-        if not coverage.problems(wrong, selected):
-            accepted.append(f"{what}: {entries[number]['item']}, {entries[number]['observation']}")
+        if not found:
+            accepted.append(f"{what}: {entry['item']}, {entry['obligation']}")
 
-    def taking(selection, change):
+    def alone(entry, selected=coverage.selected):
+        """What is wrong with one row by itself."""
+        return next(coverage.judged(entry, selected, {}, {}), None)
+
+    def taking(selection, lines):
         def other(asked):
-            name, lines = coverage.selected(asked)
-            return name, change(name, lines) if asked == selection else lines
+            name, found = coverage.selected(asked)
+            return name, lines if asked == selection else found
         return other
 
-    def swapped(name, lines):
-        """As many rows, one of them of another case."""
-        there = {coverage.named(name, line) for line in lines}
-        others = [line for line in coverage.table(name) if coverage.named(name, line) not in there]
-        return lines - {min(lines)} | {others[0]} if others and lines else lines
+    def others(name, lines):
+        """As many or fewer rows: one missing, and in its place another of its case, one of another case, or one that is there."""
+        told, table = set(lines), coverage.table(name)
+        spare = [line for line in table if line not in told]
+        cases = {line: coverage.named(name, line) for line in table}
+        few = lines if len(lines) <= 100 else {cases[line]: line for line in lines}.values()
+        for line in few:
+            rest = [each for each in lines if each != line]
+            yield "a row missing", rest
+            for what, there in (("another row of its case for one", [each for each in spare if cases[each] == cases[line]]),
+                                ("a row of another case for one", [each for each in spare if cases[each] != cases[line]]), ("a row repeated for one", rest)):
+                if there:
+                    yield what, [*rest, there[0]]
+        plain_names = [line for line in lines if "-mirrored" not in cases[line]]
+        if plain_names != lines:
+            yield "the mirrors dropped", plain_names
 
-    def one_color(name, lines):
-        return {line for line in lines if "-mirrored" not in coverage.named(name, line)}
-
+    readers = dict.fromkeys(entry["reader"] for entry in entries)
     for number, entry in enumerate(entries):
-        alter("a row dropped", number)
+        own = {field: entry[field] for field in ("item", "obligation")}
+        alter("a row dropped", entry, coverage.problems(entries[:number] + entries[number + 1:]))
+        alter("a row told twice", entry, coverage.problems([*entries, entry]))
+        for other in entries:
+            if other is not entry and other["item"] == entry["item"]:
+                for what, wrong in (("a row of its item for another", other), ("the same under the other's name", other | own)):
+                    alter(what, entry, coverage.problems(entries[:number] + [wrong] + entries[number + 1:]))
+        for reader in readers:
+            if reader != entry["reader"]:
+                alter("another reader", entry, alone(entry | {"reader": reader}))
         for side in ("reads", "now"):
             selection = entry[side].removeprefix("same-rows ")
             if selection.startswith("none: ") or selection in ("unchanged", "laid-over"):
                 continue
             name, lines = coverage.selected(selection)
-            for what, change in (("a row taken for another", swapped), ("the mirrors dropped", one_color)):
-                if change(name, lines) != lines:
-                    alter(what, number, {}, taking(selection, change))
-        if entry["reader"] in coverage.READERS:
-            alter("a test under another name", number, dict(reader=entry["reader"] + "_again"))
-        if entry["item"] in ("test 1", "test 2"):
-            name, asked = entry["reads"].split()
-            alter("the rows of the other test", number, dict(reads=f"{name} reduces={'yes' if asked == 'reduces=no' else 'no'}"))
-            if coverage.selected(name) != coverage.selected(entry["reads"]):  # Every row of below-null.tsv is of test 1.
-                alter("the rows of both tests", number, dict(reads=name))
-        for old, new in (("id=control|control-mirrored", "id=control-deeper|control-deeper-mirrored"),
-                         ("id=king-same-without-earlier-positions*", "id=king-repeated-across*"),
-                         ("form=killer-of-the-ply", "form=killer-of-the-next-ply"),
-                         ("search=keeps-earlier-and-switched", "search=keeps-earlier")):
-            if old in f"{entry['reads']} {entry['now']}".split():
-                alter("another case or form", number, {side: entry[side].replace(old, new) for side in ("reads", "now")})
+            if side == "now":  # Without the rows that `same-rows` drops, which no change of theirs would show.
+                name, lines = coverage.shown_by(entry, *coverage.selected(entry["reads"]))
+            for what, wrong in others(name, lines):
+                alter(what, entry, alone(entry, taking(selection, wrong)))
+        if tuple(own.values()) in TAKEN_BEFORE:
+            now = TAKEN_BEFORE[tuple(own.values())]
+            count = str(len(coverage.selected(now)[1]))
+            alter("a selection taken before", entry, alone(entry | {"now": now, "rows-now": count, "refuses": "right"
+                                                                    if "search=right" in now else entry["refuses"]}))
     expect("coverage.py refuses " + ", ".join(f"{what} {count} times" for what, count in tried.items())
-           + "".join(f"\n  not {each}" for each in accepted), not accepted)
+           + "".join(f"\n  not {each}" for each in accepted), not accepted and tried["a selection taken before"] == len(TAKEN_BEFORE))
+
+
+def standing_answers():
+    """What standing.py compares beyond audit.py, and each of those answers altered."""
+    audit, compares, found, accepted, tried = standing.audit, standing.against, [], [], Counter()
+    futility.model.Search, audit.ordered = standing.Counted, lambda case: ()
+
+    def kept_too(*answer):
+        found.append(answer)
+        return compares(*answer)
+
+    standing.against = kept_too
+    asked = list(standing.direct())
+    kinds = Counter(row["compared"] for row in asked)
+    expect(f"standing.py compares the return of {kinds['draw']} draws, the score of {kinds['cutoff']} cutoffs and the score behind a null "
+           f"move in {kinds['mate']} questions, of {len(asked)}", all(row["stands"] == "yes" for row in asked))
+    for source, case, answer, nulls in found:
+        kind, _ = compares(source, case, answer, nulls)
+        if not kind:
+            continue
+        score, beta = answer.value.score, audit.bound(case["beta"], 1)
+
+        def valued(**changes):
+            return answer._replace(value=answer.value._replace(**changes)), nulls
+
+        for what, wrong in {
+                "draw": lambda: (("another score", valued(score=1)), ("another origin", valued(origin=futility.model.EVALUATION)),
+                         ("a play", (answer._replace(nodes=1), nulls)), ("a null move", (answer, [{"score": 145}]))),
+                "cutoff": lambda: (("a score one higher", valued(score=score + 1)), ("a score one lower", valued(score=score - 1))),
+                "mate": lambda: (("another score behind it", (answer, [{"score": nulls[0]["score"] + 1}])),
+                         ("no null move", (answer, [])), ("the other side of beta", valued(score=beta - 1 if score == beta else beta)))}[kind]():
+            tried[f"{kind}, {what}"] += 1
+            if compares(source, case, *wrong)[1]:
+                accepted.append(f"{source}, {case['id']}: {kind}, {what}")
+    expect("standing.py refuses " + ", ".join(f"{what} {count} times" for what, count in tried.items()), tried and not accepted)
+
+    ask = audit.ask
+
+    def evaluated(board, earlier, ply, *rest, watch=None, **more):
+        """At ply 5 an evaluation of 145 and a null move that cuts off, in place of the draw."""
+        answer = ask(board, earlier, ply, *rest, watch=watch, **more)
+        if ply != 5:
+            return answer
+        answer.tally.first_null = "cuts off"
+        return answer._replace(answer="at least", value=futility.model.Value(145, 0, futility.model.EVALUATION))
+
+    def second():
+        return [row["stands"] for row in standing.direct(lambda row: row.get("id", "").startswith("third-occurrence")) if row["ply"] == "5"]
+
+    try:
+        audit.ask = evaluated
+        standing.against = lambda *answer: (None, True)
+        expect("audit.py alone accepts 145 and a null move that cuts off for the four second occurrences", second() == ["yes"] * 4)
+        standing.against = compares
+        refuses("the same four in standing.py", second)
+    finally:
+        audit.ask, standing.against = ask, compares
 
 
 if __name__ == "__main__":
@@ -257,3 +341,4 @@ if __name__ == "__main__":
     first_move_mated(engine)
     positions, moves = engine_agrees(engine)
     expect(f"Stockfish agrees on {moves} moves of {positions} positions", moves)
+    standing_answers()

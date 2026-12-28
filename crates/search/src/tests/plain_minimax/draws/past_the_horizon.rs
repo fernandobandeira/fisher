@@ -61,6 +61,7 @@ use crate::play_legal_move;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock},
+    thread,
 };
 
 use rules::{Move, Position, Promotion, Square};
@@ -68,7 +69,7 @@ use shakmaty::{Chess, Position as _, Role, Setup, uci::UciMove};
 
 use super::{
     super::{CHECKMATE, PlainMinimax, order},
-    Decide, TableSearch, by_rule, chess_position, play,
+    Decide, DrawPolicy, TableSearch, by_rule, chess_position, play,
 };
 use crate::{
     Score, evaluate,
@@ -362,11 +363,23 @@ pub(in crate::tests) fn cutoff_control_answer(
     position: &Position,
     depth: u8,
 ) -> PastTheHorizon {
-    let (rule, root): (&Decide<'_>, usize) = match rules {
-        Rules::ByRule => (&by_rule, earlier.len()),
-        Rules::SecondOccurrenceAfter(root) => (&drawn_by_rule_or_second_occurrence, root),
+    let available = thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    cutoff_control_answer_with_workers(rules, horizon, earlier, position, depth, available)
+}
+
+fn cutoff_control_answer_with_workers(
+    rules: Rules,
+    horizon: Horizon,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    available: usize,
+) -> PastTheHorizon {
+    let (rule, root): (DrawPolicy, usize) = match rules {
+        Rules::ByRule => (by_rule, earlier.len()),
+        Rules::SecondOccurrenceAfter(root) => (drawn_by_rule_or_second_occurrence, root),
         Rules::SecondOccurrenceBelowTheRoot => {
-            (&drawn_by_rule_or_second_occurrence_below_the_root, 0)
+            (drawn_by_rule_or_second_occurrence_below_the_root, 0)
         }
         Rules::Tables(_)
         | Rules::TablesSecondOccurrenceAfter(..)
@@ -375,9 +388,86 @@ pub(in crate::tests) fn cutoff_control_answer(
             unreachable!("the broken-cutoff corpora have no tables")
         }
     };
-    let mut walk = Walk::new(rule, root, None, horizon, earlier, position);
-    walk.precheck_quiescence_moves = true;
-    walk.root_moves(position, depth)
+    let new_walk = || {
+        let mut walk = Walk::new(&rule, root, None, horizon, earlier, position);
+        walk.precheck_quiescence_moves = true;
+        walk
+    };
+    // At depth one these unbounded cutoff forms go straight to the horizon.
+    // They never remember positions or use the quiet cutoffs inside the depth.
+    if available > 1
+        && depth == 1
+        && matches!(
+            horizon,
+            Horizon::LookPastWithCutoffs
+                | Horizon::BrokenCutoffs(CutoffBreakage::StandingPatDroppedAtACutoff)
+        )
+    {
+        let legal = position.legal_moves();
+        // Count this thread as one worker. A position cannot grow the pool.
+        let workers = available.min(4).min(legal.len());
+        if workers > 1 {
+            return bounded_cutoff_control(position, legal, workers, new_walk);
+        }
+    }
+    new_walk().root_moves(position, depth)
+}
+
+fn bounded_cutoff_control<'a>(
+    position: &Position,
+    legal: Vec<Move>,
+    workers: usize,
+    new_walk: impl Fn() -> Walk<'a> + Sync,
+) -> PastTheHorizon {
+    // Keep a slot per legal move in its original order. A worker holds the
+    // lock only to take exclusive access to the next slot.
+    let mut answers: Vec<_> = legal.into_iter().map(|movement| (movement, None)).collect();
+    let next = Mutex::new(answers.iter_mut());
+    let work = || {
+        let mut walk = new_walk();
+        loop {
+            let slot = next
+                .lock()
+                .unwrap_or_else(|error| unreachable!("the root moves lock poisoned: {error}"))
+                .next();
+            let Some((movement, answer)) = slot else {
+                break;
+            };
+            *answer = Some(walk.score_root_move(position, *movement, 0, -CHECKMATE));
+        }
+        (walk.nodes, walk.deepest)
+    };
+    let (nodes, deepest) = thread::scope(|scope| {
+        let mut threads = Vec::new();
+        for _ in 1..workers {
+            // If a thread cannot start, the caller and any threads already
+            // started still drain the same work. A panic must fail the test.
+            match thread::Builder::new().spawn_scoped(scope, work) {
+                Ok(thread) => threads.push(thread),
+                Err(_) => break,
+            }
+        }
+        let (mut nodes, mut deepest) = work();
+        for thread in threads {
+            let (played, reached) = thread
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            nodes += played;
+            deepest = deepest.max(reached);
+        }
+        (nodes, deepest)
+    });
+    let mut root = RootMoves::default();
+    for (movement, answer) in answers {
+        root.push(
+            movement,
+            answer.unwrap_or_else(|| unreachable!("every root move must be scored")),
+        );
+    }
+    let score = root
+        .best()
+        .unwrap_or_else(|| unreachable!("two or more root moves were scored"));
+    root.finish(score, nodes, deepest)
 }
 
 /// The rules, the horizon, the FEN of every earlier position and of the
@@ -447,6 +537,40 @@ struct Scored {
     variation: Vec<Move>,
     nodes: u64,
     depth: u8,
+}
+
+/// The scores from the root's side and their variations, in legal order.
+#[derive(Default)]
+struct RootMoves {
+    scores: Vec<(Move, Score)>,
+    variations: Vec<Vec<Move>>,
+}
+
+impl RootMoves {
+    fn push(&mut self, movement: Move, (score, replies): (i32, Vec<Move>)) {
+        self.scores.push((movement, score_from_root(-score)));
+        self.variations
+            .push([movement].into_iter().chain(replies).collect());
+    }
+
+    fn best(&self) -> Option<Score> {
+        self.scores
+            .iter()
+            .map(|&(_, score)| score)
+            .max_by_key(|&score| order(score))
+    }
+
+    fn finish(self, score: Score, nodes: u64, selective_depth: u8) -> PastTheHorizon {
+        PastTheHorizon {
+            minimax: PlainMinimax {
+                score,
+                root_moves: self.scores,
+                nodes,
+            },
+            variations: self.variations,
+            selective_depth,
+        }
+    }
 }
 
 fn walk_root(
@@ -523,34 +647,22 @@ impl<'a> Walk<'a> {
 
     /// Every root move of `position`, the newest of the game, to `depth`.
     fn root_moves(mut self, position: &Position, depth: u8) -> PastTheHorizon {
-        let mut root_moves = Vec::new();
-        let mut variations = Vec::new();
+        let mut root = RootMoves::default();
         if let Some(remaining) = depth.checked_sub(1) {
             // Each root move is searched with no bound. Only the broken copy
             // raises the lower bound to the best root score so far.
             let mut lower = -CHECKMATE;
             for movement in position.legal_moves() {
-                let (score, replies) = self.play(position, movement, 1, |walk, after| {
-                    if walk.cuts_off_inside() {
-                        walk.search_within(after, 1, remaining, -CHECKMATE, -lower)
-                    } else {
-                        walk.search(after, 1, remaining)
-                    }
-                });
+                let answer = self.score_root_move(position, movement, remaining, lower);
                 if self.horizon == Horizon::BrokenCutoffs(CutoffBreakage::RootMovesBounded) {
-                    lower = lower.max(-score);
+                    lower = lower.max(-answer.0);
                 }
-                root_moves.push((movement, score_from_root(-score)));
-                variations.push([movement].into_iter().chain(replies).collect());
+                root.push(movement, answer);
             }
         }
-        let best = root_moves
-            .iter()
-            .map(|&(_, score)| score)
-            .max_by_key(|&score| order(score));
         // The root is never a draw. At depth zero the horizon rule scores it;
         // at a root with no legal move, the checkmate or stalemate does.
-        let score = best.unwrap_or_else(|| {
+        let score = root.best().unwrap_or_else(|| {
             let at_root = if depth == 0 {
                 self.horizon(position, 0).0
             } else {
@@ -558,15 +670,24 @@ impl<'a> Walk<'a> {
             };
             score_from_root(at_root)
         });
-        PastTheHorizon {
-            minimax: PlainMinimax {
-                score,
-                root_moves,
-                nodes: self.nodes,
-            },
-            variations,
-            selective_depth: self.deepest,
-        }
+        root.finish(score, self.nodes, self.deepest)
+    }
+
+    /// The root move's score as seen from the side that replies.
+    fn score_root_move(
+        &mut self,
+        position: &Position,
+        movement: Move,
+        remaining: u8,
+        lower: i32,
+    ) -> (i32, Vec<Move>) {
+        self.play(position, movement, 1, |walk, after| {
+            if walk.cuts_off_inside() {
+                walk.search_within(after, 1, remaining, -CHECKMATE, -lower)
+            } else {
+                walk.search(after, 1, remaining)
+            }
+        })
     }
 
     /// Plays `movement` from the newest position, a node at `ply`, and scores
@@ -1043,4 +1164,63 @@ fn what_is_remembered_holds_the_reversible_moves_and_the_root()
     let root_earlier = remembered(START, "a1a2 h8h7 a2b2 h7g7", 2)?;
     assert!(by_a2 != root_earlier, "the root elsewhere in the game");
     Ok(())
+}
+
+mod cutoff_controls {
+    use std::error::Error;
+
+    use super::{
+        CutoffBreakage, Horizon, PastTheHorizon, Position, Rules, cutoff_control_answer,
+        cutoff_control_answer_with_workers,
+    };
+    use crate::tests::{draws::game_after, perft::records};
+
+    fn same_answer(serial: &PastTheHorizon, bounded: &PastTheHorizon) {
+        assert_eq!(bounded.minimax.score, serial.minimax.score);
+        assert_eq!(bounded.minimax.root_moves, serial.minimax.root_moves);
+        assert_eq!(bounded.variations, serial.variations);
+        assert_eq!(bounded.minimax.nodes, serial.minimax.nodes);
+        assert_eq!(bounded.selective_depth, serial.selective_depth);
+    }
+
+    #[test]
+    fn bounded_cutoff_controls_keep_the_serial_answers() -> Result<(), Box<dyn Error>> {
+        let (earlier, position) = game_after(
+            &Position::starting().to_fen(),
+            "g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1",
+        )?;
+        let rules = Rules::SecondOccurrenceBelowTheRoot;
+        for horizon in [
+            Horizon::LookPastWithCutoffs,
+            Horizon::BrokenCutoffs(CutoffBreakage::StandingPatDroppedAtACutoff),
+            Horizon::BrokenCutoffs(CutoffBreakage::RootMovesBounded),
+        ] {
+            for depth in 0..=2 {
+                let serial = cutoff_control_answer_with_workers(
+                    rules, horizon, &earlier, &position, depth, 1,
+                );
+                let bounded = cutoff_control_answer(rules, horizon, &earlier, &position, depth);
+                same_answer(&serial, &bounded);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "serial and bounded full walks of perft position 2 take minutes in release"]
+    fn both_cutoff_control_walks_keep_every_costly_root_answer() -> Result<(), Box<dyn Error>> {
+        let cases = records()?;
+        let record = cases.get(1).ok_or("perft.epd has no second position")?;
+        let position = Position::from_fen(record.fen)?;
+        let rules = Rules::SecondOccurrenceAfter(0);
+        for horizon in [
+            Horizon::BrokenCutoffs(CutoffBreakage::StandingPatDroppedAtACutoff),
+            Horizon::LookPastWithCutoffs,
+        ] {
+            let serial = cutoff_control_answer_with_workers(rules, horizon, &[], &position, 1, 1);
+            let bounded = cutoff_control_answer(rules, horizon, &[], &position, 1);
+            same_answer(&serial, &bounded);
+        }
+        Ok(())
+    }
 }

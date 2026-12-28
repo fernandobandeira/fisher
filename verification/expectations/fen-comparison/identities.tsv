@@ -1,0 +1,29 @@
+# Taken 2026-12-28 (UTC) for fisher-qaxc.1 at 8deb2807, before any code reads it.
+# From the unchanged scripts/checks/fen-comparison/generate.py, run by CPython
+# 3.12.15 with python-chess 1.11.2, each package installed from the pinned
+# lists below. No fisher output was used. Two separate environments gave the
+# same bytes. Both digests also equal those the FEN comparison printed on main
+# on 2026-12-15 (Actions run 49543047573).
+#
+# Skip blank lines and lines starting with #. Split each other line at tabs.
+# The first field names the record:
+#
+#   commands  seed  count  batch  bytes  sha256
+#   source    path  bytes  sha256
+#
+# commands: seed one random.Random(seed), then call generate(rng, batch) until
+# count commands exist, always with that same rng. Encode every command as
+# UTF-8 followed by one line feed, in order. bytes and sha256 cover the whole
+# uncompressed stream of that seed. Seeds run in the order listed.
+#
+# source: a file the commands depend on, with its path from the repository root
+# and the size and SHA-256 of its raw bytes. If any of them differs, stored
+# commands are stale: generate afresh and do not reuse them. The versions above
+# are provenance. A match here does not identify the runtime.
+commands	1	87000	3000	8763862	1044bf61d9070e7afd5f4723661a4dd60615ec59c366a70556285a1ccb7dbbf7
+commands	2	87000	3000	8813379	ece4d2e94ea95ef61a2e97da530cd288002309358e52f3cd8c250b3e27bfaec2
+source	scripts/checks/fen-comparison/generate.py	17386	7c1e4b34ec9a25d47feaf9f0f45eb58f37bce865ebe278729ccf944ba4a4f957
+source	verification/expectations/perft/perft.epd	2041	12912be5209a026414149b5cd09b2e21fed7215d057cf86e9d2265b09371af78
+source	verification/expectations/fen-verdicts/verdicts.tsv	6341	5d5d7888caa230f12591655bc29b93280f05b48722d9a3465a999b98153a6ea5
+source	strength/tools/clock-match-build-requirements.txt	98	9362d2e18eb43b9a020c6a98d9e321b8001e9fe8bea6f134b23ac1fa483e22fe
+source	strength/tools/clock-match-requirements.txt	93	7d46bd5d8cec63418af9a29320b9f922a7972b54c3419c8434182ae27a2e94ac

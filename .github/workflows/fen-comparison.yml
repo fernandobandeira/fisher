@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      commands:
+        description: Generate and save commands, or try the cache for this revision
+        type: choice
+        options: [cold, warm]
+        default: warm
 
 permissions:
   contents: read
@@ -18,13 +24,14 @@ jobs:
     timeout-minutes: 15
     env:
       CARGO_BUILD_JOBS: '2'
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
-          python-version: '3.12'
+          python-version: '3.12.16'
       - name: Install the pinned Rust toolchain
         run: scripts/ci/install-rust-toolchain
       - name: Download and install python-chess
@@ -42,7 +49,56 @@ jobs:
             echo "::error::Expected python-chess 1.11.2, got $version."
             exit 1
           fi
+      - name: Test generated-command reuse
+        timeout-minutes: 1
+        run: '"$RUNNER_TEMP/fen-comparison-venv/bin/python" -m unittest discover -s scripts/checks/fen-comparison -v'
       - name: Build the three readers
         run: '"$RUNNER_TEMP/fen-comparison-venv/bin/python" scripts/checks/fen-comparison/build.py "$RUNNER_TEMP/fen-comparison"'
+      - name: Identify the current command inputs
+        id: command-inputs
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          key=$("$RUNNER_TEMP/fen-comparison-venv/bin/python" scripts/checks/fen-comparison/commands.py)
+          if [ -n "$key" ]; then
+            mkdir -m 700 "$RUNNER_TEMP/fen-comparison-commands"
+            printf 'key=%s\n' "$key" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore generated commands
+        id: restore-commands
+        if: steps.command-inputs.outputs.key != '' && (github.event_name == 'pull_request' || inputs.commands == 'warm')
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+        with:
+          path: ${{ runner.temp }}/fen-comparison-commands/${{ steps.command-inputs.outputs.key }}.utf8
+          key: fen-commands-v1-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}-', github.sha) || '' }}${{ steps.command-inputs.outputs.key }}
       - name: Compare FEN readers
-        run: '"$RUNNER_TEMP/fen-comparison-venv/bin/python" scripts/checks/fen-comparison/run.py "$RUNNER_TEMP/fen-comparison/binaries.json"'
+        id: compare
+        env:
+          COMMAND_KEY: ${{ steps.command-inputs.outputs.key }}
+          EXACT_RESTORE: ${{ steps.restore-commands.outcome == 'success' && steps.restore-commands.outputs.cache-hit == 'true' }}
+        run: |
+          cache="$RUNNER_TEMP/fen-comparison-commands"
+          args=()
+          if [ -n "$COMMAND_KEY" ]; then
+            args+=(--cache-dir "$cache")
+            if [ "$EXACT_RESTORE" != true ]; then
+              args+=(--fresh)
+            fi
+          fi
+          "$RUNNER_TEMP/fen-comparison-venv/bin/python" scripts/checks/fen-comparison/run.py \
+            "$RUNNER_TEMP/fen-comparison/binaries.json" "${args[@]}"
+          if [ -n "$COMMAND_KEY" ] && [ -f "$cache/$COMMAND_KEY.utf8" ]; then
+            printf 'entry=true\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save verified commands
+        if: steps.compare.outputs.entry == 'true' && (github.event_name == 'push' || inputs.commands == 'cold')
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/fen-comparison-commands/${{ steps.command-inputs.outputs.key }}.utf8
+          key: fen-commands-v1-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}-', github.sha) || '' }}${{ steps.command-inputs.outputs.key }}

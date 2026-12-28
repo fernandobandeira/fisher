@@ -12,7 +12,7 @@ The [FEN comparison workflow](../../../.github/workflows/fen-comparison.yml) run
 
 ## Run it locally
 
-Use the versions the workflow uses: the pinned Rust toolchain, Python 3.12 and python-chess 1.11.2 in a fresh virtual environment. From the repository root, with `$out` set to a directory outside the checkout:
+Use the pinned Rust toolchain and python-chess 1.11.2 in a fresh Python 3.12 virtual environment. CI uses CPython 3.12.16. From the repository root, with `$out` set to a directory outside the checkout:
 
 ```sh
 python3.12 -m venv "$out/venv"
@@ -34,6 +34,32 @@ Seed 1: 87,000 commands agree, SHA-256 <digest of the commands sent>
 ```
 
 Two runs sent the same commands when their digests match. The exit status is 0 only when both seeds agree.
+
+## Reuse generated commands
+
+By default, `run.py` generates the commands afresh. To reuse a verified stream locally, create a directory outside the checkout and pass its physical path. Run the last command again to use the saved entry.
+
+```sh
+mkdir -m 700 "$out/commands"
+cache=$(cd "$out/commands" && pwd -P)
+"$python" scripts/checks/fen-comparison/run.py "$out/binaries.json" --cache-dir "$cache"
+```
+
+Each entry contains at most 20 MiB of raw UTF-8 command bytes, with seed 1 followed by seed 2. LF alone separates commands. In particular, NUL, U+0085 and U+2028 are part of the command bytes. The comparison checks the size, SHA-256 and framing for both seeds against the [independently recorded identities](../../../verification/expectations/fen-comparison/identities.tsv) before sending any restored bytes to the readers. It still sends 29 batches of 3,000 commands per seed.
+
+The cache key covers those identities, the verified generator and its inputs, the scripts that batch and write the generated commands, and the running Python version and build, platform, `random` implementation and installed `chess` source. The identities were recorded with CPython 3.12.15 and verified on hosted CPython 3.12.16. Each runtime has its own cache address.
+
+The comparison generates commands directly when `--cache-dir` is omitted or the runtime metadata needed for a cache key is unavailable.
+
+A missing, stale, damaged or inaccessible entry sends the run back to Python to generate the commands. Cache diagnostics go to stderr. The original stdout still reports agreement and digests or the first disagreement per seed. A changed committed input or a different fresh digest leaves the cache unwritten and the freshly generated commands go to the readers. Only a complete agreeing run with matching identities can save. For local storage, use a new directory or remove the affected entry if an existing entry is damaged. `--fresh` forces generation and can prime an empty directory.
+
+In Actions, pushes to `main` generate fresh and prime the cache for pull requests. Pull requests try an exact restore. The workflow gives cache transfers their own time limits and the comparison proceeds with fresh generation after a restore error. On a branch, dispatch the workflow with `commands=cold` to generate and save, then with `commands=warm` on the same revision to try that entry. The dispatch key includes the revision so these runs can measure reuse before the change reaches `main`.
+
+Run the command-cache tests with the same Python environment:
+
+```sh
+"$python" -B -m unittest discover -s scripts/checks/fen-comparison -v
+```
 
 ## Replay a disagreement
 

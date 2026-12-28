@@ -1,0 +1,28 @@
+# Derived for fisher-d4k.4.1 on 2026-12-28 by standing.py on python-chess 1.11.2, never from fisher.
+# README.md says what each column means. ../../iteration-19/proof.py proves every mate against all defences.
+source	kind	questions	stand	unplayed
+cutoff.tsv, the actual root	shipped	2	all	5
+perft.epd, null moves from an actual root	shipped	6	all	124332
+perft.epd, bench and go depth 5	shipped	6	all	121502
+mate-scores.tsv, default	shipped	18	all	955
+mate-commands.tsv, default	shipped	112	all	14779
+searchmoves-first.uci, default	shipped	1	all	1276
+go-parameters.uci, default	control, a fresh table	1	all	8490
+go-parameters.uci, default	control, after eight searches, the timed two to depth 0	1	all	8490
+go-parameters.uci, default	control, after eight searches, the timed two to depth 5	1	all	8938
+one legal move, then stalemate	shipped	3	all	0
+kings and pawns at two sizes of Hash	shipped	2	all	0
+cutoff.tsv	shipped	70	all	2194
+repeated-across-long.tsv	shipped	2	all	36
+restored-history.tsv	shipped	2	all	56
+cutoff.tsv, tables loaded	shipped	2	all	0
+cutoff.tsv, a score left after the null move	shipped	2	all	4
+cutoff.tsv, third occurrence below a null move	shipped	2	all	0
+cutoff.tsv, second occurrence at ply 5	shipped	4	all	0
+cutoff.tsv, principal variation search below a null move	shipped	2	all	995
+null-window.tsv	shipped	6	all	130
+failed-trial.tsv	shipped	4	all	76
+legal-dependency.tsv	shipped	4	all	763
+trial-repetition.tsv	shipped	6	all	107
+nodes.tsv	shipped	42	all	432
+mate-behind-a-null-move.tsv	shipped	4	all	16

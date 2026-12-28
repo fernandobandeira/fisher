@@ -1,0 +1,44 @@
+# Derived for fisher-d4k.4.1 on 2026-12-28 by cases.py on python-chess 1.11.2, never from fisher.
+# README.md says what each column means. cases.py holds each outcome, written by hand.
+fault	what-it-does	cases-that-show-it	with-another-node-count	the-first-ones
+futile-no-exact-search	the exact search prunes too	2	2	exact-search, exact-search-mirrored
+futile-no-root	the root prunes	2	2	root, root-mirrored
+futile-no-remaining-depth	any remaining depth prunes	4	4	remaining-2, remaining-2-mirrored, shorter-attempt
+at-remaining-2	two plies of remaining depth prune	4	4	remaining-2, remaining-2-mirrored, shorter-attempt
+futile-no-window	any window prunes	4	4	window-of-two, window-of-two-mirrored, window-of-300
+futile-no-beta	any beta prunes	2	2	beta-12752, beta-12752-mirrored
+beta-12750	beta 12750 at most	2	2	beta-12751, beta-12751-mirrored
+futile-no-in-check	evasions are pruned	2	2	in-check, in-check-mirrored
+futile-no-seven-or-fewer	no piece count	4	4	seven-pieces, seven-pieces-mirrored, shorter-attempt
+nine-pieces	eight pieces are too few	15	15	eight-pieces, eight-pieces-mirrored, null-move-above
+futile-no-king-and-pawns	a king and pawns are enough	2	2	king-and-pawns, king-and-pawns-mirrored
+not-below-a-null-move	nothing is pruned below a null move	6	6	below-a-null-move, below-a-null-move-mirrored, null-move-above
+not-in-a-shorter-attempt	nothing is pruned in the shorter attempt of a late move reduction	2	2	shorter-attempt, shorter-attempt-mirrored
+futile-no-first	the first move is pruned too	83	83	control, control-mirrored, ply-2
+futile-no-capture	captures are pruned	8	8	shorter-attempt, shorter-attempt-mirrored, captures
+futile-no-promotion	promotions are pruned	2	2	promotions, promotions-mirrored
+futile-no-gives-check	checks are pruned	27	27	rook, rook-mirrored, queen
+direct-checks-only	only a check by the moved piece itself is a check	9	9	uncovered-checks, uncovered-checks-mirrored, the-king-uncovers-a-check
+every-castling-checks	castling is always played	6	6	castling-gives-check, castling-gives-check-mirrored, castling-gives-check-short
+futile-no-clock	the halfmove clock is not asked	4	4	clock-99, clock-99-mirrored, clock-99-pawns
+clock-limit-98	the clock keeps a move one ply too soon	2	2	clock-98, clock-98-mirrored
+clock-limit-100	the clock keeps a move one ply too late	4	4	clock-99, clock-99-mirrored, clock-99-pawns
+clock-holds-pawns	the clock keeps pawn moves too	3	3	clock-99-mirrored, clock-99-pawns, clock-99-pawns-mirrored
+futile-no-evaluation	the evaluation is not asked	14	14	beta-less-2745, beta-less-2745-mirrored, null-move-above-decides
+margin-one	alpha + 1 is still pruned	6	6	null-move-above-decides, null-move-above-decides-mirrored, evaluation-above-alpha
+strictly-below	equality with alpha is played	8	8	null-move-above, null-move-above-mirrored, null-move-above-decides
+killers-played	killer moves are played	10	10	evaluation-below-alpha, evaluation-below-alpha-mirrored, evaluation-equal-to-alpha
+history-played	moves with history are played	4	4	first-history, first-history-mirrored, every-priority
+previous-played	the previous variation's move is played	2	2	every-priority, every-priority-mirrored
+castling-played	castling is played	6	6	castling-gives-check, castling-gives-check-mirrored, castling-gives-check-short
+beta-less-1000	nothing is pruned at a beta below -1000	4	4	beta-less-2700, beta-less-2700-mirrored, beta-less-2745
+second-occurrence-played	a move that makes a second occurrence after the root is played	2	2	second-occurrence, second-occurrence-mirrored
+third-occurrence-played	a move that makes a third occurrence is played	2	2	third-occurrence, third-occurrence-mirrored
+played-while-losing-by-mate	nothing is left unplayed while the best score so far loses by mate	2	2	first-move-loses-by-mate, first-move-loses-by-mate-mirrored
+omission-charged	an unplayed move is a node	94	94	control, control-mirrored, ply-2
+omission-without-length	an unplayed move gives no length	23	0	beta-less-2700-mirrored, eight-pieces-mirrored, knight-mirrored
+pawn-omission-counts	an unplayed pawn move gives a length	2	0	pawn-moves-count-nothing, pawn-moves-count-nothing-mirrored
+omission-scores-alpha	an unplayed move scores alpha	80	0	control, control-mirrored, ply-2
+omission-ignored	an unplayed move gives no score	64	0	control, control-mirrored, ply-2
+omission-without-origin	an unplayed move gives no origin	62	0	control, control-mirrored, ply-2
+omission-deepens	the first move of the position is played before any is left out, and reaches the same ply	0	0	none

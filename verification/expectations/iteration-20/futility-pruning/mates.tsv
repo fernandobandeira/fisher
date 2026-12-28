@@ -1,0 +1,51 @@
+# Derived for fisher-d4k.4.1 on 2026-12-28 by standing.py on python-chess 1.11.2, never from fisher.
+# README.md says what each column means. ../../iteration-19/proof.py proves every mate against all defences.
+name	root	multipv	go	must-finish	may-stop-on	last-depth	last-depth-in-iteration-19	mates-proved	unplayed
+win-knight-and-rook-1	win-knight-and-rook	1	go depth 5	5	-	5	5	1	4398
+win-knight-and-rook-2	win-knight-and-rook	3	go depth 6	6	-	6	6	4	5878
+win-knight-and-rook-3	win-knight-and-rook	1	go mate 3 depth 6	-	mate 3	5	5	1	4398
+win-knight-and-rook-4	win-knight-and-rook	1	go mate 2 depth 6	6	-	6	6	2	4398
+win-knight-and-rook-mirrored-1	win-knight-and-rook-mirrored	1	go depth 5	5	-	5	5	1	3537
+win-knight-and-rook-mirrored-2	win-knight-and-rook-mirrored	3	go depth 6	6	-	6	6	4	7514
+win-knight-and-rook-mirrored-3	win-knight-and-rook-mirrored	1	go mate 3 depth 6	-	mate 3	5	5	1	3537
+win-knight-and-rook-mirrored-4	win-knight-and-rook-mirrored	1	go mate 2 depth 6	6	-	6	6	2	3537
+win-queen-and-knight-1	win-queen-and-knight	1	go depth 5	5	-	5	5	1	1172
+win-queen-and-knight-2	win-queen-and-knight	3	go depth 6	6	-	6	6	2	1867
+win-queen-and-knight-3	win-queen-and-knight	1	go mate 3 depth 6	-	mate 3	5	5	1	1172
+win-queen-and-knight-4	win-queen-and-knight	1	go mate 2 depth 6	6	-	6	6	2	1172
+win-queen-and-knight-mirrored-1	win-queen-and-knight-mirrored	1	go depth 5	5	-	5	5	1	783
+win-queen-and-knight-mirrored-2	win-queen-and-knight-mirrored	3	go depth 6	6	-	6	6	2	1765
+win-queen-and-knight-mirrored-3	win-queen-and-knight-mirrored	1	go mate 3 depth 6	-	mate 3	5	5	1	783
+win-queen-and-knight-mirrored-4	win-queen-and-knight-mirrored	1	go mate 2 depth 6	6	-	6	6	2	783
+loss-to-queen-and-rook-1	loss-to-queen-and-rook	1	go depth 6	6	-	6	6	1	2745
+loss-to-queen-and-rook-2	loss-to-queen-and-rook	3	go depth 6	6	-	6	6	3	2534
+loss-to-queen-and-rook-3	loss-to-queen-and-rook	1	go mate 3 depth 6	-	mate -3	6	6	1	2745
+loss-to-queen-and-rook-4	loss-to-queen-and-rook	1	go mate 2 depth 6	6	-	6	6	1	2745
+loss-to-queen-and-rook-5	loss-to-queen-and-rook	1	go mate 3 depth 8	-	mate -3	6	6	1	2745
+loss-to-queen-and-rook-mirrored-1	loss-to-queen-and-rook-mirrored	1	go depth 6	6	-	6	6	1	2783
+loss-to-queen-and-rook-mirrored-2	loss-to-queen-and-rook-mirrored	3	go depth 6	6	-	6	6	3	1674
+loss-to-queen-and-rook-mirrored-3	loss-to-queen-and-rook-mirrored	1	go mate 3 depth 6	-	mate -3	6	6	1	2783
+loss-to-queen-and-rook-mirrored-4	loss-to-queen-and-rook-mirrored	1	go mate 2 depth 6	6	-	6	6	1	2783
+loss-to-queen-and-rook-mirrored-5	loss-to-queen-and-rook-mirrored	1	go mate 3 depth 8	-	mate -3	6	6	1	2783
+loss-to-pawns-and-queen-1	loss-to-pawns-and-queen	1	go depth 6	6	-	6	6	1	15921
+loss-to-pawns-and-queen-2	loss-to-pawns-and-queen	3	go depth 6	6	-	6	6	11	623
+loss-to-pawns-and-queen-3	loss-to-pawns-and-queen	1	go mate 3 depth 6	-	mate -3	6	6	1	15921
+loss-to-pawns-and-queen-4	loss-to-pawns-and-queen	1	go mate 2 depth 6	6	-	6	6	1	15921
+loss-to-pawns-and-queen-5	loss-to-pawns-and-queen	1	go mate 3 depth 8	-	mate -3	6	6	1	15921
+loss-to-pawns-and-queen-mirrored-1	loss-to-pawns-and-queen-mirrored	1	go depth 6	6	-	6	6	1	9963
+loss-to-pawns-and-queen-mirrored-2	loss-to-pawns-and-queen-mirrored	3	go depth 6	6	-	6	6	11	329
+loss-to-pawns-and-queen-mirrored-3	loss-to-pawns-and-queen-mirrored	1	go mate 3 depth 6	-	mate -3	6	6	1	9963
+loss-to-pawns-and-queen-mirrored-4	loss-to-pawns-and-queen-mirrored	1	go mate 2 depth 6	6	-	6	6	1	9963
+loss-to-pawns-and-queen-mirrored-5	loss-to-pawns-and-queen-mirrored	1	go mate 3 depth 8	-	mate -3	6	6	1	9963
+avoidable-knight-and-bishop-1	avoidable-knight-and-bishop	1	go depth 6	6	-	6	6	0	8871
+avoidable-knight-and-bishop-2	avoidable-knight-and-bishop	20	go depth 5	5	-	5	5	30	4823
+avoidable-knight-and-bishop-3	avoidable-knight-and-bishop	20	go mate 2 depth 5	5	-	5	5	30	4823
+avoidable-knight-and-bishop-mirrored-1	avoidable-knight-and-bishop-mirrored	1	go depth 6	6	-	6	6	0	11463
+avoidable-knight-and-bishop-mirrored-2	avoidable-knight-and-bishop-mirrored	20	go depth 5	5	-	5	5	30	4759
+avoidable-knight-and-bishop-mirrored-3	avoidable-knight-and-bishop-mirrored	20	go mate 2 depth 5	5	-	5	5	30	4759
+avoidable-rook-and-knight-1	avoidable-rook-and-knight	1	go depth 6	6	-	6	6	0	1834
+avoidable-rook-and-knight-2	avoidable-rook-and-knight	20	go depth 5	5	-	5	5	37	1890
+avoidable-rook-and-knight-3	avoidable-rook-and-knight	20	go mate 2 depth 5	5	-	5	5	37	1890
+avoidable-rook-and-knight-mirrored-1	avoidable-rook-and-knight-mirrored	1	go depth 6	6	-	6	6	0	1752
+avoidable-rook-and-knight-mirrored-2	avoidable-rook-and-knight-mirrored	20	go depth 5	5	-	5	5	37	2003
+avoidable-rook-and-knight-mirrored-3	avoidable-rook-and-knight-mirrored	20	go mate 2 depth 5	5	-	5	5	37	2003

@@ -1,0 +1,1283 @@
+# Derived for fisher-d4k.4.1 on 2026-12-28 by successors.py on python-chess 1.11.2, never from fisher.
+# README.md says how a reader lays these cells over the retained tables.
+file	line	row	field	retained	successor
+iteration-19/effects.tsv	4	control	nodes	51	25
+iteration-19/effects.tsv	5	control-mirrored	nodes	51	25
+iteration-19/effects.tsv	8	direct-ply-0	nodes	152	33
+iteration-19/effects.tsv	9	direct-ply-0-mirrored	nodes	152	33
+iteration-19/effects.tsv	10	ply-2	nodes	51	25
+iteration-19/effects.tsv	11	ply-2-mirrored	nodes	51	25
+iteration-19/effects.tsv	12	ply-5	nodes	51	25
+iteration-19/effects.tsv	13	ply-5-mirrored	nodes	51	25
+iteration-19/effects.tsv	14	below-a-null-move	nodes	152	33
+iteration-19/effects.tsv	15	below-a-null-move-mirrored	nodes	152	33
+iteration-19/effects.tsv	18	eight-pieces-of-seven-and-a-pawn	nodes	51	25
+iteration-19/effects.tsv	19	eight-pieces-of-seven-and-a-pawn-mirrored	nodes	51	25
+iteration-19/effects.tsv	22	knight-against-pawns	nodes	51	25
+iteration-19/effects.tsv	23	knight-against-pawns-mirrored	nodes	51	25
+iteration-19/effects.tsv	24	bishop	nodes	80	47
+iteration-19/effects.tsv	25	bishop-mirrored	nodes	81	48
+iteration-19/effects.tsv	26	rook	nodes	130	98
+iteration-19/effects.tsv	27	rook-mirrored	nodes	127	95
+iteration-19/effects.tsv	28	queen	nodes	270	210
+iteration-19/effects.tsv	29	queen-mirrored	nodes	269	209
+iteration-19/effects.tsv	32	remaining-4	nodes	120	27
+iteration-19/effects.tsv	33	remaining-4-mirrored	nodes	120	27
+iteration-19/effects.tsv	34	replies-of-replies	nodes	897	845
+iteration-19/effects.tsv	35	replies-of-replies-mirrored	nodes	892	840
+iteration-19/effects.tsv	36	window-2	nodes	152	41
+iteration-19/effects.tsv	37	window-2-mirrored	nodes	152	41
+iteration-19/effects.tsv	38	narrow-inside-wide	nodes	1653	895
+iteration-19/effects.tsv	39	narrow-inside-wide-mirrored	nodes	2150	1189
+iteration-19/effects.tsv	40	in-check	nodes	69	20
+iteration-19/effects.tsv	41	in-check-mirrored	nodes	69	20
+iteration-19/effects.tsv	42	not-in-check	nodes	84	38
+iteration-19/effects.tsv	43	not-in-check-mirrored	nodes	83	37
+iteration-19/effects.tsv	44	beta-12751	nodes	51	25
+iteration-19/effects.tsv	45	beta-12751-mirrored	nodes	51	25
+iteration-19/effects.tsv	52	evaluation-below-beta	nodes	152	131
+iteration-19/effects.tsv	53	evaluation-below-beta-mirrored	nodes	153	132
+iteration-19/effects.tsv	54	evaluation-at-beta	nodes	154	134
+iteration-19/effects.tsv	55	evaluation-at-beta-mirrored	nodes	155	135
+iteration-19/effects.tsv	56	evaluation-above-beta	nodes	154	134
+iteration-19/effects.tsv	57	evaluation-above-beta-mirrored	nodes	155	135
+iteration-19/effects.tsv	58	after-a-failed-null-move	nodes	6584	6247
+iteration-19/effects.tsv	59	after-a-failed-null-move-mirrored	nodes	6551	6211
+iteration-19/effects.tsv	60	below-a-null-move-after-a-reply	nodes	392	259
+iteration-19/effects.tsv	61	below-a-null-move-after-a-reply-mirrored	nodes	331	261
+iteration-19/effects.tsv	62	discovered-check	nodes	355	161
+iteration-19/effects.tsv	63	discovered-check-mirrored	nodes	367	175
+iteration-19/effects.tsv	64	castling-that-checks	nodes	121	51
+iteration-19/effects.tsv	65	castling-that-checks-mirrored	nodes	117	43
+iteration-19/effects.tsv	74	remaining-3-window-1-beta-12751	nodes	51	25
+iteration-19/effects.tsv	75	remaining-3-window-1-beta-12751-mirrored	nodes	51	25
+iteration-19/effects.tsv	78	remaining-3-window-2-beta-12751	nodes	152	41
+iteration-19/effects.tsv	79	remaining-3-window-2-beta-12751-mirrored	nodes	152	41
+iteration-19/effects.tsv	80	remaining-3-window-2-beta-12752	nodes	152	41
+iteration-19/effects.tsv	81	remaining-3-window-2-beta-12752-mirrored	nodes	152	41
+iteration-19/effects.tsv	96	other-search-order	nodes	54	25
+iteration-19/effects.tsv	97	other-search-order-mirrored	nodes	54	25
+iteration-19/effects.tsv	98	legal-order	nodes	61	25
+iteration-19/effects.tsv	99	legal-order-mirrored	nodes	52	25
+iteration-19/effects.tsv	100	table-move	nodes	52	25
+iteration-19/effects.tsv	101	table-move-mirrored	nodes	52	25
+iteration-19/effects.tsv	102	previous-variation	nodes	52	25
+iteration-19/effects.tsv	103	previous-variation-mirrored	nodes	52	25
+iteration-19/effects.tsv	104	table-move-and-previous-variation	nodes	56	25
+iteration-19/effects.tsv	105	table-move-and-previous-variation-mirrored	nodes	56	25
+iteration-19/effects.tsv	106	table-move-is-previous-variation	nodes	51	25
+iteration-19/effects.tsv	107	table-move-is-previous-variation-mirrored	nodes	51	25
+iteration-19/effects.tsv	108	killers-third-and-fourth	nodes	72	26
+iteration-19/effects.tsv	109	killers-third-and-fourth-mirrored	nodes	72	26
+iteration-19/effects.tsv	110	winning-captures	nodes	358	298
+iteration-19/effects.tsv	111	winning-captures-mirrored	nodes	360	293
+iteration-19/effects.tsv	112	killers-after-captures	nodes	431	328
+iteration-19/effects.tsv	113	killers-after-captures-mirrored	nodes	425	309
+iteration-19/effects.tsv	114	losing-captures	nodes	137	54
+iteration-19/effects.tsv	115	losing-captures-mirrored	nodes	128	54
+iteration-19/effects.tsv	116	en-passant	nodes	376	249
+iteration-19/effects.tsv	117	en-passant-mirrored	nodes	362	233
+iteration-19/effects.tsv	118	promotions	nodes	865	674
+iteration-19/effects.tsv	119	promotions-mirrored	nodes	863	662
+iteration-19/effects.tsv	120	castling	nodes	82	38
+iteration-19/effects.tsv	121	castling-mirrored	nodes	82	38
+iteration-19/effects.tsv	122	one-below-beta	nodes	50	24
+iteration-19/effects.tsv	123	one-below-beta-mirrored	nodes	50	24
+iteration-19/effects.tsv	124	equal-to-beta	nodes	63	26
+iteration-19/effects.tsv	125	equal-to-beta-mirrored	nodes	63	26
+iteration-19/effects.tsv	126	one-above-beta	nodes	63	26
+iteration-19/effects.tsv	127	one-above-beta-mirrored	nodes	63	26
+iteration-19/effects.tsv	128	far-above-beta	nodes	63	26
+iteration-19/effects.tsv	129	far-above-beta-mirrored	nodes	63	26
+iteration-19/effects.tsv	130	mated-one-outside-the-band	nodes	50	24
+iteration-19/effects.tsv	131	mated-one-outside-the-band-mirrored	nodes	50	24
+iteration-19/effects.tsv	132	mated-at-the-edge	nodes	63	26
+iteration-19/effects.tsv	133	mated-at-the-edge-mirrored	nodes	63	26
+iteration-19/effects.tsv	134	mated-as-soon-as-can-be	nodes	63	26
+iteration-19/effects.tsv	135	mated-as-soon-as-can-be-mirrored	nodes	63	26
+iteration-19/effects.tsv	136	mate-one-outside-the-band	nodes	63	26
+iteration-19/effects.tsv	137	mate-one-outside-the-band-mirrored	nodes	63	26
+iteration-19/effects.tsv	138	mate-at-the-edge	nodes	63	26
+iteration-19/effects.tsv	139	mate-at-the-edge-mirrored	nodes	63	26
+iteration-19/effects.tsv	140	mate-as-soon-as-can-be	nodes	63	26
+iteration-19/effects.tsv	141	mate-as-soon-as-can-be-mirrored	nodes	63	26
+iteration-19/effects.tsv	142	table-loss-one-outside-the-band	nodes	50	24
+iteration-19/effects.tsv	143	table-loss-one-outside-the-band-mirrored	nodes	50	24
+iteration-19/effects.tsv	144	table-loss-at-the-edge	nodes	63	26
+iteration-19/effects.tsv	145	table-loss-at-the-edge-mirrored	nodes	63	26
+iteration-19/effects.tsv	146	table-loss-at-ply-2	nodes	63	26
+iteration-19/effects.tsv	147	table-loss-at-ply-2-mirrored	nodes	63	26
+iteration-19/effects.tsv	148	table-loss-past-the-band	nodes	50	24
+iteration-19/effects.tsv	149	table-loss-past-the-band-mirrored	nodes	50	24
+iteration-19/effects.tsv	150	table-win-one-outside-the-band	nodes	63	26
+iteration-19/effects.tsv	151	table-win-one-outside-the-band-mirrored	nodes	63	26
+iteration-19/effects.tsv	152	table-win-at-the-edge	nodes	63	26
+iteration-19/effects.tsv	153	table-win-at-the-edge-mirrored	nodes	63	26
+iteration-19/effects.tsv	154	table-win-at-ply-2	nodes	63	26
+iteration-19/effects.tsv	155	table-win-at-ply-2-mirrored	nodes	63	26
+iteration-19/effects.tsv	156	dismissed-though-a-full-search-reaches-beta	nodes	71	44
+iteration-19/effects.tsv	157	dismissed-though-a-full-search-reaches-beta-mirrored	nodes	55	28
+iteration-19/effects.tsv	158	confirmed-at-beta	nodes	81	52
+iteration-19/effects.tsv	159	confirmed-at-beta-mirrored	nodes	68	36
+iteration-19/effects.tsv	160	overturned-from-a-mate	nodes	81	52
+iteration-19/effects.tsv	161	overturned-from-a-mate-mirrored	nodes	68	36
+iteration-19/effects.tsv	162	full-variation-stands	nodes	89	46
+iteration-19/effects.tsv	163	full-variation-stands-mirrored	nodes	72	29
+iteration-19/effects.tsv	166	confirmed-by-play	nodes	126	115
+iteration-19/effects.tsv	167	confirmed-by-play-mirrored	nodes	107	96
+iteration-19/effects.tsv	168	overturned-by-play	nodes	349	324
+iteration-19/effects.tsv	169	overturned-by-play-mirrored	nodes	372	356
+iteration-19/effects.tsv	170	warm-from-one-depth-sooner	nodes	43	17
+iteration-19/effects.tsv	171	warm-from-one-depth-sooner-mirrored	nodes	43	17
+iteration-19/effects.tsv	172	warm-from-a-shorter-attempt	nodes	46	20
+iteration-19/effects.tsv	173	warm-from-a-shorter-attempt-mirrored	nodes	22	14
+iteration-19/effects.tsv	174	deeper-entry	nodes	51	25
+iteration-19/effects.tsv	175	deeper-entry-mirrored	nodes	51	25
+iteration-19/effects.tsv	176	mate-withheld-after-a-repeat	nodes	41	20
+iteration-19/effects.tsv	177	mate-withheld-after-a-repeat-mirrored	nodes	41	20
+iteration-19/effects.tsv	178	mate-read-without-a-repeat	nodes	56	22
+iteration-19/effects.tsv	179	mate-read-without-a-repeat-mirrored	nodes	56	22
+iteration-19/effects.tsv	180	full-attempt-reads-the-shorter-one-s-move	nodes	162	134
+iteration-19/effects.tsv	181	full-attempt-reads-the-shorter-one-s-move-mirrored	nodes	162	134
+iteration-19/effects.tsv	182	full-attempt-holds-the-reply-once	nodes	64	27
+iteration-19/effects.tsv	183	full-attempt-holds-the-reply-once-mirrored	nodes	64	27
+iteration-19/effects.tsv	184	shorter-attempt-holds-the-reply-once	nodes	121	28
+iteration-19/effects.tsv	185	shorter-attempt-holds-the-reply-once-mirrored	nodes	121	28
+iteration-19/effects.tsv	186	full-attempt-holds-the-reply	nodes	63	26
+iteration-19/effects.tsv	187	full-attempt-holds-the-reply-mirrored	nodes	63	26
+iteration-19/effects.tsv	188	shorter-attempt-holds-the-reply	nodes	120	27
+iteration-19/effects.tsv	189	shorter-attempt-holds-the-reply-mirrored	nodes	120	27
+iteration-19/effects.tsv	190	shorter-attempt-is-longer	nodes	48	19
+iteration-19/effects.tsv	191	shorter-attempt-is-longer-mirrored	nodes	48	19
+iteration-19/effects.tsv	192	full-attempt-is-longer	nodes	48	19
+iteration-19/effects.tsv	193	full-attempt-is-longer-mirrored	nodes	48	19
+iteration-19/effects.tsv	194	another-move-is-longer	nodes	48	19
+iteration-19/effects.tsv	195	another-move-is-longer-mirrored	nodes	48	19
+iteration-19/effects.tsv	196	dismissed-attempt-counts	nodes	35	17
+iteration-19/effects.tsv	197	dismissed-attempt-counts-mirrored	nodes	35	17
+iteration-19/effects.tsv	198	pawn-move-resets	nodes	45	18
+iteration-19/effects.tsv	199	pawn-move-resets-mirrored	nodes	45	18
+iteration-19/effects.tsv	200	failed-null-move-is-longer	nodes	157	111
+iteration-19/effects.tsv	201	failed-null-move-is-longer-mirrored	nodes	160	113
+iteration-19/effects.tsv	202	fifty-moves	nodes	35	17
+iteration-19/effects.tsv	203	fifty-moves-mirrored	nodes	35	17
+iteration-19/effects.tsv	204	one-before-fifty-moves	nodes	51	25
+iteration-19/effects.tsv	205	one-before-fifty-moves-mirrored	nodes	42	24
+iteration-19/effects.tsv	206	second-occurrence	nodes	35	16
+iteration-19/effects.tsv	207	second-occurrence-mirrored	nodes	34	16
+iteration-19/effects.tsv	208	third-occurrence	nodes	41	20
+iteration-19/effects.tsv	209	third-occurrence-mirrored	nodes	41	20
+iteration-19/moves.tsv	4	control 1 g1h1	plays	11	3
+iteration-19/moves.tsv	5	control 2 a2a3	plays	11	3
+iteration-19/moves.tsv	6	control 3 h2h3	plays	13	3
+iteration-19/moves.tsv	15	control-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	16	control-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	17	control-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	48	direct-ply-0 1 g1h1	plays	11	3
+iteration-19/moves.tsv	49	direct-ply-0 2 a2a3	plays	11	3
+iteration-19/moves.tsv	50	direct-ply-0 3 h2h3	plays	13	3
+iteration-19/moves.tsv	51	direct-ply-0 4 g1f1	plays	14	3
+iteration-19/moves.tsv	52	direct-ply-0 5 b1a3	plays	12	3
+iteration-19/moves.tsv	53	direct-ply-0 6 b1c3	plays	17	3
+iteration-19/moves.tsv	54	direct-ply-0 7 b1d2	plays	16	3
+iteration-19/moves.tsv	55	direct-ply-0 8 g1f2	plays	17	3
+iteration-19/moves.tsv	56	direct-ply-0 9 g1g2	plays	16	3
+iteration-19/moves.tsv	57	direct-ply-0 10 a2a4	plays	12	3
+iteration-19/moves.tsv	58	direct-ply-0 11 h2h4	plays	13	3
+iteration-19/moves.tsv	59	direct-ply-0-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	60	direct-ply-0-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	61	direct-ply-0-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	62	direct-ply-0-mirrored 4 g8f8	plays	14	3
+iteration-19/moves.tsv	63	direct-ply-0-mirrored 5 a7a5	plays	12	3
+iteration-19/moves.tsv	64	direct-ply-0-mirrored 6 h7h5	plays	13	3
+iteration-19/moves.tsv	65	direct-ply-0-mirrored 7 b8a6	plays	12	3
+iteration-19/moves.tsv	66	direct-ply-0-mirrored 8 b8c6	plays	17	3
+iteration-19/moves.tsv	67	direct-ply-0-mirrored 9 b8d7	plays	16	3
+iteration-19/moves.tsv	68	direct-ply-0-mirrored 10 g8f7	plays	17	3
+iteration-19/moves.tsv	69	direct-ply-0-mirrored 11 g8g7	plays	16	3
+iteration-19/moves.tsv	70	ply-2 1 g1h1	plays	11	3
+iteration-19/moves.tsv	71	ply-2 2 a2a3	plays	11	3
+iteration-19/moves.tsv	72	ply-2 3 h2h3	plays	13	3
+iteration-19/moves.tsv	81	ply-2-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	82	ply-2-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	83	ply-2-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	92	ply-5 1 g1h1	plays	11	3
+iteration-19/moves.tsv	93	ply-5 2 a2a3	plays	11	3
+iteration-19/moves.tsv	94	ply-5 3 h2h3	plays	13	3
+iteration-19/moves.tsv	103	ply-5-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	104	ply-5-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	105	ply-5-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	114	below-a-null-move 1 b1a3	plays	12	3
+iteration-19/moves.tsv	115	below-a-null-move 2 b1c3	plays	17	3
+iteration-19/moves.tsv	116	below-a-null-move 3 b1d2	plays	16	3
+iteration-19/moves.tsv	117	below-a-null-move 4 g1f2	plays	17	3
+iteration-19/moves.tsv	118	below-a-null-move 5 g1f1	plays	14	3
+iteration-19/moves.tsv	119	below-a-null-move 6 g1g2	plays	16	3
+iteration-19/moves.tsv	120	below-a-null-move 7 g1h1	plays	11	3
+iteration-19/moves.tsv	121	below-a-null-move 8 a2a3	plays	11	3
+iteration-19/moves.tsv	122	below-a-null-move 9 a2a4	plays	12	3
+iteration-19/moves.tsv	123	below-a-null-move 10 h2h3	plays	13	3
+iteration-19/moves.tsv	124	below-a-null-move 11 h2h4	plays	13	3
+iteration-19/moves.tsv	125	below-a-null-move-mirrored 1 a7a6	plays	11	3
+iteration-19/moves.tsv	126	below-a-null-move-mirrored 2 a7a5	plays	12	3
+iteration-19/moves.tsv	127	below-a-null-move-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	128	below-a-null-move-mirrored 4 h7h5	plays	13	3
+iteration-19/moves.tsv	129	below-a-null-move-mirrored 5 b8a6	plays	12	3
+iteration-19/moves.tsv	130	below-a-null-move-mirrored 6 b8c6	plays	17	3
+iteration-19/moves.tsv	131	below-a-null-move-mirrored 7 b8d7	plays	16	3
+iteration-19/moves.tsv	132	below-a-null-move-mirrored 8 g8f7	plays	17	3
+iteration-19/moves.tsv	133	below-a-null-move-mirrored 9 g8f8	plays	14	3
+iteration-19/moves.tsv	134	below-a-null-move-mirrored 10 g8g7	plays	16	3
+iteration-19/moves.tsv	135	below-a-null-move-mirrored 11 g8h8	plays	11	3
+iteration-19/moves.tsv	158	eight-pieces-of-seven-and-a-pawn 1 g1h1	plays	11	3
+iteration-19/moves.tsv	159	eight-pieces-of-seven-and-a-pawn 2 a2a3	plays	11	3
+iteration-19/moves.tsv	160	eight-pieces-of-seven-and-a-pawn 3 h2h3	plays	13	3
+iteration-19/moves.tsv	169	eight-pieces-of-seven-and-a-pawn-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	170	eight-pieces-of-seven-and-a-pawn-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	171	eight-pieces-of-seven-and-a-pawn-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	200	knight-against-pawns 1 g1h1	plays	11	3
+iteration-19/moves.tsv	201	knight-against-pawns 2 a2a3	plays	11	3
+iteration-19/moves.tsv	202	knight-against-pawns 3 h2h3	plays	13	3
+iteration-19/moves.tsv	211	knight-against-pawns-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	212	knight-against-pawns-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	213	knight-against-pawns-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	222	bishop 1 g1h1	plays	15	5
+iteration-19/moves.tsv	223	bishop 2 a2a3	plays	18	7
+iteration-19/moves.tsv	224	bishop 3 h2h3	plays	17	5
+iteration-19/moves.tsv	236	bishop-mirrored 1 g8h8	plays	15	5
+iteration-19/moves.tsv	237	bishop-mirrored 2 a7a6	plays	18	7
+iteration-19/moves.tsv	238	bishop-mirrored 3 h7h6	plays	17	5
+iteration-19/moves.tsv	251	rook 2 g1h1	plays	26	10
+iteration-19/moves.tsv	252	rook 3 a2a3	plays	26	10
+iteration-19/moves.tsv	271	rook-mirrored 2 g8h8	plays	28	12
+iteration-19/moves.tsv	272	rook-mirrored 3 a7a6	plays	28	12
+iteration-19/moves.tsv	291	queen 2 g1h1	plays	43	25
+iteration-19/moves.tsv	292	queen 3 a2a3	plays	45	27
+iteration-19/moves.tsv	302	queen 13 b1b3	plays	46	22
+iteration-19/moves.tsv	317	queen-mirrored 2 g8h8	plays	44	26
+iteration-19/moves.tsv	318	queen-mirrored 3 a7a6	plays	46	28
+iteration-19/moves.tsv	330	queen-mirrored 15 b8b6	plays	47	23
+iteration-19/moves.tsv	367	remaining-4 4 g1f1	plays	14	3
+iteration-19/moves.tsv	368	remaining-4 5 b1a3	plays	12	3
+iteration-19/moves.tsv	369	remaining-4 6 b1c3	plays	17	3
+iteration-19/moves.tsv	370	remaining-4 7 b1d2	plays	16	3
+iteration-19/moves.tsv	371	remaining-4 8 g1f2	plays	17	3
+iteration-19/moves.tsv	372	remaining-4 9 g1g2	plays	16	3
+iteration-19/moves.tsv	373	remaining-4 10 a2a4	plays	12	3
+iteration-19/moves.tsv	374	remaining-4 11 h2h4	plays	13	3
+iteration-19/moves.tsv	378	remaining-4-mirrored 4 g8f8	plays	14	3
+iteration-19/moves.tsv	379	remaining-4-mirrored 5 a7a5	plays	12	3
+iteration-19/moves.tsv	380	remaining-4-mirrored 6 h7h5	plays	13	3
+iteration-19/moves.tsv	381	remaining-4-mirrored 7 b8a6	plays	12	3
+iteration-19/moves.tsv	382	remaining-4-mirrored 8 b8c6	plays	17	3
+iteration-19/moves.tsv	383	remaining-4-mirrored 9 b8d7	plays	16	3
+iteration-19/moves.tsv	384	remaining-4-mirrored 10 g8f7	plays	17	3
+iteration-19/moves.tsv	385	remaining-4-mirrored 11 g8g7	plays	16	3
+iteration-19/moves.tsv	386	replies-of-replies 1 g1h1	plays	32	14
+iteration-19/moves.tsv	388	replies-of-replies 3 a2a3	plays	48	33
+iteration-19/moves.tsv	407	replies-of-replies 22 e3e7	plays	70 then 84	64 then 71
+iteration-19/moves.tsv	408	replies-of-replies-mirrored 1 g8h8	plays	32	14
+iteration-19/moves.tsv	410	replies-of-replies-mirrored 3 a7a6	plays	48	33
+iteration-19/moves.tsv	423	replies-of-replies-mirrored 16 e6e2	plays	84 then 145	74 then 136
+iteration-19/moves.tsv	425	window-2 2 a2a3	plays	11	3
+iteration-19/moves.tsv	426	window-2 3 h2h3	plays	13	3
+iteration-19/moves.tsv	427	window-2 4 g1f1	plays	14	3
+iteration-19/moves.tsv	428	window-2 5 b1a3	plays	12	3
+iteration-19/moves.tsv	429	window-2 6 b1c3	plays	17	3
+iteration-19/moves.tsv	430	window-2 7 b1d2	plays	16	3
+iteration-19/moves.tsv	431	window-2 8 g1f2	plays	17	3
+iteration-19/moves.tsv	432	window-2 9 g1g2	plays	16	3
+iteration-19/moves.tsv	433	window-2 10 a2a4	plays	12	3
+iteration-19/moves.tsv	434	window-2 11 h2h4	plays	13	3
+iteration-19/moves.tsv	436	window-2-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	437	window-2-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	438	window-2-mirrored 4 g8f8	plays	14	3
+iteration-19/moves.tsv	439	window-2-mirrored 5 a7a5	plays	12	3
+iteration-19/moves.tsv	440	window-2-mirrored 6 h7h5	plays	13	3
+iteration-19/moves.tsv	441	window-2-mirrored 7 b8a6	plays	12	3
+iteration-19/moves.tsv	442	window-2-mirrored 8 b8c6	plays	17	3
+iteration-19/moves.tsv	443	window-2-mirrored 9 b8d7	plays	16	3
+iteration-19/moves.tsv	444	window-2-mirrored 10 g8f7	plays	17	3
+iteration-19/moves.tsv	445	window-2-mirrored 11 g8g7	plays	16	3
+iteration-19/moves.tsv	446	narrow-inside-wide 1 g1h1	plays	398	273
+iteration-19/moves.tsv	447	narrow-inside-wide 2 a2a3	plays	57 then 146	26 then 58
+iteration-19/moves.tsv	448	narrow-inside-wide 3 h2h3	plays	57 then 149	26 then 61
+iteration-19/moves.tsv	449	narrow-inside-wide 4 g1f1	plays	57 then 156	26 then 68
+iteration-19/moves.tsv	450	narrow-inside-wide 5 b1a3	plays	73 then 226	42 then 115
+iteration-19/moves.tsv	451	narrow-inside-wide 6 b1c3	plays	61 then 185	30 then 83
+iteration-19/moves.tsv	452	narrow-inside-wide 7 b1d2	plays	28	27
+iteration-19/moves.tsv	457	narrow-inside-wide-mirrored 1 g8h8	plays	460	241
+iteration-19/moves.tsv	458	narrow-inside-wide-mirrored 2 a7a6	plays	63 then 183	26 then 101
+iteration-19/moves.tsv	459	narrow-inside-wide-mirrored 3 h7h6	plays	63 then 190	26 then 108
+iteration-19/moves.tsv	460	narrow-inside-wide-mirrored 4 g8f8	plays	63 then 192	26 then 110
+iteration-19/moves.tsv	462	narrow-inside-wide-mirrored 6 h7h5	plays	63 then 186	26 then 105
+iteration-19/moves.tsv	463	narrow-inside-wide-mirrored 7 b8a6	plays	70 then 273	34 then 157
+iteration-19/moves.tsv	464	narrow-inside-wide-mirrored 8 b8c6	plays	70 then 193	35 then 113
+iteration-19/moves.tsv	468	in-check 1 g1f2	plays	23	9
+iteration-19/moves.tsv	469	in-check 2 g1h1	plays	16	5
+iteration-19/moves.tsv	470	in-check 3 f1g2	plays	14	3
+iteration-19/moves.tsv	471	in-check 4 e2g3	plays	16	3
+iteration-19/moves.tsv	472	in-check-mirrored 1 g8f7	plays	23	9
+iteration-19/moves.tsv	473	in-check-mirrored 2 g8h8	plays	16	5
+iteration-19/moves.tsv	474	in-check-mirrored 3 f8g7	plays	14	3
+iteration-19/moves.tsv	475	in-check-mirrored 4 e7g6	plays	16	3
+iteration-19/moves.tsv	476	not-in-check 1 h2h3	plays	15	6
+iteration-19/moves.tsv	477	not-in-check 2 a2a3	plays	15	6
+iteration-19/moves.tsv	478	not-in-check 3 h2h4	plays	16	6
+iteration-19/moves.tsv	480	not-in-check 5 f1g2	plays	21	3
+iteration-19/moves.tsv	488	not-in-check-mirrored 1 h7h6	plays	15	6
+iteration-19/moves.tsv	489	not-in-check-mirrored 2 a7a6	plays	15	6
+iteration-19/moves.tsv	490	not-in-check-mirrored 3 h7h5	plays	16	6
+iteration-19/moves.tsv	498	not-in-check-mirrored 11 f8g7	plays	21	3
+iteration-19/moves.tsv	500	beta-12751 1 g1h1	plays	11	3
+iteration-19/moves.tsv	501	beta-12751 2 a2a3	plays	11	3
+iteration-19/moves.tsv	502	beta-12751 3 h2h3	plays	13	3
+iteration-19/moves.tsv	511	beta-12751-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	512	beta-12751-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	513	beta-12751-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	588	evaluation-below-beta 25 e3g3	plays	30	9
+iteration-19/moves.tsv	610	evaluation-below-beta-mirrored 21 e6g6	plays	31	10
+iteration-19/moves.tsv	640	evaluation-at-beta 25 e3g3	plays	31	11
+iteration-19/moves.tsv	662	evaluation-at-beta-mirrored 21 e6g6	plays	32	12
+iteration-19/moves.tsv	692	evaluation-above-beta 25 e3g3	plays	31	11
+iteration-19/moves.tsv	714	evaluation-above-beta-mirrored 21 e6g6	plays	32	12
+iteration-19/moves.tsv	724	after-a-failed-null-move 5 g1f1	plays	60	51
+iteration-19/moves.tsv	728	after-a-failed-null-move 9 c3a4	plays	30	10
+iteration-19/moves.tsv	729	after-a-failed-null-move 10 c3b1	plays	29	8
+iteration-19/moves.tsv	731	after-a-failed-null-move 12 c3d1	plays	29	8
+iteration-19/moves.tsv	736	after-a-failed-null-move 17 e3e2	plays	436	427
+iteration-19/moves.tsv	741	after-a-failed-null-move 22 e3e7	plays	188 then 929	169 then 816
+iteration-19/moves.tsv	743	after-a-failed-null-move 24 e3f3	plays	302	293
+iteration-19/moves.tsv	744	after-a-failed-null-move 25 e3g3	plays	603	495
+iteration-19/moves.tsv	745	after-a-failed-null-move 26 e3h3	plays	193	185
+iteration-19/moves.tsv	750	after-a-failed-null-move-mirrored 5 c6a5	plays	30	10
+iteration-19/moves.tsv	752	after-a-failed-null-move-mirrored 7 c6b8	plays	29	8
+iteration-19/moves.tsv	754	after-a-failed-null-move-mirrored 9 c6d8	plays	29	8
+iteration-19/moves.tsv	761	after-a-failed-null-move-mirrored 16 e6e2	plays	293 then 893	277 then 770
+iteration-19/moves.tsv	763	after-a-failed-null-move-mirrored 18 e6e7	plays	290	284
+iteration-19/moves.tsv	765	after-a-failed-null-move-mirrored 20 e6f6	plays	293	286
+iteration-19/moves.tsv	766	after-a-failed-null-move-mirrored 21 e6g6	plays	589	478
+iteration-19/moves.tsv	767	after-a-failed-null-move-mirrored 22 e6h6	plays	191	185
+iteration-19/moves.tsv	770	after-a-failed-null-move-mirrored 25 g8f8	plays	60	51
+iteration-19/moves.tsv	772	discovered-check 1 e1d1	plays	33	21
+iteration-19/moves.tsv	773	discovered-check 2 h2h3	plays	32	21
+iteration-19/moves.tsv	774	discovered-check 3 h2h4	plays	33	21
+iteration-19/moves.tsv	775	discovered-check 4 d6b5	plays	29	12
+iteration-19/moves.tsv	781	discovered-check 10 h1f1	plays	35	14
+iteration-19/moves.tsv	786	discovered-check 15 d6b7	plays	25	9
+iteration-19/moves.tsv	787	discovered-check 16 d6c4	plays	28	9
+iteration-19/moves.tsv	788	discovered-check 17 d6c8	plays	28	12
+iteration-19/moves.tsv	789	discovered-check 18 d6e4	plays	29	9
+iteration-19/moves.tsv	790	discovered-check 19 d6e8	plays	18	3
+iteration-19/moves.tsv	791	discovered-check 20 d6f5	plays	28	7
+iteration-19/moves.tsv	792	discovered-check 21 d6f7	plays	19	5
+iteration-19/moves.tsv	793	discovered-check-mirrored 1 e8d8	plays	35	23
+iteration-19/moves.tsv	794	discovered-check-mirrored 2 h7h6	plays	33	21
+iteration-19/moves.tsv	795	discovered-check-mirrored 3 h7h5	plays	34	21
+iteration-19/moves.tsv	796	discovered-check-mirrored 4 d3b4	plays	29	12
+iteration-19/moves.tsv	797	discovered-check-mirrored 5 d3b2	plays	25	9
+iteration-19/moves.tsv	798	discovered-check-mirrored 6 d3c1	plays	28	12
+iteration-19/moves.tsv	799	discovered-check-mirrored 7 d3c5	plays	28	9
+iteration-19/moves.tsv	800	discovered-check-mirrored 8 d3e1	plays	18	3
+iteration-19/moves.tsv	801	discovered-check-mirrored 9 d3e5	plays	29	9
+iteration-19/moves.tsv	802	discovered-check-mirrored 10 d3f2	plays	19	5
+iteration-19/moves.tsv	803	discovered-check-mirrored 11 d3f4	plays	28	7
+iteration-19/moves.tsv	813	discovered-check-mirrored 21 h8f8	plays	42	25
+iteration-19/moves.tsv	814	castling-that-checks 1 e1d1	plays	18	5
+iteration-19/moves.tsv	815	castling-that-checks 2 a2a3	plays	17	7
+iteration-19/moves.tsv	816	castling-that-checks 3 h2h3	plays	19	7
+iteration-19/moves.tsv	817	castling-that-checks 4 e1g1	plays	24	7
+iteration-19/moves.tsv	826	castling-that-checks 13 h1f1	plays	23	5
+iteration-19/moves.tsv	829	castling-that-checks-mirrored 1 e8d8	plays	18	5
+iteration-19/moves.tsv	830	castling-that-checks-mirrored 2 a7a6	plays	15	3
+iteration-19/moves.tsv	831	castling-that-checks-mirrored 3 h7h6	plays	17	3
+iteration-19/moves.tsv	832	castling-that-checks-mirrored 4 e8g8	plays	24	7
+iteration-19/moves.tsv	843	castling-that-checks-mirrored 15 h8f8	plays	23	5
+iteration-19/moves.tsv	932	remaining-3-window-1-beta-12751 1 g1h1	plays	11	3
+iteration-19/moves.tsv	933	remaining-3-window-1-beta-12751 2 a2a3	plays	11	3
+iteration-19/moves.tsv	934	remaining-3-window-1-beta-12751 3 h2h3	plays	13	3
+iteration-19/moves.tsv	943	remaining-3-window-1-beta-12751-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	944	remaining-3-window-1-beta-12751-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	945	remaining-3-window-1-beta-12751-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	977	remaining-3-window-2-beta-12751 2 a2a3	plays	11	3
+iteration-19/moves.tsv	978	remaining-3-window-2-beta-12751 3 h2h3	plays	13	3
+iteration-19/moves.tsv	979	remaining-3-window-2-beta-12751 4 g1f1	plays	14	3
+iteration-19/moves.tsv	980	remaining-3-window-2-beta-12751 5 b1a3	plays	12	3
+iteration-19/moves.tsv	981	remaining-3-window-2-beta-12751 6 b1c3	plays	17	3
+iteration-19/moves.tsv	982	remaining-3-window-2-beta-12751 7 b1d2	plays	16	3
+iteration-19/moves.tsv	983	remaining-3-window-2-beta-12751 8 g1f2	plays	17	3
+iteration-19/moves.tsv	984	remaining-3-window-2-beta-12751 9 g1g2	plays	16	3
+iteration-19/moves.tsv	985	remaining-3-window-2-beta-12751 10 a2a4	plays	12	3
+iteration-19/moves.tsv	986	remaining-3-window-2-beta-12751 11 h2h4	plays	13	3
+iteration-19/moves.tsv	988	remaining-3-window-2-beta-12751-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	989	remaining-3-window-2-beta-12751-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	990	remaining-3-window-2-beta-12751-mirrored 4 g8f8	plays	14	3
+iteration-19/moves.tsv	991	remaining-3-window-2-beta-12751-mirrored 5 a7a5	plays	12	3
+iteration-19/moves.tsv	992	remaining-3-window-2-beta-12751-mirrored 6 h7h5	plays	13	3
+iteration-19/moves.tsv	993	remaining-3-window-2-beta-12751-mirrored 7 b8a6	plays	12	3
+iteration-19/moves.tsv	994	remaining-3-window-2-beta-12751-mirrored 8 b8c6	plays	17	3
+iteration-19/moves.tsv	995	remaining-3-window-2-beta-12751-mirrored 9 b8d7	plays	16	3
+iteration-19/moves.tsv	996	remaining-3-window-2-beta-12751-mirrored 10 g8f7	plays	17	3
+iteration-19/moves.tsv	997	remaining-3-window-2-beta-12751-mirrored 11 g8g7	plays	16	3
+iteration-19/moves.tsv	999	remaining-3-window-2-beta-12752 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1000	remaining-3-window-2-beta-12752 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1001	remaining-3-window-2-beta-12752 4 g1f1	plays	14	3
+iteration-19/moves.tsv	1002	remaining-3-window-2-beta-12752 5 b1a3	plays	12	3
+iteration-19/moves.tsv	1003	remaining-3-window-2-beta-12752 6 b1c3	plays	17	3
+iteration-19/moves.tsv	1004	remaining-3-window-2-beta-12752 7 b1d2	plays	16	3
+iteration-19/moves.tsv	1005	remaining-3-window-2-beta-12752 8 g1f2	plays	17	3
+iteration-19/moves.tsv	1006	remaining-3-window-2-beta-12752 9 g1g2	plays	16	3
+iteration-19/moves.tsv	1007	remaining-3-window-2-beta-12752 10 a2a4	plays	12	3
+iteration-19/moves.tsv	1008	remaining-3-window-2-beta-12752 11 h2h4	plays	13	3
+iteration-19/moves.tsv	1010	remaining-3-window-2-beta-12752-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1011	remaining-3-window-2-beta-12752-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1012	remaining-3-window-2-beta-12752-mirrored 4 g8f8	plays	14	3
+iteration-19/moves.tsv	1013	remaining-3-window-2-beta-12752-mirrored 5 a7a5	plays	12	3
+iteration-19/moves.tsv	1014	remaining-3-window-2-beta-12752-mirrored 6 h7h5	plays	13	3
+iteration-19/moves.tsv	1015	remaining-3-window-2-beta-12752-mirrored 7 b8a6	plays	12	3
+iteration-19/moves.tsv	1016	remaining-3-window-2-beta-12752-mirrored 8 b8c6	plays	17	3
+iteration-19/moves.tsv	1017	remaining-3-window-2-beta-12752-mirrored 9 b8d7	plays	16	3
+iteration-19/moves.tsv	1018	remaining-3-window-2-beta-12752-mirrored 10 g8f7	plays	17	3
+iteration-19/moves.tsv	1019	remaining-3-window-2-beta-12752-mirrored 11 g8g7	plays	16	3
+iteration-19/moves.tsv	1040	other-search-order 1 g1f1	plays	14	3
+iteration-19/moves.tsv	1041	other-search-order 2 h2h3	plays	13	3
+iteration-19/moves.tsv	1042	other-search-order 3 a2a3	plays	11	3
+iteration-19/moves.tsv	1051	other-search-order-mirrored 1 g8f8	plays	14	3
+iteration-19/moves.tsv	1052	other-search-order-mirrored 2 h7h6	plays	13	3
+iteration-19/moves.tsv	1053	other-search-order-mirrored 3 a7a6	plays	11	3
+iteration-19/moves.tsv	1062	legal-order 1 b1a3	plays	12	3
+iteration-19/moves.tsv	1063	legal-order 2 b1c3	plays	17	3
+iteration-19/moves.tsv	1064	legal-order 3 b1d2	plays	16	3
+iteration-19/moves.tsv	1073	legal-order-mirrored 1 a7a6	plays	11	3
+iteration-19/moves.tsv	1074	legal-order-mirrored 2 a7a5	plays	12	3
+iteration-19/moves.tsv	1075	legal-order-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1084	table-move 1 g1f1	plays	14	3
+iteration-19/moves.tsv	1085	table-move 2 g1h1	plays	11	3
+iteration-19/moves.tsv	1086	table-move 3 a2a3	plays	11	3
+iteration-19/moves.tsv	1095	table-move-mirrored 1 g8f8	plays	14	3
+iteration-19/moves.tsv	1096	table-move-mirrored 2 g8h8	plays	11	3
+iteration-19/moves.tsv	1097	table-move-mirrored 3 a7a6	plays	11	3
+iteration-19/moves.tsv	1106	previous-variation 1 g1f1	plays	14	3
+iteration-19/moves.tsv	1107	previous-variation 2 g1h1	plays	11	3
+iteration-19/moves.tsv	1108	previous-variation 3 a2a3	plays	11	3
+iteration-19/moves.tsv	1117	previous-variation-mirrored 1 g8f8	plays	14	3
+iteration-19/moves.tsv	1118	previous-variation-mirrored 2 g8h8	plays	11	3
+iteration-19/moves.tsv	1119	previous-variation-mirrored 3 a7a6	plays	11	3
+iteration-19/moves.tsv	1128	table-move-and-previous-variation 1 h2h4	plays	13	3
+iteration-19/moves.tsv	1129	table-move-and-previous-variation 2 g1g2	plays	16	3
+iteration-19/moves.tsv	1130	table-move-and-previous-variation 3 g1h1	plays	11	3
+iteration-19/moves.tsv	1139	table-move-and-previous-variation-mirrored 1 h7h5	plays	13	3
+iteration-19/moves.tsv	1140	table-move-and-previous-variation-mirrored 2 g8g7	plays	16	3
+iteration-19/moves.tsv	1141	table-move-and-previous-variation-mirrored 3 g8h8	plays	11	3
+iteration-19/moves.tsv	1150	table-move-is-previous-variation 1 h2h4	plays	13	3
+iteration-19/moves.tsv	1151	table-move-is-previous-variation 2 g1h1	plays	11	3
+iteration-19/moves.tsv	1152	table-move-is-previous-variation 3 a2a3	plays	11	3
+iteration-19/moves.tsv	1161	table-move-is-previous-variation-mirrored 1 h7h5	plays	13	3
+iteration-19/moves.tsv	1162	table-move-is-previous-variation-mirrored 2 g8h8	plays	11	3
+iteration-19/moves.tsv	1163	table-move-is-previous-variation-mirrored 3 a7a6	plays	11	3
+iteration-19/moves.tsv	1172	killers-third-and-fourth 1 h2h4	plays	13	3
+iteration-19/moves.tsv	1173	killers-third-and-fourth 2 g1g2	plays	16	3
+iteration-19/moves.tsv	1174	killers-third-and-fourth 3 a2a4	plays	12	3
+iteration-19/moves.tsv	1175	killers-third-and-fourth 4 g1f2	plays	17	3
+iteration-19/moves.tsv	1183	killers-third-and-fourth-mirrored 1 h7h5	plays	13	3
+iteration-19/moves.tsv	1184	killers-third-and-fourth-mirrored 2 g8g7	plays	16	3
+iteration-19/moves.tsv	1185	killers-third-and-fourth-mirrored 3 a7a5	plays	12	3
+iteration-19/moves.tsv	1186	killers-third-and-fourth-mirrored 4 g8f7	plays	17	3
+iteration-19/moves.tsv	1203	winning-captures 10 d4c3	plays	46	25
+iteration-19/moves.tsv	1206	winning-captures 13 d4c5	plays	49	29
+iteration-19/moves.tsv	1212	winning-captures 19 d4c4	plays	58	39
+iteration-19/moves.tsv	1227	winning-captures-mirrored 5 d5c4	plays	44	23
+iteration-19/moves.tsv	1229	winning-captures-mirrored 7 d5c6	plays	41	20
+iteration-19/moves.tsv	1236	winning-captures-mirrored 14 d5c5	plays	38	13
+iteration-19/moves.tsv	1256	killers-after-captures 5 d4e3	plays	42	19
+iteration-19/moves.tsv	1257	killers-after-captures 6 d4b2	plays	37	17
+iteration-19/moves.tsv	1263	killers-after-captures 12 d4c3	plays	46	25
+iteration-19/moves.tsv	1265	killers-after-captures 14 d4c5	plays	49	29
+iteration-19/moves.tsv	1270	killers-after-captures 19 d4c4	plays	58	39
+iteration-19/moves.tsv	1285	killers-after-captures-mirrored 5 d5e6	plays	43	20
+iteration-19/moves.tsv	1286	killers-after-captures-mirrored 6 d5b7	plays	33	10
+iteration-19/moves.tsv	1287	killers-after-captures-mirrored 7 d5c4	plays	43	22
+iteration-19/moves.tsv	1289	killers-after-captures-mirrored 9 d5c6	plays	37	13
+iteration-19/moves.tsv	1294	killers-after-captures-mirrored 14 d5c5	plays	38	13
+iteration-19/moves.tsv	1310	losing-captures 1 g1h1	plays	23	5
+iteration-19/moves.tsv	1311	losing-captures 2 a2a3	plays	26	5
+iteration-19/moves.tsv	1312	losing-captures 3 h2h3	plays	25	5
+iteration-19/moves.tsv	1328	losing-captures 19 b3d5	plays	17	4
+iteration-19/moves.tsv	1329	losing-captures 20 c3d5	plays	15	4
+iteration-19/moves.tsv	1330	losing-captures-mirrored 1 g8h8	plays	20	5
+iteration-19/moves.tsv	1331	losing-captures-mirrored 2 a7a6	plays	23	5
+iteration-19/moves.tsv	1332	losing-captures-mirrored 3 h7h6	plays	22	5
+iteration-19/moves.tsv	1348	losing-captures-mirrored 19 b6d4	plays	17	4
+iteration-19/moves.tsv	1349	losing-captures-mirrored 20 c6d4	plays	15	4
+iteration-19/moves.tsv	1350	en-passant 1 d4a7	plays	39	27
+iteration-19/moves.tsv	1351	en-passant 2 d4a4	plays	40	22
+iteration-19/moves.tsv	1352	en-passant 3 d4h4	plays	31	8
+iteration-19/moves.tsv	1353	en-passant 4 e5f6	plays	44	25
+iteration-19/moves.tsv	1359	en-passant 10 d4c3	plays	42	23
+iteration-19/moves.tsv	1362	en-passant 13 d4c5	plays	44	28
+iteration-19/moves.tsv	1366	en-passant 17 d4c4	plays	48	28
+iteration-19/moves.tsv	1379	en-passant-mirrored 1 d5a2	plays	34	23
+iteration-19/moves.tsv	1380	en-passant-mirrored 2 d5a5	plays	37	18
+iteration-19/moves.tsv	1381	en-passant-mirrored 3 d5h5	plays	36	14
+iteration-19/moves.tsv	1382	en-passant-mirrored 4 e4f3	plays	44	25
+iteration-19/moves.tsv	1384	en-passant-mirrored 6 d5c4	plays	42	26
+iteration-19/moves.tsv	1386	en-passant-mirrored 8 d5c6	plays	40	21
+iteration-19/moves.tsv	1391	en-passant-mirrored 13 d5c5	plays	46	23
+iteration-19/moves.tsv	1411	promotions 4 g7g8q	plays	106	71
+iteration-19/moves.tsv	1417	promotions 10 d4c3	plays	57	36
+iteration-19/moves.tsv	1425	promotions 18 d4f6	plays	44	22
+iteration-19/moves.tsv	1426	promotions 19 d4c4	plays	79	60
+iteration-19/moves.tsv	1433	promotions 26 d4e4	plays	74	54
+iteration-19/moves.tsv	1436	promotions 29 g7g8r	plays	79	50
+iteration-19/moves.tsv	1437	promotions 30 g7g8b	plays	57	33
+iteration-19/moves.tsv	1438	promotions 31 g7g8n	plays	49	28
+iteration-19/moves.tsv	1443	promotions-mirrored 4 g2g1q	plays	106	71
+iteration-19/moves.tsv	1444	promotions-mirrored 5 g2g1r	plays	72	39
+iteration-19/moves.tsv	1445	promotions-mirrored 6 g2g1b	plays	62	35
+iteration-19/moves.tsv	1446	promotions-mirrored 7 g2g1n	plays	52	28
+iteration-19/moves.tsv	1449	promotions-mirrored 10 d5c6	plays	65	44
+iteration-19/moves.tsv	1453	promotions-mirrored 14 d5f3	plays	37	16
+iteration-19/moves.tsv	1456	promotions-mirrored 17 d5c5	plays	87	68
+iteration-19/moves.tsv	1463	promotions-mirrored 24 d5e5	plays	56	35
+iteration-19/moves.tsv	1472	castling 1 e1d1	plays	15	5
+iteration-19/moves.tsv	1473	castling 2 a2a3	plays	14	5
+iteration-19/moves.tsv	1474	castling 3 h2h3	plays	15	5
+iteration-19/moves.tsv	1480	castling 9 h1g1	plays	22	7
+iteration-19/moves.tsv	1484	castling-mirrored 1 e8d8	plays	15	5
+iteration-19/moves.tsv	1485	castling-mirrored 2 a7a6	plays	14	5
+iteration-19/moves.tsv	1486	castling-mirrored 3 h7h6	plays	15	5
+iteration-19/moves.tsv	1494	castling-mirrored 11 h8g8	plays	22	7
+iteration-19/moves.tsv	1496	one-below-beta 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1497	one-below-beta 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1498	one-below-beta 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1507	one-below-beta-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1508	one-below-beta-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1509	one-below-beta-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1518	equal-to-beta 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1519	equal-to-beta 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1520	equal-to-beta 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1521	equal-to-beta 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1529	equal-to-beta-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1530	equal-to-beta-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1531	equal-to-beta-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1532	equal-to-beta-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1540	one-above-beta 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1541	one-above-beta 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1542	one-above-beta 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1543	one-above-beta 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1551	one-above-beta-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1552	one-above-beta-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1553	one-above-beta-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1554	one-above-beta-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1562	far-above-beta 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1563	far-above-beta 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1564	far-above-beta 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1565	far-above-beta 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1573	far-above-beta-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1574	far-above-beta-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1575	far-above-beta-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1576	far-above-beta-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1584	mated-one-outside-the-band 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1585	mated-one-outside-the-band 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1586	mated-one-outside-the-band 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1595	mated-one-outside-the-band-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1596	mated-one-outside-the-band-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1597	mated-one-outside-the-band-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1606	mated-at-the-edge 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1607	mated-at-the-edge 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1608	mated-at-the-edge 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1609	mated-at-the-edge 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1617	mated-at-the-edge-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1618	mated-at-the-edge-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1619	mated-at-the-edge-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1620	mated-at-the-edge-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1628	mated-as-soon-as-can-be 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1629	mated-as-soon-as-can-be 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1630	mated-as-soon-as-can-be 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1631	mated-as-soon-as-can-be 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1639	mated-as-soon-as-can-be-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1640	mated-as-soon-as-can-be-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1641	mated-as-soon-as-can-be-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1642	mated-as-soon-as-can-be-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1650	mate-one-outside-the-band 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1651	mate-one-outside-the-band 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1652	mate-one-outside-the-band 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1653	mate-one-outside-the-band 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1661	mate-one-outside-the-band-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1662	mate-one-outside-the-band-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1663	mate-one-outside-the-band-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1664	mate-one-outside-the-band-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1672	mate-at-the-edge 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1673	mate-at-the-edge 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1674	mate-at-the-edge 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1675	mate-at-the-edge 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1683	mate-at-the-edge-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1684	mate-at-the-edge-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1685	mate-at-the-edge-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1686	mate-at-the-edge-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1694	mate-as-soon-as-can-be 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1695	mate-as-soon-as-can-be 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1696	mate-as-soon-as-can-be 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1697	mate-as-soon-as-can-be 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1705	mate-as-soon-as-can-be-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1706	mate-as-soon-as-can-be-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1707	mate-as-soon-as-can-be-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1708	mate-as-soon-as-can-be-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1716	table-loss-one-outside-the-band 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1717	table-loss-one-outside-the-band 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1718	table-loss-one-outside-the-band 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1727	table-loss-one-outside-the-band-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1728	table-loss-one-outside-the-band-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1729	table-loss-one-outside-the-band-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1738	table-loss-at-the-edge 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1739	table-loss-at-the-edge 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1740	table-loss-at-the-edge 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1741	table-loss-at-the-edge 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1749	table-loss-at-the-edge-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1750	table-loss-at-the-edge-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1751	table-loss-at-the-edge-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1752	table-loss-at-the-edge-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1760	table-loss-at-ply-2 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1761	table-loss-at-ply-2 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1762	table-loss-at-ply-2 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1763	table-loss-at-ply-2 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1771	table-loss-at-ply-2-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1772	table-loss-at-ply-2-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1773	table-loss-at-ply-2-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1774	table-loss-at-ply-2-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1782	table-loss-past-the-band 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1783	table-loss-past-the-band 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1784	table-loss-past-the-band 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1793	table-loss-past-the-band-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1794	table-loss-past-the-band-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1795	table-loss-past-the-band-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1804	table-win-one-outside-the-band 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1805	table-win-one-outside-the-band 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1806	table-win-one-outside-the-band 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1807	table-win-one-outside-the-band 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1815	table-win-one-outside-the-band-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1816	table-win-one-outside-the-band-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1817	table-win-one-outside-the-band-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1818	table-win-one-outside-the-band-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1826	table-win-at-the-edge 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1827	table-win-at-the-edge 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1828	table-win-at-the-edge 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1829	table-win-at-the-edge 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1837	table-win-at-the-edge-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1838	table-win-at-the-edge-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1839	table-win-at-the-edge-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1840	table-win-at-the-edge-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1848	table-win-at-ply-2 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1849	table-win-at-ply-2 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1850	table-win-at-ply-2 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1851	table-win-at-ply-2 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1859	table-win-at-ply-2-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1860	table-win-at-ply-2-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1861	table-win-at-ply-2-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1862	table-win-at-ply-2-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	1870	dismissed-though-a-full-search-reaches-beta 1 g1h1	plays	21	12
+iteration-19/moves.tsv	1871	dismissed-though-a-full-search-reaches-beta 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1872	dismissed-though-a-full-search-reaches-beta 3 h2h3	plays	23	13
+iteration-19/moves.tsv	1881	dismissed-though-a-full-search-reaches-beta-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1882	dismissed-though-a-full-search-reaches-beta-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1883	dismissed-though-a-full-search-reaches-beta-mirrored 3 h7h6	plays	17	6
+iteration-19/moves.tsv	1892	confirmed-at-beta 1 g1h1	plays	21	12
+iteration-19/moves.tsv	1893	confirmed-at-beta 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1894	confirmed-at-beta 3 h2h3	plays	23	13
+iteration-19/moves.tsv	1895	confirmed-at-beta 4 b1c3	plays	1 then 25	1 then 23
+iteration-19/moves.tsv	1896	confirmed-at-beta-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1897	confirmed-at-beta-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1898	confirmed-at-beta-mirrored 3 h7h6	plays	17	6
+iteration-19/moves.tsv	1899	confirmed-at-beta-mirrored 4 b8c6	plays	1 then 28	1 then 23
+iteration-19/moves.tsv	1900	overturned-from-a-mate 1 g1h1	plays	21	12
+iteration-19/moves.tsv	1901	overturned-from-a-mate 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1902	overturned-from-a-mate 3 h2h3	plays	23	13
+iteration-19/moves.tsv	1903	overturned-from-a-mate 4 b1c3	plays	1 then 25	1 then 23
+iteration-19/moves.tsv	1904	overturned-from-a-mate-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1905	overturned-from-a-mate-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1906	overturned-from-a-mate-mirrored 3 h7h6	plays	17	6
+iteration-19/moves.tsv	1907	overturned-from-a-mate-mirrored 4 b8c6	plays	1 then 28	1 then 23
+iteration-19/moves.tsv	1908	full-variation-stands 1 g1h1	plays	21	12
+iteration-19/moves.tsv	1909	full-variation-stands 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1910	full-variation-stands 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1911	full-variation-stands 4 b1c3	plays	1 then 29	1 then 13
+iteration-19/moves.tsv	1919	full-variation-stands-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1920	full-variation-stands-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1921	full-variation-stands-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1922	full-variation-stands-mirrored 4 b8c6	plays	1 then 22	1 then 5
+iteration-19/moves.tsv	1951	confirmed-by-play 4 c3b5	plays	15 then 63	4 then 63
+iteration-19/moves.tsv	1955	confirmed-by-play-mirrored 4 c6b4	plays	15 then 44	4 then 44
+iteration-19/moves.tsv	1960	overturned-by-play 5 a5e1	plays	22	13
+iteration-19/moves.tsv	1961	overturned-by-play 6 c8d7	plays	14	5
+iteration-19/moves.tsv	1964	overturned-by-play 9 c8d8	plays	12	5
+iteration-19/moves.tsv	1969	overturned-by-play-mirrored 5 c1d1	plays	12	5
+iteration-19/moves.tsv	1973	overturned-by-play-mirrored 9 a4e8	plays	22	13
+iteration-19/moves.tsv	1974	warm-from-one-depth-sooner 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1975	warm-from-one-depth-sooner 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1976	warm-from-one-depth-sooner 3 h2h3	plays	13	3
+iteration-19/moves.tsv	1985	warm-from-one-depth-sooner-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	1986	warm-from-one-depth-sooner-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	1987	warm-from-one-depth-sooner-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	1996	warm-from-a-shorter-attempt 1 g1h1	plays	11	3
+iteration-19/moves.tsv	1997	warm-from-a-shorter-attempt 2 a2a3	plays	11	3
+iteration-19/moves.tsv	1998	warm-from-a-shorter-attempt 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2007	warm-from-a-shorter-attempt-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	2018	deeper-entry 1 g1h1	plays	11	3
+iteration-19/moves.tsv	2019	deeper-entry 2 a2a3	plays	11	3
+iteration-19/moves.tsv	2020	deeper-entry 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2029	deeper-entry-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	2030	deeper-entry-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	2031	deeper-entry-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	2040	mate-withheld-after-a-repeat 1 a7a6	plays	9	3
+iteration-19/moves.tsv	2041	mate-withheld-after-a-repeat 2 a7a5	plays	10	3
+iteration-19/moves.tsv	2042	mate-withheld-after-a-repeat 3 h7h6	plays	11	3
+iteration-19/moves.tsv	2049	mate-withheld-after-a-repeat-mirrored 1 a2a3	plays	9	3
+iteration-19/moves.tsv	2050	mate-withheld-after-a-repeat-mirrored 2 a2a4	plays	10	3
+iteration-19/moves.tsv	2051	mate-withheld-after-a-repeat-mirrored 3 h2h3	plays	11	3
+iteration-19/moves.tsv	2058	mate-read-without-a-repeat 1 a7a6	plays	9	3
+iteration-19/moves.tsv	2059	mate-read-without-a-repeat 2 a7a5	plays	10	3
+iteration-19/moves.tsv	2060	mate-read-without-a-repeat 3 h7h6	plays	11	3
+iteration-19/moves.tsv	2061	mate-read-without-a-repeat 4 h8g7	plays	1 then 15	1 then 2
+iteration-19/moves.tsv	2067	mate-read-without-a-repeat-mirrored 1 a2a3	plays	9	3
+iteration-19/moves.tsv	2068	mate-read-without-a-repeat-mirrored 2 a2a4	plays	10	3
+iteration-19/moves.tsv	2069	mate-read-without-a-repeat-mirrored 3 h2h3	plays	11	3
+iteration-19/moves.tsv	2070	mate-read-without-a-repeat-mirrored 4 h1g2	plays	1 then 15	1 then 2
+iteration-19/moves.tsv	2080	full-attempt-reads-the-shorter-one-s-move 5 f2f3	plays	40 then 97	12 then 97
+iteration-19/moves.tsv	2085	full-attempt-reads-the-shorter-one-s-move-mirrored 5 f7f6	plays	40 then 97	12 then 97
+iteration-19/moves.tsv	2086	full-attempt-holds-the-reply-once 1 g1h1	plays	11	3
+iteration-19/moves.tsv	2087	full-attempt-holds-the-reply-once 2 a2a3	plays	11	3
+iteration-19/moves.tsv	2088	full-attempt-holds-the-reply-once 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2089	full-attempt-holds-the-reply-once 4 g1f1	plays	1 then 14	1 then 3
+iteration-19/moves.tsv	2097	full-attempt-holds-the-reply-once-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	2098	full-attempt-holds-the-reply-once-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	2099	full-attempt-holds-the-reply-once-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	2100	full-attempt-holds-the-reply-once-mirrored 4 g8f8	plays	1 then 14	1 then 3
+iteration-19/moves.tsv	2111	shorter-attempt-holds-the-reply-once 4 g1f1	plays	15	4
+iteration-19/moves.tsv	2112	shorter-attempt-holds-the-reply-once 5 b1a3	plays	12	3
+iteration-19/moves.tsv	2113	shorter-attempt-holds-the-reply-once 6 b1c3	plays	17	3
+iteration-19/moves.tsv	2114	shorter-attempt-holds-the-reply-once 7 b1d2	plays	16	3
+iteration-19/moves.tsv	2115	shorter-attempt-holds-the-reply-once 8 g1f2	plays	17	3
+iteration-19/moves.tsv	2116	shorter-attempt-holds-the-reply-once 9 g1g2	plays	16	3
+iteration-19/moves.tsv	2117	shorter-attempt-holds-the-reply-once 10 a2a4	plays	12	3
+iteration-19/moves.tsv	2118	shorter-attempt-holds-the-reply-once 11 h2h4	plays	13	3
+iteration-19/moves.tsv	2122	shorter-attempt-holds-the-reply-once-mirrored 4 g8f8	plays	15	4
+iteration-19/moves.tsv	2123	shorter-attempt-holds-the-reply-once-mirrored 5 a7a5	plays	12	3
+iteration-19/moves.tsv	2124	shorter-attempt-holds-the-reply-once-mirrored 6 h7h5	plays	13	3
+iteration-19/moves.tsv	2125	shorter-attempt-holds-the-reply-once-mirrored 7 b8a6	plays	12	3
+iteration-19/moves.tsv	2126	shorter-attempt-holds-the-reply-once-mirrored 8 b8c6	plays	17	3
+iteration-19/moves.tsv	2127	shorter-attempt-holds-the-reply-once-mirrored 9 b8d7	plays	16	3
+iteration-19/moves.tsv	2128	shorter-attempt-holds-the-reply-once-mirrored 10 g8f7	plays	17	3
+iteration-19/moves.tsv	2129	shorter-attempt-holds-the-reply-once-mirrored 11 g8g7	plays	16	3
+iteration-19/moves.tsv	2130	full-attempt-holds-the-reply 1 g1h1	plays	11	3
+iteration-19/moves.tsv	2131	full-attempt-holds-the-reply 2 a2a3	plays	11	3
+iteration-19/moves.tsv	2132	full-attempt-holds-the-reply 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2133	full-attempt-holds-the-reply 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	2141	full-attempt-holds-the-reply-mirrored 1 g8h8	plays	11	3
+iteration-19/moves.tsv	2142	full-attempt-holds-the-reply-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	2143	full-attempt-holds-the-reply-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	2144	full-attempt-holds-the-reply-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	2155	shorter-attempt-holds-the-reply 4 g1f1	plays	14	3
+iteration-19/moves.tsv	2156	shorter-attempt-holds-the-reply 5 b1a3	plays	12	3
+iteration-19/moves.tsv	2157	shorter-attempt-holds-the-reply 6 b1c3	plays	17	3
+iteration-19/moves.tsv	2158	shorter-attempt-holds-the-reply 7 b1d2	plays	16	3
+iteration-19/moves.tsv	2159	shorter-attempt-holds-the-reply 8 g1f2	plays	17	3
+iteration-19/moves.tsv	2160	shorter-attempt-holds-the-reply 9 g1g2	plays	16	3
+iteration-19/moves.tsv	2161	shorter-attempt-holds-the-reply 10 a2a4	plays	12	3
+iteration-19/moves.tsv	2162	shorter-attempt-holds-the-reply 11 h2h4	plays	13	3
+iteration-19/moves.tsv	2166	shorter-attempt-holds-the-reply-mirrored 4 g8f8	plays	14	3
+iteration-19/moves.tsv	2167	shorter-attempt-holds-the-reply-mirrored 5 a7a5	plays	12	3
+iteration-19/moves.tsv	2168	shorter-attempt-holds-the-reply-mirrored 6 h7h5	plays	13	3
+iteration-19/moves.tsv	2169	shorter-attempt-holds-the-reply-mirrored 7 b8a6	plays	12	3
+iteration-19/moves.tsv	2170	shorter-attempt-holds-the-reply-mirrored 8 b8c6	plays	17	3
+iteration-19/moves.tsv	2171	shorter-attempt-holds-the-reply-mirrored 9 b8d7	plays	16	3
+iteration-19/moves.tsv	2172	shorter-attempt-holds-the-reply-mirrored 10 g8f7	plays	17	3
+iteration-19/moves.tsv	2173	shorter-attempt-holds-the-reply-mirrored 11 g8g7	plays	16	3
+iteration-19/moves.tsv	2175	shorter-attempt-is-longer 2 a2a3	plays	11	3
+iteration-19/moves.tsv	2176	shorter-attempt-is-longer 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2177	shorter-attempt-is-longer 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	2186	shorter-attempt-is-longer-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	2187	shorter-attempt-is-longer-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	2188	shorter-attempt-is-longer-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	2197	full-attempt-is-longer 2 a2a3	plays	11	3
+iteration-19/moves.tsv	2198	full-attempt-is-longer 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2199	full-attempt-is-longer 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	2208	full-attempt-is-longer-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	2209	full-attempt-is-longer-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	2210	full-attempt-is-longer-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	2219	another-move-is-longer 2 a2a3	plays	11	3
+iteration-19/moves.tsv	2220	another-move-is-longer 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2221	another-move-is-longer 4 g1f1	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	2230	another-move-is-longer-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	2231	another-move-is-longer-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	2232	another-move-is-longer-mirrored 4 g8f8	plays	1 then 13	1 then 2
+iteration-19/moves.tsv	2241	dismissed-attempt-counts 2 a2a3	plays	11	3
+iteration-19/moves.tsv	2242	dismissed-attempt-counts 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2252	dismissed-attempt-counts-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	2253	dismissed-attempt-counts-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	2263	pawn-move-resets 2 a2a3	plays	11	3
+iteration-19/moves.tsv	2264	pawn-move-resets 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2265	pawn-move-resets 4 a2a4	plays	1 then 11	1 then 2
+iteration-19/moves.tsv	2274	pawn-move-resets-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	2275	pawn-move-resets-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	2276	pawn-move-resets-mirrored 4 a7a5	plays	1 then 11	1 then 2
+iteration-19/moves.tsv	2289	failed-null-move-is-longer 6 a2a3	plays	90 then 1	44 then 1
+iteration-19/moves.tsv	2301	failed-null-move-is-longer-mirrored 5 a7a6	plays	93 then 1	46 then 1
+iteration-19/moves.tsv	2311	fifty-moves 2 a2a3	plays	11	3
+iteration-19/moves.tsv	2312	fifty-moves 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2322	fifty-moves-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	2323	fifty-moves-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	2332	one-before-fifty-moves 1 g1h1	plays	11	3
+iteration-19/moves.tsv	2333	one-before-fifty-moves 2 a2a3	plays	11	3
+iteration-19/moves.tsv	2334	one-before-fifty-moves 3 h2h3	plays	13	3
+iteration-19/moves.tsv	2344	one-before-fifty-moves-mirrored 2 a7a6	plays	11	3
+iteration-19/moves.tsv	2345	one-before-fifty-moves-mirrored 3 h7h6	plays	13	3
+iteration-19/moves.tsv	2354	second-occurrence 1 a6a5	plays	10	3
+iteration-19/moves.tsv	2355	second-occurrence 2 h7h6	plays	9	3
+iteration-19/moves.tsv	2356	second-occurrence 3 h7h5	plays	9	3
+iteration-19/moves.tsv	2361	second-occurrence-mirrored 1 a3a4	plays	9	3
+iteration-19/moves.tsv	2362	second-occurrence-mirrored 2 h2h3	plays	9	3
+iteration-19/moves.tsv	2363	second-occurrence-mirrored 3 h2h4	plays	9	3
+iteration-19/moves.tsv	2368	third-occurrence 1 a7a6	plays	9	3
+iteration-19/moves.tsv	2369	third-occurrence 2 a7a5	plays	10	3
+iteration-19/moves.tsv	2370	third-occurrence 3 h7h6	plays	11	3
+iteration-19/moves.tsv	2377	third-occurrence-mirrored 1 a2a3	plays	9	3
+iteration-19/moves.tsv	2378	third-occurrence-mirrored 2 a2a4	plays	10	3
+iteration-19/moves.tsv	2379	third-occurrence-mirrored 3 h2h3	plays	11	3
+iteration-19/stops.tsv	4	equal-to-beta 36	refused-play	36	10
+iteration-19/stops.tsv	4	equal-to-beta 36	charged	35	9
+iteration-19/stops.tsv	5	equal-to-beta 37	refused-play	37	11
+iteration-19/stops.tsv	5	equal-to-beta 37	charged	36	10
+iteration-19/stops.tsv	6	equal-to-beta 49	refused-play	49	12
+iteration-19/stops.tsv	6	equal-to-beta 49	charged	48	11
+iteration-19/stops.tsv	7	equal-to-beta 63	refused-play	63	26
+iteration-19/stops.tsv	7	equal-to-beta 63	charged	62	25
+iteration-19/stops.tsv	8	equal-to-beta 64	refused-play	64	27
+iteration-19/stops.tsv	8	equal-to-beta 64	charged	63	26
+iteration-19/stops.tsv	9	equal-to-beta-mirrored 36	refused-play	36	10
+iteration-19/stops.tsv	9	equal-to-beta-mirrored 36	charged	35	9
+iteration-19/stops.tsv	10	equal-to-beta-mirrored 37	refused-play	37	11
+iteration-19/stops.tsv	10	equal-to-beta-mirrored 37	charged	36	10
+iteration-19/stops.tsv	11	equal-to-beta-mirrored 49	refused-play	49	12
+iteration-19/stops.tsv	11	equal-to-beta-mirrored 49	charged	48	11
+iteration-19/stops.tsv	12	equal-to-beta-mirrored 63	refused-play	63	26
+iteration-19/stops.tsv	12	equal-to-beta-mirrored 63	charged	62	25
+iteration-19/stops.tsv	13	equal-to-beta-mirrored 64	refused-play	64	27
+iteration-19/stops.tsv	13	equal-to-beta-mirrored 64	charged	63	26
+iteration-19/stops.tsv	14	full-variation-stands 46	refused-play	46	19
+iteration-19/stops.tsv	14	full-variation-stands 46	charged	45	18
+iteration-19/stops.tsv	15	full-variation-stands 47	refused-play	47	20
+iteration-19/stops.tsv	15	full-variation-stands 47	charged	46	19
+iteration-19/stops.tsv	16	full-variation-stands 75	refused-play	75	32
+iteration-19/stops.tsv	16	full-variation-stands 75	charged	74	31
+iteration-19/stops.tsv	17	full-variation-stands 89	refused-play	89	46
+iteration-19/stops.tsv	17	full-variation-stands 89	charged	88	45
+iteration-19/stops.tsv	18	full-variation-stands 90	refused-play	90	47
+iteration-19/stops.tsv	18	full-variation-stands 90	charged	89	46
+iteration-19/stops.tsv	19	full-variation-stands-mirrored 36	refused-play	36	10
+iteration-19/stops.tsv	19	full-variation-stands-mirrored 36	charged	35	9
+iteration-19/stops.tsv	20	full-variation-stands-mirrored 37	refused-play	37	11
+iteration-19/stops.tsv	20	full-variation-stands-mirrored 37	charged	36	10
+iteration-19/stops.tsv	21	full-variation-stands-mirrored 58	refused-play	58	15
+iteration-19/stops.tsv	21	full-variation-stands-mirrored 58	charged	57	14
+iteration-19/stops.tsv	22	full-variation-stands-mirrored 72	refused-play	72	29
+iteration-19/stops.tsv	22	full-variation-stands-mirrored 72	charged	71	28
+iteration-19/stops.tsv	23	full-variation-stands-mirrored 73	refused-play	73	30
+iteration-19/stops.tsv	23	full-variation-stands-mirrored 73	charged	72	29
+iteration-19/stops.tsv	26	confirmed-by-play 63	refused-play	63	52
+iteration-19/stops.tsv	26	confirmed-by-play 63	charged	62	51
+iteration-19/stops.tsv	27	confirmed-by-play 64	refused-play	64	53
+iteration-19/stops.tsv	27	confirmed-by-play 64	charged	63	52
+iteration-19/stops.tsv	28	confirmed-by-play 126	refused-play	126	115
+iteration-19/stops.tsv	28	confirmed-by-play 126	charged	125	114
+iteration-19/stops.tsv	29	confirmed-by-play 127	refused-play	127	116
+iteration-19/stops.tsv	29	confirmed-by-play 127	charged	126	115
+iteration-19/stops.tsv	32	confirmed-by-play-mirrored 63	refused-play	63	52
+iteration-19/stops.tsv	32	confirmed-by-play-mirrored 63	charged	62	51
+iteration-19/stops.tsv	33	confirmed-by-play-mirrored 64	refused-play	64	53
+iteration-19/stops.tsv	33	confirmed-by-play-mirrored 64	charged	63	52
+iteration-19/stops.tsv	34	confirmed-by-play-mirrored 107	refused-play	107	96
+iteration-19/stops.tsv	34	confirmed-by-play-mirrored 107	charged	106	95
+iteration-19/stops.tsv	35	confirmed-by-play-mirrored 108	refused-play	108	97
+iteration-19/stops.tsv	35	confirmed-by-play-mirrored 108	charged	107	96
+iteration-19/stops.tsv	41	overturned-by-play 257	refused-play	257	239
+iteration-19/stops.tsv	41	overturned-by-play 257	charged	256	238
+iteration-19/stops.tsv	42	overturned-by-play 258	refused-play	258	240
+iteration-19/stops.tsv	42	overturned-by-play 258	charged	257	239
+iteration-19/stops.tsv	43	overturned-by-play 273	refused-play	273	255
+iteration-19/stops.tsv	43	overturned-by-play 273	charged	272	254
+iteration-19/stops.tsv	44	overturned-by-play 274	refused-play	274	256
+iteration-19/stops.tsv	44	overturned-by-play 274	charged	273	255
+iteration-19/stops.tsv	45	overturned-by-play 298	refused-play	298	280
+iteration-19/stops.tsv	45	overturned-by-play 298	charged	297	279
+iteration-19/stops.tsv	46	overturned-by-play 349	refused-play	349	324
+iteration-19/stops.tsv	46	overturned-by-play 349	charged	348	323
+iteration-19/stops.tsv	47	overturned-by-play 350	refused-play	350	325
+iteration-19/stops.tsv	47	overturned-by-play 350	charged	349	324
+iteration-19/stops.tsv	53	overturned-by-play-mirrored 167	refused-play	167	160
+iteration-19/stops.tsv	53	overturned-by-play-mirrored 167	charged	166	159
+iteration-19/stops.tsv	54	overturned-by-play-mirrored 168	refused-play	168	161
+iteration-19/stops.tsv	54	overturned-by-play-mirrored 168	charged	167	160
+iteration-19/stops.tsv	55	overturned-by-play-mirrored 181	refused-play	181	174
+iteration-19/stops.tsv	55	overturned-by-play-mirrored 181	charged	180	173
+iteration-19/stops.tsv	56	overturned-by-play-mirrored 182	refused-play	182	175
+iteration-19/stops.tsv	56	overturned-by-play-mirrored 182	charged	181	174
+iteration-19/stops.tsv	57	overturned-by-play-mirrored 268	refused-play	268	261
+iteration-19/stops.tsv	57	overturned-by-play-mirrored 268	charged	267	260
+iteration-19/stops.tsv	58	overturned-by-play-mirrored 372	refused-play	372	356
+iteration-19/stops.tsv	58	overturned-by-play-mirrored 372	charged	371	355
+iteration-19/stops.tsv	59	overturned-by-play-mirrored 373	refused-play	373	357
+iteration-19/stops.tsv	59	overturned-by-play-mirrored 373	charged	372	356
+iteration-19/stops.tsv	60	fifty-moves 26	refused-play	26	8
+iteration-19/stops.tsv	60	fifty-moves 26	charged	25	7
+iteration-19/stops.tsv	61	fifty-moves 27	refused-play	27	9
+iteration-19/stops.tsv	61	fifty-moves 27	charged	26	8
+iteration-19/stops.tsv	62	fifty-moves 35	refused-play	35	17
+iteration-19/stops.tsv	62	fifty-moves 35	charged	34	16
+iteration-19/stops.tsv	63	fifty-moves 36	refused-play	36	18
+iteration-19/stops.tsv	63	fifty-moves 36	charged	35	17
+iteration-19/stops.tsv	64	fifty-moves-mirrored 26	refused-play	26	8
+iteration-19/stops.tsv	64	fifty-moves-mirrored 26	charged	25	7
+iteration-19/stops.tsv	65	fifty-moves-mirrored 27	refused-play	27	9
+iteration-19/stops.tsv	65	fifty-moves-mirrored 27	charged	26	8
+iteration-19/stops.tsv	66	fifty-moves-mirrored 28	refused-play	28	10
+iteration-19/stops.tsv	66	fifty-moves-mirrored 28	charged	27	9
+iteration-19/stops.tsv	67	fifty-moves-mirrored 35	refused-play	35	17
+iteration-19/stops.tsv	67	fifty-moves-mirrored 35	charged	34	16
+iteration-19/stops.tsv	68	fifty-moves-mirrored 36	refused-play	36	18
+iteration-19/stops.tsv	68	fifty-moves-mirrored 36	charged	35	17
+iteration-19/unreadable.tsv	4	full-attempt-meets-the-error none	charged	6123	6022
+iteration-19/unreadable.tsv	5	full-attempt-meets-the-error missing KRvKN	charged	6133	6032
+iteration-19/unreadable.tsv	6	full-attempt-meets-the-error broken/dtz-bad-magic	charged	6123	6022
+iteration-19/unreadable.tsv	7	full-attempt-meets-the-error broken/wdl-bad-magic	charged	5022	4941
+iteration-19/unreadable.tsv	8	full-attempt-meets-the-error broken/wdl-truncated	charged	5022	4941
+iteration-19/unreadable.tsv	9	full-attempt-meets-the-error-mirrored none	charged	8275	8167
+iteration-19/unreadable.tsv	10	full-attempt-meets-the-error-mirrored missing KRvKN	charged	8285	8177
+iteration-19/unreadable.tsv	11	full-attempt-meets-the-error-mirrored broken/dtz-bad-magic	charged	8275	8167
+iteration-19/unreadable.tsv	12	full-attempt-meets-the-error-mirrored broken/wdl-bad-magic	charged	6786	6710
+iteration-19/unreadable.tsv	13	full-attempt-meets-the-error-mirrored broken/wdl-truncated	charged	6786	6710
+iteration-19/unreadable.tsv	14	shorter-attempt-meets-the-error none	charged	4833	4370
+iteration-19/unreadable.tsv	15	shorter-attempt-meets-the-error missing KRvKN	charged	4834	4371
+iteration-19/unreadable.tsv	16	shorter-attempt-meets-the-error broken/dtz-bad-magic	charged	4833	4370
+iteration-19/unreadable.tsv	17	shorter-attempt-meets-the-error broken/wdl-bad-magic	charged	2913	2570
+iteration-19/unreadable.tsv	18	shorter-attempt-meets-the-error broken/wdl-truncated	charged	2913	2570
+iteration-19/unreadable.tsv	19	shorter-attempt-meets-the-error-mirrored none	charged	4366	4015
+iteration-19/unreadable.tsv	20	shorter-attempt-meets-the-error-mirrored missing KRvKN	charged	4367	4016
+iteration-19/unreadable.tsv	21	shorter-attempt-meets-the-error-mirrored broken/dtz-bad-magic	charged	4366	4015
+iteration-19/unreadable.tsv	22	shorter-attempt-meets-the-error-mirrored broken/wdl-bad-magic	charged	1985	1775
+iteration-19/unreadable.tsv	23	shorter-attempt-meets-the-error-mirrored broken/wdl-truncated	charged	1985	1775
+iteration-19/unreadable.tsv	24	blessed-loss-knight none	charged	1570	1536
+iteration-19/unreadable.tsv	25	blessed-loss-knight missing KRvKN	charged	1571	1537
+iteration-19/unreadable.tsv	26	blessed-loss-knight broken/dtz-bad-magic	charged	1570	1536
+iteration-19/unreadable.tsv	27	blessed-loss-knight broken/wdl-bad-magic	charged	1570	1536
+iteration-19/unreadable.tsv	28	blessed-loss-knight broken/wdl-truncated	charged	1570	1536
+iteration-19/unreadable.tsv	29	blessed-loss-knight missing KRBvKR	charged	1439	1405
+iteration-19/unreadable.tsv	30	blessed-loss-knight prepared KRBvKR	charged	1327	1299
+iteration-19/unreadable.tsv	31	blessed-loss-knight-mirrored none	charged	896	886
+iteration-19/unreadable.tsv	32	blessed-loss-knight-mirrored missing KRvKN	charged	897	887
+iteration-19/unreadable.tsv	33	blessed-loss-knight-mirrored broken/dtz-bad-magic	charged	896	886
+iteration-19/unreadable.tsv	34	blessed-loss-knight-mirrored broken/wdl-bad-magic	charged	896	886
+iteration-19/unreadable.tsv	35	blessed-loss-knight-mirrored broken/wdl-truncated	charged	896	886
+iteration-19/unreadable.tsv	36	blessed-loss-knight-mirrored missing KRBvKR	charged	716	706
+iteration-19/unreadable.tsv	37	blessed-loss-knight-mirrored prepared KRBvKR	charged	335	331
+iteration-19/delivery.tsv	4	loss-to-queen-and-rook-reduced-move-itself	go	go nodes 9263	go nodes 7059
+iteration-19/delivery.tsv	4	loss-to-queen-and-rook-reduced-move-itself	refused-play	9264	7060
+iteration-19/delivery.tsv	4	loss-to-queen-and-rook-reduced-move-itself	last-reported-nodes	5960	5230
+iteration-19/delivery.tsv	4	loss-to-queen-and-rook-reduced-move-itself	nodes	9263	7059
+iteration-19/delivery.tsv	5	loss-to-queen-and-rook-first-play-inside-shorter-attempt	go	go nodes 9264	go nodes 7060
+iteration-19/delivery.tsv	5	loss-to-queen-and-rook-first-play-inside-shorter-attempt	refused-play	9265	7061
+iteration-19/delivery.tsv	5	loss-to-queen-and-rook-first-play-inside-shorter-attempt	last-reported-nodes	5960	5230
+iteration-19/delivery.tsv	5	loss-to-queen-and-rook-first-play-inside-shorter-attempt	nodes	9264	7060
+iteration-19/delivery.tsv	6	loss-to-queen-and-rook-last-play-inside-shorter-attempt	go	go nodes 9264	go nodes 7060
+iteration-19/delivery.tsv	6	loss-to-queen-and-rook-last-play-inside-shorter-attempt	refused-play	9265	7061
+iteration-19/delivery.tsv	6	loss-to-queen-and-rook-last-play-inside-shorter-attempt	last-reported-nodes	5960	5230
+iteration-19/delivery.tsv	6	loss-to-queen-and-rook-last-play-inside-shorter-attempt	nodes	9264	7060
+iteration-19/delivery.tsv	7	loss-to-queen-and-rook-first-play-inside-full-attempt	go	go nodes 9265	go nodes 7061
+iteration-19/delivery.tsv	7	loss-to-queen-and-rook-first-play-inside-full-attempt	refused-play	9266	7062
+iteration-19/delivery.tsv	7	loss-to-queen-and-rook-first-play-inside-full-attempt	last-reported-nodes	5960	5230
+iteration-19/delivery.tsv	7	loss-to-queen-and-rook-first-play-inside-full-attempt	nodes	9265	7061
+iteration-19/delivery.tsv	8	loss-to-queen-and-rook-last-play-inside-full-attempt	go	go nodes 9265	go nodes 7061
+iteration-19/delivery.tsv	8	loss-to-queen-and-rook-last-play-inside-full-attempt	refused-play	9266	7062
+iteration-19/delivery.tsv	8	loss-to-queen-and-rook-last-play-inside-full-attempt	last-reported-nodes	5960	5230
+iteration-19/delivery.tsv	8	loss-to-queen-and-rook-last-play-inside-full-attempt	nodes	9265	7061
+iteration-19/delivery.tsv	9	loss-to-queen-and-rook-mirrored-reduced-move-itself	go	go nodes 9464	go nodes 7245
+iteration-19/delivery.tsv	9	loss-to-queen-and-rook-mirrored-reduced-move-itself	refused-play	9465	7246
+iteration-19/delivery.tsv	9	loss-to-queen-and-rook-mirrored-reduced-move-itself	last-reported-nodes	5797	5138
+iteration-19/delivery.tsv	9	loss-to-queen-and-rook-mirrored-reduced-move-itself	nodes	9464	7245
+iteration-19/delivery.tsv	10	loss-to-queen-and-rook-mirrored-first-play-inside-shorter-attempt	go	go nodes 9465	go nodes 7246
+iteration-19/delivery.tsv	10	loss-to-queen-and-rook-mirrored-first-play-inside-shorter-attempt	refused-play	9466	7247
+iteration-19/delivery.tsv	10	loss-to-queen-and-rook-mirrored-first-play-inside-shorter-attempt	last-reported-nodes	5797	5138
+iteration-19/delivery.tsv	10	loss-to-queen-and-rook-mirrored-first-play-inside-shorter-attempt	nodes	9465	7246
+iteration-19/delivery.tsv	11	loss-to-queen-and-rook-mirrored-last-play-inside-shorter-attempt	go	go nodes 9470	go nodes 7251
+iteration-19/delivery.tsv	11	loss-to-queen-and-rook-mirrored-last-play-inside-shorter-attempt	refused-play	9471	7252
+iteration-19/delivery.tsv	11	loss-to-queen-and-rook-mirrored-last-play-inside-shorter-attempt	last-reported-nodes	5797	5138
+iteration-19/delivery.tsv	11	loss-to-queen-and-rook-mirrored-last-play-inside-shorter-attempt	nodes	9470	7251
+iteration-19/delivery.tsv	12	loss-to-queen-and-rook-mirrored-first-play-inside-full-attempt	go	go nodes 9471	go nodes 7252
+iteration-19/delivery.tsv	12	loss-to-queen-and-rook-mirrored-first-play-inside-full-attempt	refused-play	9472	7253
+iteration-19/delivery.tsv	12	loss-to-queen-and-rook-mirrored-first-play-inside-full-attempt	last-reported-nodes	5797	5138
+iteration-19/delivery.tsv	12	loss-to-queen-and-rook-mirrored-first-play-inside-full-attempt	nodes	9471	7252
+iteration-19/delivery.tsv	13	loss-to-queen-and-rook-mirrored-last-play-inside-full-attempt	go	go nodes 9471	go nodes 7252
+iteration-19/delivery.tsv	13	loss-to-queen-and-rook-mirrored-last-play-inside-full-attempt	refused-play	9472	7253
+iteration-19/delivery.tsv	13	loss-to-queen-and-rook-mirrored-last-play-inside-full-attempt	last-reported-nodes	5797	5138
+iteration-19/delivery.tsv	13	loss-to-queen-and-rook-mirrored-last-play-inside-full-attempt	nodes	9471	7252
+iteration-19/delivery.tsv	14	avoidable-knight-and-bishop-reduced-move-itself	go	go nodes 28843	go nodes 21415
+iteration-19/delivery.tsv	14	avoidable-knight-and-bishop-reduced-move-itself	refused-play	28844	21416
+iteration-19/delivery.tsv	14	avoidable-knight-and-bishop-reduced-move-itself	last-reported-nodes	7129	5881
+iteration-19/delivery.tsv	14	avoidable-knight-and-bishop-reduced-move-itself	nodes	28843	21415
+iteration-19/delivery.tsv	15	avoidable-knight-and-bishop-first-play-inside-shorter-attempt	go	go nodes 28844	go nodes 21416
+iteration-19/delivery.tsv	15	avoidable-knight-and-bishop-first-play-inside-shorter-attempt	refused-play	28845	21417
+iteration-19/delivery.tsv	15	avoidable-knight-and-bishop-first-play-inside-shorter-attempt	last-reported-nodes	7129	5881
+iteration-19/delivery.tsv	15	avoidable-knight-and-bishop-first-play-inside-shorter-attempt	nodes	28844	21416
+iteration-19/delivery.tsv	16	avoidable-knight-and-bishop-last-play-inside-shorter-attempt	go	go nodes 28874	go nodes 21438
+iteration-19/delivery.tsv	16	avoidable-knight-and-bishop-last-play-inside-shorter-attempt	refused-play	28875	21439
+iteration-19/delivery.tsv	16	avoidable-knight-and-bishop-last-play-inside-shorter-attempt	last-reported-nodes	7129	5881
+iteration-19/delivery.tsv	16	avoidable-knight-and-bishop-last-play-inside-shorter-attempt	nodes	28874	21438
+iteration-19/delivery.tsv	17	avoidable-knight-and-bishop-first-play-inside-full-attempt	go	go nodes 28875	go nodes 21439
+iteration-19/delivery.tsv	17	avoidable-knight-and-bishop-first-play-inside-full-attempt	refused-play	28876	21440
+iteration-19/delivery.tsv	17	avoidable-knight-and-bishop-first-play-inside-full-attempt	last-reported-nodes	7129	5881
+iteration-19/delivery.tsv	17	avoidable-knight-and-bishop-first-play-inside-full-attempt	nodes	28875	21439
+iteration-19/delivery.tsv	18	avoidable-knight-and-bishop-last-play-inside-full-attempt	go	go nodes 28948	go nodes 21512
+iteration-19/delivery.tsv	18	avoidable-knight-and-bishop-last-play-inside-full-attempt	refused-play	28949	21513
+iteration-19/delivery.tsv	18	avoidable-knight-and-bishop-last-play-inside-full-attempt	last-reported-nodes	7129	5881
+iteration-19/delivery.tsv	18	avoidable-knight-and-bishop-last-play-inside-full-attempt	nodes	28948	21512
+iteration-19/delivery.tsv	19	avoidable-knight-and-bishop-mirrored-reduced-move-itself	go	go nodes 33514	go nodes 23790
+iteration-19/delivery.tsv	19	avoidable-knight-and-bishop-mirrored-reduced-move-itself	refused-play	33515	23791
+iteration-19/delivery.tsv	19	avoidable-knight-and-bishop-mirrored-reduced-move-itself	last-reported-nodes	7240	6039
+iteration-19/delivery.tsv	19	avoidable-knight-and-bishop-mirrored-reduced-move-itself	nodes	33514	23790
+iteration-19/delivery.tsv	20	avoidable-knight-and-bishop-mirrored-first-play-inside-shorter-attempt	go	go nodes 33515	go nodes 23791
+iteration-19/delivery.tsv	20	avoidable-knight-and-bishop-mirrored-first-play-inside-shorter-attempt	refused-play	33516	23792
+iteration-19/delivery.tsv	20	avoidable-knight-and-bishop-mirrored-first-play-inside-shorter-attempt	last-reported-nodes	7240	6039
+iteration-19/delivery.tsv	20	avoidable-knight-and-bishop-mirrored-first-play-inside-shorter-attempt	nodes	33515	23791
+iteration-19/delivery.tsv	21	avoidable-knight-and-bishop-mirrored-last-play-inside-shorter-attempt	go	go nodes 33544	go nodes 23812
+iteration-19/delivery.tsv	21	avoidable-knight-and-bishop-mirrored-last-play-inside-shorter-attempt	refused-play	33545	23813
+iteration-19/delivery.tsv	21	avoidable-knight-and-bishop-mirrored-last-play-inside-shorter-attempt	refused-move	b3g8	g4e6
+iteration-19/delivery.tsv	21	avoidable-knight-and-bishop-mirrored-last-play-inside-shorter-attempt	refused-ply	5	6
+iteration-19/delivery.tsv	21	avoidable-knight-and-bishop-mirrored-last-play-inside-shorter-attempt	last-reported-nodes	7240	6039
+iteration-19/delivery.tsv	21	avoidable-knight-and-bishop-mirrored-last-play-inside-shorter-attempt	nodes	33544	23812
+iteration-19/delivery.tsv	22	avoidable-knight-and-bishop-mirrored-first-play-inside-full-attempt	go	go nodes 33545	go nodes 23813
+iteration-19/delivery.tsv	22	avoidable-knight-and-bishop-mirrored-first-play-inside-full-attempt	refused-play	33546	23814
+iteration-19/delivery.tsv	22	avoidable-knight-and-bishop-mirrored-first-play-inside-full-attempt	last-reported-nodes	7240	6039
+iteration-19/delivery.tsv	22	avoidable-knight-and-bishop-mirrored-first-play-inside-full-attempt	nodes	33545	23813
+iteration-19/delivery.tsv	23	avoidable-knight-and-bishop-mirrored-last-play-inside-full-attempt	go	go nodes 33650	go nodes 23916
+iteration-19/delivery.tsv	23	avoidable-knight-and-bishop-mirrored-last-play-inside-full-attempt	refused-play	33651	23917
+iteration-19/delivery.tsv	23	avoidable-knight-and-bishop-mirrored-last-play-inside-full-attempt	last-reported-nodes	7240	6039
+iteration-19/delivery.tsv	23	avoidable-knight-and-bishop-mirrored-last-play-inside-full-attempt	nodes	33650	23916
+iteration-18/nodes.tsv	22	ten-replies none	replies	10	1
+iteration-18/nodes.tsv	22	ten-replies none	nodes	10	1
+iteration-18/nodes.tsv	22	ten-replies none	extra-ply-nodes	10	1
+iteration-18/nodes.tsv	22	ten-replies none	extra-node-nodes	11	2
+iteration-18/nodes.tsv	22	ten-replies none	as-a-move-nodes	11	2
+iteration-18/nodes.tsv	24	ten-replies 1	replies	10	1
+iteration-18/nodes.tsv	24	ten-replies 1	finishes	no	yes
+iteration-18/nodes.tsv	24	ten-replies 1	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	24	ten-replies 1	extra-node-shows-in	deepest-ply	finishes,deepest-ply
+iteration-18/nodes.tsv	24	ten-replies 1	as-a-move-shows-in	-	finishes
+iteration-18/nodes.tsv	25	ten-replies 2	replies	10	1
+iteration-18/nodes.tsv	25	ten-replies 2	nodes	2	1
+iteration-18/nodes.tsv	25	ten-replies 2	finishes	no	yes
+iteration-18/nodes.tsv	25	ten-replies 2	extra-ply-nodes	2	1
+iteration-18/nodes.tsv	25	ten-replies 2	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	25	ten-replies 2	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	25	ten-replies 2	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	25	ten-replies 2	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	25	ten-replies 2	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	26	ten-replies 3	replies	10	1
+iteration-18/nodes.tsv	26	ten-replies 3	nodes	3	1
+iteration-18/nodes.tsv	26	ten-replies 3	finishes	no	yes
+iteration-18/nodes.tsv	26	ten-replies 3	extra-ply-nodes	3	1
+iteration-18/nodes.tsv	26	ten-replies 3	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	26	ten-replies 3	extra-node-nodes	3	2
+iteration-18/nodes.tsv	26	ten-replies 3	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	26	ten-replies 3	as-a-move-nodes	3	2
+iteration-18/nodes.tsv	26	ten-replies 3	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	26	ten-replies 3	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	26	ten-replies 3	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	27	ten-replies 4	replies	10	1
+iteration-18/nodes.tsv	27	ten-replies 4	nodes	4	1
+iteration-18/nodes.tsv	27	ten-replies 4	finishes	no	yes
+iteration-18/nodes.tsv	27	ten-replies 4	extra-ply-nodes	4	1
+iteration-18/nodes.tsv	27	ten-replies 4	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	27	ten-replies 4	extra-node-nodes	4	2
+iteration-18/nodes.tsv	27	ten-replies 4	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	27	ten-replies 4	as-a-move-nodes	4	2
+iteration-18/nodes.tsv	27	ten-replies 4	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	27	ten-replies 4	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	27	ten-replies 4	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	28	ten-replies 5	replies	10	1
+iteration-18/nodes.tsv	28	ten-replies 5	nodes	5	1
+iteration-18/nodes.tsv	28	ten-replies 5	finishes	no	yes
+iteration-18/nodes.tsv	28	ten-replies 5	extra-ply-nodes	5	1
+iteration-18/nodes.tsv	28	ten-replies 5	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	28	ten-replies 5	extra-node-nodes	5	2
+iteration-18/nodes.tsv	28	ten-replies 5	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	28	ten-replies 5	as-a-move-nodes	5	2
+iteration-18/nodes.tsv	28	ten-replies 5	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	28	ten-replies 5	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	28	ten-replies 5	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	29	ten-replies 6	replies	10	1
+iteration-18/nodes.tsv	29	ten-replies 6	nodes	6	1
+iteration-18/nodes.tsv	29	ten-replies 6	finishes	no	yes
+iteration-18/nodes.tsv	29	ten-replies 6	extra-ply-nodes	6	1
+iteration-18/nodes.tsv	29	ten-replies 6	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	29	ten-replies 6	extra-node-nodes	6	2
+iteration-18/nodes.tsv	29	ten-replies 6	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	29	ten-replies 6	as-a-move-nodes	6	2
+iteration-18/nodes.tsv	29	ten-replies 6	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	29	ten-replies 6	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	29	ten-replies 6	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	30	ten-replies 7	replies	10	1
+iteration-18/nodes.tsv	30	ten-replies 7	nodes	7	1
+iteration-18/nodes.tsv	30	ten-replies 7	finishes	no	yes
+iteration-18/nodes.tsv	30	ten-replies 7	extra-ply-nodes	7	1
+iteration-18/nodes.tsv	30	ten-replies 7	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	30	ten-replies 7	extra-node-nodes	7	2
+iteration-18/nodes.tsv	30	ten-replies 7	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	30	ten-replies 7	as-a-move-nodes	7	2
+iteration-18/nodes.tsv	30	ten-replies 7	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	30	ten-replies 7	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	30	ten-replies 7	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	31	ten-replies 8	replies	10	1
+iteration-18/nodes.tsv	31	ten-replies 8	nodes	8	1
+iteration-18/nodes.tsv	31	ten-replies 8	finishes	no	yes
+iteration-18/nodes.tsv	31	ten-replies 8	extra-ply-nodes	8	1
+iteration-18/nodes.tsv	31	ten-replies 8	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	31	ten-replies 8	extra-node-nodes	8	2
+iteration-18/nodes.tsv	31	ten-replies 8	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	31	ten-replies 8	as-a-move-nodes	8	2
+iteration-18/nodes.tsv	31	ten-replies 8	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	31	ten-replies 8	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	31	ten-replies 8	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	32	ten-replies 9	replies	10	1
+iteration-18/nodes.tsv	32	ten-replies 9	nodes	9	1
+iteration-18/nodes.tsv	32	ten-replies 9	finishes	no	yes
+iteration-18/nodes.tsv	32	ten-replies 9	extra-ply-nodes	9	1
+iteration-18/nodes.tsv	32	ten-replies 9	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	32	ten-replies 9	extra-node-nodes	9	2
+iteration-18/nodes.tsv	32	ten-replies 9	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	32	ten-replies 9	as-a-move-nodes	9	2
+iteration-18/nodes.tsv	32	ten-replies 9	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	32	ten-replies 9	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	32	ten-replies 9	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	33	ten-replies 10	replies	10	1
+iteration-18/nodes.tsv	33	ten-replies 10	nodes	10	1
+iteration-18/nodes.tsv	33	ten-replies 10	extra-ply-nodes	10	1
+iteration-18/nodes.tsv	33	ten-replies 10	extra-node-nodes	10	2
+iteration-18/nodes.tsv	33	ten-replies 10	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	33	ten-replies 10	as-a-move-nodes	10	2
+iteration-18/nodes.tsv	33	ten-replies 10	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	33	ten-replies 10	extra-node-shows-in	finishes	nodes
+iteration-18/nodes.tsv	33	ten-replies 10	as-a-move-shows-in	finishes,deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	34	ten-replies 11	replies	10	1
+iteration-18/nodes.tsv	34	ten-replies 11	nodes	10	1
+iteration-18/nodes.tsv	34	ten-replies 11	extra-ply-nodes	10	1
+iteration-18/nodes.tsv	34	ten-replies 11	extra-node-nodes	11	2
+iteration-18/nodes.tsv	34	ten-replies 11	as-a-move-nodes	11	2
+iteration-18/nodes.tsv	35	ten-replies-mirrored none	replies	10	1
+iteration-18/nodes.tsv	35	ten-replies-mirrored none	nodes	10	1
+iteration-18/nodes.tsv	35	ten-replies-mirrored none	extra-ply-nodes	10	1
+iteration-18/nodes.tsv	35	ten-replies-mirrored none	extra-node-nodes	11	2
+iteration-18/nodes.tsv	35	ten-replies-mirrored none	as-a-move-nodes	11	2
+iteration-18/nodes.tsv	37	ten-replies-mirrored 1	replies	10	1
+iteration-18/nodes.tsv	37	ten-replies-mirrored 1	finishes	no	yes
+iteration-18/nodes.tsv	37	ten-replies-mirrored 1	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	37	ten-replies-mirrored 1	extra-node-shows-in	deepest-ply	finishes,deepest-ply
+iteration-18/nodes.tsv	37	ten-replies-mirrored 1	as-a-move-shows-in	-	finishes
+iteration-18/nodes.tsv	38	ten-replies-mirrored 2	replies	10	1
+iteration-18/nodes.tsv	38	ten-replies-mirrored 2	nodes	2	1
+iteration-18/nodes.tsv	38	ten-replies-mirrored 2	finishes	no	yes
+iteration-18/nodes.tsv	38	ten-replies-mirrored 2	extra-ply-nodes	2	1
+iteration-18/nodes.tsv	38	ten-replies-mirrored 2	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	38	ten-replies-mirrored 2	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	38	ten-replies-mirrored 2	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	38	ten-replies-mirrored 2	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	38	ten-replies-mirrored 2	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	replies	10	1
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	nodes	3	1
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	finishes	no	yes
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	extra-ply-nodes	3	1
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	extra-node-nodes	3	2
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	as-a-move-nodes	3	2
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	39	ten-replies-mirrored 3	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	replies	10	1
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	nodes	4	1
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	finishes	no	yes
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	extra-ply-nodes	4	1
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	extra-node-nodes	4	2
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	as-a-move-nodes	4	2
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	40	ten-replies-mirrored 4	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	replies	10	1
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	nodes	5	1
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	finishes	no	yes
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	extra-ply-nodes	5	1
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	extra-node-nodes	5	2
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	as-a-move-nodes	5	2
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	41	ten-replies-mirrored 5	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	replies	10	1
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	nodes	6	1
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	finishes	no	yes
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	extra-ply-nodes	6	1
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	extra-node-nodes	6	2
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	as-a-move-nodes	6	2
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	42	ten-replies-mirrored 6	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	replies	10	1
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	nodes	7	1
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	finishes	no	yes
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	extra-ply-nodes	7	1
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	extra-node-nodes	7	2
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	as-a-move-nodes	7	2
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	43	ten-replies-mirrored 7	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	replies	10	1
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	nodes	8	1
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	finishes	no	yes
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	extra-ply-nodes	8	1
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	extra-node-nodes	8	2
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	as-a-move-nodes	8	2
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	44	ten-replies-mirrored 8	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	replies	10	1
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	nodes	9	1
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	finishes	no	yes
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	extra-ply-nodes	9	1
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	extra-ply-finishes	no	yes
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	extra-node-nodes	9	2
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	as-a-move-nodes	9	2
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	extra-node-shows-in	-	nodes
+iteration-18/nodes.tsv	45	ten-replies-mirrored 9	as-a-move-shows-in	deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	46	ten-replies-mirrored 10	replies	10	1
+iteration-18/nodes.tsv	46	ten-replies-mirrored 10	nodes	10	1
+iteration-18/nodes.tsv	46	ten-replies-mirrored 10	extra-ply-nodes	10	1
+iteration-18/nodes.tsv	46	ten-replies-mirrored 10	extra-node-nodes	10	2
+iteration-18/nodes.tsv	46	ten-replies-mirrored 10	extra-node-finishes	no	yes
+iteration-18/nodes.tsv	46	ten-replies-mirrored 10	as-a-move-nodes	10	2
+iteration-18/nodes.tsv	46	ten-replies-mirrored 10	as-a-move-finishes	no	yes
+iteration-18/nodes.tsv	46	ten-replies-mirrored 10	extra-node-shows-in	finishes	nodes
+iteration-18/nodes.tsv	46	ten-replies-mirrored 10	as-a-move-shows-in	finishes,deepest-ply	nodes,deepest-ply
+iteration-18/nodes.tsv	47	ten-replies-mirrored 11	replies	10	1
+iteration-18/nodes.tsv	47	ten-replies-mirrored 11	nodes	10	1
+iteration-18/nodes.tsv	47	ten-replies-mirrored 11	extra-ply-nodes	10	1
+iteration-18/nodes.tsv	47	ten-replies-mirrored 11	extra-node-nodes	11	2
+iteration-18/nodes.tsv	47	ten-replies-mirrored 11	as-a-move-nodes	11	2

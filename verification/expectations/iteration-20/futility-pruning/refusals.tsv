@@ -1,0 +1,88 @@
+# Derived for fisher-d4k.4.1 on 2026-12-28 by successors.py on python-chess 1.11.2, never from fisher.
+# README.md says how a reader lays these cells over the retained tables.
+file	line	row	retained-play	play	charged	position	move	ply	remaining	place	retained-move	retained-ply	same-request
+iteration-19/stops.tsv	4	equal-to-beta 36	36	10	9	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	g1f1	2	3	4	g1f1	2	yes
+iteration-19/stops.tsv	5	equal-to-beta 37	37	11	10	1n4k1/p6p/8/8/8/8/P6P/1N3K2 b - - 1 1	a7a6	3	2	1	a7a6	3	yes
+iteration-19/stops.tsv	6	equal-to-beta 49	49	12	11	1n4k1/7p/p7/8/8/8/P6P/1N3K2 w - - 0 2	a2a3	4	1	1	h2h4	4	no
+iteration-19/stops.tsv	7	equal-to-beta 63	63	26	25	1n4k1/p6p/8/8/7P/8/P7/1N4K1 b - - 0 1	a7a6	3	1	1	a7a6	3	yes
+iteration-19/stops.tsv	8	equal-to-beta 64	64	27	26	nothing: the search finishes	-	-	-	-	-	-	yes
+iteration-19/stops.tsv	9	equal-to-beta-mirrored 36	36	10	9	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	g8f8	2	3	4	g8f8	2	yes
+iteration-19/stops.tsv	10	equal-to-beta-mirrored 37	37	11	10	1n3k2/p6p/8/8/8/8/P6P/1N4K1 w - - 1 2	b1a3	3	2	1	b1a3	3	yes
+iteration-19/stops.tsv	11	equal-to-beta-mirrored 49	49	12	11	1n3k2/p6p/8/8/8/N7/P6P/6K1 b - - 2 2	a7a6	4	1	1	f8g8	4	no
+iteration-19/stops.tsv	12	equal-to-beta-mirrored 63	63	26	25	1n6/p5kp/8/8/8/8/P6P/1N4K1 w - - 1 2	b1a3	3	1	1	b1a3	3	yes
+iteration-19/stops.tsv	13	equal-to-beta-mirrored 64	64	27	26	nothing: the search finishes	-	-	-	-	-	-	yes
+iteration-19/stops.tsv	14	full-variation-stands 46	46	19	18	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 0 1	b1c3	2	3	4	b1c3	2	yes
+iteration-19/stops.tsv	15	full-variation-stands 47	47	20	19	1n4k1/p6p/8/8/8/2N5/P6P/6K1 b - - 1 1	b8a6	3	2	1	b8a6	3	yes
+iteration-19/stops.tsv	16	full-variation-stands 75	75	32	31	6k1/p6p/2n5/8/8/2N5/P6P/6K1 w - - 2 2	g1f2	4	1	1	c3e4	4	no
+iteration-19/stops.tsv	17	full-variation-stands 89	89	46	45	1n4k1/p6p/8/8/7P/8/P7/1N4K1 b - - 0 1	b8c6	3	1	1	b8c6	3	yes
+iteration-19/stops.tsv	18	full-variation-stands 90	90	47	46	nothing: the search finishes	-	-	-	-	-	-	yes
+iteration-19/stops.tsv	19	full-variation-stands-mirrored 36	36	10	9	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 0 1	b8c6	2	3	4	b8c6	2	yes
+iteration-19/stops.tsv	20	full-variation-stands-mirrored 37	37	11	10	6k1/p6p/2n5/8/8/8/P6P/1N4K1 w - - 1 2	b1a3	3	2	1	b1a3	3	yes
+iteration-19/stops.tsv	21	full-variation-stands-mirrored 58	58	15	14	6k1/p6p/2n5/8/8/2N5/P6P/6K1 b - - 2 2	c6b4	4	1	1	g8g7	4	no
+iteration-19/stops.tsv	22	full-variation-stands-mirrored 72	72	29	28	1n6/p5kp/8/8/8/8/P6P/1N4K1 w - - 1 2	b1c3	3	1	1	b1c3	3	yes
+iteration-19/stops.tsv	23	full-variation-stands-mirrored 73	73	30	29	nothing: the search finishes	-	-	-	-	-	-	yes
+iteration-19/stops.tsv	24	confirmed-by-play 49	49	49	48	6k1/2n5/8/8/3p4/2N1R3/P6P/6K1 w - - 0 1	c3b5	2	3	4	c3b5	2	yes
+iteration-19/stops.tsv	25	confirmed-by-play 50	50	50	49	6k1/2n5/8/1N6/3p4/4R3/P6P/6K1 b - - 1 1	d4e3	3	1	1	d4e3	3	yes
+iteration-19/stops.tsv	26	confirmed-by-play 63	63	52	51	6k1/2n5/8/1N6/3p4/4R3/P6P/6K1 b - - 1 1	c7b5	3	1	2	g8h8	3	no
+iteration-19/stops.tsv	27	confirmed-by-play 64	64	53	52	6k1/2n5/8/1N6/3p4/4R3/P6P/6K1 b - - 1 1	d4e3	3	2	1	d4e3	3	yes
+iteration-19/stops.tsv	28	confirmed-by-play 126	126	115	114	7k/2N5/8/8/3p4/4R3/P6P/6K1 b - - 0 2	d4e3	5	past the horizon	-	d4e3	5	yes
+iteration-19/stops.tsv	29	confirmed-by-play 127	127	116	115	nothing: the search finishes	-	-	-	-	-	-	yes
+iteration-19/stops.tsv	30	confirmed-by-play-mirrored 49	49	49	48	6k1/p6p/2n1r3/3P4/8/8/2N5/6K1 b - - 0 1	c6b4	2	3	4	c6b4	2	yes
+iteration-19/stops.tsv	31	confirmed-by-play-mirrored 50	50	50	49	6k1/p6p/4r3/3P4/1n6/8/2N5/6K1 w - - 1 2	d5e6	3	1	1	d5e6	3	yes
+iteration-19/stops.tsv	32	confirmed-by-play-mirrored 63	63	52	51	6k1/p6p/4r3/3P4/1n6/8/2N5/6K1 w - - 1 2	c2b4	3	1	2	d5d6	3	no
+iteration-19/stops.tsv	33	confirmed-by-play-mirrored 64	64	53	52	6k1/p6p/4r3/3P4/1n6/8/2N5/6K1 w - - 1 2	d5e6	3	2	1	d5e6	3	yes
+iteration-19/stops.tsv	34	confirmed-by-play-mirrored 107	107	96	95	6k1/p6p/3Pr3/8/1n6/8/2N5/6K1 b - - 0 2	b4c2	4	1	1	b4c2	4	yes
+iteration-19/stops.tsv	35	confirmed-by-play-mirrored 108	108	97	96	nothing: the search finishes	-	-	-	-	-	-	yes
+iteration-19/stops.tsv	36	overturned-by-play 174	174	174	173	2K5/1p6/1P6/B3k3/p7/Pp6/1P6/8 w - - 0 1	a5d2	2	4	4	a5d2	2	yes
+iteration-19/stops.tsv	37	overturned-by-play 175	175	175	174	2K5/1p6/1P6/4k3/p7/Pp6/1P1B4/8 b - - 1 1	e5e4	3	2	1	e5e4	3	yes
+iteration-19/stops.tsv	38	overturned-by-play 188	188	188	187	2K5/1p6/1P6/5k2/p7/Pp6/1P1B4/8 w - - 2 2	c8b7	4	1	1	c8b7	4	yes
+iteration-19/stops.tsv	39	overturned-by-play 189	189	189	188	2K5/1p6/1P6/4k3/p7/Pp6/1P1B4/8 b - - 1 1	e5e4	3	3	1	e5e4	3	yes
+iteration-19/stops.tsv	40	overturned-by-play 220	220	220	219	3K4/1p6/1P6/8/p3k3/Pp6/1P1B4/8 b - - 3 2	e4f3	5	1	1	e4f3	5	yes
+iteration-19/stops.tsv	41	overturned-by-play 257	257	239	238	2K5/1p6/1P6/B3k3/p7/Pp6/1P6/8 w - - 0 1	c8b8	2	4	7	c8b8	2	yes
+iteration-19/stops.tsv	42	overturned-by-play 258	258	240	239	1K6/1p6/1P6/B3k3/p7/Pp6/1P6/8 b - - 1 1	e5f4	3	2	1	e5f4	3	yes
+iteration-19/stops.tsv	43	overturned-by-play 273	273	255	254	1K6/1p6/1P6/B4k2/p7/Pp6/1P6/8 w - - 2 2	b8b7	4	1	1	b8b7	4	yes
+iteration-19/stops.tsv	44	overturned-by-play 274	274	256	255	1K6/1p6/1P6/B3k3/p7/Pp6/1P6/8 b - - 1 1	e5f4	3	3	1	e5f4	3	yes
+iteration-19/stops.tsv	45	overturned-by-play 298	298	280	279	1K6/1p6/1P6/B7/p4k2/Pp6/1P6/8 w - - 2 2	b8c8	4	2	9	b8c8	4	yes
+iteration-19/stops.tsv	46	overturned-by-play 349	349	324	323	3K4/1p6/1P6/8/p4k2/Pp6/1P1B4/8 b - - 3 2	f4e5	5	past the horizon	-	d8e8	4	no
+iteration-19/stops.tsv	47	overturned-by-play 350	350	325	324	nothing: the search finishes	-	-	-	-	-	-	yes
+iteration-19/stops.tsv	48	overturned-by-play-mirrored 118	118	118	117	8/1p6/pP6/P7/b3K3/1p6/1P6/2k5 b - - 0 1	c1c2	2	4	4	c1c2	2	yes
+iteration-19/stops.tsv	49	overturned-by-play-mirrored 119	119	119	118	8/1p6/pP6/P7/b3K3/1p6/1Pk5/8 w - - 1 2	e4f5	3	2	1	e4f5	3	yes
+iteration-19/stops.tsv	50	overturned-by-play-mirrored 132	132	132	131	8/1p6/pP6/P7/b4K2/1p6/1Pk5/8 b - - 2 2	c2b2	4	1	1	c2b2	4	yes
+iteration-19/stops.tsv	51	overturned-by-play-mirrored 133	133	133	132	8/1p6/pP6/P7/b3K3/1p6/1Pk5/8 w - - 1 2	e4f5	3	3	1	e4f5	3	yes
+iteration-19/stops.tsv	52	overturned-by-play-mirrored 154	154	154	153	4b3/1p6/pP3K2/P7/8/1p6/1Pk5/8 b - - 4 3	c2b2	6	past the horizon	-	c2b2	6	yes
+iteration-19/stops.tsv	53	overturned-by-play-mirrored 167	167	160	159	8/1p6/pP6/P7/b3K3/1p6/1P6/2k5 b - - 0 1	a4b5	2	4	6	a4b5	2	yes
+iteration-19/stops.tsv	54	overturned-by-play-mirrored 168	168	161	160	8/1p6/pP6/Pb6/4K3/1p6/1P6/2k5 w - - 1 2	e4f5	3	2	1	e4f5	3	yes
+iteration-19/stops.tsv	55	overturned-by-play-mirrored 181	181	174	173	8/1p6/pP6/Pb6/5K2/1p6/1P6/2k5 b - - 2 2	c1b2	4	1	1	c1b2	4	yes
+iteration-19/stops.tsv	56	overturned-by-play-mirrored 182	182	175	174	8/1p6/pP6/Pb6/4K3/1p6/1P6/2k5 w - - 1 2	e4f5	3	3	1	e4f5	3	yes
+iteration-19/stops.tsv	57	overturned-by-play-mirrored 268	268	261	260	4b3/1p6/pP3K2/P7/8/1p6/1P6/2k5 b - - 4 3	c1b2	6	past the horizon	-	c1b2	6	yes
+iteration-19/stops.tsv	58	overturned-by-play-mirrored 372	372	356	355	8/1p6/pP4K1/P7/8/1p6/1P6/2k5 b - - 0 3	c1b2	6	past the horizon	-	e8h5	4	no
+iteration-19/stops.tsv	59	overturned-by-play-mirrored 373	373	357	356	nothing: the search finishes	-	-	-	-	-	-	yes
+iteration-19/stops.tsv	60	fifty-moves 26	26	8	7	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 99 80	g1f1	2	3	4	g1f1	2	yes
+iteration-19/stops.tsv	61	fifty-moves 27	27	9	8	1n4k1/p6p/8/8/8/8/P6P/1N4K1 w - - 99 80	b1a3	2	3	5	b1a3	2	yes
+iteration-19/stops.tsv	62	fifty-moves 35	35	17	16	1n4k1/p6p/8/8/7P/8/P7/1N4K1 b - - 0 80	a7a6	3	1	1	a7a6	3	yes
+iteration-19/stops.tsv	63	fifty-moves 36	36	18	17	nothing: the search finishes	-	-	-	-	-	-	yes
+iteration-19/stops.tsv	64	fifty-moves-mirrored 26	26	8	7	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 99 1	g8f8	2	3	4	g8f8	2	yes
+iteration-19/stops.tsv	65	fifty-moves-mirrored 27	27	9	8	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 99 1	a7a5	2	3	5	a7a5	2	yes
+iteration-19/stops.tsv	66	fifty-moves-mirrored 28	28	10	9	1n4k1/7p/8/p7/8/8/P6P/1N4K1 w - - 0 2	b1a3	3	1	1	b1a3	3	yes
+iteration-19/stops.tsv	67	fifty-moves-mirrored 35	35	17	16	1n4k1/p6p/8/8/8/8/P6P/1N4K1 b - - 99 1	g8g7	2	3	11	g8g7	2	yes
+iteration-19/stops.tsv	68	fifty-moves-mirrored 36	36	18	17	nothing: the search finishes	-	-	-	-	-	-	yes
+iteration-19/delivery.tsv	4	loss-to-queen-and-rook-reduced-move-itself	9264	7060	7059	4k3/3R4/1q2p3/7p/4P3/K7/1r5P/8 w - - 0 2	a3a4	3	4	4	a3a4	3	yes
+iteration-19/delivery.tsv	5	loss-to-queen-and-rook-first-play-inside-shorter-attempt	9265	7061	7060	4k3/3R4/1q2p3/7p/K3P3/8/1r5P/8 b - - 1 2	b6b4	4	2	1	b6b4	4	yes
+iteration-19/delivery.tsv	6	loss-to-queen-and-rook-last-play-inside-shorter-attempt	9265	7061	7060	4k3/3R4/1q2p3/7p/K3P3/8/1r5P/8 b - - 1 2	b6b4	4	2	1	b6b4	4	yes
+iteration-19/delivery.tsv	7	loss-to-queen-and-rook-first-play-inside-full-attempt	9266	7062	7061	4k3/3R4/1q2p3/7p/K3P3/8/1r5P/8 b - - 1 2	b6b4	4	3	1	b6b4	4	yes
+iteration-19/delivery.tsv	8	loss-to-queen-and-rook-last-play-inside-full-attempt	9266	7062	7061	4k3/3R4/1q2p3/7p/K3P3/8/1r5P/8 b - - 1 2	b6b4	4	3	1	b6b4	4	yes
+iteration-19/delivery.tsv	9	loss-to-queen-and-rook-mirrored-reduced-move-itself	9465	7246	7245	8/1R5p/k7/4p3/7P/1Q2P3/3r4/4K3 b - - 0 2	a6a5	3	4	4	a6a5	3	yes
+iteration-19/delivery.tsv	10	loss-to-queen-and-rook-mirrored-first-play-inside-shorter-attempt	9466	7247	7246	8/1R5p/8/k3p3/7P/1Q2P3/3r4/4K3 w - - 1 3	e1d2	4	2	1	e1d2	4	yes
+iteration-19/delivery.tsv	11	loss-to-queen-and-rook-mirrored-last-play-inside-shorter-attempt	9471	7252	7251	8/1R5p/8/k3p3/7P/1Q2P3/3r4/4K3 w - - 1 3	b3b5	4	2	3	b3b5	4	yes
+iteration-19/delivery.tsv	12	loss-to-queen-and-rook-mirrored-first-play-inside-full-attempt	9472	7253	7252	8/1R5p/8/k3p3/7P/1Q2P3/3r4/4K3 w - - 1 3	b3b5	4	3	1	b3b5	4	yes
+iteration-19/delivery.tsv	13	loss-to-queen-and-rook-mirrored-last-play-inside-full-attempt	9472	7253	7252	8/1R5p/8/k3p3/7P/1Q2P3/3r4/4K3 w - - 1 3	b3b5	4	3	1	b3b5	4	yes
+iteration-19/delivery.tsv	14	avoidable-knight-and-bishop-reduced-move-itself	28844	21416	21415	2K5/3r2p1/pB4P1/4P1q1/N7/8/4k3/8 b - - 1 2	d7d2	4	3	11	d7d2	4	yes
+iteration-19/delivery.tsv	15	avoidable-knight-and-bishop-first-play-inside-shorter-attempt	28845	21417	21416	2K5/6p1/pB4P1/4P1q1/N7/8/3rk3/8 w - - 2 3	a4c3	5	1	1	a4c3	5	yes
+iteration-19/delivery.tsv	16	avoidable-knight-and-bishop-last-play-inside-shorter-attempt	28875	21439	21438	8/2K3p1/pB4P1/4q3/N7/8/3rk3/8 w - - 0 4	c7c8	7	past the horizon	-	c7c8	7	yes
+iteration-19/delivery.tsv	17	avoidable-knight-and-bishop-first-play-inside-full-attempt	28876	21440	21439	2K5/6p1/pB4P1/4P1q1/N7/8/3rk3/8 w - - 2 3	a4c3	5	2	1	a4c3	5	yes
+iteration-19/delivery.tsv	18	avoidable-knight-and-bishop-last-play-inside-full-attempt	28949	21513	21512	8/2K3p1/pB4P1/4q3/N7/8/3rk3/8 w - - 0 4	c7c8	7	past the horizon	-	c7c8	7	yes
+iteration-19/delivery.tsv	19	avoidable-knight-and-bishop-mirrored-reduced-move-itself	33515	23791	23790	8/4K3/8/n7/4p1Q1/Pb4p1/3R2P1/2k5 w - - 1 3	d2d7	4	3	13	d2d7	4	yes
+iteration-19/delivery.tsv	20	avoidable-knight-and-bishop-mirrored-first-play-inside-shorter-attempt	33516	23792	23791	8/3RK3/8/n7/4p1Q1/Pb4p1/6P1/2k5 b - - 2 3	a5c6	5	1	1	a5c6	5	yes
+iteration-19/delivery.tsv	21	avoidable-knight-and-bishop-mirrored-last-play-inside-shorter-attempt	33545	23813	23812	8/3RK3/4b3/n7/4p1Q1/P5p1/6P1/2k5 w - - 3 4	g4e6	6	past the horizon	-	b3g8	5	no
+iteration-19/delivery.tsv	22	avoidable-knight-and-bishop-mirrored-first-play-inside-full-attempt	33546	23814	23813	8/3RK3/8/n7/4p1Q1/Pb4p1/6P1/2k5 b - - 2 3	a5c6	5	2	1	a5c6	5	yes
+iteration-19/delivery.tsv	23	avoidable-knight-and-bishop-mirrored-last-play-inside-full-attempt	33651	23917	23916	6b1/3RK3/8/n7/4p1Q1/P5p1/6P1/2k5 w - - 3 4	g4g8	6	1	1	g4g8	6	yes

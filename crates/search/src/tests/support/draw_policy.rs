@@ -1,12 +1,12 @@
 #![cfg(test)]
 //! The policy of fisher-r6y D121, the second occurrence after the root,
-//! decided by shakmaty with the sameness of `draw_rules`. It uses no part of
+//! decided by the same shakmaty position equality as `draw_rules`. It uses no part of
 //! fisher. The unit tests and the integration replay in `tests/search.rs`
 //! share this policy.
 
 use shakmaty::Chess;
 
-use super::draw_rules::{drawn_by_rule, sameness};
+use super::draw_rules::drawn_by_rule;
 
 /// The newest position of `game` occurred before at a position after the
 /// root, `game[root]`: an occurrence at the root or before it does not
@@ -19,13 +19,8 @@ pub(super) fn second_occurrence_after_root(game: &[Chess], root: usize) -> bool 
 
 /// The newest position of `game` occurred before, at `game[first]` or later.
 pub(super) fn occurred_at_or_after(game: &[Chess], first: usize) -> bool {
-    game.split_last().is_some_and(|(newest, before)| {
-        let newest = sameness(newest);
-        before
-            .iter()
-            .skip(first)
-            .any(|earlier| sameness(earlier) == newest)
-    })
+    game.split_last()
+        .is_some_and(|(newest, before)| before.iter().skip(first).any(|earlier| earlier == newest))
 }
 
 /// D119 and D121 at a position other than the root: whether the newest

@@ -3,31 +3,15 @@
 //! uses no part of fisher: not the position hash, and not the draw code of
 //! `rules` or `search`.
 
-use std::num::NonZeroU32;
-
-use shakmaty::{Chess, EnPassantMode, Position as _, Setup};
-
-/// What article 9.2.3 of the FIDE Laws of Chess compares: shakmaty's setup
-/// of a position (the pieces on their squares, the side to move, the
-/// castling rights) with an en passant square only where an en passant
-/// capture is legal, and without the halfmove clock and fullmove number.
-pub(super) fn sameness(position: &Chess) -> Setup {
-    let mut setup = position.to_setup(EnPassantMode::Legal);
-    setup.halfmoves = 0;
-    setup.fullmoves = NonZeroU32::MIN;
-    setup
-}
+use shakmaty::{Chess, Position as _};
 
 /// The newest position of `game` occurs for at least the third time in it
 /// (article 9.2). `game` holds the positions of a game, oldest first.
 pub(super) fn third_occurrence(game: &[Chess]) -> bool {
     game.split_last().is_some_and(|(newest, before)| {
-        let newest = sameness(newest);
-        before
-            .iter()
-            .filter(|&earlier| sameness(earlier) == newest)
-            .count()
-            >= 2
+        // Chess equality uses legal en passant and ignores the move counters,
+        // as article 9.2.3 requires.
+        before.iter().filter(|&earlier| earlier == newest).count() >= 2
     })
 }
 

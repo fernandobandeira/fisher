@@ -1,4 +1,4 @@
-use rules::{Color, Piece, PieceKind, Position, Square};
+use rules::{Color, Move, Piece, PieceKind, Position, Square};
 
 mod pesto;
 
@@ -12,6 +12,43 @@ pub(super) fn evaluate(position: &Position) -> i32 {
         evaluation.add(square, piece, position.side_to_move());
     }
     evaluation.centipawns()
+}
+
+/// Predicts the evaluation for the mover and whether the move gives check.
+/// Only the square of a moved piece changes in this view of a legal quiet
+/// move without promotion. Castling changes the squares of two pieces.
+pub(super) fn predict_quiet_move(position: &Position, movement: Move) -> (i32, bool) {
+    let from = Square::all()
+        .take_while(|&square| square != movement.from())
+        .count();
+    let to = Square::all()
+        .take_while(|&square| square != movement.to())
+        .count();
+    let king_move = position
+        .piece_at(movement.from())
+        .is_some_and(|piece| piece.kind() == PieceKind::King);
+    // A legal king move from the e-file to the g- or c-file is castling.
+    let rook_move = match (king_move, from % 8, to % 8) {
+        (true, 4, 6) => Some((from + 3, from + 1)),
+        (true, 4, 2) => Some((from - 4, from - 1)),
+        _ => None,
+    };
+    let mut evaluation = Evaluation::default();
+    let moved_pieces = pieces(position).map(|(square, piece)| {
+        let square = if square == from {
+            to
+        } else if let Some((rook_from, rook_to)) = rook_move
+            && square == rook_from
+        {
+            rook_to
+        } else {
+            square
+        };
+        evaluation.add(square, piece, position.side_to_move());
+        (square, piece)
+    });
+    let gives_check = crate::move_order::gives_check_from_pieces(position, moved_pieces);
+    (evaluation.centipawns(), gives_check)
 }
 
 fn pieces(position: &Position) -> impl Iterator<Item = (usize, Piece)> + '_ {

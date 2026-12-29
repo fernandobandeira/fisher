@@ -1273,6 +1273,8 @@ fn search_position(
     let reduction_bounds =
         can_reduce_late_moves(position, (ply, remaining_depth), window, progress)
             .then_some((-beta, -window.0));
+    let use_futility_pruning =
+        can_prune_futile_moves(position, (ply, remaining_depth), window, progress);
     for (tried, (index, movement, priority, previous_reply)) in ordered.enumerate() {
         #[cfg(test)]
         tests::late_move_reduction_receiving::chosen(
@@ -1281,6 +1283,23 @@ fn search_position(
             priority,
             progress.nodes,
         );
+        if use_futility_pruning
+            && tried > 0
+            && let Some(value) = unplayed_reply(position, movement, alpha)
+        {
+            let value = progress.scored(value, ScoreOrigin::Evaluation);
+            #[cfg(test)]
+            observe_unplayed_reply(position, movement, ply, value, progress);
+            plies_before_reset = plies_before_reset.max(value.plies_before_reset);
+            keep_unplayed(
+                &mut best.score,
+                -value.score,
+                movement,
+                best_variation,
+                &mut origin,
+            );
+            continue;
+        }
         let wins_tie = best.wins_tie(alpha, index, priority);
         let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
         let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
@@ -1363,15 +1382,7 @@ fn search_position(
         }
     }
     #[cfg(test)]
-    if probe.is_none() {
-        record_trial(|| TrialEvent::LegalResult {
-            position: hash,
-            ply,
-            score: best.score,
-            origin,
-            length: plies_before_reset,
-        });
-    }
+    record_trial_legal_result(probe, hash, ply, best.score, origin, plies_before_reset);
     if let Some(probe) = upper.filter(|probe| best.score >= probe.value) {
         best.score = probe.value;
         origin = ScoreOrigin::Tablebase;
@@ -1391,6 +1402,103 @@ fn search_position(
         (alpha, beta),
     );
     Ok(progress.scored(value, origin))
+}
+
+#[cfg(test)]
+fn record_trial_legal_result(
+    probe: Option<syzygy::Probe>,
+    hash: u64,
+    ply: u8,
+    score: i32,
+    origin: ScoreOrigin,
+    length: u8,
+) {
+    if probe.is_none() {
+        record_trial(|| TrialEvent::LegalResult {
+            position: hash,
+            ply,
+            score,
+            origin,
+            length,
+        });
+    }
+}
+
+fn can_prune_futile_moves(
+    position: &Position,
+    (ply, remaining): (u8, u8),
+    (alpha, beta): (i32, i32),
+    progress: &SearchProgress<'_>,
+) -> bool {
+    progress.selective_search
+        && ply > 0
+        && remaining == 1
+        && beta.unsigned_abs() <= MAX_EVALUATION
+        && alpha == beta - 1
+        && !position.is_in_check()
+        && syzygy::pieces(position).take(8).count() == 8
+        && Square::all()
+            .filter_map(|square| position.piece_at(square))
+            .any(|piece| {
+                piece.color() == position.side_to_move()
+                    && !matches!(piece.kind(), PieceKind::King | PieceKind::Pawn)
+            })
+}
+
+fn unplayed_reply(position: &Position, movement: Move, alpha: i32) -> Option<SearchValue> {
+    let pawn_move = position
+        .piece_at(movement.from())
+        .is_some_and(|piece| piece.kind() == PieceKind::Pawn);
+    if movement.promotion().is_some()
+        || move_order::piece_taken(position, movement).is_some()
+        || (!pawn_move && position.halfmove_clock() >= 99)
+    {
+        return None;
+    }
+    #[cfg(test)]
+    tests::late_move_reduction::futility_pruning::observe_predictor(evaluation::predict_quiet_move);
+    let (evaluation, gives_check) = evaluation::predict_quiet_move(position, movement);
+    (!gives_check && evaluation <= alpha).then_some(SearchValue {
+        score: -evaluation,
+        plies_before_reset: u8::from(!pawn_move),
+    })
+}
+
+fn keep_unplayed(
+    best_score: &mut i32,
+    score: i32,
+    movement: Move,
+    variation: &mut Vec<Move>,
+    origin: &mut ScoreOrigin,
+) {
+    // An unplayed move scores at or below alpha, so earlier ties stand.
+    if score > *best_score {
+        *best_score = score;
+        *origin = ScoreOrigin::Evaluation;
+        variation.clear();
+        variation.push(movement);
+    }
+}
+
+#[cfg(test)]
+fn observe_unplayed_reply(
+    position: &Position,
+    movement: Move,
+    ply: u8,
+    value: SearchValue,
+    progress: &SearchProgress<'_>,
+) {
+    use tests::late_move_reduction::futility_pruning::{Omission, observe_omission};
+
+    observe_omission(Omission {
+        position: *position,
+        movement,
+        ply,
+        evaluation: -value.score,
+        plies_before_reset: value.plies_before_reset,
+        charged: progress.nodes,
+    });
+    tests::late_move_reduction_receiving::returned(movement, value, progress, &[]);
 }
 
 fn can_reduce_late_moves(

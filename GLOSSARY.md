@@ -158,6 +158,10 @@ Search that may skip moves inside the depth or search a reply with less remainin
 **Late move reduction**:
 Searching the reply to an eligible late quiet move with one ply less remaining depth. The search tries the same reply again at full depth if the shorter search reaches the score needed to stop trying other moves, returns a mate or tablebase score, or gets its result from a tablebase. The shorter search can miss a good move, even one that forces mate.
 
+**Futility pruning**:
+In selective search, leaving a quiet move unplayed at a position with one ply of remaining depth that is searched with bounds one point apart, because the evaluation of the position the move would reach, from the view of the side making the move, is below the score needed to stop trying other moves. The move counts toward the position's result with that evaluation and is not a node. A move that gives check, a promotion and the first move tried are always played. If the unplayed move would have repeated a position or stalemated the other color, that draw is missed, and no later depth is certain to find it.
+_Avoid_: futility margin (fisher adds none), frontier pruning, razoring
+
 **Remaining depth**:
 The number of plies left between a position and the horizon. At the root it is the depth in hand. It normally falls by one with each legal ply. A late move reduction takes one additional ply from the remaining depth without adding a played ply.
 _Avoid_: depth left, draft, depth (on its own, for a position below the root)

@@ -73,6 +73,16 @@ impl ExchangePosition {
         result
     }
 
+    pub(super) fn gives_check(
+        position: &Position,
+        pieces: impl Iterator<Item = (usize, Piece)>,
+    ) -> bool {
+        let updated = Self::from_pieces(position, pieces);
+        let mover = updated.side;
+        let king = BoardSquare::king(updated.pieces.kings & updated.color(opposite(mover)));
+        updated.attackers(king, mover, updated.occupied, king) != 0
+    }
+
     /// Value of a legal capture, including the forced first move.
     pub(super) fn value(&self, movement: Move, taking: PieceKind, taken: PieceKind) -> i32 {
         let Some(taken) = material(taken) else {

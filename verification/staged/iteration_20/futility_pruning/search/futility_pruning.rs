@@ -150,6 +150,19 @@ fn check_direct_record(
     id: &str,
 ) {
     check_event_charges(record, id);
+    // A receiver records the number of preceding admissions. Reconcile
+    // requests first so a missing admission cannot masquerade as bad ancestry.
+    assert!(
+        record.asks <= trace.admissions.len(),
+        "{id}: ask without admission ({} asks, {} admissions)",
+        record.asks,
+        trace.admissions.len(),
+    );
+    assert_eq!(
+        trace.admissions.len(),
+        record.asks,
+        "{id}: admission without an ask",
+    );
     check_question_receipts(question, record, trace, id);
     check_accounting(record, trace, nodes, u64::try_from(record.asks).unwrap());
     check_attempt_charges(question, record, trace, id);
@@ -856,8 +869,15 @@ fn staged_question<'a>(questions: &'a [StagedCase], id: &str) -> &'a StagedCase 
 #[test]
 fn direct_accounting_refuses_bad_plays_and_admissions() {
     let rows = questions();
-    check_live_accounting_faults(staged_question(&rows, "null-move-above"), false);
-    check_live_accounting_faults(staged_question(&rows, "clock-99-mirrored"), true);
+    for id in ["null-move-above", "null-move-above-mirrored"] {
+        check_live_accounting_faults(staged_question(&rows, id), false);
+    }
+    for id in ["clock-99", "clock-99-mirrored"] {
+        check_live_accounting_faults(staged_question(&rows, id), true);
+    }
+    for id in ["beta-less-12752", "beta-less-12752-mirrored"] {
+        check_completed_admission_faults(staged_question(&rows, id));
+    }
 
     // A separate fixture with an actual null transition and no second
     // admission exercises the same mutations with only one accepted play.
@@ -872,12 +892,20 @@ fn direct_accounting_refuses_bad_plays_and_admissions() {
         fixture.events.len() > 1,
         "the completed null fixture has later choices"
     );
+    let id = "completed null fixture";
     check_accounting_faults(
         &parent,
         &mut fixture.record,
         &mut fixture.trace,
         fixture.nodes,
-        "completed null fixture",
+        id,
+    );
+    check_choice_faults(
+        &parent,
+        &fixture.record,
+        &mut fixture.trace,
+        fixture.nodes,
+        id,
     );
 }
 
@@ -888,10 +916,34 @@ fn check_live_accounting_faults(entry: &StagedCase, must_interrupt: bool) {
     if must_interrupt {
         assert!(matches!(run.answer, Err(DepthError::Interrupted)), "{id}");
         assert_eq!(
-            run.record.refusals, 1,
-            "{id}: refusal at one play in either search"
+            (
+                run.record.asks,
+                run.record.refusals,
+                run.trace.admissions.len()
+            ),
+            (2, 1, 2),
+            "{id}: one accepted and one refused request in either search"
         );
     }
+    check_accounting_faults(&question, &mut run.record, &mut run.trace, run.nodes, id);
+    check_choice_faults(&question, &run.record, &mut run.trace, run.nodes, id);
+}
+
+fn check_completed_admission_faults(entry: &StagedCase) {
+    let id = entry.field("id");
+    let (question, mut run) = direct_case(entry, 1);
+    assert!(run.answer.is_ok(), "{id}: completes at one play");
+    assert_eq!(
+        (
+            run.nodes,
+            run.record.asks,
+            run.record.refusals,
+            run.trace.admissions.len()
+        ),
+        (1, 1, 0, 1),
+        "{id}: the accepted request is the only request",
+    );
+    // The first play cuts off, so this case supplies no later choice to mislink.
     check_accounting_faults(&question, &mut run.record, &mut run.trace, run.nodes, id);
 }
 
@@ -930,7 +982,40 @@ fn check_accounting_faults(
         "ask without admission",
     );
     trace.admissions.push(admission);
-    check_choice_faults(question, record, trace, nodes, id);
+    check_direct_record(question, record, trace, nodes, id);
+    check_receiver_fault(question, record, trace, nodes, id);
+}
+
+fn check_receiver_fault(
+    question: &Question<'_>,
+    record: &Record,
+    trace: &mut Trace,
+    nodes: u64,
+    id: &str,
+) {
+    let first = trace.admissions.first().unwrap();
+    let child = trace
+        .sites
+        .iter()
+        .position(|site| site.admission == Some(0) && site.parent == first.site)
+        .expect("the first accepted play entered its child receiver");
+    let received = trace.sites.get_mut(child).unwrap();
+    assert_eq!(
+        (
+            received.admissions_before_entry,
+            received.remaining,
+            received.ply
+        ),
+        (1, 0, first.ply),
+        "{id}: the real play enters its horizon receiver"
+    );
+    received.admissions_before_entry = trace.admissions.len() + 1;
+    rejects_observation(
+        || check_direct_record(question, record, trace, nodes, id),
+        "receiver outside the trace",
+    );
+    trace.sites.get_mut(child).unwrap().admissions_before_entry = 1;
+    check_direct_record(question, record, trace, nodes, id);
 }
 
 fn check_choice_faults(
@@ -940,8 +1025,8 @@ fn check_choice_faults(
     nodes: u64,
     id: &str,
 ) {
-    let first = trace.admissions.first_mut().unwrap();
-    let choice = first.choice.take().expect("first request has a selection");
+    let first = trace.admissions.first().unwrap();
+    let choice = first.choice.expect("first request has a selection");
     // A later selection can be unplayed, accepted or refused. Its choice
     // identity is wrong for the first request in all three cases.
     let wrong = trace
@@ -951,6 +1036,7 @@ fn check_choice_faults(
             Some(selected.site) == first.site && selected.movement != first.movement
         })
         .expect("another selected move at the same receiver");
+    trace.admissions.first_mut().unwrap().choice = None;
     rejects_observation(
         || check_direct_record(question, record, trace, nodes, id),
         "missing selection",
@@ -1058,7 +1144,8 @@ fn record_fixture_receivers(
     if let Some(FixtureParent::Shorter(parent, movement)) = parent {
         assert!(refused.is_none(), "the shortened fixture completes");
         fixture_choice(&parent.position, movement, 1, progress.nodes);
-        let _playing = fixture_request(parent, movement, progress, false);
+        let (_playing, draw) = fixture_request(parent, movement, progress, false);
+        progress.earlier.push(&question.position);
         let attempt = observer::enter(
             &question.position,
             question.ply,
@@ -1072,6 +1159,13 @@ fn record_fixture_receivers(
             &Ok(number(entry.field("score"))),
             (progress.nodes, 0),
         );
+        progress.earlier.pop();
+        receiving::restored(draw, progress);
+    } else if matches!(parent, Some(FixtureParent::Null(_))) {
+        let earlier = std::mem::take(&mut progress.earlier);
+        progress.earlier.push(&question.position);
+        record_fixture_site(question, entry, refused, progress);
+        progress.earlier = earlier;
     } else {
         record_fixture_site(question, entry, refused, progress);
     }
@@ -1112,7 +1206,7 @@ fn record_fixture_choices(
     let mut played = play_list(entry.field("played"));
     let first = move_named(position, played.next().unwrap().0);
     fixture_choice(position, first, 1, progress.nodes);
-    drop(fixture_request(question, first, progress, false));
+    fixture_first_reply(question, first, progress);
     let mut place = 1;
     for (movement, evaluation) in play_list(entry.field("unplayed")) {
         place += 1;
@@ -1137,24 +1231,41 @@ fn fixture_choice(position: &Position, movement: Move, place: usize, charged: u6
     receiving::chosen((place, legal_place), movement, MovePriority::Quiet, charged);
 }
 
+fn fixture_first_reply(question: &Question<'_>, movement: Move, progress: &mut SearchProgress<'_>) {
+    let (_playing, draw) = fixture_request(question, movement, progress, false);
+    let reached = question.position.play(movement).unwrap();
+    let ply = question.ply + 1;
+    let bounds = (-question.window.1, -question.window.0);
+    progress.earlier.push(&reached);
+    let attempt = observer::enter(&reached, ply, bounds, 0, (progress.nodes, 0));
+    {
+        let _received = receiving::enter(&reached, ply, bounds, 0, progress);
+    }
+    observer::leave(attempt, &Ok(evaluate(&reached)), (progress.nodes, 0));
+    progress.earlier.pop();
+    receiving::restored(draw, progress);
+}
+
 fn fixture_request(
     question: &Question<'_>,
     movement: Move,
     progress: &mut SearchProgress<'_>,
     refused: bool,
-) -> receiving::Playing {
+) -> (receiving::Playing, Option<usize>) {
     let ply = question.ply + 1;
     let playing = receiving::admission(&question.position, movement, ply, progress.nodes);
     observer::before_ask(progress.nodes);
     observer::asked(refused);
-    if !refused {
+    let draw = if refused {
+        None
+    } else {
         let reached = question.position.play(movement).unwrap();
         progress.nodes += 1;
         observer::played(&question.position, movement, &reached);
         observer::counted(progress.nodes);
-        let _ = receiving::draw(&reached, ply, progress);
-    }
-    playing
+        receiving::draw(&reached, ply, progress)
+    };
+    (playing, draw)
 }
 
 fn fixture_omission(
@@ -1365,10 +1476,10 @@ fn check_omission_sequence_faults(trace: &Trace, events: &[Omission], id: &str) 
         },
         "selected move",
     );
-    altered.pop().unwrap();
+    let missing = events.split_last().unwrap().1;
     rejects_observation(
         || {
-            check_omissions(trace, &altered, id);
+            check_omissions(trace, missing, id);
         },
         "one omission per unadmitted selection",
     );

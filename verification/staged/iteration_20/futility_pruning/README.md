@@ -8,17 +8,27 @@ Settings, retained tests, test registrations, historical source copies, manifest
 
 [The independent values](../../../expectations/iteration-20/futility-pruning/README.md) landed in #414 before this code. The activation applies exactly the replacements in `successors.tsv` and appends the 48 new D220 node questions to the 42 retained ones. The 12 D220 window questions stay separate. The retained cutoff, longer repetition and switched-position controls stay registered and readable. No numbers came from running Fisher.
 
-The [audit projection](audit-rows.tsv) names 971 distinct table positions and the affected fields. It comes from the two D218 audits on fisher-d4k.4 (`63e23d9c`, `968bf143`). The digests of those inventory inputs are `b35cfc9391ef3b2546e643e1567a4574ef972f6fae7504c8a7d08d75de4f4149` and `d8c941ba2466ab3e6d81deff5a17841915651e45d411edc25f0831bd2d5debfb`. The projection keeps only the scope. `activate.py` checks table, line, retained case identity and every retained cell before applying the 1,280 successor cells. The audit descriptions of what fails at an old limit are for human review. The exact successor assertions use the independent tables.
+The original D218 audit on fisher-d4k.4 (`63e23d9c`) independently binds
+the 971 table, line and case keys in the [audit projection](audit-rows.tsv).
+The `audit-field` descriptions of failures at old limits guide human review.
+The field sets and 1,280 successor cells come from #414's `successors.tsv`,
+and `successor-fields` mirrors its field sets. `activate.py` checks the
+retained case identity and cell before applying each substitution. The
+itemized inventory digests are
+`b35cfc9391ef3b2546e643e1567a4574ef972f6fae7504c8a7d08d75de4f4149` and
+`d8c941ba2466ab3e6d81deff5a17841915651e45d411edc25f0831bd2d5debfb`.
 
-Each affected crate registers a comparison against the protected originals and
-the #414 substitutions. It checks the retained record identity and field
-before applying each substitution, checks the audited counts and compares
-every resulting byte with the local copy. The `nodes.tsv` comparison appends
+Each affected crate registers a byte comparison for its generated tables.
+It rebuilds the eight copies across the three crates from protected
+originals and #414 substitutions. The `nodes.tsv` comparison appends
 exactly the 48 protected node questions. Search, deepening and fisher compare
 their respective delivery copies independently. The comparison includes
 headers, comments and fields the search assertions do not read.
 
-The [coverage map](../../../expectations/iteration-20/futility-pruning/coverage.tsv) supplies the 132 obligations for 68 items. Run its `coverage.py` with python-chess 1.11.2 for independent selection checks against 52 retained readers. The P1–P6 rows name the current refusal and reply selections. For example, the equal-to-beta request at old play 36 is now play 10, at charge 9, in each color. The first delivery limit is 7059. The confirmed-by-play request named by P5 is the ordered choice at play 52 in each color. The last request inside the mirrored shorter attempt is `g4e6` at ply 6, charge 23812. The next-limit check finishes that attempt after one more legal play. The retained scripts and model record keep the earlier identities.
+The [coverage map](../../../expectations/iteration-20/futility-pruning/coverage.tsv)
+maps the second audit (`968bf143`) and supplies the 132 obligations for 68
+items. Run its `coverage.py` with python-chess 1.11.2 for independent
+selection checks against 52 retained readers. The P1–P6 rows name the current refusal and reply selections. For example, the equal-to-beta request at old play 36 is now play 10, at charge 9, in each color. The first delivery limit is 7059. The confirmed-by-play request named by P5 is the ordered choice at play 52 in each color. The last request inside the mirrored shorter attempt is `g4e6` at ply 6, charge 23812. The next-limit check finishes that attempt after one more legal play. The retained scripts and model record keep the earlier identities.
 
 The existing transcript judge checks rank, legal variations, best move, ponder and all defences to reported mates. The exact sessions and their literal expectations, the selective delivery controls and the 14 exact reference comparisons stay in the suite. The mate-first direct tests take both real plays, verify the second is mate, and check the two charges and absence of a later play in each color.
 
@@ -63,7 +73,18 @@ python3 -B "$bundle/verify.py" inventory "$scratch/before.json" "$scratch/after.
 The export has its own Git metadata and index. Every subprocess starts without
 inherited Git variables. Only the private inventory supplies its own index.
 The export borrows objects read-only and leaves the caller's worktree, metadata
-and index alone. The script verifies `sources.sha256` and the independent manifests, then uses `activate.patch` for wiring. It writes only the approved files in search, deepening and fisher. Test-only files in `src/tests` and the transcript get the test marker. The in-crate staged Rust copies must have the same Git blob as their reviewed originals. The registered source comparisons check the marked active bytes within each crate. All unaffected historical paths remain intact.
+and index alone. The script verifies `sources.sha256` and the independent
+manifests, then uses `activate.patch` for wiring in search, deepening and
+fisher. The nine in-crate staged Rust copies must have the Git blobs of
+their reviewed originals. The registered source comparisons check the marked
+active copies. The eight generated tables are derived from protected inputs
+and have their own byte comparisons.
+
+In search's test-only module tree, `pub(super) mod late_move_reduction`
+makes the private predictor and omission observation hooks reachable from
+search code compiled under test. In fisher, `scripted_transcripts.rs`
+registers the marked `crates/fisher/tests/support/futility_pruning_transcripts.rs`
+in the integration-test suite. The historical source copies remain intact.
 
 Use `--parent <commit>` to reproduce a later compatible parent. The script records parent, whole before tree and activation tree. The before tree includes the dormant bundle. Reversing the patch, restoring original active bytes from the pinned export parent and removing all added activation files must reproduce the exact before tree. The preflight checks the complete directory and file list, including empty
 directories, file modes and symlinks, before either direction writes. Build
@@ -144,7 +165,16 @@ changes each actual reached field separately and drops or mislinks each
 selection, including on refused requests. It checks the intended rejection
 and the original observation.
 
-The play call inventory checks the normal limit, charge and play path in search, the observed primitive wrapper, and the separate root tablebase ranking path. It finds both direct method calls and the associated-function spelling. Each deliberately added discarded call compiles and is rejected before restoration. This is a source inventory of the named APIs and enclosing source paths. The production review must also inspect the new prediction code and rerun the procedure because an alternate way to construct a position could escape the inventory. The receiving trace compares real asks, admissions, plays, positions and charges independently of the source inventory.
+The manual play call inventory checks the normal limit, charge and play
+path in search, the observed primitive wrapper and the separate root
+tablebase ranking path. It finds both direct method calls and the
+associated-function spelling. Each deliberately added discarded call compiles
+and is rejected before restoration. For .4.3, rerun the manual procedure
+against the actual production call sites and inspect alternate ways to
+construct a position. Read the actual omission decision site to confirm it
+uses both outputs of the registered predictor. The receiving trace compares
+real asks, admissions, plays, positions and charges independently of the
+source inventory.
 
 ## Private test observations for production
 
@@ -188,10 +218,14 @@ The fixture verifies the recorded omission identities and order separately
 from the accounting of actual asks, charges and draws.
 
 The accounting faults change the first admission to another **selection** at
-the same receiver. The fixture with a single accepted null reply has no
-second admission. Removing the actual selection and mislinking it must both
-fail. The live accounting checks still read every recorded position and
-request.
+the same receiver. The completed null fixture has a horizon child receiver
+after its only admission. Both real `beta-less-12752` questions also finish at
+one play with a child receiver. Both live `null-move-above` questions exercise
+the same fault checks. The real interrupted `clock-99` pair has one accepted
+and one refused request per color. Each shape exercises the missing-admission
+check before receiver traversal. A separate damaged receiver with the
+admissions intact must still fail the ancestry check. The live accounting
+checks continue to read every recorded position and request.
 
 The two `asked-again` checker controls use the real first return and the
 protected unplayed list, which supplies independent values and moves. They

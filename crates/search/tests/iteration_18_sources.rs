@@ -37,8 +37,8 @@ fn active_reuse_matches_the_staged_source_after_the_test_marker() {
 #[test]
 fn active_null_move_trial_matches_the_staged_source() {
     assert!(
-        include_bytes!("../src/tests/null_move_trial.rs").as_slice()
-            == include_bytes!("staged/iteration_18/trial.rs").as_slice(),
+        include_bytes!("../src/tests/null_move_trial.rs").strip_prefix(b"#![cfg(test)]\n")
+            == Some(include_bytes!("staged/iteration_20_futility/null_move_trial.rs").as_slice()),
         "the active null move trial differs from the staged source",
     );
 }

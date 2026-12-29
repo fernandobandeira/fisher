@@ -4,7 +4,12 @@ fn active_iteration_19_sources_match_the_staged_sources_after_the_test_marker() 
         (
             "late_move_reduction.rs",
             include_bytes!("../src/tests/late_move_reduction.rs").as_slice(),
-            include_bytes!("staged/iteration_19/search.rs").as_slice(),
+            include_bytes!("staged/iteration_20_futility/late_move_reduction.rs").as_slice(),
+        ),
+        (
+            "futility_pruning.rs",
+            include_bytes!("../src/tests/futility_pruning.rs").as_slice(),
+            include_bytes!("staged/iteration_20_futility/futility_pruning.rs").as_slice(),
         ),
         (
             "late_move_reduction_receiving.rs",

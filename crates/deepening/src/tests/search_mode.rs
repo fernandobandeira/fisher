@@ -168,27 +168,30 @@ fn changing_away_and_back_without_search_keeps_the_warm_table() -> io::Result<()
 fn changing_a_game_mode_reaches_the_table_used_by_deepening() -> io::Result<()> {
     let position = Position::from_fen(AFTER_NF3).map_err(io::Error::other)?;
     let mut game = Game::default();
-    let cold = depth_three_nodes(position, &mut game)?;
+    let selective = depth_three_nodes(position, &mut game)?;
+    let mut exact_game = Game::default();
+    exact_game.set_selective_search(false);
+    let exact = depth_three_nodes(position, &mut exact_game)?;
     assert_ne!(
         depth_three_nodes(position, &mut game)?,
-        cold,
+        selective,
         "selective reuse control"
     );
     game.set_selective_search(false);
     assert_eq!(
         depth_three_nodes(position, &mut game)?,
-        cold,
+        exact,
         "selective to exact must clear"
     );
     assert_ne!(
         depth_three_nodes(position, &mut game)?,
-        cold,
+        exact,
         "exact reuse control"
     );
     game.set_selective_search(true);
     assert_eq!(
         depth_three_nodes(position, &mut game)?,
-        cold,
+        selective,
         "exact to selective must clear"
     );
     Ok(())

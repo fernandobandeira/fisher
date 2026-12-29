@@ -1,6 +1,9 @@
 #![cfg(test)]
 //! Questions and receiving search traces staged by fisher-d4k.3.1.
 
+#[path = "futility_pruning.rs"]
+pub(crate) mod futility_pruning;
+
 use std::{collections::BTreeMap, num::NonZeroU8};
 
 use rules::{Color, Move, Position, Promotion, Square};
@@ -31,6 +34,11 @@ macro_rules! corpus {
         ))
     };
 }
+
+const FUTILITY_REFUSALS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../verification/expectations/iteration-20/futility-pruning/refusals.tsv"
+));
 
 type StagedCase = BTreeMap<&'static str, &'static str>;
 
@@ -189,6 +197,7 @@ struct Run {
     nodes: u64,
     record: Record,
     trace: Trace,
+    omissions: Vec<(usize, futility_pruning::Omission)>,
 }
 
 fn ask(question: &Question<'_>, memory: &mut Memory, previous: &[Move], limit: u64) -> Run {
@@ -208,29 +217,32 @@ fn ask(question: &Question<'_>, memory: &mut Memory, previous: &[Move], limit: u
     let path = progress.earlier.hashes();
     let mut variations = vec![Vec::new(); question.remaining];
     let mut admitted = 0;
-    let ((answer, record), trace) = receiving::observe(|| {
-        observer::observe_root(position, || {
-            let mut refuse = observer::asking(|| {
-                admitted += 1;
-                admitted > limit
-            });
-            search_position(
-                position,
-                question.ply,
-                question.window,
-                &mut progress,
-                &mut variations,
-                previous,
-                &mut || {
-                    if refuse() {
-                        Err(DepthError::Interrupted)
-                    } else {
-                        Ok(())
-                    }
-                },
-            )
+    let (((answer, record), trace), omissions) = futility_pruning::with_omissions(|| {
+        receiving::observe(|| {
+            observer::observe_root(position, || {
+                let mut refuse = observer::asking(|| {
+                    admitted += 1;
+                    admitted > limit
+                });
+                search_position(
+                    position,
+                    question.ply,
+                    question.window,
+                    &mut progress,
+                    &mut variations,
+                    previous,
+                    &mut || {
+                        if refuse() {
+                            Err(DepthError::Interrupted)
+                        } else {
+                            Ok(())
+                        }
+                    },
+                )
+            })
         })
     });
+    let omissions = futility_pruning::check_omissions(&trace, &omissions, &position.to_fen());
     assert_eq!(
         progress.earlier.hashes(),
         path,
@@ -239,6 +251,13 @@ fn ask(question: &Question<'_>, memory: &mut Memory, previous: &[Move], limit: u
     );
     assert_eq!(progress.below_null_move, question.below_null);
     check_accounting(&record, &trace, progress.nodes, admitted);
+    let deepest_play = trace.draws.iter().map(|draw| draw.ply).max().unwrap_or(0);
+    assert_eq!(
+        progress.selective_depth,
+        deepest_play,
+        "selective depth follows actual plays at {}",
+        position.to_fen()
+    );
     let received = trace.sites.first().unwrap();
     assert_eq!(
         (
@@ -270,6 +289,7 @@ fn ask(question: &Question<'_>, memory: &mut Memory, previous: &[Move], limit: u
         nodes: progress.nodes,
         record,
         trace,
+        omissions,
     }
 }
 
@@ -1026,11 +1046,17 @@ fn loaded_tables() -> Tablebase {
 
 fn direct_questions(expect_reductions: bool) {
     let tables = loaded_tables();
-    let moves: Vec<_> = cases(corpus!("moves")).collect();
-    let effects: BTreeMap<_, _> = cases(corpus!("effects"))
-        .map(|case| (case.field("id"), case))
-        .collect();
+    let moves: Vec<_> = cases(include_str!(
+        "../../tests/staged/iteration_20_futility/moves.tsv"
+    ))
+    .collect();
+    let effects: BTreeMap<_, _> = cases(include_str!(
+        "../../tests/staged/iteration_20_futility/effects.tsv"
+    ))
+    .map(|case| (case.field("id"), case))
+    .collect();
     let null_cases: Vec<_> = cases(corpus!("below-null")).collect();
+    let mut selected = 0;
     for case in cases(corpus!("questions")) {
         let id = case.field("id");
         let effect = effects.get(id).unwrap();
@@ -1042,6 +1068,7 @@ fn direct_questions(expect_reductions: bool) {
         if reduces != expect_reductions {
             continue;
         }
+        selected += 1;
         let mut question =
             Question::new(&case, (case.field("tables") != "none").then_some(&tables));
         assert_eq!(
@@ -1078,6 +1105,14 @@ fn direct_questions(expect_reductions: bool) {
         check_effects(&run, &question, &memory, effect);
         check_question_trace(&question, &run, id);
     }
+    assert_eq!(
+        selected,
+        [50, 156]
+            .get(usize::from(expect_reductions))
+            .copied()
+            .unwrap(),
+        "direct question selection"
+    );
 }
 
 fn has_shorter(run: &Run, event: &OrderedMove) -> bool {
@@ -1322,6 +1357,129 @@ fn check_parent_entry(
     }
 }
 
+enum StagedStop {
+    Finished,
+    Refused(StagedCase),
+}
+
+fn staged_stops() -> Vec<(StagedCase, StagedStop)> {
+    let rows = cases(include_str!(
+        "../../tests/staged/iteration_20_futility/stops.tsv"
+    ));
+    let mut joined = Vec::new();
+    let mut finished = 0;
+    let retained: Vec<_> = cases(FUTILITY_REFUSALS)
+        .filter(|entry| entry["file"] == "iteration-19/stops.tsv")
+        .collect();
+    let mut used = std::collections::BTreeSet::new();
+    for case in rows {
+        let id = case.field("id");
+        let mut matches = retained.iter().enumerate().filter(|(_, stop)| {
+            stop["row"].split_once(' ').unwrap().0 == id
+                && stop["play"] == case.field("refused-play")
+        });
+        let (index, staged) = matches.next().expect("missing staged stop");
+        assert!(
+            matches.next().is_none() && used.insert(index),
+            "{id}: unique staged stop"
+        );
+        assert_eq!(
+            staged["charged"],
+            case.field("charged"),
+            "{id}: staged stop charge"
+        );
+        let stop = StagedStop::from_evidence(staged);
+        finished += usize::from(matches!(stop, StagedStop::Finished));
+        assert_eq!(
+            matches!(stop, StagedStop::Finished),
+            case.field("where") == "after the last play",
+            "{id}: protected stop kind agrees with the active row"
+        );
+        joined.push((case, stop));
+    }
+    assert_eq!(
+        (
+            joined.len() - finished,
+            finished,
+            used.len(),
+            retained.len()
+        ),
+        (55, 10, 65, 65),
+        "55 actual refusals and 10 completed direct stops"
+    );
+    joined
+}
+
+fn assert_legal_refusal(staged: &StagedCase) {
+    let from = Position::from_fen(staged["position"]).expect("actual refusal needs a position");
+    let _ = move_named(&from, staged["move"]);
+    let _: u8 = number(staged["ply"]);
+}
+
+impl StagedStop {
+    fn from_evidence(staged: &StagedCase) -> Self {
+        if staged["position"] == "nothing: the search finishes" {
+            assert_eq!(
+                [
+                    staged["move"],
+                    staged["ply"],
+                    staged["remaining"],
+                    staged["place"]
+                ],
+                ["-"; 4]
+            );
+            Self::Finished
+        } else {
+            assert_legal_refusal(staged);
+            Self::Refused(staged.clone())
+        }
+    }
+
+    fn check_kind(&self, run: &Run, id: &str) {
+        match self {
+            Self::Finished => assert!(
+                run.answer.is_ok() && run.record.refusals == 0,
+                "{id}: completed stop has no refusal"
+            ),
+            Self::Refused(_) => assert!(
+                matches!(run.answer, Err(DepthError::Interrupted)) && run.record.refusals == 1,
+                "{id}: actual stop has one refusal"
+            ),
+        }
+    }
+}
+
+#[test]
+fn completed_stops_and_delivery_refusals_have_distinct_identities() {
+    let stops = staged_stops();
+    let delivery: Vec<_> = cases(FUTILITY_REFUSALS)
+        .filter(|entry| entry["file"] == "iteration-19/delivery.tsv")
+        .collect();
+    assert_eq!(delivery.len(), 20, "separate delivery refusals");
+    assert_eq!(
+        delivery
+            .iter()
+            .map(|stop| stop["row"])
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        delivery.len(),
+        "unique delivery refusals"
+    );
+    for stop in delivery {
+        assert_legal_refusal(&stop);
+    }
+    assert!(
+        stops
+            .iter()
+            .any(|(_, stop)| matches!(stop, StagedStop::Finished))
+    );
+    assert!(
+        stops
+            .iter()
+            .any(|(_, stop)| matches!(stop, StagedStop::Refused(_)))
+    );
+}
+
 fn verify_stopped(
     question: &Question<'_>,
     memory: &Memory,
@@ -1390,7 +1548,8 @@ fn refusals_interrupt_the_named_attempt_and_restore_the_position() {
         .map(|case| (case.field("id"), case))
         .collect();
     let tables = loaded_tables();
-    for case in cases(corpus!("stops")) {
+
+    for (case, stop) in staged_stops() {
         let number = number::<u64>(case.field("refused-play"));
         let (question, memory, previous) = if let Some(setup) = questions.get(case.field("id")) {
             let mut question = Question::new(setup, (setup["tables"] != "none").then_some(&tables));
@@ -1407,6 +1566,11 @@ fn refusals_interrupt_the_named_attempt_and_restore_the_position() {
         let before = memory.at_question(&question);
         let run = ask(&question, &mut memory, &previous, number - 1);
         verify_stopped(&question, &memory, &before, &run, &case);
+        let id = case.field("id");
+        stop.check_kind(&run, id);
+        if let StagedStop::Refused(staged) = stop {
+            check_futility_refusal(run.trace.admissions.last().unwrap(), &staged, run.nodes, id);
+        }
         check_question_trace(&question, &run, case.field("id"));
     }
 }
@@ -1514,7 +1678,11 @@ fn verify_reader_error(error: &std::io::Error, case: &StagedCase, context: &str)
 #[test]
 fn the_real_reader_refuses_the_staged_damaged_files_at_the_staged_positions() {
     let whole = loaded_tables();
-    for case in cases(corpus!("unreadable")).filter(|case| case["ends"] == "error") {
+    for case in cases(include_str!(
+        "../../tests/staged/iteration_20_futility/unreadable.tsv"
+    ))
+    .filter(|case| case["ends"] == "error")
+    {
         let (damaged, _directory) = tables_for(case.field("tables"));
         let position = Position::from_fen(case.field("unreadable-position")).unwrap();
         let id = format!("{} {}", case.field("id"), case.field("tables"));
@@ -1529,74 +1697,83 @@ fn the_real_reader_refuses_the_staged_damaged_files_at_the_staged_positions() {
 #[test]
 fn unreadable_table_errors_unwind_the_attempt_and_allow_a_healthy_repeat() {
     let whole = loaded_tables();
-    for case in cases(corpus!("unreadable")) {
-        let (tables, _directory) = tables_for(case.field("tables"));
-        let mut question = Question::new(&case, Some(&tables));
-        let mut memory = Memory::new();
-        let before = memory.at_question(&question);
-        let run = ask(&question, &mut memory, &[], u64::MAX);
-        let id = format!("{} {}", case.field("id"), case.field("tables"));
-        check_question_memory(
-            &question,
-            &memory,
-            &before,
-            &run,
-            (
-                case.field("entry-of-the-question"),
-                case.field("killer-moves-at-ply"),
-                &id,
-            ),
+    let rows: Vec<_> = cases(include_str!(
+        "../../tests/staged/iteration_20_futility/unreadable.tsv"
+    ))
+    .collect();
+    assert_eq!(rows.len(), 34, "retained unreadable table questions");
+    for case in rows {
+        check_unreadable_question(&case, &whole);
+    }
+}
+
+fn check_unreadable_question(case: &StagedCase, whole: &Tablebase) {
+    let (tables, _directory) = tables_for(case.field("tables"));
+    let mut question = Question::new(case, Some(&tables));
+    let mut memory = Memory::new();
+    let before = memory.at_question(&question);
+    let run = ask(&question, &mut memory, &[], u64::MAX);
+    let id = format!("{} {}", case.field("id"), case.field("tables"));
+    check_question_memory(
+        &question,
+        &memory,
+        &before,
+        &run,
+        (
+            case.field("entry-of-the-question"),
+            case.field("killer-moves-at-ply"),
+            &id,
+        ),
+    );
+    if case.field("ends") == "finishes" {
+        check_answer(
+            run.answer.as_ref().unwrap().score,
+            question.window,
+            case.field("answer"),
+            &id,
         );
-        if case.field("ends") == "finishes" {
-            check_answer(
-                run.answer.as_ref().unwrap().score,
-                question.window,
-                case.field("answer"),
-                &id,
-            );
-            assert_eq!(
-                run.nodes,
-                number(case.field("charged")),
-                "{id}: healthy/missing table control"
-            );
-            check_question_trace(&question, &run, &id);
-            continue;
-        }
-        let Err(DepthError::Tablebase(ref error)) = run.answer else {
-            unreachable!("{id}: expected a genuine table reader error")
-        };
-        verify_reader_error(error, &case, &id);
-        check_retained_table(&memory.table, &run.trace);
         assert_eq!(
             run.nodes,
             number(case.field("charged")),
-            "{id}: charged before the error"
-        );
-        assert!(
-            run.trace
-                .returned
-                .iter()
-                .all(|event| event.site != 0 || event.credit.is_none()),
-            "{id}: unfinished credit"
-        );
-        assert_eq!(run.trace.errors.len(), 1, "{id}: one failing probe");
-        check_error_location(&run, &question, &case, &id);
-        question.tables = Some(&whole);
-        let healthy = ask(&question, &mut memory, &[], u64::MAX);
-        check_parent_result(&healthy, &question, &memory, &id);
-        check_answer(
-            healthy.answer.as_ref().unwrap().score,
-            question.window,
-            case.field("again-with-whole-tables"),
-            &id,
-        );
-        assert!(
-            healthy.trace.errors.is_empty(),
-            "{id}: healthy tables failed"
+            "{id}: healthy/missing table control"
         );
         check_question_trace(&question, &run, &id);
-        check_question_trace(&question, &healthy, &id);
+        return;
     }
+    let Err(DepthError::Tablebase(ref error)) = run.answer else {
+        unreachable!("{id}: expected a genuine table reader error")
+    };
+    verify_reader_error(error, case, &id);
+    check_retained_table(&memory.table, &run.trace);
+    assert_eq!(
+        run.nodes,
+        number(case.field("charged")),
+        "{id}: charged before the error"
+    );
+    assert!(
+        run.trace
+            .returned
+            .iter()
+            .all(|event| event.site != 0 || event.credit.is_none()),
+        "{id}: unfinished credit"
+    );
+    assert_eq!(run.trace.errors.len(), 1, "{id}: one failing probe");
+    check_error_location(&run, &question, case, &id);
+    question.tables = Some(whole);
+    let healthy = ask(&question, &mut memory, &[], u64::MAX);
+    check_parent_result(&healthy, &question, &memory, &id);
+    check_answer(
+        healthy.answer.as_ref().unwrap().score,
+        question.window,
+        case.field("again-with-whole-tables"),
+        &id,
+    );
+    assert!(
+        healthy.trace.errors.is_empty(),
+        "{id}: healthy tables failed"
+    );
+    check_question_trace(&question, &run, &id);
+    check_question_trace(&question, &healthy, &id);
 }
 
 fn root_search(
@@ -1618,27 +1795,30 @@ fn root_search(
         }
         let depth = depths.next()?;
         let before_depth = nodes;
-        let ((result, record), trace) = receiving::observe(|| {
-            observer::observe_root(position, || {
-                minimax_variations_with_tablebase(
-                    position,
-                    &[],
-                    depth,
-                    variations,
-                    &mut memory,
-                    (&mut table, None),
-                    &mut observer::asking(|| {
-                        if nodes == limit {
-                            return true;
-                        }
-                        nodes += 1;
-                        false
-                    }),
-                )
-                .unwrap()
-                .0
+        let (((result, record), trace), omissions) = futility_pruning::with_omissions(|| {
+            receiving::observe(|| {
+                observer::observe_root(position, || {
+                    minimax_variations_with_tablebase(
+                        position,
+                        &[],
+                        depth,
+                        variations,
+                        &mut memory,
+                        (&mut table, None),
+                        &mut observer::asking(|| {
+                            if nodes == limit {
+                                return true;
+                            }
+                            nodes += 1;
+                            false
+                        }),
+                    )
+                    .unwrap()
+                    .0
+                })
             })
         });
+        futility_pruning::check_omissions(&trace, &omissions, &position.to_fen());
         stopped = result.is_none();
         for site in trace.sites.iter().filter(|site| site.parent.is_none()) {
             assert_eq!(site.ply, 1, "actual root reply ply");
@@ -1798,50 +1978,100 @@ fn selective_mate_sessions_reach_reductions() {
 
 #[test]
 fn the_node_limit_refuses_the_staged_play_in_an_actual_search() {
-    for case in cases(corpus!("delivery")) {
-        let id = case.field("name");
-        let position = Position::from_fen(case.field("fen")).unwrap();
-        let limit = number(case.field("nodes"));
-        let depths = root_search(
-            &position,
-            true,
-            number::<u8>(case.field("last-finished-depth")) + 1,
-            NonZeroU8::MIN,
-            limit,
-        )
-        .collect::<Vec<_>>();
-        let (finished, record, trace) = depths.last().unwrap();
-        assert!(finished.is_none(), "{id}: refused depth reported an answer");
-        let completed: u64 = depths
-            .iter()
-            .filter_map(|(result, _, _)| result.as_ref().map(|done| done.nodes))
-            .sum();
-        assert_eq!(
-            completed,
-            number(case.field("last-reported-nodes")),
-            "{id}: completed depth nodes"
-        );
-        assert_eq!(
-            completed + u64::try_from(record.plays.len()).unwrap(),
-            limit,
-            "{id}: charged through refusal"
-        );
-        assert_eq!(
-            completed + u64::try_from(trace.admissions.len()).unwrap(),
-            number(case.field("refused-play")),
-            "{id}: refused admission number"
-        );
-        let interrupted_attempt = check_root_refusal(trace, record, &case);
-        if case.field("where").contains("last") {
-            check_last_play(&position, &case, record, interrupted_attempt.unwrap());
-        }
-        check_actual_root_trace(&position, record, trace, id);
-        assert_eq!(
-            depths.len(),
-            number::<usize>(case.field("last-finished-depth")) + 1,
-            "{id}: interrupted depth"
-        );
+    let rows: Vec<_> = cases(include_str!(
+        "../../tests/staged/iteration_20_futility/delivery.tsv"
+    ))
+    .collect();
+    assert_eq!(rows.len(), 20, "retained delivery questions");
+    for case in rows {
+        check_limited_actual_root(&case);
     }
+}
+
+fn check_limited_actual_root(case: &StagedCase) {
+    let id = case.field("name");
+    let position = Position::from_fen(case.field("fen")).unwrap();
+    let limit = number(case.field("nodes"));
+    let depths = root_search(
+        &position,
+        true,
+        number::<u8>(case.field("last-finished-depth")) + 1,
+        NonZeroU8::MIN,
+        limit,
+    )
+    .collect::<Vec<_>>();
+    let (finished, record, trace) = depths.last().unwrap();
+    assert!(finished.is_none(), "{id}: refused depth reported an answer");
+    let completed: u64 = depths
+        .iter()
+        .filter_map(|(result, _, _)| result.as_ref().map(|done| done.nodes))
+        .sum();
+    assert_eq!(
+        completed,
+        number(case.field("last-reported-nodes")),
+        "{id}: completed depth nodes"
+    );
+    assert_eq!(
+        completed + u64::try_from(record.plays.len()).unwrap(),
+        limit,
+        "{id}: charged through refusal"
+    );
+    assert_eq!(
+        completed + u64::try_from(trace.admissions.len()).unwrap(),
+        number(case.field("refused-play")),
+        "{id}: refused admission number"
+    );
+    let interrupted_attempt = check_root_refusal(trace, record, case);
+    check_delivery_futility_refusal(trace, limit, id);
+    if case.field("where").contains("last") {
+        check_last_play(&position, case, record, interrupted_attempt.unwrap());
+    }
+    check_actual_root_trace(&position, record, trace, id);
+    assert_eq!(
+        depths.len(),
+        number::<usize>(case.field("last-finished-depth")) + 1,
+        "{id}: interrupted depth"
+    );
+}
+
+fn check_delivery_futility_refusal(trace: &Trace, limit: u64, id: &str) {
+    let mut rows = cases(FUTILITY_REFUSALS)
+        .filter(|entry| entry["file"] == "iteration-19/delivery.tsv" && entry["row"] == id);
+    let staged = rows.next().expect("missing staged delivery refusal");
+    assert!(
+        rows.next().is_none(),
+        "{id}: duplicate staged delivery refusal"
+    );
+    check_futility_refusal(trace.admissions.last().unwrap(), &staged, limit, id);
+}
+
+fn check_futility_refusal(
+    request: &receiving::Admission,
+    expected: &StagedCase,
+    charged: u64,
+    id: &str,
+) {
+    let from = Position::from_fen(expected.field("position")).unwrap();
+    check_play_position(
+        &request.from,
+        &from,
+        format_args!("{id}: refused request position"),
+    );
+    assert_eq!(
+        request.movement,
+        move_named(&from, expected.field("move")),
+        "{id}: refused move"
+    );
+    assert_eq!(
+        request.ply,
+        number(expected.field("ply")),
+        "{id}: refused ply"
+    );
+    assert_eq!(
+        charged,
+        number(expected.field("charged")),
+        "{id}: cumulative charge before refusal"
+    );
 }
 
 fn check_accounting(record: &Record, trace: &Trace, nodes: u64, admitted: u64) {
@@ -2051,9 +2281,9 @@ impl PlayTrace<'_> {
         if let Some(choice) = admission.choice {
             let chosen = self.trace.moves.get(choice).unwrap();
             assert_eq!(
-                (Some(chosen.site), chosen.movement),
-                (admission.site, admission.movement),
-                "{context}: selected move",
+                (Some(chosen.site), chosen.movement, chosen.charged),
+                (admission.site, admission.movement, admission.charged),
+                "{context}: selected move and charge",
             );
         }
         if refused {
@@ -2147,12 +2377,16 @@ fn check_play_position(actual: &Position, expected: &Position, context: std::fmt
 }
 
 fn check_question_trace(question: &Question<'_>, run: &Run, id: &str) {
+    check_question_receipts(question, &run.record, &run.trace, id);
+}
+
+fn check_question_receipts(question: &Question<'_>, record: &Record, trace: &Trace, id: &str) {
     PlayTrace {
         start: &question.position,
         ply: question.ply,
         below_null: question.below_null,
-        record: &run.record,
-        trace: &run.trace,
+        record,
+        trace,
         id,
     }
     .check();
@@ -2856,17 +3090,27 @@ fn check_lookup(
 
 #[test]
 fn discovered_and_castling_checks_receive_the_ordinary_depth() {
-    for case in cases(corpus!("questions")).filter(|case| {
-        case.field("id").starts_with("discovered-check")
-            || case.field("id").starts_with("castling-that-checks")
-    }) {
+    let selected: Vec<_> = cases(corpus!("questions"))
+        .filter(|case| {
+            case.field("id").starts_with("discovered-check")
+                || case.field("id").starts_with("castling-that-checks")
+        })
+        .collect();
+    assert_eq!(
+        selected.len(),
+        4,
+        "E3 selection: discovered and castling checks"
+    );
+    for case in selected {
         let id = case.field("id");
         let mut question = Question::new(&case, None);
         let mut memory = arrange(&mut question, &case);
         let run = ask(&question, &mut memory, &[], u64::MAX);
-        let expected = cases(corpus!("moves"))
-            .find(|entry| entry["id"] == id && entry["place"] == "4")
-            .unwrap();
+        let expected = cases(include_str!(
+            "../../tests/staged/iteration_20_futility/moves.tsv"
+        ))
+        .find(|entry| entry["id"] == id && entry["place"] == "4")
+        .unwrap();
         assert_eq!(expected.field("refused-by"), "gives-check", "{id}");
         let ordered = root_ordered(&run, &question.position, expected.field("move"));
         let reply = Reply::at(&run, ordered);

@@ -1,6 +1,6 @@
 use std::ops::BitOr;
 
-use rules::{Color, Move, PieceKind, Position, Promotion, Square};
+use rules::{Color, Move, Piece, PieceKind, Position, Promotion, Square};
 
 mod attacks;
 #[cfg(test)]
@@ -44,6 +44,15 @@ impl Pieces {
 
 impl ExchangePosition {
     pub(super) fn new(position: &Position) -> Self {
+        Self::from_pieces(
+            position,
+            Square::all().enumerate().filter_map(|(index, square)| {
+                position.piece_at(square).map(|piece| (index, piece))
+            }),
+        )
+    }
+
+    fn from_pieces(position: &Position, pieces: impl Iterator<Item = (usize, Piece)>) -> Self {
         let mut result = Self {
             occupied: 0,
             white: 0,
@@ -52,18 +61,26 @@ impl ExchangePosition {
             side: position.side_to_move(),
             en_passant: position.en_passant_square(),
         };
-        for (square, named) in Square::all().enumerate() {
-            if let Some(piece) = position.piece_at(named) {
-                let bit = 1 << square;
-                result.occupied |= bit;
-                match piece.color() {
-                    Color::White => result.white |= bit,
-                    Color::Black => result.black |= bit,
-                }
-                result.pieces.insert(piece.kind(), bit);
+        for (square, piece) in pieces {
+            let bit = 1 << square;
+            result.occupied |= bit;
+            match piece.color() {
+                Color::White => result.white |= bit,
+                Color::Black => result.black |= bit,
             }
+            result.pieces.insert(piece.kind(), bit);
         }
         result
+    }
+
+    pub(super) fn gives_check(
+        position: &Position,
+        pieces: impl Iterator<Item = (usize, Piece)>,
+    ) -> bool {
+        let updated = Self::from_pieces(position, pieces);
+        let mover = updated.side;
+        let king = BoardSquare::king(updated.pieces.kings & updated.color(opposite(mover)));
+        updated.attackers(king, mover, updated.occupied, king) != 0
     }
 
     /// Value of a legal capture, including the forced first move.

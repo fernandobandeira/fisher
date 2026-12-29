@@ -1,5 +1,4 @@
 #![cfg(test)]
-
 use std::{cell::RefCell, collections::BTreeMap};
 
 use rules::{Move, Position};
@@ -9,13 +8,19 @@ use crate::{
     TranspositionTable, search_played_move, search_position,
 };
 
+use super::late_move_reduction_receiving::Trace;
 use super::observer::{self, TableAccess};
 use super::predecessor_history::{history, matches_staged_position, move_named, replay_moves};
 use super::predicate::{CUTOFF, Question, RequiredFields, bound, cases};
 
-const NODES: &str = include_str!(concat!(
+const NODES: &str = include_str!("../../tests/staged/iteration_20_futility/nodes.tsv");
+const FUTILITY_REPLIES: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../verification/expectations/iteration-18/nodes.tsv"
+    "/../../verification/expectations/iteration-20/futility-pruning/replies.tsv"
+));
+const FUTILITY_WINDOWS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../verification/expectations/iteration-20/futility-pruning/windows.tsv"
 ));
 const MATE_TRIALS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -26,7 +31,7 @@ const LEGAL_DEPENDENCY: &str = include_str!("legal-dependency.tsv");
 const REPEATED_ACROSS_LONG: &str = include_str!("repeated-across-long.tsv");
 const RESTORED_HISTORY: &str = include_str!("restored-history.tsv");
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum Event {
     /// The real reached-position decision, before draw and search gates.
     Reached {
@@ -807,6 +812,95 @@ fn real_windows_match_frozen_bounds_and_observed_trials() {
 }
 
 #[test]
+fn new_trial_windows_preserve_the_cutoff_and_full_exact_score() {
+    let added: Vec<_> = cases(FUTILITY_WINDOWS).collect();
+    assert_eq!(added.len(), 12, "new trial windows");
+    for case in added {
+        check_new_trial_window(&case);
+    }
+}
+
+fn check_new_trial_window(case: &BTreeMap<&str, &str>) {
+    let position = Position::from_fen(case.required("fen")).unwrap();
+    let earlier = history(case, &position);
+    let request = request(case, &position, &earlier, true);
+    let mut table = TranspositionTable::with_entries(4096);
+    let (answer, events) = observe_question_in_table(&request, None, &mut table);
+    let returned = trial_return(&events);
+    assert_eq!(
+        returned.score,
+        case.number("null-move-score"),
+        "{case:?}: null move score"
+    );
+    assert_eq!(returned.length, 1, "{case:?}: null move dependency");
+    let at_position = answer
+        .at_position
+        .as_ref()
+        .unwrap_or_else(|| answer.value.as_ref().unwrap());
+    assert_eq!(
+        at_position.plies_before_reset, 1,
+        "{case:?}: caller dependency"
+    );
+    assert_eq!(
+        answer.origin,
+        ScoreOrigin::Unresolved,
+        "{case:?}: caller origin"
+    );
+    check_window(case, &request, answer, &events, &table);
+    let exact = Request {
+        selective: false,
+        window: (-i32::MAX, i32::MAX),
+        ..request
+    };
+    let (answer, _) = ask(&exact);
+    assert_eq!(
+        answer.value.unwrap().score,
+        case.number("exact-score"),
+        "{case:?}: full exact score"
+    );
+}
+
+fn check_history_question(id: &str) {
+    let mut rows = cases(FUTILITY_WINDOWS).filter(|case| case.required("id") == id);
+    check_new_trial_window(&rows.next().expect("missing history question"));
+    assert!(rows.next().is_none(), "{id}: duplicate history question");
+}
+
+#[test]
+fn short_history_ends_at_the_null_move() {
+    check_history_question("king-repeated-across");
+}
+
+#[test]
+fn mirrored_short_history_ends_at_the_null_move() {
+    check_history_question("king-repeated-across-mirrored");
+}
+
+#[test]
+fn long_history_ends_at_the_null_move() {
+    check_history_question("king-repeated-across-long");
+}
+
+#[test]
+fn mirrored_long_history_ends_at_the_null_move() {
+    check_history_question("king-repeated-across-long-mirrored");
+}
+
+#[test]
+fn the_four_history_controls_keep_their_own_cutoffs() {
+    let cases: Vec<_> = cases(FUTILITY_WINDOWS)
+        .filter(|case| {
+            case.required("id")
+                .starts_with("king-same-without-earlier-positions")
+        })
+        .collect();
+    assert_eq!(cases.len(), 4, "one control for each history question");
+    for case in cases {
+        check_new_trial_window(&case);
+    }
+}
+
+#[test]
 fn legal_search_after_a_failed_trial_keeps_the_callers_history() {
     for case in cases(RESTORED_HISTORY) {
         assert_eq!(case.trial_outcome(), Some(false), "{case:?}");
@@ -833,8 +927,15 @@ fn legal_search_after_a_failed_trial_keeps_the_callers_history() {
 
 #[test]
 fn a_played_capture_resets_the_callers_length() {
-    for case in cases(CUTOFF).filter(|case| case.required("id").starts_with("capture-leaves-seven"))
-    {
+    let selected: Vec<_> = cases(CUTOFF)
+        .filter(|case| case.required("id").starts_with("capture-leaves-seven"))
+        .collect();
+    assert_eq!(
+        selected.len(),
+        2,
+        "E3 selection: a_played_capture_resets_the_callers_length"
+    );
+    for case in selected {
         let before = Position::from_fen(case.required("fen")).unwrap();
         let capture = before
             .legal_moves()
@@ -862,9 +963,15 @@ fn loaded_tables_do_not_disable_a_trial_above_the_probe_limit() {
     let tables = tablebase::Tablebase::open(&[directory]).unwrap();
     assert!(tables.wdl_count() > 0);
     let probing = crate::syzygy::Probing::new(&tables, crate::TablebaseProbing::default());
-    for case in
-        cases(CUTOFF).filter(|case| matches!(case.required("id"), "control" | "control-mirrored"))
-    {
+    let selected: Vec<_> = cases(CUTOFF)
+        .filter(|case| matches!(case.required("id"), "control" | "control-mirrored"))
+        .collect();
+    assert_eq!(
+        selected.len(),
+        2,
+        "E3 selection: loaded_tables_do_not_disable_a_trial_above_the_probe_limit"
+    );
+    for case in selected {
         let position = Position::from_fen(case.required("fen")).unwrap();
         let after = Position::from_fen(case.required("after-null-move")).unwrap();
         assert!(!probing.within_probe_limit(&position));
@@ -1196,7 +1303,15 @@ fn check_staged_root(case: &BTreeMap<&str, &str>, request: &Request<'_>) {
 
 #[test]
 fn repetitions_wholly_below_a_trial_still_draw() {
-    for case in cases(CUTOFF).filter(|case| case.required("id").starts_with("third-occurrence")) {
+    let selected: Vec<_> = cases(CUTOFF)
+        .filter(|case| case.required("id").starts_with("third-occurrence"))
+        .collect();
+    assert_eq!(
+        selected.len(),
+        2,
+        "E3 selection: repetitions_wholly_below_a_trial_still_draw"
+    );
+    for case in selected {
         let position = Position::from_fen(case.required("fen")).unwrap();
         let earlier = history(&case, &position);
         let request = Request {
@@ -1214,7 +1329,15 @@ fn repetitions_wholly_below_a_trial_still_draw() {
 
 #[test]
 fn a_second_occurrence_after_root_keeps_its_legal_ply_below_a_trial() {
-    for case in cases(CUTOFF).filter(|case| case.required("id").starts_with("third-occurrence")) {
+    let selected: Vec<_> = cases(CUTOFF)
+        .filter(|case| case.required("id").starts_with("third-occurrence"))
+        .collect();
+    assert_eq!(
+        selected.len(),
+        2,
+        "E3 selection: a_second_occurrence_after_root_keeps_its_legal_ply_below_a_trial"
+    );
+    for case in selected {
         let mut moves = case.required("earlier-moves").split_ascii_whitespace();
         let (before, earlier) = replay_moves(case.required("start"), moves.by_ref().take(3));
         let movement = move_named(&before, moves.next().unwrap());
@@ -1254,9 +1377,15 @@ fn check_second_occurrence(case: &BTreeMap<&str, &str>, request: &Request<'_>) {
 
 #[test]
 fn a_trial_refuses_a_matching_score_that_answers_an_ordinary_search() {
-    for case in
-        cases(CUTOFF).filter(|case| case.required("id").starts_with("control-tried-and-failed"))
-    {
+    let selected: Vec<_> = cases(CUTOFF)
+        .filter(|case| case.required("id").starts_with("control-tried-and-failed"))
+        .collect();
+    assert_eq!(
+        selected.len(),
+        2,
+        "E3 selection: a_trial_refuses_a_matching_score_that_answers_an_ordinary_search"
+    );
+    for case in selected {
         let position = Position::from_fen(case.required("fen")).unwrap();
         let after = Position::from_fen(case.required("after-null-move")).unwrap();
         let request = request(&case, &position, &[], true);
@@ -1338,11 +1467,14 @@ fn check_bound(bound: &str, actual: i32, beta: i32) {
 
 #[test]
 fn each_reply_counts_once_and_a_refused_reply_stops_the_trial() {
-    for case in cases(NODES) {
+    let rows: Vec<_> = cases(NODES).collect();
+    assert_eq!(rows.len(), 90, "retained and new trial limit questions");
+    for case in rows {
         let position = Position::from_fen(case.required("fen")).unwrap();
         let request = node_request(&case, &position);
         let (answer, events) = ask(&request);
         assert!(first_trial(&events, &position, request.ply), "{case:?}");
+        check_staged_replies(&case, &request, &events);
         check_node_answer(&case, &request, &answer);
         if let Ok(value) = &answer.value {
             check_reply_length(&case, *value, &events);
@@ -1375,46 +1507,189 @@ fn each_reply_counts_once_and_a_refused_reply_stops_the_trial() {
 
 #[test]
 fn a_trial_ignores_killers_in_both_relevant_slots() {
-    for case in cases(NODES).filter(|case| {
-        matches!(case.required("id"), "ten-replies" | "ten-replies-mirrored")
-            && case.required("node-limit") == "none"
-    }) {
-        let position = Position::from_fen(case.required("fen")).unwrap();
-        let after = Position::from_fen(case.required("after-null-move")).unwrap();
-        let question = node_request(&case, &position);
-        let ordinary = Request {
-            position: &after,
-            remaining: question.remaining - 3,
-            window: (-i32::MAX, i32::MAX),
-            selective: false,
-            ..question
-        };
-        let trial_order = trial_reply_order(&case, &question, None);
-        assert!(
-            trial_order.iter().all(|reply| {
-                after
-                    .play(*reply)
-                    .is_some_and(|child| child.halfmove_clock() > after.halfmove_clock())
-            }),
-            "the observed trial replies must all be quiet: {case:?}"
-        );
-        let ordinary_order = ordinary_reply_order(&ordinary, None);
-        let later = late_quiet_reply(&after, &trial_order, &ordinary_order);
-        let legal_index = usize::from(question.ply);
-        for index in [legal_index, legal_index + 1] {
-            let order = trial_reply_order(&case, &question, Some((index, later)));
-            assert_eq!(
-                order, trial_order,
-                "killer at index {index} reordered the trial: {case:?}"
-            );
-        }
-        let order = ordinary_reply_order(&ordinary, Some((legal_index, later)));
+    let questions: Vec<_> = cases(NODES)
+        .filter(|case| {
+            is_new_reply_family(case.required("id")) && case.required("node-limit") == "none"
+        })
+        .collect();
+    assert_eq!(questions.len(), 4, "unlimited killer questions");
+    for case in questions {
+        check_killer_question(&case);
+    }
+}
+
+fn check_killer_question(case: &BTreeMap<&str, &str>) {
+    let position = Position::from_fen(case.required("fen")).unwrap();
+    let after = Position::from_fen(case.required("after-null-move")).unwrap();
+    let question = node_request(case, &position);
+    let ordinary = Request {
+        position: &after,
+        remaining: question.remaining - 3,
+        window: (-i32::MAX, i32::MAX),
+        selective: false,
+        ..question
+    };
+    let (trial_order, events) = trial_reply_order(case, &question, None);
+    check_previous_variation_fault(&events);
+    assert!(
+        trial_order.iter().all(|reply| {
+            after
+                .play(*reply)
+                .is_some_and(|child| child.halfmove_clock() > after.halfmove_clock())
+        }),
+        "the observed trial replies must all be quiet: {case:?}"
+    );
+    let ordinary_order = ordinary_reply_order(&ordinary, None);
+    let later = late_quiet_reply(&after, &trial_order, &ordinary_order);
+    let legal_index = usize::from(question.ply);
+    for index in [legal_index, legal_index + 1] {
+        let (order, events) = trial_reply_order(case, &question, Some((index, later)));
+        check_previous_variation_fault(&events);
+        check_enter_faults(&events);
         assert_eq!(
-            order.first(),
-            Some(&later),
-            "ordinary search did not promote the killer: {case:?}"
+            order, trial_order,
+            "killer at index {index} reordered the trial: {case:?}"
         );
     }
+    let order = ordinary_reply_order(&ordinary, Some((legal_index, later)));
+    assert_eq!(
+        order.first(),
+        Some(&later),
+        "ordinary search did not promote the killer: {case:?}"
+    );
+}
+
+fn check_forwarding(id: &str, killer_offset: Option<usize>) {
+    let mut questions = cases(NODES)
+        .filter(|case| case.required("id") == id && case.required("node-limit") == "none");
+    let case = questions
+        .next()
+        .expect("missing unlimited forwarding question");
+    assert!(
+        questions.next().is_none(),
+        "{id}: unique forwarding question"
+    );
+    let position = Position::from_fen(case.required("fen")).unwrap();
+    let after = Position::from_fen(case.required("after-null-move")).unwrap();
+    let request = node_request(&case, &position);
+    let replies: Vec<_> = cases(FUTILITY_REPLIES)
+        .filter(|reply| reply.required("id") == id)
+        .collect();
+    assert_eq!(
+        replies.len(),
+        case.number("replies"),
+        "{id}: staged forwarding replies"
+    );
+    let seed = killer_offset.map(|offset| {
+        (
+            usize::from(request.ply) + offset,
+            move_named(&after, replies.last().unwrap().required("reply")),
+        )
+    });
+    let (_, events) = trial_reply_order(&case, &request, seed);
+    check_previous_variation_fault(&events);
+    check_enter_faults(&events);
+}
+
+macro_rules! forwarding_questions {
+    ($(($name:ident, $id:literal, $seed:expr)),* $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                check_forwarding($id, $seed);
+            }
+        )*
+    };
+}
+
+forwarding_questions!(
+    (
+        forwarding_eight_king_replies_without_killer,
+        "eight-king-replies",
+        None
+    ),
+    (
+        forwarding_eight_king_replies_killer_at_ply,
+        "eight-king-replies",
+        Some(0)
+    ),
+    (
+        forwarding_eight_king_replies_killer_after_ply,
+        "eight-king-replies",
+        Some(1)
+    ),
+    (
+        forwarding_eight_king_replies_mirrored_without_killer,
+        "eight-king-replies-mirrored",
+        None
+    ),
+    (
+        forwarding_eight_king_replies_mirrored_killer_at_ply,
+        "eight-king-replies-mirrored",
+        Some(0)
+    ),
+    (
+        forwarding_eight_king_replies_mirrored_killer_after_ply,
+        "eight-king-replies-mirrored",
+        Some(1)
+    ),
+    (
+        forwarding_ten_quiet_replies_without_killer,
+        "ten-quiet-replies",
+        None
+    ),
+    (
+        forwarding_ten_quiet_replies_killer_at_ply,
+        "ten-quiet-replies",
+        Some(0)
+    ),
+    (
+        forwarding_ten_quiet_replies_killer_after_ply,
+        "ten-quiet-replies",
+        Some(1)
+    ),
+    (
+        forwarding_ten_quiet_replies_mirrored_without_killer,
+        "ten-quiet-replies-mirrored",
+        None
+    ),
+    (
+        forwarding_ten_quiet_replies_mirrored_killer_at_ply,
+        "ten-quiet-replies-mirrored",
+        Some(0)
+    ),
+    (
+        forwarding_ten_quiet_replies_mirrored_killer_after_ply,
+        "ten-quiet-replies-mirrored",
+        Some(1)
+    ),
+);
+
+fn check_killer_id(id: &str) {
+    let mut rows = cases(NODES)
+        .filter(|case| case.required("id") == id && case.required("node-limit") == "none");
+    check_killer_question(&rows.next().expect("missing killer question"));
+    assert!(rows.next().is_none(), "{id}: duplicate killer question");
+}
+
+#[test]
+fn eight_king_replies_ignore_both_killer_slots() {
+    check_killer_id("eight-king-replies");
+}
+
+#[test]
+fn mirrored_eight_king_replies_ignore_both_killer_slots() {
+    check_killer_id("eight-king-replies-mirrored");
+}
+
+#[test]
+fn ten_quiet_replies_ignore_both_killer_slots() {
+    check_killer_id("ten-quiet-replies");
+}
+
+#[test]
+fn mirrored_ten_quiet_replies_ignore_both_killer_slots() {
+    check_killer_id("ten-quiet-replies-mirrored");
 }
 
 fn late_quiet_reply(position: &Position, trial: &[Move], ordinary: &[Move]) -> Move {
@@ -1439,7 +1714,7 @@ fn trial_reply_order(
     case: &BTreeMap<&str, &str>,
     request: &Request<'_>,
     seed: Option<(usize, Move)>,
-) -> Vec<Move> {
+) -> (Vec<Move>, Vec<Event>) {
     let mut table = TranspositionTable::with_entries(4096);
     let (answer, events) = observe_question_with_order(request, None, &mut table, |memory| {
         // The real parent receives a previous variation on every run.
@@ -1464,7 +1739,8 @@ fn trial_reply_order(
         })
         .collect();
     assert_eq!(replies.len(), case.number("replies"), "{case:?}");
-    replies
+    check_staged_replies(case, request, &events);
+    (replies, events)
 }
 
 fn ordinary_reply_order(request: &Request<'_>, seed: Option<(usize, Move)>) -> Vec<Move> {
@@ -1898,7 +2174,13 @@ fn check_draw_ends_at_the_reached_position(
 }
 
 fn check_node_answer(case: &BTreeMap<&str, &str>, request: &Request<'_>, answer: &Answer) {
-    assert_eq!(answer.nodes, case.number("nodes"), "{case:?}");
+    assert_eq!(
+        answer.nodes,
+        case.number("nodes"),
+        "{} at limit {}: charged reply nodes",
+        case.required("id"),
+        case.required("node-limit")
+    );
     assert_eq!(
         answer.deepest.saturating_sub(request.ply),
         case.number("deepest-ply"),
@@ -2075,9 +2357,15 @@ fn check_reply_length(case: &BTreeMap<&str, &str>, value: SearchValue, events: &
 
 #[test]
 fn a_valid_cutoff_event_does_not_excuse_a_wrong_caller_length() {
-    for case in cases(NODES).filter(|entry| {
-        entry.required("id").starts_with("ten-replies") && entry.required("node-limit") == "none"
-    }) {
+    let questions: Vec<_> = cases(NODES)
+        .filter(|entry| {
+            let id = entry.required("id");
+            (id.starts_with("ten-replies") || is_new_reply_family(id))
+                && entry.required("node-limit") == "none"
+        })
+        .collect();
+    assert_eq!(questions.len(), 6, "unlimited caller length questions");
+    for case in questions {
         let score = case.number("beta");
         let events = [Event::Leave {
             returned: Some((score, ScoreOrigin::Evaluation, 1)),
@@ -2092,5 +2380,401 @@ fn a_valid_cutoff_event_does_not_excuse_a_wrong_caller_length() {
         check_reply_length(&case, correct, &events);
         let wrong = SearchValue::at_position(score);
         assert!(std::panic::catch_unwind(|| check_reply_length(&case, wrong, &events)).is_err());
+        let position = Position::from_fen(case.required("fen")).unwrap();
+        let request = node_request(&case, &position);
+        let (answer, real) = ask(&request);
+        let value = answer.value.unwrap();
+        assert_eq!(value.score, score, "{case:?}: real caller score");
+        assert_eq!(
+            answer.origin,
+            ScoreOrigin::Unresolved,
+            "{case:?}: real caller origin"
+        );
+        check_reply_length(&case, value, &real);
+        let trial = trial_return(&real);
+        let staged_score = cases(FUTILITY_WINDOWS)
+            .find(|entry| entry.required("id") == case.required("id"))
+            .map_or(score, |entry| entry.number("null-move-score"));
+        let origin = if case.required("id").starts_with("ten-quiet-replies") {
+            ScoreOrigin::DrawByRule
+        } else {
+            ScoreOrigin::Evaluation
+        };
+        assert_eq!(
+            (trial.score, trial.origin, trial.length),
+            (staged_score, origin, 1),
+            "{case:?}: real trial return"
+        );
     }
+}
+
+#[test]
+fn every_new_reply_and_refusal_reaches_the_staged_request() {
+    let selected: Vec<_> = cases(NODES)
+        .filter(|case| is_new_reply_family(case.required("id")))
+        .collect();
+    assert_eq!(selected.len(), 48, "all new reply limits and both colors");
+    for case in selected {
+        check_new_reply_requests(&case);
+    }
+}
+
+fn check_new_reply_requests(case: &BTreeMap<&str, &str>) {
+    let id = case.required("id");
+    let position = Position::from_fen(case.required("fen")).unwrap();
+    let request = node_request(case, &position);
+    let ((answer, events), mut trace) =
+        super::late_move_reduction_receiving::observe(|| ask(&request));
+    check_node_answer(case, &request, &answer);
+    check_staged_replies(case, &request, &events);
+    let rows: Vec<_> = cases(FUTILITY_REPLIES)
+        .filter(|entry| entry.required("id") == id)
+        .collect();
+    assert_eq!(
+        rows.len(),
+        case.number("replies"),
+        "{id}: full staged reply list"
+    );
+    let accepted = usize::try_from(answer.nodes).unwrap();
+    let refusal = usize::from(answer.value.is_err());
+    assert_eq!(
+        trace.admissions.len(),
+        accepted + refusal,
+        "{id}: actual requests"
+    );
+    assert_eq!(
+        trace.draws.len(),
+        accepted + 1,
+        "{id}: initial draw and accepted reaches"
+    );
+    let initial = trace.draws.first().unwrap();
+    assert_eq!(
+        (initial.position, initial.ply, initial.charged),
+        (position, request.ply, 0),
+        "{id}: initial question draw"
+    );
+    for (index, entry) in rows.iter().take(accepted + refusal).enumerate() {
+        let check = |trace: &Trace| {
+            check_reply_request(trace, index, entry, request.limit, index < accepted);
+        };
+        check(&trace);
+        fault_trial_request(&mut trace, index, check);
+        if index < accepted {
+            fault_trial_reach(&mut trace, index + 1, &position, check);
+        }
+        check(&trace);
+    }
+}
+
+fn fault_trial_request(trace: &mut Trace, index: usize, check: impl Fn(&Trace)) {
+    let choice = trace
+        .admissions
+        .get_mut(index)
+        .unwrap()
+        .choice
+        .take()
+        .unwrap();
+    reply_fault(|| check(trace), "missing reply choice");
+    trace.admissions.get_mut(index).unwrap().choice = Some(choice + 1);
+    reply_fault(|| check(trace), "reply choice identity");
+    let request = trace.admissions.get_mut(index).unwrap();
+    request.choice = Some(choice);
+    request.ply += 1;
+    reply_fault(|| check(trace), "request ply");
+    let request = trace.admissions.get_mut(index).unwrap();
+    request.ply -= 1;
+    request.charged += 1;
+    reply_fault(|| check(trace), "charge before request");
+    trace.admissions.get_mut(index).unwrap().charged -= 1;
+}
+
+fn with_clock(position: &Position, clock: u64) -> Position {
+    let fen = position.to_fen();
+    let mut fields = fen.split_whitespace().collect::<Vec<_>>();
+    let clock = clock.to_string();
+    *fields.get_mut(4).unwrap() = &clock;
+    Position::from_fen(&fields.join(" ")).unwrap()
+}
+
+fn fault_trial_reach(trace: &mut Trace, index: usize, question: &Position, check: impl Fn(&Trace)) {
+    let draw = trace.draws.get_mut(index).unwrap();
+    let original = draw.position;
+    draw.position = with_clock(question, original.halfmove_clock());
+    reply_fault(|| check(trace), "actual reached position");
+    trace.draws.get_mut(index).unwrap().position = with_clock(&original, 83);
+    reply_fault(|| check(trace), "actual reached clock");
+    let draw = trace.draws.get_mut(index).unwrap();
+    draw.position = original;
+    draw.ply += 1;
+    reply_fault(|| check(trace), "actual reached ply");
+    let draw = trace.draws.get_mut(index).unwrap();
+    draw.ply -= 1;
+    draw.charged += 1;
+    reply_fault(|| check(trace), "actual reached charge");
+    trace.draws.get_mut(index).unwrap().charged -= 1;
+}
+
+fn reply_fault(check: impl FnOnce(), expected: &str) {
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(check))
+        .expect_err("altered reply observation passed");
+    let message = panic
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| panic.downcast_ref::<&str>().copied())
+        .unwrap();
+    assert!(
+        message.contains(expected),
+        "expected {expected:?}, got {message:?}"
+    );
+}
+
+fn check_reply_request(
+    trace: &Trace,
+    index: usize,
+    entry: &BTreeMap<&str, &str>,
+    limit: Option<u64>,
+    accepted: bool,
+) {
+    let admission = trace.admissions.get(index).unwrap();
+    let id = entry.required("id");
+    assert_eq!(
+        limit != Some(entry.number("refused-at-limit")),
+        accepted,
+        "{id}: limit at request"
+    );
+    assert!(
+        matches_staged_position(&admission.from, entry.required("position")),
+        "{id}: request position"
+    );
+    let movement = move_named(&admission.from, entry.required("reply"));
+    assert_eq!(admission.movement, movement, "{id}: request move");
+    assert_eq!(admission.ply, entry.number("ply"), "{id}: request ply");
+    assert_eq!(
+        admission.charged,
+        entry.number("charged-when-refused"),
+        "{id}: charge before request"
+    );
+    check_reply_selection(trace, admission, movement, entry);
+    check_reply_reach(trace, index, accepted, entry);
+}
+
+fn check_reply_selection(
+    trace: &Trace,
+    admission: &super::late_move_reduction_receiving::Admission,
+    movement: Move,
+    entry: &BTreeMap<&str, &str>,
+) {
+    let id = entry.required("id");
+    let choice = trace
+        .moves
+        .get(admission.choice.expect("missing reply choice"))
+        .expect("reply choice identity outside the ordered selections");
+    assert_eq!(
+        (
+            Some(choice.site),
+            choice.movement,
+            choice.place,
+            choice.charged
+        ),
+        (
+            admission.site,
+            movement,
+            entry.number("place"),
+            admission.charged
+        ),
+        "{id}: reply choice identity"
+    );
+    let site = trace.sites.get(choice.site).unwrap();
+    assert!(
+        site.below_null
+            && site.ply + 1 == admission.ply
+            && matches_staged_position(&site.position, entry.required("position")),
+        "{id}: reply choice receiver"
+    );
+}
+
+fn check_reply_reach(trace: &Trace, index: usize, accepted: bool, entry: &BTreeMap<&str, &str>) {
+    let id = entry.required("id");
+    if accepted {
+        let reached = trace.draws.get(index + 1).unwrap();
+        assert_eq!(
+            reached.position.halfmove_clock(),
+            entry.number("halfmove-clock"),
+            "{id}: actual reached clock"
+        );
+        assert!(
+            matches_staged_position(&reached.position, entry.required("reached")),
+            "{id}: actual reached position"
+        );
+        assert_eq!(reached.ply, entry.number("ply"), "{id}: actual reached ply");
+        assert_eq!(
+            reached.charged,
+            entry.number("place"),
+            "{id}: actual reached charge"
+        );
+    } else {
+        assert!(
+            trace.draws.get(index + 1).is_none(),
+            "{id}: refused reply made no reach"
+        );
+    }
+}
+
+fn is_new_reply_family(id: &str) -> bool {
+    matches!(
+        id,
+        "eight-king-replies"
+            | "eight-king-replies-mirrored"
+            | "ten-quiet-replies"
+            | "ten-quiet-replies-mirrored"
+    )
+}
+
+fn check_staged_replies(case: &BTreeMap<&str, &str>, request: &Request<'_>, events: &[Event]) {
+    let id = case.required("id");
+    if !is_new_reply_family(id) {
+        return;
+    }
+    let wanted: Vec<_> = cases(FUTILITY_REPLIES)
+        .filter(|entry| entry.required("id") == id)
+        .collect();
+    assert_eq!(
+        wanted.len(),
+        case.number("replies"),
+        "{id}: full reply order"
+    );
+    let played: Vec<_> = events.iter().filter_map(reply_event).collect();
+    let allowed = request.limit.map_or(wanted.len(), |limit| {
+        wanted.len().min(usize::try_from(limit).unwrap())
+    });
+    assert_eq!(played.len(), allowed, "{id}: admitted replies");
+    let after = Position::from_fen(case.required("after-null-move")).unwrap();
+    for (event, entry) in played.into_iter().zip(wanted) {
+        check_played_reply(&after, event, &entry, id);
+    }
+}
+
+fn check_played_reply(
+    after: &Position,
+    (ply, nodes, movement): (u8, u64, Move),
+    entry: &BTreeMap<&str, &str>,
+    id: &str,
+) {
+    assert_eq!(
+        movement,
+        move_named(after, entry.required("reply")),
+        "{id}: reply order"
+    );
+    assert_eq!(ply, entry.number("ply"), "{id}: reply ply");
+    assert_eq!(nodes, entry.number("place"), "{id}: reply charge");
+    let reached = after.play(movement).unwrap();
+    assert!(
+        matches_staged_position(&reached, entry.required("reached")),
+        "{id}: reply position"
+    );
+    assert_eq!(
+        reached.halfmove_clock(),
+        entry.number("halfmove-clock"),
+        "{id}: reply clock"
+    );
+}
+
+fn reply_event(event: &Event) -> Option<(u8, u64, Move)> {
+    if let Event::Reply {
+        ply,
+        nodes,
+        movement,
+    } = event
+    {
+        Some((*ply, *nodes, *movement))
+    } else {
+        None
+    }
+}
+
+#[test]
+fn interrupted_trials_keep_one_enter_before_any_reply() {
+    let questions: Vec<_> = cases(NODES)
+        .filter(|case| {
+            is_new_reply_family(case.required("id")) && case.required("node-limit") == "2"
+        })
+        .collect();
+    assert_eq!(questions.len(), 4, "interrupted trial questions");
+    for case in questions {
+        let position = Position::from_fen(case.required("fen")).unwrap();
+        let after = Position::from_fen(case.required("after-null-move")).unwrap();
+        let request = node_request(&case, &position);
+        let rows: Vec<_> = cases(FUTILITY_REPLIES)
+            .filter(|entry| entry.required("id") == case.required("id"))
+            .collect();
+        assert_eq!(rows.len(), case.number("replies"), "{case:?}");
+        let seed = move_named(&after, rows.last().unwrap().required("reply"));
+        let ply = usize::from(request.ply);
+        for index in [None, Some(ply), Some(ply + 1)] {
+            let mut table = TranspositionTable::with_entries(4096);
+            let (answer, events) =
+                observe_question_with_order(&request, None, &mut table, |memory| {
+                    memory
+                        .principal_variation
+                        .push(position.legal_moves().into_iter().next().unwrap());
+                    seed_killer(memory, index.map(|index| (index, seed)));
+                });
+            check_node_answer(&case, &request, &answer);
+            check_staged_replies(&case, &request, &events);
+            assert!(matches!(answer.value, Err(DepthError::Interrupted)));
+            check_previous_variation_fault(&events);
+            check_enter_faults(&events);
+        }
+    }
+}
+
+fn check_previous_variation_fault(events: &[Event]) {
+    let mut forwarded = events.to_vec();
+    let enter = the_enter(&forwarded);
+    let Event::Enter { has_previous, .. } = forwarded.get_mut(enter).unwrap() else {
+        unreachable!()
+    };
+    assert!(!*has_previous);
+    *has_previous = true;
+    rejects_entry_fault(&forwarded, "previous variation crossed the trial");
+}
+
+fn the_enter(events: &[Event]) -> usize {
+    let entries: Vec<_> = events
+        .iter()
+        .enumerate()
+        .filter_map(|(index, event)| matches!(event, Event::Enter { .. }).then_some(index))
+        .collect();
+    assert_eq!(entries.len(), 1, "the real trial must record one Enter");
+    *entries.first().unwrap()
+}
+
+fn check_enter_faults(events: &[Event]) {
+    let enter = the_enter(events);
+    let mut missing = events.to_vec();
+    let entry = missing.remove(enter);
+    rejects_entry_fault(
+        &missing,
+        "trial searched a Reply before its Enter observation",
+    );
+
+    let mut duplicate = events.to_vec();
+    duplicate.insert(enter, entry.clone());
+    rejects_entry_fault(&duplicate, "trial has more than one Enter observation");
+
+    let reply = missing
+        .iter()
+        .position(|event| matches!(event, Event::Reply { .. }))
+        .unwrap();
+    missing.insert(reply + 1, entry);
+    rejects_entry_fault(
+        &missing,
+        "trial searched a Reply before its Enter observation",
+    );
+}
+
+fn rejects_entry_fault(events: &[Event], message: &str) {
+    let error = std::panic::catch_unwind(|| verify_events(events, true, false))
+        .expect_err("the changed events passed the trial checker");
+    assert_eq!(error.downcast_ref::<&str>().copied(), Some(message));
 }

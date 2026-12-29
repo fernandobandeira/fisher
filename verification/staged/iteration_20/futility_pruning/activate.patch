@@ -1,0 +1,127 @@
+--- a/crates/search/tests/iteration_18_sources.rs
++++ b/crates/search/tests/iteration_18_sources.rs
+@@ -37,8 +37,8 @@
+ #[test]
+ fn active_null_move_trial_matches_the_staged_source() {
+     assert!(
+-        include_bytes!("../src/tests/null_move_trial.rs").as_slice()
+-            == include_bytes!("staged/iteration_18/trial.rs").as_slice(),
++        include_bytes!("../src/tests/null_move_trial.rs").strip_prefix(b"#![cfg(test)]\n")
++            == Some(include_bytes!("staged/iteration_20_futility/null_move_trial.rs").as_slice()),
+         "the active null move trial differs from the staged source",
+     );
+ }
+--- a/crates/search/tests/iteration_19_sources.rs
++++ b/crates/search/tests/iteration_19_sources.rs
+@@ -5,5 +5,10 @@
+             include_bytes!("../src/tests/late_move_reduction.rs").as_slice(),
+-            include_bytes!("staged/iteration_19/search.rs").as_slice(),
++            include_bytes!("staged/iteration_20_futility/late_move_reduction.rs").as_slice(),
++        ),
++        (
++            "futility_pruning.rs",
++            include_bytes!("../src/tests/futility_pruning.rs").as_slice(),
++            include_bytes!("staged/iteration_20_futility/futility_pruning.rs").as_slice(),
+         ),
+         (
+             "late_move_reduction_receiving.rs",
+--- a/crates/deepening/tests/iteration_18_sources.rs
++++ b/crates/deepening/tests/iteration_18_sources.rs
+@@ -1,8 +1,8 @@
+ #[test]
+ fn active_search_mode_matches_the_staged_source() {
+     assert!(
+-        include_bytes!("../src/tests/search_mode.rs").as_slice()
+-            == include_bytes!("staged/iteration_18/mod.rs").as_slice(),
++        include_bytes!("../src/tests/search_mode.rs").strip_prefix(b"#![cfg(test)]\n")
++            == Some(include_bytes!("staged/iteration_20_futility/search_mode.rs").as_slice()),
+         "the active deepening search mode tests differ from the staged source",
+     );
+ }
+--- a/crates/deepening/tests/iteration_19_sources.rs
++++ b/crates/deepening/tests/iteration_19_sources.rs
+@@ -1,7 +1,7 @@
+ #[test]
+ fn active_limited_delivery_matches_the_staged_source_after_the_test_marker() {
+     let active = include_bytes!("../src/tests/limited_delivery.rs");
+-    let staged = include_bytes!("staged/iteration_19/delivery.rs");
++    let staged = include_bytes!("staged/iteration_20_futility/limited_delivery.rs");
+     assert!(
+         active.strip_prefix(b"#![cfg(test)]\n") == Some(staged.as_slice()),
+         "limited_delivery.rs: expected the test marker followed by the staged bytes",
+--- a/crates/fisher/tests/support/scripted_transcripts.rs
++++ b/crates/fisher/tests/support/scripted_transcripts.rs
+@@ -13,7 +13,7 @@
+ // The reviewed fixtures use five seconds on the controlled clock.
+ const SCRIPTED_TIMEOUT: Duration = Duration::from_secs(5);
+
+-#[path = "../staged/iteration_19/transcripts.rs"]
++#[path = "futility_pruning_transcripts.rs"]
+ mod late_move_reduction;
+
+ // Python is already required by scripts/check. Decode the JSON with its standard
+--- a/crates/search/src/tests.rs
++++ b/crates/search/src/tests.rs
+@@ -29,7 +29,7 @@
+
+ pub(super) mod search_mode;
+
+-mod late_move_reduction;
++pub(super) mod late_move_reduction;
+ pub(crate) mod late_move_reduction_receiving;
+
+ pub(super) mod null_move_trial;
+--- /dev/null
++++ b/crates/fisher/tests/iteration_20_sources.rs
+@@ -0,0 +1,9 @@
++#[test]
++fn active_transcripts_match_the_staged_source_after_the_test_marker() {
++    let active = include_bytes!("support/futility_pruning_transcripts.rs");
++    let staged = include_bytes!("staged/iteration_20_futility/transcripts.rs");
++    assert!(
++        active.strip_prefix(b"#![cfg(test)]\n") == Some(staged.as_slice()),
++        "the active transcripts differ from the staged source"
++    );
++}
+--- /dev/null
++++ b/crates/search/tests/iteration_20_tables.rs
+@@ -0,0 +1,19 @@
++#[path = "staged/iteration_20_futility/derived_tables.rs"]
++mod derived_tables;
++
++#[test]
++fn derived_tables_match_protected_inputs() {
++    derived_tables::compare!(
++        "iteration-18",
++        "nodes.tsv",
++        Some(include_str!(concat!(
++            env!("CARGO_MANIFEST_DIR"),
++            "/../../verification/expectations/iteration-20/futility-pruning/nodes.tsv"
++        )))
++    );
++    derived_tables::compare!("iteration-19", "effects.tsv");
++    derived_tables::compare!("iteration-19", "moves.tsv");
++    derived_tables::compare!("iteration-19", "stops.tsv");
++    derived_tables::compare!("iteration-19", "unreadable.tsv");
++    derived_tables::compare!("iteration-19", "delivery.tsv");
++}
+--- /dev/null
++++ b/crates/deepening/tests/iteration_20_tables.rs
+@@ -0,0 +1,7 @@
++#[path = "staged/iteration_20_futility/derived_tables.rs"]
++mod derived_tables;
++
++#[test]
++fn derived_tables_match_protected_inputs() {
++    derived_tables::compare!("iteration-19", "delivery.tsv");
++}
+--- /dev/null
++++ b/crates/fisher/tests/iteration_20_tables.rs
+@@ -0,0 +1,7 @@
++#[path = "staged/iteration_20_futility/derived_tables.rs"]
++mod derived_tables;
++
++#[test]
++fn derived_tables_match_protected_inputs() {
++    derived_tables::compare!("iteration-19", "delivery.tsv");
++}

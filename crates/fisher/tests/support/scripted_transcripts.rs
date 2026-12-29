@@ -13,7 +13,7 @@ use super::{
 // The reviewed fixtures use five seconds on the controlled clock.
 const SCRIPTED_TIMEOUT: Duration = Duration::from_secs(5);
 
-#[path = "../staged/iteration_19/transcripts.rs"]
+#[path = "futility_pruning_transcripts.rs"]
 mod late_move_reduction;
 
 // Python is already required by scripts/check. Decode the JSON with its standard

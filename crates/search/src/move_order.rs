@@ -159,6 +159,13 @@ pub(super) fn capture_priority(position: &Position, movement: Move) -> MovePrior
     CaptureOrder::Retained.priority(position, movement)
 }
 
+pub(super) fn gives_check_from_pieces(
+    position: &Position,
+    pieces: impl Iterator<Item = (usize, rules::Piece)>,
+) -> bool {
+    ExchangePosition::gives_check(position, pieces)
+}
+
 pub(super) fn loses_exchange(position: &Position) -> impl FnMut(Move) -> bool + '_ {
     let mut captures = CaptureOrder::ByExchange(None);
     move |movement| {

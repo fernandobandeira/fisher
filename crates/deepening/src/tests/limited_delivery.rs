@@ -7,10 +7,7 @@ use rules::Position;
 
 use crate::{Game, Limits, SearchReport, SearchRequest, search_with_elapsed_time};
 
-const DELIVERY: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../verification/expectations/iteration-19/delivery.tsv"
-));
+const DELIVERY: &str = include_str!("../../tests/staged/iteration_20_futility/delivery.tsv");
 
 #[test]
 fn node_limits_return_the_total_and_deliver_only_the_last_finished_depth() -> io::Result<()> {
@@ -33,7 +30,7 @@ fn node_limits_return_the_total_and_deliver_only_the_last_finished_depth() -> io
         };
         check_delivery(field)?;
     }
-    assert!(count > 0, "missing delivery cases");
+    assert_eq!(count, 20, "delivery cases");
     Ok(())
 }
 

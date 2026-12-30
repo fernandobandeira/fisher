@@ -63,6 +63,27 @@ impl Position {
         legal
     }
 
+    /// Returns whether the side to move has no legal move.
+    #[must_use]
+    pub fn is_terminal(&self) -> bool {
+        let king = self.king_square();
+        let safety = KingSafety::new(self, king);
+        let mut pseudo_legal = Vec::new();
+        for from in Square::all() {
+            let Some(piece) = self.mover_at(from) else {
+                continue;
+            };
+            self.pseudo_legal_moves(from, piece, &mut pseudo_legal);
+            if pseudo_legal
+                .drain(..)
+                .any(|movement| self.leaves_king_safe(from, piece.kind, movement, king, &safety))
+            {
+                return false;
+            }
+        }
+        true
+    }
+
     /// Finds a legal move that matches the two squares and optional promotion.
     #[must_use]
     pub fn legal_move(

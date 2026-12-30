@@ -403,6 +403,64 @@ fn legal_moves_and_resulting_positions_match_reference_games() {
     assert!(played_promotion, "no promotion was played");
 }
 
+#[test]
+fn terminal_positions_match_shakmaty_on_staged_and_supplemental_positions() {
+    let staged: Vec<_> =
+        include_str!("../../../verification/expectations/legal-move-order/moves.tsv")
+            .lines()
+            .filter_map(|line| line.strip_prefix("position\t"))
+            .map(|record| {
+                let (name, rest) = record.split_once('\t').unwrap();
+                let (fen, _) = rest.split_once('\t').unwrap();
+                (name, fen)
+            })
+            .collect();
+    assert_eq!(
+        staged.len(),
+        380,
+        "positions staged in legal-move-order/moves.tsv"
+    );
+    // FENs from the independent preparation in fisher-8mk.9. Shakmaty supplies
+    // the legal moves for each position, including positions with a single move.
+    let supplemental = [
+        ("no-legal-move", "7k/8/8/p7/P7/5p1p/5P1P/6BK w - - 0 1"),
+        ("only-losing-capture", "B1k5/1p6/8/8/8/8/2q5/K7 w - - 1 2"),
+        ("only-quiet-move", "6bk/5p1p/5P1P/8/8/p1p5/P7/K7 b - - 0 1"),
+        ("only-en-passant", "8/8/4p3/3pP3/8/1b6/2k5/K7 w - d6 0 1"),
+        ("only-en-passant-black", "8/8/8/8/pP6/k7/8/KR6 b - b3 0 1"),
+        ("only-double-push", "K7/1p6/2k1p3/2P1Q3/B7/8/8/8 b - - 0 1"),
+        ("only-in-double-check", "R6k/6Q1/8/5K2/p7/8/8/8 b - - 0 1"),
+        ("mate-at-clock-100", "R5k1/8/6K1/8/8/8/8/8 b - - 100 71"),
+        (
+            "fifty-with-a-move",
+            "1Nk5/K2p4/3P4/8/1p6/1P3p2/8/8 w - - 100 80",
+        ),
+        ("insufficient-with-moves", "8/8/4k3/8/8/3K4/5B2/8 w - - 0 1"),
+        (
+            "stale-pinned-knight",
+            "k7/8/8/1p1p1p2/1P1P1P2/1P1P1P1p/1P5P/r5NK w - - 0 1",
+        ),
+        (
+            "stale-illegal-en-passant",
+            "7b/8/4p3/3pP3/8/1b6/2k5/K7 w - d6 0 1",
+        ),
+        ("only-pinned-capture", "kb6/8/8/8/8/7p/8/5rRK w - - 0 1"),
+    ];
+    for (name, fen) in staged.into_iter().chain(supplemental) {
+        let reference = fen
+            .parse::<Fen>()
+            .unwrap()
+            .into_position::<Chess>(CastlingMode::Standard)
+            .unwrap();
+        let position = Position::from_fen(fen).unwrap();
+        assert_eq!(
+            position.is_terminal(),
+            reference.legal_moves().is_empty(),
+            "{name}: terminal position at {fen}",
+        );
+    }
+}
+
 /// Few seeds, because `scripts/check` runs this on every commit.
 const SEEDS_FROM_PUBLISHED_POSITIONS: RangeInclusive<u64> = 1..=4;
 
@@ -589,6 +647,11 @@ fn compare_with_reference(reference: &Chess) -> Result<(), Box<dyn std::error::E
         .into_iter()
         .map(|movement| (UciMove::from_standard(movement).to_string(), movement))
         .collect();
+    assert_eq!(
+        position.is_terminal(),
+        expected.is_empty(),
+        "terminal position at {fen}"
+    );
     actual.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
     expected.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
     assert_eq!(

@@ -1939,21 +1939,23 @@ fn search_horizon(
             )
         });
     }
+    let in_check = position.is_in_check();
+    let evaluation = (!in_check).then(|| evaluate(position));
+    if let Some(evaluation) = evaluation.filter(|&score| score >= beta) {
+        let (score, origin) = if position.is_terminal() {
+            (0, ScoreOrigin::Terminal)
+        } else {
+            (evaluation, ScoreOrigin::Evaluation)
+        };
+        return Ok(progress.scored(SearchValue::at_position(score), origin));
+    }
     let moves = position.legal_moves();
     if moves.is_empty() {
         let score = terminal_score(position, ply);
         return Ok(progress.scored(SearchValue::at_position(score), ScoreOrigin::Terminal));
     }
-    let in_check = position.is_in_check();
-    let mut best = if in_check {
-        -i32::MAX
-    } else {
-        evaluate(position)
-    };
+    let mut best = evaluation.unwrap_or(-i32::MAX);
     let mut origin = ScoreOrigin::Evaluation;
-    if best >= beta {
-        return Ok(progress.scored(SearchValue::at_position(best), origin));
-    }
     let ordered = ordered_moves(
         position,
         &moves,

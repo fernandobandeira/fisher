@@ -60,12 +60,13 @@ use crate::play_legal_move;
 
 use std::{
     collections::HashMap,
+    num::NonZeroU32,
     sync::{Arc, Mutex, OnceLock},
     thread,
 };
 
 use rules::{Move, Position, Promotion, Square};
-use shakmaty::{Chess, Position as _, Role, Setup, uci::UciMove};
+use shakmaty::{Chess, EnPassantMode, Position as _, Role, Setup, uci::UciMove};
 
 use super::{
     super::{CHECKMATE, PlainMinimax, order},
@@ -77,7 +78,6 @@ use crate::{
         comparison::move_text,
         draw_policy::{drawn_by_rule_or_second_occurrence, occurred_at_or_after},
         draw_rules::drawn_by_rule,
-        draw_rules::sameness,
         horizon_eligibility::eligible_outside_check,
         table_rules::{Probe, Settings, d128, probes_inside, tables, tables_with, wdl_tables},
     },
@@ -528,6 +528,17 @@ fn squares(movement: Move) -> Squares {
 /// lies after the root.
 #[derive(Eq, Hash, PartialEq)]
 struct Since(String, Vec<(Setup, bool)>);
+
+/// What article 9.2.3 of the FIDE Laws of Chess compares: shakmaty's setup
+/// of a position (the pieces on their squares, the side to move, the
+/// castling rights) with an en passant square only where an en passant
+/// capture is legal, and without the halfmove clock and fullmove number.
+fn sameness(position: &Chess) -> Setup {
+    let mut setup = position.to_setup(EnPassantMode::Legal);
+    setup.halfmoves = 0;
+    setup.fullmoves = NonZeroU32::MIN;
+    setup
+}
 
 /// What the walk found below a position past the horizon: its score with a
 /// mate distance counted from that position, its variation, the moves

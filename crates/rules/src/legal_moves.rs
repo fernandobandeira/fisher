@@ -63,6 +63,36 @@ impl Position {
         legal
     }
 
+    /// Lists all legal captures and promotions to a queen in legal move order.
+    /// Includes en passant and capturing promotions to any piece.
+    #[must_use]
+    pub fn legal_captures_and_queen_promotions(&self) -> Vec<Move> {
+        let mut selected = Vec::new();
+        let king = self.king_square();
+        let safety = KingSafety::new(self, king);
+        let mut pseudo_legal = Vec::with_capacity(8);
+        for from in Square::all() {
+            let Some(piece) = self.mover_at(from) else {
+                continue;
+            };
+            self.pseudo_legal_moves(from, piece, &mut pseudo_legal);
+            for movement in pseudo_legal.drain(..) {
+                let eligible = matches!(
+                    movement.kind,
+                    MoveKind::EnPassant(_) | MoveKind::Promotion(Promotion::Queen)
+                ) || self.piece_at(movement.to).is_some();
+                if eligible && self.leaves_king_safe(from, piece.kind, movement, king, &safety) {
+                    selected.push(Move {
+                        from,
+                        to: movement.to,
+                        promotion: movement.promotion(),
+                    });
+                }
+            }
+        }
+        selected
+    }
+
     /// Returns whether the side to move has no legal move.
     #[must_use]
     pub fn is_terminal(&self) -> bool {

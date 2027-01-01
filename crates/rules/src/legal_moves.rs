@@ -37,11 +37,11 @@ impl Position {
     /// Lists all moves that leave the mover's king out of check.
     #[must_use]
     pub fn legal_moves(&self) -> Vec<Move> {
-        let mut legal = Vec::new();
+        let mut legal = Vec::with_capacity(32);
         let king = self.king_square();
 
         let safety = KingSafety::new(self, king);
-        let mut pseudo_legal = Vec::new();
+        let mut pseudo_legal = Vec::with_capacity(8);
         for from in Square::all() {
             let Some(piece) = self.mover_at(from) else {
                 continue;

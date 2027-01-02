@@ -17,7 +17,7 @@ fn an_evasion_past_the_horizon_can_draw_by_second_occurrence() -> Result<(), Box
     let mut history = crate::History::default();
     let mut progress = SearchProgress::new(&earlier, &position, &mut [], &mut history, &mut table);
     let mut variation = Vec::new();
-    let score = crate::quiescence(
+    let value = crate::search_horizon(
         &position,
         4,
         (-i32::MAX, i32::MAX),
@@ -28,7 +28,9 @@ fn an_evasion_past_the_horizon_can_draw_by_second_occurrence() -> Result<(), Box
     .map_err(|error| format!("{error:?}"))?;
 
     // The only evasion repeats ply 1 at ply 5, after the root (D121).
-    assert_eq!(score, 0);
+    assert_eq!(value.score, 0);
+    assert_eq!(value.plies_before_reset, 1);
+    assert_eq!(progress.score_origin, ScoreOrigin::SecondOccurrence);
     assert_eq!(variation.len(), 1);
     assert_eq!(progress.nodes, 1);
     Ok(())
@@ -46,7 +48,7 @@ fn a_nonzero_stalemate_scores_zero_even_when_evaluation_reaches_beta() {
     assert_eq!(at_beta, (evaluation - 1, evaluation));
 
     // H001 and H002: standing pat would reach beta while the stalemate is at
-    // most alpha. The third window also checks the full list path below beta.
+    // most alpha. The third window checks the fallback below beta.
     for ply in [case.number("ply"), u8::MAX - 1] {
         for bounds in [at_beta, (0, 1), (evaluation, evaluation + 1)] {
             assert_eq!(

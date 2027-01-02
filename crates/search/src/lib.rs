@@ -1941,19 +1941,20 @@ fn search_horizon(
     }
     let in_check = position.is_in_check();
     let evaluation = (!in_check).then(|| evaluate(position));
-    if let Some(evaluation) = evaluation.filter(|&score| score >= beta) {
-        let (score, origin) = if position.is_terminal() {
-            (0, ScoreOrigin::Terminal)
-        } else {
-            (evaluation, ScoreOrigin::Evaluation)
+    let moves = match evaluation {
+        Some(score) if score >= beta => None,
+        Some(_) => Some(position.legal_captures_and_queen_promotions()),
+        None => Some(position.legal_moves()),
+    }
+    .filter(|moves| !moves.is_empty());
+    let Some(moves) = moves else {
+        let (score, origin) = match evaluation {
+            Some(evaluation) if !position.is_terminal() => (evaluation, ScoreOrigin::Evaluation),
+            Some(_) => (0, ScoreOrigin::Terminal),
+            None => (terminal_score(position, ply), ScoreOrigin::Terminal),
         };
         return Ok(progress.scored(SearchValue::at_position(score), origin));
-    }
-    let moves = position.legal_moves();
-    if moves.is_empty() {
-        let score = terminal_score(position, ply);
-        return Ok(progress.scored(SearchValue::at_position(score), ScoreOrigin::Terminal));
-    }
+    };
     let mut best = evaluation.unwrap_or(-i32::MAX);
     let mut origin = ScoreOrigin::Evaluation;
     let ordered = ordered_moves(
@@ -1967,14 +1968,9 @@ fn search_horizon(
     let mut loses_exchange = move_order::loses_exchange(position);
     let mut reply = Vec::new();
     let mut plies_before_reset = 0;
-    for (_, movement, priority, _) in ordered {
-        if !in_check {
-            if priority.is_quiet() {
-                break;
-            }
-            if loses_exchange(movement) {
-                continue;
-            }
+    for (_, movement, _, _) in ordered {
+        if !in_check && loses_exchange(movement) {
+            continue;
         }
         reply.clear();
         let value = search_played_move(

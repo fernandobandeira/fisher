@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fmt,
     io::{self, Write as _},
     ops::RangeInclusive,
@@ -9,6 +10,8 @@ use rules::{Color, Move, PieceKind, Position, Promotion, Square};
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _, fen::Fen, uci::UciMove};
 
 const PERFT: &str = include_str!("../../../verification/expectations/perft/perft.epd");
+const STAGED_MOVES: &str =
+    include_str!("../../../verification/expectations/legal-move-order/moves.tsv");
 
 fn perft_positions() -> impl Iterator<Item = (&'static str, &'static str)> {
     PERFT.lines().filter_map(|line| {
@@ -405,16 +408,15 @@ fn legal_moves_and_resulting_positions_match_reference_games() {
 
 #[test]
 fn terminal_positions_match_shakmaty_on_staged_and_supplemental_positions() {
-    let staged: Vec<_> =
-        include_str!("../../../verification/expectations/legal-move-order/moves.tsv")
-            .lines()
-            .filter_map(|line| line.strip_prefix("position\t"))
-            .map(|record| {
-                let (name, rest) = record.split_once('\t').unwrap();
-                let (fen, _) = rest.split_once('\t').unwrap();
-                (name, fen)
-            })
-            .collect();
+    let staged: Vec<_> = STAGED_MOVES
+        .lines()
+        .filter_map(|line| line.strip_prefix("position\t"))
+        .map(|record| {
+            let (name, rest) = record.split_once('\t').unwrap();
+            let (fen, _) = rest.split_once('\t').unwrap();
+            (name, fen)
+        })
+        .collect();
     assert_eq!(
         staged.len(),
         380,
@@ -458,7 +460,80 @@ fn terminal_positions_match_shakmaty_on_staged_and_supplemental_positions() {
             reference.legal_moves().is_empty(),
             "{name}: terminal position at {fen}",
         );
+        compare_captures_and_queen_promotions(&position, &reference);
     }
+}
+
+#[test]
+fn captures_and_queen_promotions_keep_the_staged_move_order() {
+    let staged = STAGED_MOVES.split("\nposition\t").skip(1);
+    assert_eq!(staged.clone().count(), 380);
+    for record in staged {
+        let mut lines = record.lines();
+        let mut header = lines.next().unwrap().split('\t');
+        let name = header.next().unwrap();
+        let fen = header.next().unwrap();
+        let pieces = fen_pieces(fen);
+        let expected: Vec<_> = lines
+            .map(|line| {
+                let mut fields = line.split('\t');
+                assert_eq!(fields.next(), Some("move"));
+                (fields.next().unwrap(), fields.next().unwrap())
+            })
+            .filter(|&(uci, successor)| fen_pieces(successor) + 1 == pieces || uci.ends_with('q'))
+            .map(|(uci, _)| uci)
+            .collect();
+        let position = Position::from_fen(fen).unwrap();
+        let actual: Vec<_> = position
+            .legal_captures_and_queen_promotions()
+            .into_iter()
+            .map(uci_move)
+            .collect();
+        assert_eq!(actual, expected, "{name}: {fen}");
+    }
+}
+
+fn fen_pieces(fen: &str) -> usize {
+    fen.bytes()
+        .take_while(|&byte| byte != b' ')
+        .filter(u8::is_ascii_alphabetic)
+        .count()
+}
+
+#[test]
+fn captures_and_queen_promotions_match_reference_games() -> Result<(), Box<dyn std::error::Error>> {
+    reference_games(&Chess::default(), 1..=21, |reference, _| {
+        let fen = Fen::from_position(reference, EnPassantMode::Always).to_string();
+        let position = Position::from_fen(&fen).unwrap();
+        compare_captures_and_queen_promotions(&position, reference);
+    })
+}
+
+fn compare_captures_and_queen_promotions(position: &Position, reference: &Chess) {
+    let mut selected: BTreeSet<_> = reference
+        .legal_moves()
+        .into_iter()
+        .filter(|movement| {
+            movement.is_capture() || movement.promotion() == Some(shakmaty::Role::Queen)
+        })
+        .map(|movement| UciMove::from_standard(movement).to_string())
+        .collect();
+    let expected: Vec<_> = position
+        .legal_moves()
+        .into_iter()
+        .filter(|&movement| selected.remove(&uci_move(movement)))
+        .collect();
+    assert!(
+        selected.is_empty(),
+        "missing legal moves {selected:?} at {}",
+        position.to_fen()
+    );
+    assert_eq!(
+        position.legal_captures_and_queen_promotions(),
+        expected,
+        "{}",
+        position.to_fen(),
+    );
 }
 
 /// Few seeds, because `scripts/check` runs this on every commit.
